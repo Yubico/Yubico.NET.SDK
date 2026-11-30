@@ -15,6 +15,8 @@ description: Use when editing, transitioning, commenting, or reassigning Jira is
 
 A comprehensive tool to modify existing Jira tickets. Use this to refine issue details, move tickets through the workflow, organize hierarchies (Epics/Subtasks), or add progress notes.
 
+Write comments and descriptions with `write-for-people` (`.claude/skills/docs-write-for-people/SKILL.md`).
+
 ## Prerequisites
 - `JIRA_DOMAIN`
 - `JIRA_EMAIL`

@@ -111,6 +111,7 @@ Name this section for the domain (e.g., "The Pattern", "Core Command").
 | `dispatch-agents` | Parallel agent orchestration |
 | `ralph-loop` | Autonomous agent loops |
 | `write-skill` | **REQUIRED** before creating skill files |
+| `write-for-people` | Plain-language PRs, issues, commits and Jira comments, with separate agent notes |
 | `write-agent` | **REQUIRED** before creating agent files |
 | `yubikit-compare` | Compare Java and C# YubiKit implementations |
 | `experiment` | Create standalone experiment scripts |

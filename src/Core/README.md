@@ -269,6 +269,11 @@ is nominal size (including Triple DES parity), not security strength. Use `Curve
 for mathematics (25519 stores 32 bytes but has a 255-bit field) and `PrivateValueLengthBytes`/`PublicValueLengthBytes`
 for encoded widths. Ordinary EC points use uncompressed `04 || X || Y`.
 
+`RSAPrivateKey.CreateFromParameters` sizes the key from the modulus byte width, ignoring leading zero
+bytes. Short or zero-padded CRT components neither change `KeyInfo` nor cause a supported size to be
+rejected. The factory checks component consistency and copies and pads private arrays, preserving any
+caller-supplied padding in stored parameters. A host provider may still reject the key on import.
+
 ### TLV
 
 Use `Tlv` and `TlvHelper` in `Yubico.YubiKit.Core.Utilities`; see [TLV processing](../../docs/usage/tlv-processing.md)

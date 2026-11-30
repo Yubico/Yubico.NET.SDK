@@ -15,8 +15,8 @@
 namespace Yubico.YubiKit.Core.UnitTests.Cryptography;
 
 /// <summary>
-///     Known-answer private keys taken verbatim from RFCs, as hex. Extracted programmatically from the
-///     RFC text (not hand-typed) and the RFC 8017 relations re-checked independently before use.
+///     Known-answer private keys from RFCs, plus an explicitly derived RSA variant, as hex. RFC values
+///     were extracted programmatically and the RFC 8017 relations re-checked independently before use.
 /// </summary>
 internal static class KnownPrivateKeyVectors
 {
@@ -88,5 +88,32 @@ internal static class KnownPrivateKeyVectors
         DP = Convert.FromHexString(Rfc7517Rsa2048DP),
         DQ = Convert.FromHexString(Rfc7517Rsa2048DQ),
         InverseQ = Convert.FromHexString(Rfc7517Rsa2048InverseQ),
+    };
+
+    // Test-only variant of the RFC 7517 A.2 primes with e = 65587. Independently computed using
+    // Python: d = pow(e, -1, lcm(p-1, q-1)), dP = d % (p-1), dQ = d % (q-1).
+    // Its minimal unsigned dP is 127 bytes, not the usual 128-byte padded storage width.
+    public static System.Security.Cryptography.RSAParameters Rsa2048ShortDp() => new()
+    {
+        Modulus = Convert.FromHexString(Rfc7517Rsa2048Modulus),
+        Exponent = [0x01, 0x00, 0x33],
+        P = Convert.FromHexString(Rfc7517Rsa2048P),
+        Q = Convert.FromHexString(Rfc7517Rsa2048Q),
+        InverseQ = Convert.FromHexString(Rfc7517Rsa2048InverseQ),
+        D = Convert.FromHexString(
+            "01A3FF51FFEA2CF500835B16228971E86D1BA8CE65A95DFB6A6BA8D237BC9499A53B3A49FC368F396A1A2D0B1D5D1B71" +
+            "528AE31C766A19E7670AA441C85A0D5DF4A42612A2E7605F7671CDE540DCCDA76C80B7AA9C456AF0962F13145E240800" +
+            "1B5576EC2740F5A3ABBAA685BC1C7EF9386277947C5334FED0D2284D05059531545C213CFD0D27A41C17550E44D35E82" +
+            "9E34C39FD5E389C84E208B62B9AB0F07AD9587679B71CE83878B0D76317B487C6F8A7763C79AD45CBACC1DF27FC231D9" +
+            "EC47A96B174A591577D02020DF88D49E24DF2CD1C8A38086D56A35FAC63F4A1741E463395A84062EA1C7E41590290E5D" +
+            "EEE7CD93545B1FBEA6DFE8FDCA81B15B"),
+        DP = Convert.FromHexString(
+            "5B3B1AD25C841B3C579D1BE13A089F7842C0C77AC760AC2A4D49192CD391630F2A45D7841294F54A23F4DC011287AFE3" +
+            "524C2C454589D89D368B1F79154A6606FDBB74BE037A1A3D988DFB32822A9930D9878258F4D8CBCEE5E6343EC56A7F06" +
+            "7B35D57DEB17645FB81569103C75954F2C156CE14D6AA22E97D57EADFF063B"),
+        DQ = Convert.FromHexString(
+            "6109D09F911FABF22B4D8ECED9C2A0D4169520F1434B7A250B2BF8A56E2B107D748D1F752F4F9A37F3E2F412D591FC10" +
+            "C19FDD4489F53D897C2BBEA39385CE8634DCB840E3182BA334E6DF1135B5CA5FFDF3D02A61942AEDEB427F40DCA4039F" +
+            "70675E16BDEFA5E294B1F7B168BFB8608BFB5872E234A0A16948052BB73A5803"),
     };
 }

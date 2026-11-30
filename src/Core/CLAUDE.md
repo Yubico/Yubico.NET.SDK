@@ -95,6 +95,12 @@ key types are not asymmetric. `KeySizeBits`/`KeySizeBytes` retain nominal/stored
 strength. In particular 25519 has 32 stored bytes, a 255-bit field and a 253-bit subgroup order. Scalar/seed,
 coordinate and encoded point widths are separate. See README for caller examples.
 
+`RSAPrivateKey` selects size metadata from the modulus byte width with leading zero bytes ignored, never
+from a CRT exponent's storage width. Keep the cheap catalog gate before the unchanged algebraic checks.
+PKCS#8 decoding already strips INTEGER sign bytes and pads private components before construction;
+direct `RSAParameters` callers can supply shorter or zero-padded CRT integers. Normalization still copies
+and pads according to the supplied modulus storage width; size selection does not canonicalize arrays.
+
 `Asn1KeyInfo.AlgorithmOid` identifies a key representation: id-ecPublicKey plus named-curve parameters,
 RFC 8410 X25519/Ed25519 with absent parameters, or RSA with NULL parameters. Decoders fully consume the
 AlgorithmIdentifier: one curve OID for EC, no parameters for Ed/X, and absent or single NULL for RSA input

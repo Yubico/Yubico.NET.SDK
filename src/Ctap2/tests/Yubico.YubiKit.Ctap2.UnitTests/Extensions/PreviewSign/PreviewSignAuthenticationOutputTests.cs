@@ -12,7 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using Microsoft.Extensions.Logging;
+using NSubstitute;
 using System.Formats.Cbor;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2.Extensions;
 
 namespace Yubico.YubiKit.Ctap2.UnitTests.Extensions;
@@ -53,12 +56,52 @@ public class PreviewSignAuthenticationOutputTests
         // {6: h'12'} followed by a second item (integer zero).
         Assert.Throws<CborContentException>(() => PreviewSignAuthenticationOutput.Decode(Convert.FromHexString("A106411200")));
 
-    [Fact]
-    public void TryGetPreviewSign_OnRegistrationOutput_ThrowsInsteadOfTreatingItAsAbsent()
+    [Theory]
+    [InlineData("A16B707265766965775369676EA10328")] // {3: -9}: registration output, no signature.
+    [InlineData("A16B707265766965775369676EA0")] // {}: missing signature.
+    [InlineData("A16B707265766965775369676EA10640")] // {6: h''}: empty signature.
+    [InlineData("A16B707265766965775369676EA10601")] // {6: 1}: signature is not a byte string.
+    [InlineData("A16B707265766965775369676E4112")] // h'12': not a map.
+    [InlineData("A16B707265766965775369676EA13A800000004112")] // Map key outside the Int32 range.
+    public void TryGetPreviewSign_Malformed_ReturnsFalse(string hex)
     {
+        var extensions = ExtensionOutput.Decode(Convert.FromHexString(hex));
+
+        Assert.False(extensions.TryGetPreviewSign(out var output));
+        Assert.Null(output);
+    }
+}
+
+[System.Diagnostics.CodeAnalysis.Experimental("YKEXP001")]
+[Collection(nameof(Ctap2BackendLifecycleTests))] // Serializes temporary process-wide logging changes.
+public class PreviewSignAuthenticationOutputLoggingTests
+{
+    [Fact]
+    public void TryGetPreviewSign_MalformedOutputWarnsWithoutAllowingLoggerFailureToEscape()
+    {
+        var factory = Substitute.For<ILoggerFactory>();
+        var logger = new ThrowingWarningLogger();
+        factory.CreateLogger(typeof(ExtensionOutput).FullName ?? throw new InvalidOperationException()).Returns(logger);
+        using var logging = YubiKitLogging.UseTemporary(factory);
+
         // {"previewSign": {3: -9}} carries the signing algorithm, not a signature.
         var extensions = ExtensionOutput.Decode(Convert.FromHexString("A16B707265766965775369676EA10328"));
 
-        Assert.Throws<InvalidOperationException>(() => extensions.TryGetPreviewSign(out _));
+        Assert.False(extensions.TryGetPreviewSign(out var output));
+        Assert.Null(output);
+        Assert.Equal(1, logger.Calls);
+    }
+
+    private sealed class ThrowingWarningLogger : ILogger
+    {
+        public int Calls { get; private set; }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Warning;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Calls++;
+            throw new InvalidOperationException("Test warning provider failed.");
+        }
     }
 }

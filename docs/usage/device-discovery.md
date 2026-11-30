@@ -13,7 +13,7 @@ using Yubico.YubiKit.Core.Devices;
 var devices = await YubiKeyManager.FindAllAsync();
 foreach (var device in devices)
 {
-    Console.WriteLine($"Found YubiKey: {device.DeviceId} ({device.AvailableConnections})");
+    Console.WriteLine($"{device.DeviceName ?? "YubiKey"} ({device.AvailableConnections})");
 }
 ```
 
@@ -137,6 +137,52 @@ Identity reads have a two-second budget per attempt (up to three attempts); meta
 budget. These are discovery budgets, not a hard end-to-end wall-clock bound. On scan exit, queued identity reads are retired so they cannot open later; already-open reads keep
 their registry claim and worker admission until background teardown. Cancellation is not proof of native drain.
 
+## Product names and migration
+
+| Property | Meaning |
+|---|---|
+| `device.DeviceName` | No-I/O label established once for this device object; null until available |
+| `info.DeviceName` | No-I/O calculation for that `DeviceInfo` observation; does not rename a device |
+| `info.ReportedName` | Parsed tag 0x1B text (strict UTF-8); absent/empty/invalid wire text is null |
+
+The first successful Management result used for a snapshot establishes its name after serial-consistency
+checks. Success means **all announced pages were read and parsed**, over SmartCard, FIDO HID, or OTP HID.
+All three transports read Management; FIDO authenticatorGetInfo is not a discovery fallback. A later-page
+failure, cancellation, or timeout does not publish a prefix or establish a name. Missing optional fields
+in a valid full result do not defer establishment or trigger another interface read. Once non-null, the label never changes or becomes empty
+for that object, even when newer metadata calculates another name. Removed objects retain their label;
+successors and fresh one-shot objects inherit nothing.
+Paging trusts firmware announcements; a full read is not proof of freshness or a transactional configuration snapshot.
+
+Available nonzero serials must agree within a grouped batch and with eligible cached metadata. Conflicting
+interface groups fall back to standalone views; conflicting metadata batches are rejected before assignment,
+and the applicable metadata-cache entry is evicted. A retained incumbent keeps its last successful state.
+Null/zero serials are unknown for these checks. This is not attestation of unread interfaces or a general
+identity repair: agreed serials from unselected observations still do not reach the identity/replacement
+channel. A serial-less selected observation can therefore leave an incumbent retained despite different
+known evidence on another interface. The [grouping bound](../architecture/device-discovery-guarantees.md#g2-the-epistemic-bound)
+and cache-freshness limits remain.
+
+Nonempty reported text wins unchanged. Otherwise Rust's naming rules cover connector, supported NFC,
+generation and edition, including `YubiKey NEO`, `YubiKey 4`, `YubiKey Edge`, `YubiKey FIPS (4 Series)` and
+early Security Keys. There is **no generated preview designation**: non-SKY 5.0.x is exactly `YubiKey 5`;
+5.2.0–5.2.2 and 5.5.0–5.5.1 use the ordinary modern builder. Legacy labels do not extend the SDK's 5.0+
+support policy or change applet gates. Enabled masks and NFC restrictions do not determine product names.
+
+Naming prefers wire firmware over a supplied fallback, and only Alpha/Beta qualifiers override it.
+Unknown raw qualifier types have Final naming behavior, unlike the unchanged compatibility resolver.
+For example, wire 5.7.0 plus fallback 5.2.2 can expose compatibility firmware 5.2.2 while naming as 5.7.0.
+A parsed `with` copy retains that ordinary wire provenance. Rust's 4.2.4 USB correction runs before qualifier
+resolution; effective-version FIPS/SKY/NFC fixes and the low-16 USB view remain local to naming. Reported
+flags, masks, and firmware feature checks are not rewritten.
+
+For display, replace form-factor-based product construction with `device.DeviceName ?? "YubiKey"`.
+The placeholder is not an established name, and a real reported name of `YubiKey` is not an unknown sentinel.
+Use `FormFactor.ToString()` for a shape field. Existing custom `IYubiKey` implementations still compile:
+their default name is null even with cached metadata. An override must perform no I/O and preserve the
+write-once contract. Public `DeviceInfo` initializers use the same calculation, without parser permission.
+Names are not unique identity, feature checks, or proof of FIPS approval; escape them for the output medium.
+
 ## Cached device metadata
 
 `IYubiKey.CachedDeviceInfo` returns the last successfully observed Core `DeviceInfo` snapshot without
@@ -220,11 +266,21 @@ device is found, only an interactive caller is offered a retry. Discovery order 
 requiring a particular physical device should use `--serial` where supported. PivTool's argument-driven CLI
 always disables prompts, even on a terminal, and requires `--serial` when more than one device remains eligible.
 
-Labels and returned `DeviceSelection.Info` reuse `CachedDeviceInfo`. Missing metadata gets at most one
+Selection metadata (`DeviceSelection.Info`) reuses `CachedDeviceInfo`. Missing metadata gets at most one
 best-effort live fallback per device reference per selection invocation, including retries. Reads are sequential
 because two listed YubiKeys may be the same physical key seen through different interfaces. Neither successful nor failed fallback results
 are retained by selector singletons across invocations, and cancellation propagates rather than becoming a
 missing device. These bounds describe selection enrichment, not discovery's own metadata probes.
+
+After enrichment, the selector captures `candidate.Device.DeviceName ?? candidate.Info?.DeviceName`
+exactly once into the selection's init-only `DeviceName`. An established device label wins over newer
+observation text. Construction, PIV forwarding and repeated display do not read the physical getter again.
+If the getter was null at capture, that selection keeps its local fallback or placeholder even if discovery
+establishes a name later; a newly created selection can capture it. Shared and PIV records default to null:
+manual construction must explicitly supply a captured name or retain the placeholder. Replacing `Info`
+does not recalculate it. The removed `FormFactorFormatter` and example forwards have no replacement product
+table. Pickers, banners and Device Name rows use captured raw names through existing markup escaping;
+part number and live configuration remain separate fields. Markup escaping is not a terminal-control sanitizer.
 
 Unified `YkCommandBase` carries this metadata into the context and banner without opening Management again.
 PIV info uses it only for firmware/identity display. Management info and config explicitly request live
@@ -253,14 +309,18 @@ await foreach (var change in YubiKeyManager.WatchAsync(ct))
 {
     Console.WriteLine(change switch
     {
-        DeviceAdded added => $"Connected: {added.Device.DeviceId}",
-        DeviceRemoved removed => $"Removed: {removed.Device.DeviceId}",
-        DeviceUpdated updated => $"Metadata changed: {updated.Device.DeviceId}",
+        DeviceAdded added => $"Connected: {added.Device.DeviceName ?? "YubiKey"}",
+        DeviceRemoved removed => $"Removed: {removed.Device.DeviceName ?? "YubiKey"}",
+        DeviceUpdated updated => $"Metadata changed: {updated.Device.DeviceName ?? "YubiKey"}; observation: {updated.Device.CachedDeviceInfo?.DeviceName ?? "Unknown"}",
         SnapshotComplete complete => $"Initial snapshot ready at revision {complete.Revision}",
         _ => "Unknown change"
     });
 }
 ```
+
+Events carry retained device objects, not revision-frozen metadata. A queued/replayed `DeviceAdded` can
+expose a name established after the event was created; later metadata can differ from its stable label.
+Separate `DeviceName` and `CachedDeviceInfo` getter calls are not an atomic pair.
 
 Creation is lazy, on the first `MoveNextAsync`. Each enumeration starts independent listeners and scans.
 Completion, cancellation, an exception, or `break` disposes its private monitor. Cancellation throws
@@ -418,6 +478,14 @@ From the repository root, explicitly select the read-only cases:
 dotnet toolchain.cs -- test --integration --project Management.IntegrationTests --filter "(FullyQualifiedName~OwnedMonitorReadOnlyTests|FullyQualifiedName~ScopedDiscoveryReadOnlyTests)&Category!=RequiresUserPresence"
 ```
 
+For naming alone, run the single
+`ScopedDiscoveryReadOnlyTests.FindAllAsync_DeviceNameAgreesWithInitialObservationAndSurvivesSeparateReadOnlySessions`
+case. It performs one full discovery, asserts the initial device/observation names agree, then checks
+sequential concrete Management sessions without changing the saved device label. Serials remain strict
+identity assertions; failures are not reclassified as naming differences. This case does not retry discovery.
+Discovery precedes allow-list filtering: only authorized hardware may be attached for a restricted run.
+Keep machine serials and hardware logs out of committed test code/docs.
+
 These tests live in the Management integration project only because they compare discovery metadata with
 independent live `ManagementSession.GetDeviceInfoAsync` reads. Core itself needs no Management dependency.
 Configure the existing `YubiKeyTests:AllowedSerialNumbers` allow list before running them. They exercise
@@ -437,7 +505,8 @@ hardware run does not prove that excluded backends were never called: the determ
 pin those boundaries, including the distinction between shared HID descriptor enumeration and excluded
 interface protocol probes.
 
-Metadata readiness is retried up to three scans with 250 ms backoff; live connection acquisition retries only
+The existing scoped/reference helpers retry metadata readiness up to three scans with 250 ms backoff;
+the naming-only case above does not. Live connection acquisition retries only
 `ConnectionInUseException`, up to three attempts. The existing finite worker-saturation scan retry also applies.
 Each case requests cancellation after 60 seconds; this is neither a hard completion bound nor a native-drain
 guarantee. Missing expected interfaces or metadata remain failures, with diagnostic output; no fixture or
@@ -527,6 +596,10 @@ Key changes:
 
 ### Earlier v2 prerelease migration
 
+- Use `device.DeviceName ?? "YubiKey"` for product labels, not connector-based guesses. Keep shape fields
+  on `FormFactor.ToString()` and use serials for identity. Shared/PIV `DeviceSelection` constructors do not
+  capture a name implicitly: explicitly initialize `DeviceName` from one captured value when constructing
+  a selection manually. `Info.DeviceName` describes an observation, not a device rename.
 - `ScanAsync(scope, ct)` becomes `FindAllAsync(interfaces: scope, cancellationToken: ct)`.
 - Remove `forceRescan`; every Find uses fresh per-call evidence, including after an earlier empty result.
 - Replace static Start/Stop/Watch/Shutdown/IsMonitoring with manager `WatchAsync`, or `CreateMonitorAsync`

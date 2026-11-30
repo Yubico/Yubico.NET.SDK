@@ -144,6 +144,8 @@ public interface IYubiKey
     ///         <see cref="SerialNumber" /> retains its independent identity contract. In particular, it can
     ///         remain known even when the latest metadata snapshot does not contain a serial number. Use
     ///         that property, not the serial in this snapshot, for durable physical identity.
+    ///         <see cref="DeviceName"/> retains its first established label independently; this snapshot's
+    ///         <see cref="DeviceInfo.DeviceName"/> can calculate a different name after refresh.
     ///     </para>
     ///     <para>
     ///         The default implementation returns <see langword="null" /> so existing custom device
@@ -170,6 +172,7 @@ public interface IYubiKey
     ///         <see cref="CachedDeviceInfo"/> refreshes independently; its calculated <see cref="DeviceInfo.DeviceName"/>
     ///         can differ from this established label. Retained and removed objects may expose historical information.
     ///         This property does not check presence, open a connection, or refresh data.
+    ///         Separate DeviceName and CachedDeviceInfo getter calls do not provide an atomic pair.
     ///     </para>
     ///     <para>
     ///         The name is display text, not unique identity, a feature check, or proof of FIPS approval.

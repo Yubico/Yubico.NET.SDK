@@ -59,11 +59,11 @@ using Yubico.YubiKit.Core.Transports.SmartCard;
 using Yubico.YubiKit.Piv;
 
 IYubiKey device = await YubiKeyManager.FindFirstAsync();
-Console.WriteLine($"Serial {device.SerialNumber}: {device.AvailableConnections}");
+Console.WriteLine($"{device.DeviceName ?? "YubiKey"} — serial {device.SerialNumber}: {device.AvailableConnections}");
 
 foreach (var each in await YubiKeyManager.FindAllAsync())
 {
-    Console.WriteLine($"  {each.SerialNumber}: {each.AvailableConnections}");
+    Console.WriteLine($"  {each.DeviceName ?? "YubiKey"} — {each.SerialNumber}: {each.AvailableConnections}");
 }
 ```
 
@@ -154,6 +154,24 @@ and cleans up independently, with late completion/failure observed in Debug logs
 remain per attempt, and cancellation does not prove native work drained. See
 [independent scoped scans](../../docs/usage/device-discovery.md#independent-scoped-scans) for scope,
 metadata, identity, and lifetime bounds.
+
+### Display a stable product name
+
+```csharp
+string? name = device.DeviceName; // No I/O; null means not established yet.
+Console.WriteLine(name ?? "YubiKey"); // A UI placeholder, not an established name.
+```
+
+The first successful, serial-consistent Management result used for this object establishes its name.
+Success means all announced pages were read and parsed; missing optional fields do not delay establishment.
+Failed, canceled, or partial reads cannot establish a name. Once non-null, it survives metadata refreshes
+and removal unchanged. A new device object establishes its own name.
+
+`DeviceInfo.DeviceName` instead calculates a name for one observation; `ReportedName` exposes optional
+device-reported UTF-8 text. Naming follows Rust's current and legacy rules with no generated preview
+designation: non-SKY 5.0.x without reported text is `YubiKey 5`. Naming-local firmware/NFC/capability corrections do not change
+reported fields or feature checks. Names are display text: escape them for the output medium, and use
+serials rather than names for identity. See [product names and migration](../../docs/usage/device-discovery.md#product-names-and-migration).
 
 ### Read last-known device metadata without I/O
 

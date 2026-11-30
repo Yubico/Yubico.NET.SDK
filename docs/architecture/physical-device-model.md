@@ -36,6 +36,10 @@ See also: [device identity and physical-device correlation](./device-identity.md
   interface or that every combination is safe to use concurrently.
 - `int? SerialNumber` — discovery's independently latched durable hardware identity, when known; see
   [device identity](device-identity.md). It is not derived from the latest metadata snapshot.
+- `string? DeviceName` — no-I/O product label established by the first full, serial-consistent Management
+  observation used for this object. Null means unknown; once non-null it never changes, including after
+  metadata refresh or removal. Custom implementations default to null even with cached metadata.
+  This is display text, not identity, operation eligibility, or proof of FIPS approval.
 - `DeviceInfo? CachedDeviceInfo` — last-known read-only metadata, available without I/O. It can be null or
   stale; changed metadata on a retained monitor object produces `DeviceUpdated`. The default interface
   implementation returns null for custom implementations.
@@ -64,7 +68,7 @@ var devices = await YubiKeyManager.FindAllAsync(interfaces: ConnectionType.All);
 
 foreach (var device in devices)
 {
-    Console.WriteLine($"{device.DeviceId}: {device.AvailableConnections}");
+    Console.WriteLine($"{device.DeviceName ?? "YubiKey"}: {device.AvailableConnections}");
 
     if (device.SupportsConnection(ConnectionType.SmartCard))
     {
@@ -114,6 +118,9 @@ activity evict identity and metadata; PID changes are checked by the identity ca
 cache currently lacks an equivalent PID check. Successful serial-less metadata can also remain cached.
 When a later scan obtains metadata for an unchanged
 physical device, the diff updates its retained object and emits `DeviceUpdated` if metadata changed.
+The established name stays unchanged. Available batch serial contradictions are rejected before metadata
+assignment, but agreed serial evidence from an unselected observation is not handed to replacement:
+when selected metadata omits serial, an incumbent can still be retained despite a different serial elsewhere.
 This is last-known data, not continuously refreshed configuration. Request live Management data when
 current configuration matters. `WatchAsync` changes come from snapshot diffs, not native hints.
 These APIs inherit [Device Discovery Guarantees](device-discovery-guarantees.md); they do not strengthen them.
@@ -177,6 +184,7 @@ exposes `YubiKeyDevice`'s existing atomically published snapshot, not a second c
 
 ```csharp
 DeviceInfo? lastKnown = device.CachedDeviceInfo; // No I/O or presence check.
+string? productName = device.DeviceName;        // Independent, established label; also no I/O.
 ```
 
 Null means unavailable. Failed metadata reads preserve a successful snapshot, and replacing that snapshot
@@ -186,6 +194,13 @@ The data is not guaranteed current and
 can remain historical on retained objects after configuration changes or disconnection. A replacement
 object does not inherit its predecessor's snapshot. `SerialNumber` keeps its independent identity contract
 even if the latest snapshot has no serial. See [cached device metadata](../usage/device-discovery.md#cached-device-metadata).
+
+`DeviceInfo.DeviceName` calculates the name of that observation, preferring nonempty `ReportedName`;
+it does not establish or update the physical label. All-announced-pages success, including parsing,
+is required before discovery can establish a name; failed/partial reads do not publish their prefix.
+Missing optional fields in a successful response establish a basic name immediately. Separate metadata/name
+getters are not an atomic pair. See [product names and migration](../usage/device-discovery.md#product-names-and-migration)
+for wire-versus-compatibility firmware, legacy display rules, and the absence of a preview designation.
 
 A live read uses the Management extension, which opens a transient session:
 

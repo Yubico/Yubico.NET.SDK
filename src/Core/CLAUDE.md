@@ -660,6 +660,37 @@ and identity contract remain unchanged, even if a newer metadata snapshot omits 
 coverage is in `YubiKeyDeviceTests` (no connection on access, snapshot replacement, default implementations,
 serial independence) and `SnapshotDiffTests` (retention and replacement isolation).
 
+`IYubiKey.DeviceName` is the write-once label in that same `DeviceInfoSnapshot`, not another cache.
+Its default interface member is constant null, even for custom devices exposing cached metadata.
+`YubiKeyDevice.DeviceInfo` calculates a candidate outside its short per-device writer `Lock`, then
+publishes `(metadata, previous.EstablishedName ?? candidate)` through the existing volatile reference.
+All metadata replacements preserve the label; getters perform no I/O. Replay/removal carries the retained
+object, not frozen metadata. The independent serial latch still receives only the assigned observation's serial.
+
+Discovery's non-null metadata comes from an all-announced-pages Management read over any supported transport.
+Failed paging prefixes never establish names or seed identity/metadata caches. `CompositeDeviceMerger` checks
+all available nonzero descriptor/metadata serials; contradictions use standalone fallback. Merger-created
+objects stage `(Info, AgreedSerial)` with null published metadata. `FindYubiKeys.FinalizeMetadataAsync` clears
+staging and checks eligible cache evidence before descriptor/cache priority or consumed-budget exits.
+It uses the first descriptor result, else the cache, else the existing bounded first-success read. A conflict
+evicts the applicable metadata entry without assignment; successful assignment establishes immediately, even
+with missing optional fields. No ranking, enrichment probe, source flag or second name latch belongs here.
+
+`DeviceNameFormatter` is a pure Rust parser/fixup/name calculation, without a preview branch. Preserve the
+ordinary wire firmware (fallback only if absent) before compatibility resolution. Only Alpha/Beta qualifiers
+override naming; unknown raw types have Final naming behavior. Use numeric versions, not major-zero optimistic
+comparisons. The 4.2.4 USB correction precedes qualification; FIPS/SKY/NFC fixups use the resolved naming version.
+Naming uses low-16 USB bits, including unnamed bits, and supported-NFC tag presence (present-zero counts).
+Corrections never rewrite observed flags/masks or feature gates. Without reported text, non-SKY 5.0.x stays `YubiKey 5`; restored legacy
+display names do not lower the 5.0 support policy. Equality/hash include ordinal reported text, effective NFC
+presence, and ordinary/resolved naming firmware by value, not a derived name or storage-provenance flag.
+
+Known identity limitation: agreed serial evidence from an unselected observation is not handed to the device
+latch or `SnapshotDiff`. A serial-less selected observation can therefore leave an incumbent retained despite
+a different agreed serial elsewhere. This naming feature does not repair that handoff or the grouping bound.
+Tests: `DeviceNameTests`, merger/finder fault-injection tests, publication/feed tests, and Management's narrow
+`ScopedDiscoveryReadOnlyTests.FindAllAsync_DeviceNameAgreesWithInitialObservationAndSurvivesSeparateReadOnlySessions` case.
+
 Snapshot replacement preserves previously returned scalar fields, but `ChallengeResponseTimeout` currently
 aliases an input TLV's memory. Read-only access is not independent ownership or post-clear stability.
 Successful serial-less metadata can remain cached; unchanged scans need not retry it. Identity-cache

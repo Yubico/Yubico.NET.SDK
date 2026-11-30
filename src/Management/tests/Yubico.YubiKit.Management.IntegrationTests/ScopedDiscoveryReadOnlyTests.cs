@@ -57,6 +57,37 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
     public Task InitializeAsync() => Task.CompletedTask;
     public Task DisposeAsync() => Task.CompletedTask;
 
+    [SkippableFact]
+    public async Task FindAllAsync_DeviceNameAgreesWithInitialObservationAndSurvivesSeparateReadOnlySessions()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
+        // One discovery attempt: an unavailable native owner is qualification failure, not a reason to poll.
+        var scanned = await YubiKeyManager.FindAllAsync(cancellationToken: token);
+        Assert.All(scanned, view => Assert.NotNull(view.CachedDeviceInfo));
+        var views = Authorized(scanned);
+        Skip.If(views.Count == 0, "No authorized serial-bearing USB fixture found.");
+
+        foreach (var view in views)
+        {
+            var cached = Assert.IsType<DeviceInfo>(view.CachedDeviceInfo);
+            var establishedName = Assert.IsType<string>(view.DeviceName);
+            Assert.NotEmpty(establishedName);
+            Assert.Equal(cached.DeviceName, establishedName);
+            _output.WriteLine($"Serial {view.SerialNumber}: device=\"{establishedName}\"; initial observation=\"{cached.DeviceName}\"; " +
+                $"reported=\"{cached.ReportedName ?? "<absent>"}\"; firmware={cached.VersionName}.");
+
+            foreach (var type in ConcreteTypes.Where(view.SupportsConnection))
+            {
+                // Each call returns only after disposing its own session and borrowed connection.
+                var live = await AssertLiveReadAsync(view, type, cached, token);
+                Assert.Equal(establishedName, live.DeviceName);
+                Assert.Equal(establishedName, view.DeviceName);
+                AssertMetadataMatches(cached, Assert.IsType<DeviceInfo>(view.CachedDeviceInfo));
+            }
+        }
+    }
+
     [SkippableTheory]
     [InlineData(ConnectionType.SmartCard)]
     [InlineData(ConnectionType.HidFido)]
@@ -181,7 +212,7 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
         return scan;
     }
 
-    internal async Task AssertLiveReadAsync(IYubiKey view, ConnectionType type, DeviceInfo cached, CancellationToken token)
+    internal async Task<DeviceInfo> AssertLiveReadAsync(IYubiKey view, ConnectionType type, DeviceInfo cached, CancellationToken token)
     {
         // The helper returns only after disposing both the borrowed session and its connection.
         // Never scan or connect through a different scoped view while either is held.
@@ -193,7 +224,10 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
         Assert.Equal(view.SerialNumber, live.SerialNumber);
         AssertMetadataMatches(cached, live);
         AssertMetadataMatches(cached, Assert.IsType<DeviceInfo>(view.CachedDeviceInfo));
+        _output.WriteLine($"Serial {view.SerialNumber}, {type}: device=\"{view.DeviceName}\"; Management observation=\"{live.DeviceName}\"; " +
+            $"reported=\"{live.ReportedName ?? "<absent>"}\"; firmware={live.VersionName}.");
         _output.WriteLine($"{type}: cached/live firmware {live.FirmwareVersion}, {live.FormFactor}, USB {live.UsbEnabled}; serial correlation passed.");
+        return live;
     }
 
     private async Task<IConnection> ConnectWithRetryAsync(IYubiKey view, ConnectionType type, CancellationToken token)

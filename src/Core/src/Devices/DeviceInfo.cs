@@ -89,6 +89,7 @@ public readonly record struct DeviceInfo
     ///     is preserved without trimming, normalization, or localization. <see cref="DeviceName"/> prefers
     ///     nonempty reported text for every firmware version, including on manually initialized metadata.
     ///     This property alone does not establish a device name. Escape reported text for its output medium.
+    ///     The physical label is exposed separately by <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.DeviceName"/>.
     /// </remarks>
     public string? ReportedName { get; init; }
     /// <summary>Whether the NFC-restriction field equals 1; false when absent.</summary>
@@ -168,6 +169,8 @@ public readonly record struct DeviceInfo
     ///     to publish <see cref="DeviceUpdated"/> only when metadata actually changed.
     ///     Equality and hashing read the current timeout bytes; keep their backing storage unchanged while
     ///     comparing values or using a value as a hash-collection key.
+    ///     Naming equality uses effective supported-NFC presence and ordinary/resolved naming firmware by value,
+    ///     rather than raw provenance storage, a derived name, or a physical object's established label.
     /// </remarks>
     public bool Equals(DeviceInfo other) =>
         IsSky == other.IsSky &&

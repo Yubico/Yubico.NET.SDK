@@ -44,6 +44,8 @@ class WriterPatchTests(unittest.TestCase):
             base = Path(tmp) / "base"
             base.mkdir()
             git(base, "init", "-q")
+            git(base, "config", "maintenance.auto", "false")
+            git(base, "config", "gc.auto", "0")
             git(base, "config", "user.name", "Patch fixture")
             git(base, "config", "user.email", "fixture@example.invalid")
             git(base, "config", "core.fileMode", "true")

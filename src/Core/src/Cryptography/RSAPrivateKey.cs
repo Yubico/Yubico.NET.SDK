@@ -22,9 +22,9 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// <remarks>
 /// This class encapsulates the parameters specific to RSA private keys 
 /// and provides factory methods for creating instances from RSA parameters
-/// or DER-encoded data. Construction selects catalog metadata from twice the DP storage width before
-/// checking selected RSA algebraic relations. A shorter CRT exponent can therefore fail size admission
-/// before consistency checking; these checks are not a complete RSA key-validation procedure.
+/// or DER-encoded data. Construction selects catalog metadata from the modulus byte width, ignoring
+/// leading zero bytes, before checking selected RSA algebraic relations. CRT component storage widths
+/// do not determine the key size; these checks are not a complete RSA key-validation procedure.
 /// </remarks>
 public sealed class RSAPrivateKey : PrivateKey
 {
@@ -61,7 +61,7 @@ public sealed class RSAPrivateKey : PrivateKey
         RSAParameters parameters,
         Action<RSAParameters>? parametersCopied = null)
     {
-        var keyLengthBits = parameters.DP?.Length * 8 * 2 ?? 0;
+        var keyLengthBits = AsnUtilities.TrimLeadingZeroes(parameters.Modulus.AsSpan()).Length * 8;
 
         KeyInfo = CryptographicDefinitions.Keys.GetByRsaLength(keyLengthBits); // cheap gate first: unsupported sizes never reach arithmetic
         PrivateKeyConsistency.ThrowIfInconsistent(parameters);

@@ -155,4 +155,4 @@ Before completing:
 
 ## Reference
 
-See `docs/COMMIT_GUIDELINES.md` for full guidelines.
+See `docs/COMMIT_GUIDELINES.md` for full guidelines. For the message body, use `write-for-people` (`.claude/skills/docs-write-for-people/SKILL.md`).

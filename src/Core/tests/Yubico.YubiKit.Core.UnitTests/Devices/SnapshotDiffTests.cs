@@ -18,6 +18,7 @@ using Yubico.YubiKit.Core.UnitTests.Infrastructure;
 
 namespace Yubico.YubiKit.Core.UnitTests.Devices;
 
+[Collection(DiscoveryWorkerAdmissionCollection.Name)]
 public class SnapshotDiffTests
 {
     [Fact]
@@ -230,18 +231,41 @@ public class SnapshotDiffTests
     }
 
     [Fact]
-    public void Apply_SiblingArrivalAndRemovalWithTierFlip_RetainsIncumbentAndCorrelatedRemoval()
+    public async Task Apply_SiblingArrivalAndRemovalWithTierFlip_RetainsIncumbentAndCorrelatedRemoval()
     {
-        var first = Assert.Single(CompositeDeviceMerger.Merge(Interfaces("a", null)));
-        var current = SnapshotDiff.Apply([], [first], 1).Next;
-        var (both, arrivals) = SnapshotDiff.Apply(current,
-            CompositeDeviceMerger.Merge([.. Interfaces("a", 103), .. Interfaces("b", 125)]), 2);
-        var sibling = Assert.IsType<DeviceAdded>(Assert.Single(arrivals)).Device;
-        Assert.Equal("ykphysical:125", sibling.DeviceId);
-        var (alone, removals) = SnapshotDiff.Apply(both, CompositeDeviceMerger.Merge(Interfaces("a", null)), 3);
-        Assert.Same(sibling, Assert.IsType<DeviceRemoved>(Assert.Single(removals)).Device);
-        Assert.Same(first, Assert.Single(alone).Value);
-        Assert.Same(first, Assert.IsType<DeviceRemoved>(Assert.Single(SnapshotDiff.Apply(alone, [], 4).Changes)).Device);
+        var token = TestContext.Current.CancellationToken;
+        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(token);
+        var rig = new FindYubiKeysScopeTests.ScopeRig { IncludeSecondKey = true };
+        var finder = rig.CreateFinder(ConnectionType.All);
+        var bothPcsc = rig.Pcsc.Devices;
+        var bothHid = rig.Hid.Devices;
+        var onlyPcsc = bothPcsc.Take(1).ToList();
+        var onlyHid = bothHid.Take(2).ToList();
+        rig.Pcsc.Devices = onlyPcsc;
+        rig.Hid.Devices = onlyHid;
+        try
+        {
+            var first = Assert.Single(await finder.FindAllAsync(ConnectionType.All, token));
+            Assert.NotNull(first.CachedDeviceInfo);
+            var current = SnapshotDiff.Apply([], [first], 1).Next;
+            rig.Pcsc.Devices = bothPcsc;
+            rig.Hid.Devices = bothHid;
+            var observed = await finder.FindAllAsync(ConnectionType.All, token);
+            Assert.All(observed, device => Assert.NotNull(device.CachedDeviceInfo));
+            var (both, arrivals) = SnapshotDiff.Apply(current, observed, 2);
+            var sibling = Assert.IsType<DeviceAdded>(Assert.Single(arrivals)).Device;
+            Assert.Equal("ykphysical:222", sibling.DeviceId);
+            rig.Pcsc.Devices = onlyPcsc;
+            rig.Hid.Devices = onlyHid;
+            var (alone, removals) = SnapshotDiff.Apply(both, await finder.FindAllAsync(ConnectionType.All, token), 3);
+            Assert.Same(sibling, Assert.IsType<DeviceRemoved>(Assert.Single(removals)).Device);
+            Assert.Same(first, Assert.Single(alone).Value);
+            Assert.Same(first, Assert.IsType<DeviceRemoved>(Assert.Single(SnapshotDiff.Apply(alone, [], 4).Changes)).Device);
+        }
+        finally
+        {
+            finder.RetireReadScope();
+        }
     }
 
     [Fact]
@@ -260,13 +284,6 @@ public class SnapshotDiffTests
     private static YubiKeyDevice Published(string id, string tag, DeviceInfo? metadata) =>
         new(id, new FakeSlot($"pcsc:{tag}", ConnectionType.SmartCard),
             new FakeSlot($"hid:{tag}", ConnectionType.HidFido), null, metadata);
-
-    private static DeviceInterfaceDescriptor[] Interfaces(string tag, int? serial) =>
-    [
-        new(new FakeSlot($"pcsc:{tag}", ConnectionType.SmartCard), ConnectionType.SmartCard, true, 0x0407, serial, null),
-        new(new FakeSlot($"hid-fido:{tag}", ConnectionType.HidFido), ConnectionType.HidFido, true, 0x0407, serial, null),
-        new(new FakeSlot($"hid-otp:{tag}", ConnectionType.HidOtp), ConnectionType.HidOtp, true, 0x0407, serial, null)
-    ];
 
     private sealed class FakeSlot(string id, ConnectionType type) : IYubiKeyConnectionSlot
     {

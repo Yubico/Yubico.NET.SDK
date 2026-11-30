@@ -12,8 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System.Buffers.Binary;
 using Xunit.Sdk;
+using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
+using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
+using Yubico.YubiKit.Core.Transports.Hid;
+using Yubico.YubiKit.Core.Transports.SmartCard;
+using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Core.IntegrationTests.Devices;
 
@@ -21,10 +27,11 @@ namespace Yubico.YubiKit.Core.IntegrationTests.Devices;
 public class CompositeDiscoveryRetentionTests
 {
     [Fact]
-    public void MetadataExpectation_LaterSerialEvidenceRegroupsStandaloneMembers_RetainsOnlyUnchangedGroups()
+    public async Task MetadataExpectation_LaterSerialEvidenceRegroupsStandaloneMembers_RetainsOnlyUnchangedGroups()
     {
+        using var finder = new RetentionFinder(103, 125);
         var stable = Published("stable", "hid:stable", ConnectionType.HidFido, 303);
-        var first = SnapshotDiff.Apply([], [.. CompositeDeviceMerger.Merge([.. KeyInterfaces("a", null), .. KeyInterfaces("b", null)]), stable], 1).Next;
+        var first = SnapshotDiff.Apply([], [.. await finder.ScanAsync(), stable], 1).Next;
         var initial = first.Values.ToList();
         Assert.Equal(7, initial.Count);
         Assert.All(initial.Where(device => !ReferenceEquals(device, stable)), device =>
@@ -33,7 +40,10 @@ public class CompositeDiscoveryRetentionTests
             Assert.Null(device.CachedDeviceInfo);
         });
 
-        var next = SnapshotDiff.Apply(first, [.. CompositeDeviceMerger.Merge([.. KeyInterfaces("a", 103), .. KeyInterfaces("b", 125)]),
+        finder.HasSerialEvidence = true;
+        var observed = await finder.ScanAsync();
+        Assert.All(observed, device => Assert.Null(Assert.IsType<YubiKeyDevice>(device).PendingDiscoveryEvidence.Info));
+        var next = SnapshotDiff.Apply(first, [.. observed,
             Published("stable-new-evidence", "hid:stable", ConnectionType.HidFido, 303)], 2).Next;
         var current = next.Values.ToList();
         Assert.Equal(3, current.Count);
@@ -125,17 +135,6 @@ public class CompositeDiscoveryRetentionTests
             CompositeDiscoveryIntegrationTests.AssertMetadataReadyAndStableGroupsRetained(initial, current));
     }
 
-    private static DeviceInterfaceDescriptor[] KeyInterfaces(string tag, int? serial) =>
-    [
-        Usb($"pcsc:{tag}", ConnectionType.SmartCard, serial),
-        Usb($"hid-fido:{tag}", ConnectionType.HidFido, serial),
-        Usb($"hid-otp:{tag}", ConnectionType.HidOtp, serial)
-    ];
-
-    private static DeviceInterfaceDescriptor Usb(string id, ConnectionType type, int? serial) =>
-        new(new Slot(id, type), type, IsUsb: true, Pid: 0x0407, serial,
-            serial is not null ? Metadata(serial) : null);
-
     private static DeviceInfo Metadata(int? serial) =>
         DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 8, 0)) with { SerialNumber = serial };
 
@@ -150,5 +149,113 @@ public class CompositeDiscoveryRetentionTests
     {
         public string InterfaceId => id;
         public ConnectionType ConnectionType => type;
+    }
+
+    // Enumerators and wire connections are fake; merging, all-pages parsing, captured-epoch finalization
+    // and publication remain production code. In particular, never publish the merger's staged objects.
+    private sealed class RetentionFinder : IFindPcscDevices, IFindHidInterfaces, IDisposable
+    {
+        private readonly string _prefix = $"retention:{Guid.NewGuid():N}:";
+        private readonly FindYubiKeys _finder;
+        private readonly int _firstSerial;
+        private readonly int _secondSerial;
+
+        internal RetentionFinder(int firstSerial, int secondSerial)
+        {
+            _firstSerial = firstSerial;
+            _secondSerial = secondSerial;
+            _finder = new FindYubiKeys(this, this, CreateSlot, topologyResolver: NullDeviceTopologyResolver.Instance);
+        }
+
+        internal bool HasSerialEvidence { get; set; }
+        internal Task<IReadOnlyList<IYubiKey>> ScanAsync() => _finder.FindAllAsync();
+        public void Dispose() => _finder.RetireReadScope();
+
+        Task<IReadOnlyList<IPcscDevice>> IFindPcscDevices.FindAllAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IPcscDevice>>([
+                new PcscInput("Yubico YubiKey OTP+FIDO+CCID", "a"),
+                new PcscInput("Yubico YubiKey OTP+FIDO+CCID 01", "b")]);
+
+        Task<IReadOnlyList<IHidInterface>> IFindHidInterfaces.FindAllAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<IHidInterface>>([
+                new HidInput("a", HidInterfaceType.Fido), new HidInput("a", HidInterfaceType.Otp),
+                new HidInput("b", HidInterfaceType.Fido), new HidInput("b", HidInterfaceType.Otp)]);
+
+        private IYubiKeyConnectionSlot CreateSlot(IDevice device)
+        {
+            var (tag, connection) = device switch
+            {
+                PcscInput pcsc => (pcsc.Tag, ConnectionType.SmartCard),
+                HidInput hid => (hid.Tag, hid.InterfaceType == HidInterfaceType.Fido ? ConnectionType.HidFido : ConnectionType.HidOtp),
+                _ => throw new InvalidOperationException("Only synthetic interfaces are permitted.")
+            };
+            return new ReadingSlot($"{_prefix}{connection}:{tag}", connection,
+                () => HasSerialEvidence ? tag == "a" ? _firstSerial : _secondSerial : null);
+        }
+    }
+
+    private sealed class PcscInput(string name, string tag) : IPcscDevice
+    {
+        internal string Tag => tag;
+        public string ReaderName => name;
+        public AnswerToReset? Atr => null;
+        public PscsConnectionKind Kind => PscsConnectionKind.Usb;
+    }
+
+    private sealed class HidInput(string tag, HidInterfaceType type) : IHidInterface
+    {
+        internal string Tag => tag;
+        public string ReaderName => $"{type}:{tag}";
+        public HidDescriptorInfo DescriptorInfo { get; } = new() { VendorId = 0x1050, ProductId = 0x0407 };
+        public HidInterfaceType InterfaceType => type;
+        public IHidConnection ConnectToFeatureReports() => throw new InvalidOperationException("No native access in this fixture.");
+        public IHidConnection ConnectToIOReports() => throw new InvalidOperationException("No native access in this fixture.");
+    }
+
+    private sealed class ReadingSlot(string id, ConnectionType type, Func<int?> readSerial)
+        : IYubiKeyConnectionSlot, IDiscoveryConnectionProvider
+    {
+        public string InterfaceId => id;
+        public ConnectionType ConnectionType => type;
+        public Task<IConnection> OpenRawConnectionAsync(ConnectionType connectionType, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return readSerial() is { } serial
+                ? Task.FromResult<IConnection>(new MetadataConnection(serial))
+                : Task.FromException<IConnection>(new IOException("Scripted unavailable identity/metadata."));
+        }
+        public Task<IConnection> ConnectForDiscoveryAsync(ConnectionType connectionType, CancellationToken cancellationToken) =>
+            OpenRawConnectionAsync(connectionType, cancellationToken);
+    }
+
+    // ProtocolDeviceInfo dispatches on the returned connection type: even the synthetic HID slots
+    // use this SELECT + Management response, not real native HID or PC/SC connections.
+    private sealed class MetadataConnection : ISmartCardConnection
+    {
+        private readonly byte[] _response;
+
+        internal MetadataConnection(int serial)
+        {
+            Span<byte> bytes = stackalloc byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(bytes, serial);
+            var encoded = TlvHelper.EncodeAndDisposeList(new Tlv(0x05, [5, 8, 0]), new Tlv(0x02, bytes));
+            _response = [(byte)encoded.Length, .. encoded.Span, 0x90, 0];
+        }
+
+        public ConnectionType Type => ConnectionType.SmartCard;
+        public Transport Transport => Transport.Usb;
+        public bool SupportsExtendedApdu() => false;
+        public IDisposable BeginTransaction(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ReadOnlyMemory<byte>> TransmitAndReceiveAsync(ReadOnlyMemory<byte> command, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (command.Span[1] == 0xA4)
+                return Task.FromResult<ReadOnlyMemory<byte>>(new byte[] { 0x90, 0 });
+            Assert.Equal(0x1D, command.Span[1]);
+            Assert.Equal(0, command.Span[2]);
+            return Task.FromResult<ReadOnlyMemory<byte>>(_response);
+        }
+        public void Dispose() { }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

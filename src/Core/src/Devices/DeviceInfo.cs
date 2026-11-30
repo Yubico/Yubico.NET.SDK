@@ -45,6 +45,7 @@ public readonly record struct DeviceInfo
     private const int TAG_NFC_RESTRICTED = 0x17;
     private const int TAG_RESET_BLOCKED = 0x18;
     private const int TAG_VERSION_QUALIFIER = 0x19;
+    private const int TAG_NAME = 0x1B;
     private const int TAG_FPS_VERSION = 0x20;
     private const int TAG_STM_VERSION = 0x21;
 
@@ -81,6 +82,14 @@ public readonly record struct DeviceInfo
     public required bool HasPinComplexity { get; init; }
     /// <summary>The UTF-8 part number, or null when absent, empty, or invalid UTF-8.</summary>
     public required string? PartNumber { get; init; }
+    /// <summary>Gets or initializes the device-reported product name, or null when unavailable.</summary>
+    /// <remarks>
+    ///     <see cref="CreateFromTlvs"/> decodes tag 0x1B as strict UTF-8. An absent, empty, or invalid
+    ///     UTF-8 value produces null without rejecting otherwise valid device information. Valid text
+    ///     is preserved without trimming, normalization, or localization. This property alone does not
+    ///     establish a device name. Escape reported text for its output medium.
+    /// </remarks>
+    public string? ReportedName { get; init; }
     /// <summary>Whether the NFC-restriction field equals 1; false when absent.</summary>
     public required bool IsNfcRestricted { get; init; }
     /// <summary>The CCID inactivity timeout in seconds, decoded from two big-endian bytes; zero when absent.</summary>
@@ -134,6 +143,7 @@ public readonly record struct DeviceInfo
         FipsApproved == other.FipsApproved &&
         HasPinComplexity == other.HasPinComplexity &&
         PartNumber == other.PartNumber &&
+        string.Equals(ReportedName, other.ReportedName, StringComparison.Ordinal) &&
         IsNfcRestricted == other.IsNfcRestricted &&
         AutoEjectTimeout == other.AutoEjectTimeout &&
         ChallengeResponseTimeout.Span.SequenceEqual(other.ChallengeResponseTimeout.Span) &&
@@ -162,6 +172,7 @@ public readonly record struct DeviceInfo
         hash.Add(FipsApproved);
         hash.Add(HasPinComplexity);
         hash.Add(PartNumber);
+        hash.Add(ReportedName, StringComparer.Ordinal);
         hash.Add(IsNfcRestricted);
         hash.Add(AutoEjectTimeout);
         hash.AddBytes(ChallengeResponseTimeout.Span);
@@ -212,7 +223,11 @@ public readonly record struct DeviceInfo
 
         string? partNumber = null;
         if (tlvDict.TryGetSpan(TAG_PART_NUMBER, out var partNumberBytes))
-            partNumber = GetPartNumber(partNumberBytes);
+            partNumber = GetUtf8String(partNumberBytes);
+
+        string? reportedName = null;
+        if (tlvDict.TryGetSpan(TAG_NAME, out var reportedNameBytes))
+            reportedName = GetUtf8String(reportedNameBytes);
 
         var autoEjectBytes = ReadFixedField(tlvDict, TAG_AUTO_EJECT_TIMEOUT, 2);
         var autoEjectTimeout = autoEjectBytes.IsEmpty ? (ushort)0 : BinaryPrimitives.ReadUInt16BigEndian(autoEjectBytes.Span);
@@ -243,6 +258,7 @@ public readonly record struct DeviceInfo
             FipsApproved = fipsApprovedCapabilities,
             HasPinComplexity = hasPinComplexity,
             PartNumber = partNumber,
+            ReportedName = reportedName,
             IsNfcRestricted = isNfcRestricted,
             AutoEjectTimeout = autoEjectTimeout,
             ChallengeResponseTimeout = challengeResponseTimeout,
@@ -369,19 +385,19 @@ public readonly record struct DeviceInfo
         return iteration;
     }
 
-    private static string? GetPartNumber(ReadOnlySpan<byte> valueSpan)
+    private static string? GetUtf8String(ReadOnlySpan<byte> valueSpan)
     {
         if (valueSpan.Length == 0) return null;
         try
         {
             // .NET defaults to decode without error detection, this is to detect an error in the decoding when
-            // invalid bytes are found and allows us to return null, similar to the other Yubikey SDK's
+            // invalid bytes are found and allows us to return null, similar to the other YubiKey SDKs.
             var encoding = new UTF8Encoding(false, true);
             return encoding.GetString(valueSpan);
         }
         catch (DecoderFallbackException)
         {
-            // Handle similar to other SDK's by setting the unparseable part number to null
+            // Treat invalid optional text as absent, as the other SDKs do.
             return null;
         }
     }

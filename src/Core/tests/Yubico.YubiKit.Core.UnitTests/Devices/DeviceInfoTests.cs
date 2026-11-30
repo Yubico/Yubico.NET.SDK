@@ -1,3 +1,4 @@
+using System.Text;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Utilities;
 
@@ -5,6 +6,61 @@ namespace Yubico.YubiKit.Core.UnitTests.Devices;
 
 public class DeviceInfoTests
 {
+    [Theory]
+    [InlineData("Key")]
+    [InlineData("Ключ 😀")]
+    [InlineData("  [Custom] e\u0301  ")]
+    [InlineData("Key\0Name")]
+    public void CreateFromTlvs_ReportedName_PreservesUtf8Text(string name)
+    {
+        using var tlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, Encoding.UTF8.GetBytes(name)));
+
+        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+
+        Assert.Equal(name, info.ReportedName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("C328")]
+    [InlineData("C0AF")]
+    [InlineData("EDA080")]
+    [InlineData("F09F98")]
+    [InlineData("80")]
+    public void CreateFromTlvs_EmptyOrInvalidReportedName_ReturnsNullWithoutLosingMetadata(string hex)
+    {
+        using var tlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, Convert.FromHexString(hex)));
+
+        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+
+        Assert.Null(info.ReportedName);
+        Assert.Equal(0x01020304, info.SerialNumber);
+        Assert.Equal(new FirmwareVersion(5, 7, 2), info.FirmwareVersion);
+    }
+
+    [Fact]
+    public void CreateFromTlvs_AbsentReportedName_ReturnsNull()
+    {
+        using var tlvs = CreateRequiredDeviceInfoTlvs();
+
+        Assert.Null(DeviceInfo.CreateFromTlvs(tlvs, null).ReportedName);
+    }
+
+    [Fact]
+    public void Equals_ReportedName_ComparesOrdinalTextAndHashesEqualReparses()
+    {
+        using var firstTlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, "Key"u8));
+        using var secondTlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, "Key"u8));
+        var first = DeviceInfo.CreateFromTlvs(firstTlvs, null);
+        var second = DeviceInfo.CreateFromTlvs(secondTlvs, null);
+
+        Assert.Equal(first, second);
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+        Assert.NotEqual(first, first with { ReportedName = "key" });
+        Assert.NotEqual(first, first with { ReportedName = null });
+        Assert.NotEqual(first with { ReportedName = "é" }, first with { ReportedName = "e\u0301" });
+    }
+
     [Fact]
     public void CreateFromTlvs_RequiredTlvs_ParsesDeviceMetadata()
     {

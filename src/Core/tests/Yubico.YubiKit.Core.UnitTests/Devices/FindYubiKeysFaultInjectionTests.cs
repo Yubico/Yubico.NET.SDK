@@ -98,6 +98,159 @@ public class FindYubiKeysFaultInjectionTests
     private const string TripleOtpB = "hidB-otp3";
 
     [Fact]
+    public async Task FindAllAsync_LaterPageIdentityFailures_DoNotCacheOrPublishPrefixEvidence()
+    {
+        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
+        var (find, factory, _, _) = CreateTwoDualKeyRig();
+        string[] interfaces = [ReaderA, OtpA, ReaderB, OtpB];
+        foreach (var name in interfaces)
+            factory.PageReads(name, serial: 111, failFinalPage: true);
+
+        var failed = await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken);
+
+        Assert.Equal(4, failed.Count);
+        Assert.All(failed, device =>
+        {
+            Assert.Null(device.SerialNumber);
+            Assert.Null(device.CachedDeviceInfo);
+        });
+        Assert.Equal(12, factory.TotalConnectCalls);
+        Assert.All(factory.PagedConnections, AssertAllPagesRequested);
+
+        foreach (var name in interfaces)
+            factory.PageReads(name, serial: name is ReaderA or OtpA ? 333 : 444, failFinalPage: false);
+
+        var recovered = await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, recovered.Count);
+        Assert.Contains(recovered, device => device.SerialNumber == 333 && device.CachedDeviceInfo?.ReportedName == "Paged Key");
+        Assert.Contains(recovered, device => device.SerialNumber == 444 && device.CachedDeviceInfo?.ReportedName == "Paged Key");
+        Assert.All(interfaces, name => Assert.Equal(4, factory.ConnectCalls(name)));
+        ((IMonitoredDiscovery)find).Retire();
+    }
+
+    [Fact]
+    public async Task FindAllAsync_LaterPageMetadataFailure_DoesNotCacheOrPublishPrefixEvidence()
+    {
+        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
+        const string path = "paged-metadata-fido";
+        var factory = new ScriptedIdentityFactory();
+        factory.PageReads(path, serial: 111, failFinalPage: true);
+        var find = new FindYubiKeys(new MutableFindPcscDevices(),
+            new MutableFindHidInterfaces { Devices = [new FakeHidInterface(0x0120, HidInterfaceType.Fido, path)] },
+            factory.Create);
+
+        var failed = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
+
+        Assert.Null(failed.SerialNumber);
+        Assert.Null(failed.CachedDeviceInfo);
+        Assert.Equal(1, factory.ConnectCalls(path));
+        Assert.All(factory.PagedConnections, AssertAllPagesRequested);
+        factory.PageReads(path, serial: 222, failFinalPage: false);
+
+        var recovered = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
+
+        Assert.Equal(222, recovered.SerialNumber);
+        Assert.Equal("Paged Key", recovered.CachedDeviceInfo?.ReportedName);
+        Assert.Equal(2, factory.ConnectCalls(path));
+        ((IMonitoredDiscovery)find).Retire();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FindAllAsync_MetadataStopsAtFirstFullSuccess_WithoutSplicingFailedPrefix(bool failFirst)
+    {
+        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
+        var factory = new ScriptedIdentityFactory();
+        factory.PageReads(TripleReaderA, serial: 111, failFinalPage: failFirst);
+        factory.PageReads(TripleOtpA, serial: 222, failFinalPage: false);
+        factory.PageReads(TripleFidoA, serial: 333, failFinalPage: false);
+        var find = new FindYubiKeys(
+            new MutableFindPcscDevices { Devices = [new FakePcscDevice(TripleReaderA)] },
+            new MutableFindHidInterfaces
+            {
+                Devices = [new FakeHidInterface(0x0407, HidInterfaceType.Otp, TripleOtpA),
+                    new FakeHidInterface(0x0407, HidInterfaceType.Fido, TripleFidoA)]
+            }, factory.Create);
+
+        var device = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
+
+        Assert.Equal(Triple, device.AvailableConnections);
+        Assert.Equal(failFirst ? 222 : 111, device.SerialNumber);
+        Assert.Equal("Paged Key", device.CachedDeviceInfo?.ReportedName);
+        Assert.Equal(1, factory.ConnectCalls(TripleReaderA));
+        Assert.Equal(failFirst ? 1 : 0, factory.ConnectCalls(TripleOtpA));
+        Assert.Equal(0, factory.ConnectCalls(TripleFidoA));
+        Assert.All(factory.PagedConnections, AssertAllPagesRequested);
+        ((IMonitoredDiscovery)find).Retire();
+    }
+
+    private static void AssertAllPagesRequested(FakeSmartCardConnection connection) =>
+        Assert.Equal(new byte[] { 0, 1, 2, 3 },
+            connection.TransmittedCommands.Where(command => command.Span[1] == 0x1D).Select(command => command.Span[2]));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FindAllAsync_LaterPageWaitEnds_KeepsOwnershipAndDoesNotCacheLateResult(bool cancel)
+    {
+        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
+        const string path = "held-later-page";
+        var held = new HeldLaterPageConnection();
+        var factory = new ScriptedIdentityFactory { ConnectionFactory = _ => held };
+        var hid = new FakeHidInterface(0x0120, HidInterfaceType.Fido, path);
+        var interfaceId = factory.Create(hid).InterfaceId;
+        var find = new FindYubiKeys(new MutableFindPcscDevices(),
+            new MutableFindHidInterfaces { Devices = [hid] }, factory.Create);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var scan = find.FindAllAsync(ConnectionType.All, cancellation.Token);
+        try
+        {
+            await held.LaterPageEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.False(scan.IsCompleted);
+            if (cancel)
+            {
+                await cancellation.CancelAsync();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scan);
+            }
+            else
+            {
+                var device = Assert.Single(await scan.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+                Assert.Null(device.SerialNumber);
+                Assert.Null(device.CachedDeviceInfo);
+            }
+
+            Assert.False(held.Disposed.Task.IsCompleted);
+            Assert.Throws<UnrecoveredConnectionException>(() => DeviceConnectionRegistry.IsDiscoveryAvailable(interfaceId));
+            var recovery = DeviceConnectionRegistry.WaitForRecoveryForTest(interfaceId);
+            Assert.False(recovery.IsCompleted);
+            Assert.Equal(new byte[] { 0, 1 }, held.RequestedPages);
+            held.CompleteLaterPage.TrySetResult(new byte[] { 0, 0x90, 0x00 });
+            await held.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await recovery.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
+            Assert.True(DeviceConnectionRegistry.IsDiscoveryAvailable(interfaceId));
+
+            // The abandoned operation eventually completed fully, but must not publish or seed a cache.
+            factory.ConnectionFactory = null;
+            factory.PageReads(path, serial: 222, failFinalPage: false);
+            var recovered = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
+            Assert.Equal(222, recovered.SerialNumber);
+            Assert.Equal("Paged Key", recovered.CachedDeviceInfo?.ReportedName);
+            Assert.Equal(2, factory.ConnectCalls(path));
+        }
+        finally
+        {
+            ((IMonitoredDiscovery)find).Retire();
+            held.CompleteLaterPage.TrySetResult(new byte[] { 0, 0x90, 0x00 });
+            // Drain the detached fake connection even after runner cancellation; never release its lease early.
+            _ = await Record.ExceptionAsync(() => scan.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
+            await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task FindAllAsync_ScriptedIdentityFailure_DeducedIntoAnchoredKey_AndRereadOnNextScan_Pin()
     {
         // Pigeonhole deduction attributes the failed-read interface on scan 1 because it uniquely fills
@@ -776,6 +929,42 @@ public class FindYubiKeysFaultInjectionTests
         Gated
     }
 
+    private sealed class HeldLaterPageConnection : ISmartCardConnection
+    {
+        public ConnectionType Type => ConnectionType.SmartCard;
+        public Transport Transport => Transport.Usb;
+        public List<byte> RequestedPages { get; } = [];
+        public TaskCompletionSource LaterPageEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<ReadOnlyMemory<byte>> CompleteLaterPage { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool SupportsExtendedApdu() => true;
+        public IDisposable BeginTransaction(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<ReadOnlyMemory<byte>> TransmitAndReceiveAsync(ReadOnlyMemory<byte> command, CancellationToken cancellationToken = default)
+        {
+            if (command.Span[1] == 0xA4)
+                return Task.FromResult<ReadOnlyMemory<byte>>(new byte[] { 0x90, 0x00 });
+            RequestedPages.Add(command.Span[2]);
+            if (command.Span[2] == 0)
+            {
+                var fields = TlvHelper.EncodeAndDisposeList(new Tlv(0x05, [5, 7, 0]),
+                    new Tlv(0x02, [0, 0, 0, 111]), new Tlv(0x1B, "Prefix"u8), new Tlv(0x10, [1]));
+                byte[] response = [(byte)fields.Length, .. fields.Span, 0x90, 0x00];
+                return Task.FromResult<ReadOnlyMemory<byte>>(response);
+            }
+            LaterPageEntered.TrySetResult();
+            // Model a dispatched native transmit: caller wait cancellation cannot finish or dispose it.
+            return CompleteLaterPage.Task;
+        }
+
+        public void Dispose() => Disposed.TrySetResult();
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+
     /// <summary>
     ///     Creates scripted per-interface slots whose discovery connects follow a
     ///     per-interface script keyed by the underlying device name. DeviceIds carry a per-factory prefix so
@@ -787,6 +976,9 @@ public class FindYubiKeysFaultInjectionTests
         private readonly string _prefix = $"test-fi:{Guid.NewGuid():N}";
         private readonly ConcurrentDictionary<string, (ReadOutcome Outcome, int Serial)> _scripts = new();
         private readonly ConcurrentDictionary<string, int> _connectCalls = new();
+        private readonly ConcurrentDictionary<string, (int Serial, bool FailFinalPage)> _pagedReads = new();
+        public ConcurrentBag<FakeSmartCardConnection> PagedConnections { get; } = [];
+        public Func<string, IConnection>? ConnectionFactory { get; set; }
         private readonly ConcurrentBag<TaskCompletionSource<IConnection>> _blocked = [];
         private readonly ConcurrentQueue<(int Serial, TaskCompletionSource<IConnection> Pending)> _gated = new();
         private volatile bool _failAllBlocked;
@@ -795,6 +987,9 @@ public class FindYubiKeysFaultInjectionTests
         public int TotalConnectCalls => _connectCalls.Values.Sum();
 
         public int ConnectCalls(string name) => _connectCalls.GetValueOrDefault(name);
+
+        public void PageReads(string name, int serial, bool failFinalPage) =>
+            _pagedReads[name] = (serial, failFinalPage);
 
         public void SucceedReads(string name, int serial) => _scripts[name] = (ReadOutcome.Succeed, serial);
 
@@ -834,6 +1029,26 @@ public class FindYubiKeysFaultInjectionTests
         public Task<IConnection> ConnectFor(string name)
         {
             _ = _connectCalls.AddOrUpdate(name, 1, static (_, count) => count + 1);
+
+            if (ConnectionFactory is { } create)
+                return Task.FromResult(create(name));
+
+            if (_pagedReads.TryGetValue(name, out var paged))
+            {
+                var connection = new FakeSmartCardConnection();
+                connection.EnqueueResponse(new byte[] { 0x90, 0x00 });
+                var response = BuildDeviceInfoResponse(paged.Serial);
+                var extra = TlvHelper.EncodeAndDisposeList(new Tlv(0x1B, "Paged Key"u8), new Tlv(0x10, [3]));
+                byte[] firstPage = [(byte)(response[0] + extra.Length), .. response[1..^2], .. extra.Span, 0x90, 0x00];
+                connection.EnqueueResponse(firstPage);
+                connection.EnqueueResponse(new byte[] { 3, 0x70, 1, 0x01, 0x90, 0x00 });
+                connection.EnqueueResponse(new byte[] { 3, 0x71, 1, 0x02, 0x90, 0x00 });
+                connection.EnqueueResponse(paged.FailFinalPage
+                    ? new byte[] { 2, 0x01, 0x90, 0x00 }
+                    : new byte[] { 0, 0x90, 0x00 });
+                PagedConnections.Add(connection);
+                return Task.FromResult<IConnection>(connection);
+            }
 
             if (!_scripts.TryGetValue(name, out var script))
                 throw new InvalidOperationException($"No scripted identity-read outcome for '{name}'.");

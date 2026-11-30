@@ -116,8 +116,9 @@ public class PrivateKeyConsistencyTests
     [InlineData("D")]
     public void Rsa_PerturbedPrivateComponent_IsRejected(string component)
     {
-        using var rsa = RSA.Create(2048);
-        var parameters = rsa.ExportParameters(true);
+        // A fixed short-DP key reproduces the former size-gate failure on every run, rather than
+        // only when random key generation happens to produce a leading zero in the padded DP.
+        var parameters = KnownPrivateKeyVectors.Rsa2048ShortDp();
         var perturbed = component switch
         {
             "DP" => parameters with { DP = AddOne(parameters.DP!) },
@@ -126,7 +127,15 @@ public class PrivateKeyConsistencyTests
             _ => parameters with { D = AddOne(parameters.D!) },
         };
 
-        Assert.Throws<CryptographicException>(() => RSAPrivateKey.CreateFromParameters(perturbed));
+        try
+        {
+            Assert.Throws<CryptographicException>(() => RSAPrivateKey.CreateFromParameters(perturbed));
+        }
+        finally
+        {
+            ClearRsaPrivateParameters(parameters);
+            ClearRsaPrivateParameters(perturbed);
+        }
     }
 
     [Fact]
@@ -198,4 +207,14 @@ public class PrivateKeyConsistencyTests
     private static byte[] AddOne(byte[] value) =>
         (new BigInteger(value, isUnsigned: true, isBigEndian: true) + 1)
         .ToByteArray(isUnsigned: true, isBigEndian: true);
+
+    private static void ClearRsaPrivateParameters(RSAParameters parameters)
+    {
+        CryptographicOperations.ZeroMemory(parameters.D);
+        CryptographicOperations.ZeroMemory(parameters.P);
+        CryptographicOperations.ZeroMemory(parameters.Q);
+        CryptographicOperations.ZeroMemory(parameters.DP);
+        CryptographicOperations.ZeroMemory(parameters.DQ);
+        CryptographicOperations.ZeroMemory(parameters.InverseQ);
+    }
 }

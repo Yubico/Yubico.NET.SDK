@@ -692,6 +692,11 @@ or stored symmetric/25519 width. `KeySizeBits` preserves the corresponding nomin
 for mathematics and `PrivateValueLengthBytes`/`PublicValueLengthBytes` for scalar/seed and public encodings.
 The 25519 field has 255 bits despite its 32-byte storage. Ordinary EC points are uncompressed `04 || X || Y`.
 
+`RSAPrivateKey.CreateFromParameters` determines RSA size from the modulus byte width, ignoring leading
+zero bytes. Short or zero-padded CRT components therefore do not change `KeyInfo` or reject an otherwise
+supported size. The factory still checks component consistency and copies/pads private arrays; it does
+not remove caller-supplied padding from stored parameters or guarantee import by every host provider.
+
 The modeled ordinary curves include NIST P-256/P-384/P-521, secp256k1, and Brainpool P256r1/P384r1/P512r1.
 Host providers need not implement every curve; ASN metadata is not a promise of cryptographic provider support.
 COSE mappings exist only for verified registered representations (Brainpool P256/P384/P512 = 256/258/259).

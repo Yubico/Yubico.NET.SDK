@@ -9,6 +9,7 @@ Yubico.YubiKit.Core.Devices.DeviceChange
 Yubico.YubiKit.Core.Devices.DeviceChange.DeviceChange(Yubico.YubiKit.Core.Devices.DeviceChange! original) -> void
 Yubico.YubiKit.Core.Devices.DeviceChange.Revision.get -> long
 Yubico.YubiKit.Core.Devices.DeviceChange.Revision.init -> void
+Yubico.YubiKit.Core.Devices.DeviceInfo.DeviceName.get -> string?
 Yubico.YubiKit.Core.Devices.DeviceInfo.ReportedName.get -> string?
 Yubico.YubiKit.Core.Devices.DeviceInfo.ReportedName.init -> void
 Yubico.YubiKit.Core.Devices.DeviceRemoved

@@ -86,8 +86,9 @@ public readonly record struct DeviceInfo
     /// <remarks>
     ///     <see cref="CreateFromTlvs"/> decodes tag 0x1B as strict UTF-8. An absent, empty, or invalid
     ///     UTF-8 value produces null without rejecting otherwise valid device information. Valid text
-    ///     is preserved without trimming, normalization, or localization. This property alone does not
-    ///     establish a device name. Escape reported text for its output medium.
+    ///     is preserved without trimming, normalization, or localization. <see cref="DeviceName"/> prefers
+    ///     nonempty reported text for every firmware version, including on manually initialized metadata.
+    ///     This property alone does not establish a device name. Escape reported text for its output medium.
     /// </remarks>
     public string? ReportedName { get; init; }
     /// <summary>Whether the NFC-restriction field equals 1; false when absent.</summary>
@@ -105,7 +106,11 @@ public readonly record struct DeviceInfo
     /// <summary>The reported device-wide configuration flags, or <see cref="DeviceFlags.None"/> when absent.</summary>
     public required DeviceFlags DeviceFlags { get; init; }
     /// <summary>The effective firmware version used for compatibility checks.</summary>
-    /// <remarks>A non-final qualifier supplies this version; otherwise the supplied default or reported firmware is used.</remarks>
+    /// <remarks>
+    ///     A non-final qualifier supplies this version; otherwise the supplied default or reported firmware is used.
+    ///     <see cref="DeviceName"/> resolves its naming version separately, preferring reported firmware and
+    ///     treating only Alpha/Beta qualifiers as overrides. Naming does not change compatibility checks.
+    /// </remarks>
     public required FirmwareVersion FirmwareVersion { get; init; }
     /// <summary>The decoded release qualifier, or a final qualifier with iteration zero for the effective default version.</summary>
     public required VersionQualifier VersionQualifier { get; init; }
@@ -113,6 +118,43 @@ public readonly record struct DeviceInfo
     public FirmwareVersion? FpsVersion { get; init; }
     /// <summary>The reported STM component version, or null when absent or 0.0.0.</summary>
     public FirmwareVersion? StmVersion { get; init; }
+
+    // Wire firmware wins over a supplied fallback for naming, independently of compatibility resolution.
+    internal FirmwareVersion? NamingBaseFirmwareVersion { get; init; }
+    internal bool HasNfcSupportedTag { get; init; }
+    internal bool HasNfcSupportedTransport => HasNfcSupportedTag || NfcSupported != DeviceCapabilities.None;
+
+    /// <summary>
+    ///     Gets the product name calculated for this metadata observation, or null when neither a nonempty
+    ///     reported name nor a naming firmware version is available. This calculation performs no I/O
+    ///     and does not establish a device name.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Nonempty <see cref="ReportedName"/> takes precedence for every firmware version. Otherwise naming
+    ///         uses Rust's generation, supported-application and supported-transport rules, including legacy
+    ///         firmware names, but without a preview designation. Enabled state and NFC restrictions do not
+    ///         determine the product name. Missing optional fields can produce a basic name. The result
+    ///         is never an empty string. Naming legacy metadata does not make that firmware supported.
+    ///     </para>
+    ///     <para>
+    ///         Publicly initialized metadata uses the same calculation; there is no parser-only source
+    ///         eligibility gate. Parsed observations retain their wire firmware and NFC-tag presence.
+    ///         Naming prefers reported firmware over a supplied fallback, and only Alpha/Beta qualifiers
+    ///         replace that version. Other raw qualifier identifiers have Final naming behavior. This
+    ///         can differ from <see cref="FirmwareVersion"/>'s unchanged compatibility policy. For manually
+    ///         initialized values without wire provenance, FirmwareVersion supplies the ordinary naming version.
+    ///         Known Rust parser/fixup corrections are applied locally for naming without changing the
+    ///         observation's reported flags, capability masks, or the SDK's feature-support policy.
+    ///     </para>
+    ///     <para>
+    ///         This result describes this observation, not an already-established device label. It can
+    ///         differ from the device's stable name after refresh. A with-copy retains parsed wire
+    ///         provenance; changing its compatibility FirmwareVersion does not replace that provenance.
+    ///         Treat the result as display text, not identity or a security guarantee, and escape it.
+    ///     </para>
+    /// </remarks>
+    public string? DeviceName => DeviceNameFormatter.Format(this);
 
     /// <summary>The firmware's three-part version for a final release, otherwise the qualifier's formatted version.</summary>
     public string VersionName => VersionQualifier.Type == VersionQualifierType.Final
@@ -138,6 +180,7 @@ public readonly record struct DeviceInfo
         UsbSupported == other.UsbSupported &&
         NfcEnabled == other.NfcEnabled &&
         NfcSupported == other.NfcSupported &&
+        HasNfcSupportedTransport == other.HasNfcSupportedTransport &&
         ResetBlocked == other.ResetBlocked &&
         FipsCapabilities == other.FipsCapabilities &&
         FipsApproved == other.FipsApproved &&
@@ -149,6 +192,8 @@ public readonly record struct DeviceInfo
         ChallengeResponseTimeout.Span.SequenceEqual(other.ChallengeResponseTimeout.Span) &&
         DeviceFlags == other.DeviceFlags &&
         Equals(FirmwareVersion, other.FirmwareVersion) &&
+        Equals(NamingBaseFirmwareVersion ?? FirmwareVersion, other.NamingBaseFirmwareVersion ?? other.FirmwareVersion) &&
+        Equals(DeviceNameFormatter.GetNamingFirmwareVersion(this), DeviceNameFormatter.GetNamingFirmwareVersion(other)) &&
         Equals(VersionQualifier, other.VersionQualifier) &&
         Equals(FpsVersion, other.FpsVersion) &&
         Equals(StmVersion, other.StmVersion);
@@ -167,6 +212,7 @@ public readonly record struct DeviceInfo
         hash.Add(UsbSupported);
         hash.Add(NfcEnabled);
         hash.Add(NfcSupported);
+        hash.Add(HasNfcSupportedTransport);
         hash.Add(ResetBlocked);
         hash.Add(FipsCapabilities);
         hash.Add(FipsApproved);
@@ -178,6 +224,8 @@ public readonly record struct DeviceInfo
         hash.AddBytes(ChallengeResponseTimeout.Span);
         hash.Add(DeviceFlags);
         hash.Add(FirmwareVersion);
+        hash.Add(NamingBaseFirmwareVersion ?? FirmwareVersion);
+        hash.Add(DeviceNameFormatter.GetNamingFirmwareVersion(this));
         hash.Add(VersionQualifier);
         hash.Add(FpsVersion);
         hash.Add(StmVersion);
@@ -189,8 +237,10 @@ public readonly record struct DeviceInfo
     ///     Absent optional fields use false, zero, null, or empty-memory defaults. A supplied firmware version takes precedence
     ///     over tag 0x05, but a present firmware field must still have a valid encoding.
     ///     A qualifier whose type differs from <see cref="VersionQualifierType.Final"/> supplies the effective
-    ///     firmware version, including an unnamed qualifier type. The returned timeout memory borrows its
-    ///     input TLV storage; keep that storage alive and unchanged while using the result.
+    ///     firmware version, including an unnamed qualifier type. Naming separately retains reported firmware
+    ///     (or the fallback only when absent), and whether supported NFC was reported, even with a zero mask.
+    ///     For example, reported 5.7.0 with fallback 5.2.2 has compatibility firmware 5.2.2 but names as 5.7.0.
+    ///     The returned timeout memory borrows its input TLV storage; keep that storage alive and unchanged while using the result.
     /// </remarks>
     /// <param name="tlvs">Decoded device-information fields. Unknown tags are ignored; duplicate tags are rejected.</param>
     /// <param name="defaultVersion">Version used in preference to tag 0x05, or null to use that tag.</param>
@@ -238,6 +288,7 @@ public readonly record struct DeviceInfo
         var stmVersion = ReadComponentVersion(tlvDict, TAG_STM_VERSION);
 
         var reportedVersion = ReadFirmwareVersion(tlvDict, TAG_FIRMWARE_VERSION);
+        var namingBaseFirmwareVersion = reportedVersion ?? defaultVersion;
         defaultVersion ??= reportedVersion ?? throw new BadResponseException($"Missing device info tag 0x{TAG_FIRMWARE_VERSION:X2}.");
         var (firmwareVersion, versionQualifier) = DetermineFirmwareVersion(tlvDict, defaultVersion);
 
@@ -264,6 +315,8 @@ public readonly record struct DeviceInfo
             ChallengeResponseTimeout = challengeResponseTimeout,
             DeviceFlags = deviceFlags,
             FirmwareVersion = firmwareVersion,
+            NamingBaseFirmwareVersion = namingBaseFirmwareVersion,
+            HasNfcSupportedTag = tlvDict.ContainsKey(TAG_NFC_SUPPORTED),
             VersionQualifier = versionQualifier,
             FpsVersion = fpsVersion,
             StmVersion = stmVersion

@@ -11,6 +11,26 @@ namespace Yubico.YubiKit.Core.UnitTests.Devices;
 public class DeviceInfoReaderTests
 {
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ProtocolDeviceInfo_ReadAsync_NamesReportedFirmwareWithFinalOrUnknownQualifier(bool unknownQualifier, bool usbC)
+    {
+        using var fields = DeviceNameTests.ParsedFields([5, 7, 0], [5, 2, 2], unknownQualifier ? 3 : 2, usbC, nfc: usbC);
+        using var connection = new FakeSmartCardConnection();
+        connection.EnqueueResponse(new byte[] { 0x90, 0x00 });
+        var encoded = TlvHelper.EncodeList([.. fields]);
+        byte[] response = [(byte)encoded.Length, .. encoded.Span, 0x90, 0x00];
+        connection.EnqueueResponse(response);
+
+        var info = await ProtocolDeviceInfo.ReadAsync(connection, TestContext.Current.CancellationToken);
+
+        Assert.Equal(usbC ? "YubiKey 5C NFC" : "YubiKey 5A", info.DeviceName);
+        Assert.Equal(new FirmwareVersion(5, unknownQualifier ? 2 : 7, unknownQualifier ? 2 : 0), info.FirmwareVersion);
+    }
+
+    [Theory]
     [InlineData(ConnectionType.SmartCard)]
     [InlineData(ConnectionType.HidFido)]
     [InlineData(ConnectionType.HidOtp)]
@@ -28,6 +48,7 @@ public class DeviceInfoReaderTests
 
         Assert.Equal([0, 1, 2, 3], script.RequestedPages);
         Assert.Equal("Beta YubiKey PQC C NFC", info.ReportedName);
+        Assert.Equal("Beta YubiKey PQC C NFC", info.DeviceName);
         Assert.Equal(new FirmwareVersion(6, 0, 0), info.FirmwareVersion);
         Assert.Equal(VersionQualifierType.Beta, info.VersionQualifier.Type);
         Assert.Equal(42, info.VersionQualifier.Iteration);

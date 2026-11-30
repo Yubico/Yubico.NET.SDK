@@ -6,6 +6,56 @@ namespace Yubico.YubiKit.Core.UnitTests.Devices;
 
 public class DeviceInfoTests
 {
+    [Fact]
+    public void Equals_DifferentOrdinaryBasesWithSameQualifiedVersion_RemainDistinctNamingObservations()
+    {
+        using var modernFields = DeviceNameTests.ParsedFields([5, 7, 0], [5, 8, 0], 0,
+            form: FormFactor.UsbABiometricKeychain, usb: 0x202, nfc: false);
+        using var correctedFields = DeviceNameTests.ParsedFields([4, 2, 4], [5, 8, 0], 0,
+            form: FormFactor.UsbABiometricKeychain, usb: 0x202, nfc: false);
+        var modern = DeviceInfo.CreateFromTlvs(modernFields, null);
+        var corrected = DeviceInfo.CreateFromTlvs(correctedFields, null);
+
+        Assert.Equal(modern.FirmwareVersion, corrected.FirmwareVersion);
+        Assert.Equal(modern.VersionQualifier, corrected.VersionQualifier);
+        Assert.Equal(modern.UsbSupported, corrected.UsbSupported);
+        Assert.NotEqual(modern, corrected);
+        Assert.Equal("YubiKey Bio - FIDO Edition", modern.DeviceName);
+        Assert.Equal("YubiKey Bio - Multi-protocol Edition", corrected.DeviceName);
+        Assert.Equal(2, new HashSet<DeviceInfo> { modern, corrected }.Count);
+    }
+
+    [Fact]
+    public void Equals_SupportedNfcPresence_IsEffectiveRatherThanRawStorageProvenance()
+    {
+        using var absentFields = DeviceNameTests.ParsedFields([5, 7, 0], nfc: false);
+        using var zeroFields = DeviceNameTests.ParsedFields([5, 7, 0]);
+        var absent = DeviceInfo.CreateFromTlvs(absentFields, null);
+        var presentZero = DeviceInfo.CreateFromTlvs(zeroFields, null);
+
+        Assert.NotEqual(absent, presentZero);
+        Assert.Equal("YubiKey 5C", absent.DeviceName);
+        Assert.Equal("YubiKey 5C NFC", presentZero.DeviceName);
+
+        var manualNonzero = absent with { NfcSupported = DeviceCapabilities.Otp };
+        var parsedNonzero = presentZero with { NfcSupported = DeviceCapabilities.Otp };
+        Assert.Equal(parsedNonzero, manualNonzero);
+        Assert.Equal(parsedNonzero.GetHashCode(), manualNonzero.GetHashCode());
+        Assert.Equal(parsedNonzero.DeviceName, manualNonzero.DeviceName);
+    }
+
+    [Fact]
+    public void Equals_OrdinaryBaseComparesByValue_NotByParserProvenanceStorage()
+    {
+        using var fields = DeviceNameTests.ParsedFields([5, 7, 0], nfc: false);
+        var parsed = DeviceInfo.CreateFromTlvs(fields, null);
+        var manual = DeviceNameTests.Create("5.7.0", FormFactor.UsbCKeychain) with { RawFormFactor = 3 };
+
+        Assert.Equal(parsed, manual);
+        Assert.Equal(parsed.GetHashCode(), manual.GetHashCode());
+        Assert.Equal(parsed.DeviceName, manual.DeviceName);
+    }
+
     [Theory]
     [InlineData("Key")]
     [InlineData("Ключ 😀")]

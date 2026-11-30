@@ -47,11 +47,10 @@ namespace Yubico.YubiKit.Ctap2.Cose;
 /// work in progress, with stated expiry 31 August 2026, not production cryptographic authority.
 /// </para>
 /// <para>
-/// Decode dispatches on alg=-65700 before outer kty, then requires nested EC2 carriers and coordinates
-/// no longer than 32 bytes. It does not check nested curve=1 or point validity. Coordinates, including
-/// short/empty values, are left-padded into 04 || X[32] || Y[32] for downstream helpers; that SEC1 layout
-/// is not proof of a valid P-256 point. Direct construction borrows both points and does not enforce
-/// the algorithm marker or point shape; keep supplied storage unchanged during use.
+/// Decode dispatches on alg=-65700 before outer kty, then requires nested EC2 carriers on curve 1 with two
+/// 32-byte coordinates that form a valid P-256 point, and stores each as 04 || X || Y. A valid point is not
+/// provenance. Direct construction borrows both points and does not enforce the algorithm marker or point
+/// shape; keep supplied storage unchanged during use.
 /// </para>
 /// </remarks>
 /// <param name="Algorithm">Seed marker for this profile (ArkgP256SeedKey=-65700); construction does not enforce it.</param>

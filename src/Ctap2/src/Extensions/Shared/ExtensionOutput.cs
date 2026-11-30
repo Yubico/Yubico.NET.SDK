@@ -12,8 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using Microsoft.Extensions.Logging;
 using System.Diagnostics.CodeAnalysis;
 using System.Formats.Cbor;
+using Yubico.YubiKit.Core;
 
 namespace Yubico.YubiKit.Ctap2.Extensions;
 
@@ -226,11 +228,12 @@ public sealed class ExtensionOutput
     }
 
     /// <summary>Decodes the previewSign authentication output from an assertion.</summary>
-    /// <param name="output">The decoded, unverified signature output when present.</param>
-    /// <returns><see langword="true"/> if the extension is present; otherwise, <see langword="false"/>.</returns>
-    /// <exception cref="InvalidOperationException">The extension is present but has the wrong shape or no usable signature.</exception>
-    /// <exception cref="CborContentException">The extension contains invalid CBOR.</exception>
-    /// <exception cref="OverflowException">An extension value's map key is outside the range of a 32-bit signed integer.</exception>
+    /// <param name="output">The decoded, unverified signature output when present and well formed.</param>
+    /// <returns>
+    /// <see langword="true"/> if the extension is present and has a usable signature; <see langword="false"/> if it is
+    /// absent or malformed, including registration-shaped output.
+    /// </returns>
+    /// <remarks>Malformed output is diagnosed with a warning that does not log its contents.</remarks>
     [Experimental("YKEXP001")]
     public bool TryGetPreviewSign([NotNullWhen(true)] out PreviewSignAuthenticationOutput? output)
     {
@@ -240,8 +243,28 @@ public sealed class ExtensionOutput
             return false;
         }
 
-        output = PreviewSignAuthenticationOutput.Decode(data);
-        return true;
+        try
+        {
+            output = PreviewSignAuthenticationOutput.Decode(data);
+            return true;
+        }
+        catch (Exception ex) when (ex is CborContentException or InvalidOperationException or ArgumentException or OverflowException)
+        {
+            LogMalformedPreviewSign();
+            return false;
+        }
+    }
+
+    private static void LogMalformedPreviewSign()
+    {
+        try
+        {
+            YubiKitLogging.CreateLogger<ExtensionOutput>().LogWarning("Malformed previewSign authentication output was ignored.");
+        }
+        catch (Exception)
+        {
+            // Diagnostics are best-effort; a provider must not break the Try contract.
+        }
     }
 
     /// <summary>

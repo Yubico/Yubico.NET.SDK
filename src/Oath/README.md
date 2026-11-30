@@ -272,7 +272,7 @@ session from within a workflow.
   encryption/MAC correctness or live SCP reset. Empty LIST/RESET and protected continuations also depend
   on Core's APDU/SCP profile; passing the synthetic cleanup test is not wire-conformance qualification.
 
-### Migrating reset callers
+### Reuse the session after reset
 
 After `ResetAsync` returns successfully, continue using the same session and connection. Treat `Credential`
 objects read before reset as stale. Only reset a device whose OATH credentials and access key you intend to erase.

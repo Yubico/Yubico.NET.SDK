@@ -107,10 +107,8 @@ user-facing verbs. The application knows the user's intent (why an action is bei
 does not.
 
 CTAP2 operations use the `UserPresenceOperations.Ctap2` group and values such as
-`"Ctap2.MakeCredential"`. Their applet identifier remains `UserPresenceApplications.Fido2`
+`"Ctap2.MakeCredential"`. Their applet identifier is `UserPresenceApplications.Fido2`
 (value `"FIDO2"`): CTAP2 names the operation protocol, while FIDO2 names the user-facing application.
-Applications migrating from an earlier alpha must update comparisons against the former
-`"Fido2.Method"` operation strings; see the `ctap2-semantic-rename` migration-map entry.
 
 | Group | Operation constants |
 |---|---|

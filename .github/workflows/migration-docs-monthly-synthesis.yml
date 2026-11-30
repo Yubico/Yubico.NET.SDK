@@ -41,7 +41,7 @@ jobs:
         run: |
           bash ./scripts/migration/build-migration-context.sh \
             --mode update \
-            --v1-baseline origin/develop \
+            --v1-baseline 731225e0f1747f9d54e621409e24017d14503ba5 \
             --v2-branch origin/yubikit \
             --base-range origin/yubikit~1..HEAD \
             --output-dir .migration-context
@@ -65,7 +65,7 @@ jobs:
           outside="$(git status --porcelain --untracked-files=all | while IFS= read -r line; do
             path="${line#???}"
             case "$path" in
-              docs/migration/v1-to-v2.md|docs/migration/v1-to-v2-map.yml|docs/migration/v1-to-v2-changelog.md|docs/migration/.state.yml|.migration-context/*) ;;
+              docs/migration/v1-to-v2.md|docs/migration/v1-to-v2-map.yml|.migration-context/*) ;;
               *) printf '%s\n' "$path" ;;
             esac
           done)"
@@ -74,6 +74,13 @@ jobs:
             printf '%s\n' "$outside" >&2
             exit 1
           fi
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
+        with:
+          dotnet-version: "10.0.x"
+      - name: Check active documentation
+        run: dotnet toolchain.cs -- docs-qa
 
       - name: Create migration patch
         id: patch
@@ -116,7 +123,7 @@ jobs:
         if: ${{ needs.synthesize.outputs.has_changes == 'true' }}
         shell: bash
         run: |
-          python3 scripts/docs/apply-docs-patch.py migration patches/migration.patch
+          python3 scripts/docs/apply-docs-patch.py migration-synthesis patches/migration.patch
           git diff --cached --check
 
       - name: Create migration synthesis PR
@@ -133,5 +140,3 @@ jobs:
           add-paths: |
             docs/migration/v1-to-v2.md
             docs/migration/v1-to-v2-map.yml
-            docs/migration/v1-to-v2-changelog.md
-            docs/migration/.state.yml

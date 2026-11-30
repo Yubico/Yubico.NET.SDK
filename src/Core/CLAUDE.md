@@ -774,10 +774,9 @@ manager watch creates a producer; monitor watch subscribes to an existing one.
 `YubiKeyManager.WatchAsync(ct)` lazily creates a private monitor per enumeration and disposes it on exit.
 
 `YubiKeyManager.CreateMonitorAsync(ct)` creates a new initialized `YubiKeyMonitor`, the sole
-composition/teardown owner of its change feed, listeners, and sequential scan loop. There is no global manager/cache,
-static Start/Stop/Shutdown, `ScanAsync`, or `forceRescan` alias. Short commands and most applet tests
-use one-shot discovery; tracking consumers explicitly own/share a monitor. Old result filters must be
-applied locally after All discovery where callers need full composite slots. The factory starts listeners
+composition/teardown owner of its change feed, listeners, and sequential scan loop. Short commands and most
+applet tests use independent one-shot discovery; tracking consumers explicitly own/share a monitor. Apply
+result filters locally after All discovery when callers need full composite slots. The factory starts listeners
 first and awaits the loop's own initial scan-and-publication signal, not a separate manual rescan.
 Empty success is ready; initial scan or
 publication failure is propagated and disposes partial ownership. Creation cancellation cancels the wait
@@ -860,9 +859,9 @@ early. The scheduler checks elapsed time after each occurrence so refilled signa
 CTAP2 operation semantics live in `Yubico.YubiKit.Ctap2`; Core's FIDO HID classes, interfaces,
 namespace, and `ConnectionType.HidFido` represent the shared physical transport. Internal
 `IFidoHidProtocol.SendCommandAsync` accepts a CTAPHID command, not a CTAP2 operation code.
-`RawCtapHidSession` replaces `RawFidoHidSession` and preserves application-agnostic CTAPHID framing.
-`ApplicationIds.Fido` replaces `ApplicationIds.Fido2` and selects the shared CTAP1/U2F and CTAP2
-applet; `FidoU2f` remains an explicitly same-AID interoperability alias. Keep the FIDO2 app identity
+`RawCtapHidSession` uses application-agnostic CTAPHID framing.
+`ApplicationIds.Fido` selects the shared CTAP1/U2F and CTAP2 applet; `FidoU2f` is a same-AID
+interoperability alias. Keep the FIDO2 app identity
 in `DeviceCapabilities.Fido2` (`0x200`) and `UserPresenceApplications.Fido2` (`"FIDO2"`), but use
 `UserPresenceOperations.Ctap2` (`"Ctap2.Method"`) for CTAP2 operation contexts.
 

@@ -31,7 +31,8 @@ They intentionally do **not** select an applet during creation, apply applet-ope
 application-specific payloads. Transport and protocol prerequisites still apply; for example, SCP establishment
 enforces its minimum firmware version. Bypassing applet checks does not bypass physical transport safety: raw
 sessions still participate in the one-live-connection-per-physical-key and one-live-session-per-connection
-contracts.
+contracts. Third-party protocol composition can wrap a raw session; Core's protocol factories and
+interfaces are internal.
 
 Readiness has a narrow meaning at this tier. Raw HID creation performs no wire initialization; the
 first exchange initializes lazily, and the inherited raw HID `FirmwareVersion` currently remains
@@ -378,29 +379,11 @@ for either case. These Core-only inventories do not certify other SDK-wide bound
 
 Typed `IFidoHidConnection.ReceiveAsync` and `IOtpHidConnection.ReceiveAsync` return caller-owned
 `Task<byte[]>` results; custom typed implementations must transfer independent arrays. SDK adapters
-copy validated legacy `IHidConnection.GetReport()` results without modifying the provider's storage.
+copy validated `IHidConnection.GetReport()` results without modifying the provider's storage.
 The protocols clear consumed report arrays after use, independently of transport staging and assembly
-cleanup. The OTP status view retains its published backing array. Logical response API types and
-caller-owned request memory are unchanged. Clearing one owner does not erase other copies.
+cleanup. The OTP status view retains its published backing array. Logical responses have separate storage
+and request memory belongs to its caller. Clearing one owner does not erase other copies.
 See [typed HID receive ownership](../MEMORY-MANAGEMENT.md#typed-hid-receive-ownership).
 `ReadOnlyMemory<byte>` alone supplies neither a disposal contract nor permission to cast its backing
 storage writable. A separately cleared copy also leaves the original intact. For SmartCard responses,
 use the explicit `ApduResponse.Clear()` owner API after inspecting status.
-
-## Migration From ProtocolFactory
-
-`ProtocolFactory` and the `IProtocol` family are internal session machinery in v2. Code that previously called
-`ProtocolFactory.Create(connection)` should use the corresponding raw session:
-
-```csharp
-// Before
-using ISmartCardProtocol protocol = ProtocolFactory.Create(connection);
-await protocol.SelectAsync(applicationId, cancellationToken);
-
-// After
-await using RawSmartCardSession raw = await RawSmartCardSession.CreateAsync(connection, cancellationToken);
-await raw.SelectAsync(applicationId, cancellationToken);
-```
-
-Use `RawCtapHidSession` or `RawOtpHidSession` for the corresponding HID logical exchanges. Third-party protocol
-composition should wrap a raw session rather than injecting or implementing Core protocol internals.

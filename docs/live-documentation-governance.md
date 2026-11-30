@@ -10,7 +10,7 @@ not broad generated rewrites.
 | --- | --- | --- | --- | --- |
 | Docs hygiene | Active docs only | `DiscoverActiveDocumentationFiles()` in `toolchain.cs` | `dotnet toolchain.cs -- docs-qa` | Broken links, unbalanced fences, known stale examples |
 | Architecture diagrams | `docs/architecture/**` | `sdk-architecture-map.yml` + Mermaid source blocks | `dotnet toolchain.cs -- docs-architecture` and architecture-docs workflows | Evidence drift, stale rendered images, unmapped diagram boxes |
-| Migration docs | `docs/migration/**` | v1 `develop` vs v2 `yubikit` context | migration-docs workflows | v1-to-v2 API guidance drift |
+| Migration docs | `docs/migration/v1-to-v2.md`, `v1-to-v2-map.yml`, `.state.yml` | pinned v1 `develop` vs current v2 `yubikit` | migration-docs workflows | v1-to-v2 API guidance drift |
 | Inventory | Active docs report | `dotnet toolchain.cs -- docs-list-active` | `dotnet toolchain.cs -- docs-inventory` | Review signals only; never auto-rewrite |
 
 ## Active Docs Boundary
@@ -37,8 +37,10 @@ for later focused PRs.
 ## Rules
 
 - Do not mass-rewrite active docs from an inventory report.
-- Keep semantic update lanes narrow: architecture automation edits `docs/architecture/**`,
-  migration automation edits `docs/migration/**`.
+- Keep semantic update lanes narrow: architecture automation edits `docs/architecture/**`.
+  Migration automation edits the guide and map in place for v1 to current v2 and advances its watermark.
+  A no-impact post-merge run advances only the watermark. Monthly synthesis can edit the guide and map
+  but never the watermark.
 - Generated architecture images must be committed with `images/image-manifest.txt` from the
   same render.
 - Watermarks (`docs/architecture/.state.yml`, `docs/migration/.state.yml`) are lane-owned state,

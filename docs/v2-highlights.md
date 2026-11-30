@@ -2,18 +2,15 @@
 
 Last updated: 2026-09-12
 
-V2 is a ground-up rewrite of the YubiKey .NET SDK. It speaks to YubiKey
-applications v1 never supported, its applet operations are awaitable, you install
-only the pieces you actually use, and it supports Native AOT deployment with
-no .NET runtime required on the machine.
+V2 is a ground-up rewrite of the YubiKey .NET SDK. It adds a WebAuthn client and a
+typed OpenPGP applet API. Applet operations are awaitable, packages are split by applet,
+and the SDK supports Native AOT deployment without a machine-wide .NET runtime.
 
 It also breaks a lot of things on purpose. This page covers both halves —
 what you get, and what it costs you — so you can decide whether v2 is worth
 the migration today.
 
 ## New applet support
-
-Two YubiKey applications the SDK simply didn't speak to before.
 
 ### WebAuthn
 
@@ -31,9 +28,10 @@ boundary, the first-use flow, and current extension/protocol limitations.
 
 ### OpenPGP
 
-`Yubico.YubiKit.OpenPgp` brings OpenPGP support to the .NET SDK for the first
-time. The [OpenPGP guide](../src/OpenPgp/README.md) covers key provisioning, PIN recovery,
-raw signing/decipher/agreement formats, certificates, touch policy and current firmware/implementation limits.
+V1 could select the OpenPGP applet through `YubiKeyApplication.OpenPgp` or its AID for raw commands.
+`Yubico.YubiKit.OpenPgp` adds a typed applet API. The [OpenPGP guide](../src/OpenPgp/README.md)
+covers key provisioning, PIN recovery, raw signing/decipher/agreement formats, certificates, touch policy,
+and firmware and implementation limits.
 
 ## Async applet operations
 
@@ -152,12 +150,12 @@ We're coordinating parity timing across the SDKs before putting a date on it.
 take most credentials as direct parameters, so your application owns those
 flows. Core provides `ICredentialPrompt`, and `WebAuthnClient` uses it with a
 bounded retry loop that defaults to three attempts, but other applets have not
-adopted it generally. Touch notification is no longer part of this gap:
+adopted it generally. Touch notification uses a separate contract:
 `IUserPresencePrompt` is shared by PIV, FIDO2/WebAuthn, OATH, OpenPGP, YubiOTP,
 and YubiHSM Auth through `SessionCreationOptions.UserPresencePrompt`.
 
 [The v1 to v2 comparison](v1-to-v2-comparison.md) has the full inventory of
-what's changed, restored, still open, or deliberately not coming.
+v1 capabilities and their current v2 equivalents and gaps.
 
 ## Where things stand today
 

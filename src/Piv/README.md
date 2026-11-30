@@ -476,18 +476,14 @@ never cast from Core `KeyType` or infer PIV support from catalog representation/
   from 4.2.0 inclusive to 4.3.5 exclusive. This gate does not change import or use of independently
   generated keys. YubiKey 4 FIPS (4.4.x) rejects RSA1024 and PIN policy `Never`.
 
-## Preview API migration
+## Feature queries and key metadata
 
-- `PivSlot` → `Slot` (the numeric key references are unchanged; F9 is Yubico's attestation extension).
-- `PivFeatures` → standalone public `Features`. `session.IsSupported(Features.Metadata)` is optional;
-  operations enforce their own prerequisites. Queries evaluate known firmware compatibility, not authorization
-  or a guarantee that a command will succeed. Compatibility overrides affect these gates, not the physical
-  factory-default management-key algorithm used after reset.
-- `PivAlgorithm` → `Core.Cryptography.KeyType`. `ImportKeyAsync` returns `Task`: the caller already knows
-  `privateKey.KeyType`. Never cast a `KeyType` to a PIV byte. The SDK maps identifiers explicitly.
-- PIV-local model/policy prefixes are removed: for example `PinPolicy`, `TouchPolicy`, `PinMetadata`,
-  `SlotMetadata`, `KeyCreationOptions`, and `DataObjects.AdminData`. Session entrypoints remain `PivSession`
-  and `IPivSession`. CLI key selectors use `--key-type` and key-type result fields are named `KeyType`.
+- `session.IsSupported(Features.Metadata)` is optional; operations enforce their own prerequisites.
+  The query evaluates known firmware compatibility, not authorization or guaranteed command success.
+  Compatibility overrides affect these gates, not the physical factory-default management-key algorithm.
+- Use `Slot` for numeric key references and `Core.Cryptography.KeyType` for key types. F9 is Yubico's
+  attestation extension. `ImportKeyAsync` returns `Task`; read the import's type from `privateKey.KeyType`.
+  The SDK maps PIV identifiers explicitly; never cast a `KeyType` to a wire byte.
 - Management-key operations also use Core `KeyType` (`TripleDes`, `Aes128`, `Aes192`, `Aes256`) and canonical
   key sizes. Symmetric management types cannot be generated/imported as asymmetric slot keys. The session's
   nullable `ManagementKeyType` is null for an unmodeled algorithm; raw management metadata remains inspectable.
@@ -495,10 +491,8 @@ never cast from Core `KeyType` or infer PIV support from catalog representation/
 PIV reads representation-aware catalog fields: RSA/symmetric stored widths from `KeyInfo.KeySizeBytes`, EC
 coordinates from `Curve.CoordinateLengthBytes`, and scalar/seed widths from `PrivateValueLengthBytes`.
 Shared Core support for secp256k1 or Brainpool does not add PIV generation, import, or agreement support.
-- Slot metadata exposes nullable `KeyType`, `RawAlgorithmId`, and complete `RawData`. Unknown identifiers
-  remain readable, while using an unrecognized key algorithm throws `NotSupportedException`.
-- `EnsureSupports` is protected session implementation machinery, no longer a public interface member.
-  Derived sessions retain it; consumers should call operations directly or use `IsSupported` for UI hints.
+Slot metadata exposes nullable `KeyType`, `RawAlgorithmId`, and complete `RawData`. Unknown identifiers remain
+readable. Using an unrecognized key algorithm throws `NotSupportedException`.
 
 The support matrix follows the reviewed [Android PIV source](https://github.com/Yubico/yubikit-android/blob/76b89d35142d9a4937b6b72e5c840e057a280620/piv/src/main/java/com/yubico/yubikit/piv/PivSession.java).
 The reviewed [Python implementation](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py)
@@ -515,7 +509,7 @@ firmware retains Core's permissive compatibility handling.
 
 - Crypto, raw data-object, and temporary-PIN results transfer writable `Memory<byte>` to the caller.
   Clear owned plaintext, shared secrets, and temporary PINs with `CryptographicOperations.ZeroMemory(result.Span)`
-  after use. This replaces read-only result memory from earlier previews. Internal parsers retain mutable
+  after use. Internal parsers retain mutable
   owned buffers until transfer; raw APDU responses are cleared through their owner's `Clear()` method.
   Clearing reaches that response's owned copy, including status bytes, not its constructor source, transport staging,
   earlier chained fragments or SCP/provider intermediates. Each has a separate owner. TLV values alias their owner;

@@ -166,7 +166,7 @@ Valid device response data that the SDK does not yet model must not block users.
 - **APDU pipeline** — `ChainedResponseReceiver` wraps `ApduTransmitter` or `ChainedApduTransmitter`, using `ApduFormatterShort`/`ApduFormatterExtended`. Keep complete-command ceilings, short data-chunk sizes, response ownership and recovery/profile limits distinct; see Core's guide.
 - **Application sessions** — `ApplicationSession` base; the non-generic `ManagementSession` accepts supported SmartCard, FIDO HID or OTP HID connections through its `IConnection` factory parameter.
 - **User interaction** — `ICredentialPrompt` acquires secret bytes where adopted; `IUserPresencePrompt`, supplied through `SessionCreationOptions.UserPresencePrompt`, is the cross-applet touch-notification contract. Sessions retain but do not own the prompt. See [User interaction](docs/usage/user-interaction.md).
-- **Device discovery entry point** — static `YubiKeyManager`; Core no longer requires a DI registration.
+- **Device discovery entry point** — use static `YubiKeyManager` without DI registration.
 
 ### Type Selection: readonly struct vs struct vs class
 

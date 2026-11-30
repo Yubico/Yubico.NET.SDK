@@ -4,12 +4,12 @@ You are updating v1-to-v2 migration documentation after changes landed on the `y
 
 ## Branch and Range Rules
 
-- Treat `develop` as the v1 source of truth.
+- Use `develop` at `731225e0f1747f9d54e621409e24017d14503ba5` as the v1 baseline.
 - Treat `yubikit` as the authoritative v2 integration branch.
 - Analyze only the supplied post-merge range from `docs/migration/.state.yml` `last_analyzed_commit` to current `HEAD`, normally `last_analyzed_commit..HEAD`.
-- Scheduled reconciliation may compare current `origin/develop` and `origin/yubikit`, but must still distinguish newly documented changes from existing guidance.
+- Scheduled reconciliation compares the pinned v1 baseline with current v2.
 - Do not push directly to `yubikit`. The workflow opens a documentation PR.
-- Advance `docs/migration/.state.yml` `last_analyzed_commit` after successful analysis of the range, even when there is no migration-relevant change. If no guide or map update is needed, add a concise no-impact changelog entry and update only the state file plus changelog.
+- Advance `docs/migration/.state.yml` `last_analyzed_commit` after successful analysis. If there is no migration impact, update only the state file.
 
 ## Required Inputs
 
@@ -33,20 +33,18 @@ Read and preserve the existing migration artifacts:
 
 - `docs/migration/v1-to-v2.md`
 - `docs/migration/v1-to-v2-map.yml`
-- `docs/migration/v1-to-v2-changelog.md`
 - `docs/migration/.state.yml`
 
 ## Anti-Hallucination Rules
 
 - Update docs only for migration-relevant changes supported by the supplied range or reconciliation evidence.
-- Preserve existing document structure and append rather than rewrite when practical.
-- Prefer appending changelog entries over broad prose rewrites.
+- V2 is unreleased. Update the existing guide and map in place to describe migration from v1 to current v2. Exclude alpha-to-alpha instructions, comparisons to earlier v2 builds, and dated change logs.
 - Do not invent type, member, package, or behavior mappings.
 - Preserve the `Common Migration Recipes` section in `docs/migration/v1-to-v2.md`. Add or update recipes only when both the v1 and v2 sides are supported by source evidence, and use the existing format: scenario heading, `V1` snippet, `V2` snippet, and `Migration notes` bullets.
 - Every new recipe must have a corresponding source-backed `v1-to-v2-map.yml` entry or reuse an existing precise map entry. If the evidence is incomplete, keep the recipe out of the guide and add a manual-review item instead.
 - Mark uncertain mappings as manual-review with `status: manual` or `status: unknown` and `confidence: low` or `medium`.
 - Never claim automatic migration for lifecycle, transport, security-sensitive, protocol, exception-contract, or behavior-dependent changes unless the evidence is direct and unambiguous.
-- Treat internal-only changes as `none` and leave docs unchanged except for a workflow summary if needed.
+- Treat internal-only changes as `none`; advance only the watermark.
 - Keep all generated documentation ASCII-only.
 
 ## Confidence and Mapping Requirements
@@ -67,7 +65,6 @@ Make the smallest documentation-only changes needed, limited to:
 
 - `docs/migration/v1-to-v2.md`
 - `docs/migration/v1-to-v2-map.yml`
-- `docs/migration/v1-to-v2-changelog.md`
 - `docs/migration/.state.yml`
 
 Then provide a PR-ready summary with:
@@ -79,4 +76,4 @@ Then provide a PR-ready summary with:
 5. Manual-review items that remain.
 6. Whether `last_analyzed_commit` was advanced, and to which commit.
 
-If no migration-relevant changes are present, do not rewrite the migration guide or map. Add a short no-impact changelog entry and advance `docs/migration/.state.yml` to the analyzed `HEAD` so the same range is not analyzed repeatedly.
+If no migration-relevant changes are present, advance only `docs/migration/.state.yml` to the analyzed `HEAD`.

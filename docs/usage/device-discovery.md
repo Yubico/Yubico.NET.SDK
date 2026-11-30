@@ -492,55 +492,6 @@ Device discovery is inherently subject to race conditions. If a device connects 
 For ongoing tracking, own a monitor and consume its `WatchAsync`. Neither discovery nor tracking promises
 an instantaneous global hardware snapshot.
 
-## Migration from dependency-injection-based API
-
-If you were using the previous `IYubiKeyManager` interface with dependency injection:
-
-**Before (DI-based):**
-```csharp
-public class MyService(IYubiKeyManager manager)
-{
-    public async Task DoWork()
-    {
-        var devices = await manager.FindAllAsync();
-    }
-}
-
-// In Program.cs
-builder.Services.AddYubiKeyManagerCore();
-```
-
-**After (Static API):**
-```csharp
-public class MyService
-{
-    public async Task DoWork()
-    {
-        var devices = await YubiKeyManager.FindAllAsync();
-    }
-}
-
-// No DI registration needed - just use the static API directly
-```
-
-Key changes:
-- Remove `IYubiKeyManager` constructor parameter
-- Remove `AddYubiKeyManagerCore()` service registration
-- Call static `YubiKeyManager` methods directly
-- One-shot discovery needs no cleanup; tracking components receive a host-owned monitor or own one with `await using`
-
-### Earlier v2 prerelease migration
-
-- `ScanAsync(scope, ct)` becomes `FindAllAsync(interfaces: scope, cancellationToken: ct)`.
-- Remove `forceRescan`; every Find uses fresh per-call evidence, including after an earlier empty result.
-- Replace static Start/Stop/Watch/Shutdown/IsMonitoring with manager `WatchAsync`, or `CreateMonitorAsync`
-  plus monitor `WatchAsync` and disposal. There are no aliases preserving the old global cache semantics.
-- `DeviceEvent`/`DeviceAction` → `DeviceChange` records (`DeviceAdded`, `DeviceRemoved`, `DeviceUpdated`, `SnapshotComplete`).
-- `CurrentDevices` removed: build a projection from replay, or call `FindAllAsync` for a one-off.
-- `CancellationToken`-only `Find*` overloads removed: use the `cancellationToken:` named argument.
-- Old `type` filtered a full scan; new `interfaces` narrows discovery. Preserve full connection slots with
-  All plus local filtering when that is the caller's intent.
-
 ## Thread safety
 
 - `Find*` operations are fully thread-safe and use fresh evidence per call.

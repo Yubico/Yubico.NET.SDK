@@ -421,7 +421,7 @@ public async Task MyTest(YubiKeyTestState state) =>
 `ScopedDiscoveryReadOnlyTests` exercises Core's public `FindAllAsync` and `CachedDeviceInfo` contracts with
 independent live Management reads. Unlike `[WithYubiKey]`'s first-match binding, it loops over all attached
 allow-listed serial-bearing USB fixtures. It owns no background monitor: monitoring can probe disjoint
-sibling interfaces while a scoped connection is held. The applet test base likewise no longer starts tracking. Finish scans
+sibling interfaces while a scoped connection is held. The applet test base does not start tracking. Finish scans
 before opening any live connection, then asynchronously dispose each borrowed session and connection
 before the next one. Its bounded retries report missing metadata and connection contention without
 swallowing unrelated errors. Excluded native call counts and disjoint ownership limits belong in Core's
@@ -790,9 +790,10 @@ SCP formatting/response paths, not a Management-specific
 wire policy. Local encoding cleanup does not clear all downstream copies.
 
 Await the entire public workflow before disposal; per-page guard drain leaves parsing and later pages
-outside that boundary. Windows HID's current compatibility calls are synchronous, and direct connection
-disposal during native I/O can release registration before native-reference drain. Correct scope order
-avoids that concurrent use; managed disposal alone is not proof of physical release or recovery.
+outside that boundary. Built-in Windows typed HID uses overlapped FIDO report I/O and a worker for
+blocking OTP feature calls. An active OTP call must return, and native success can win cancellation.
+Direct report facades block their caller; custom adapters can also block before returning a task.
+Keep scope order and observe the actual native-release outcome before attempting recovery.
 
 Management does not forward `SessionCreationOptions.UserPresencePrompt` to its base constructor. The
 service is unused here: this module does not retain, invoke or dispose it. Do not copy the general

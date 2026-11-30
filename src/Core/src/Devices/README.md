@@ -11,9 +11,10 @@ manager watch creates a producer; monitor watch subscribes to an existing one.
   awaits the actual loop before retiring discovery and completing the feed. Budgets bound waits, not
   native work; identity retries and finder scan-lock queueing preclude a hard total wall-clock bound.
 - The lifetime is one-way. Dispose and create another monitor; no pause/restart generations, abandoned
-  managed loops, or late-publication guards are needed. Disposal may overlap active enumerations (they end
-normally, which the hosted-singleton pattern relies on) but not another disposal.
-- `CurrentDevices` was removed. Replay plus `SnapshotComplete` distinguishes
+  managed loops, or late-publication guards are needed. Disposal may overlap active enumerations but not
+  another disposal. When cleanup completes the feed, healthy uncanceled streams can drain and end normally;
+  existing subscription errors remain observable.
+- Replay plus `SnapshotComplete` distinguishes
   loading from loaded-empty without a snapshot/subscription gap. Build a projection; use `FindAllAsync`
   for independent one-off discovery. Retained metadata is last-known data, not live configuration.
 - The one lock in the feed, `_gate`, protects snapshot/revision publication, complete-diff enqueue,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Safely apply a generated docs patch, validating before changing writer files.
 
-Usage: python3 scripts/docs/apply-docs-patch.py {migration|architecture} PATCH
+Usage: python3 scripts/docs/apply-docs-patch.py {migration|migration-synthesis|architecture} PATCH
 Requires only Python's standard library and Git on the Ubuntu writer runner.
 """
 
@@ -14,12 +14,11 @@ import tempfile
 
 
 REGULAR_MODES = (b"100644", b"100755")
-MIGRATION_PATHS = {
+MIGRATION_SYNTHESIS_PATHS = {
     b"docs/migration/v1-to-v2.md",
     b"docs/migration/v1-to-v2-map.yml",
-    b"docs/migration/v1-to-v2-changelog.md",
-    b"docs/migration/.state.yml",
 }
+MIGRATION_PATHS = MIGRATION_SYNTHESIS_PATHS | {b"docs/migration/.state.yml"}
 
 
 def git(*args, env=None, data=None):
@@ -56,7 +55,12 @@ def apply_patch(policy, patch):
         for header, path in zip(records[0:-1:2], records[1:-1:2]):
             old_mode, new_mode = header.split()[:2]
             old_mode = old_mode.removeprefix(b":")
-            allowed = path in MIGRATION_PATHS if policy == "migration" else path.startswith(b"docs/architecture/")
+            if policy == "architecture":
+                allowed = path.startswith(b"docs/architecture/")
+            elif policy == "migration-synthesis":
+                allowed = path in MIGRATION_SYNTHESIS_PATHS
+            else:
+                allowed = path in MIGRATION_PATHS
             if not allowed:
                 raise ValueError(f"path outside {policy} artifacts: {path!r}")
             current = Path(".")
@@ -83,7 +87,7 @@ def apply_patch(policy, patch):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("policy", choices=("migration", "architecture"))
+    parser.add_argument("policy", choices=("migration", "migration-synthesis", "architecture"))
     parser.add_argument("patch", type=Path)
     args = parser.parse_args()
     try:

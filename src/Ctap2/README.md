@@ -73,11 +73,10 @@ the bytes can be decrypted. The original CBOR is available in `info.RawData`.
 ### Protocol names
 
 FIDO is the authenticator/application identity; its SmartCard AID is shared by U2F and CTAP2.
-CTAPHID is the shared USB HID framing transport, so Core connection and protocol types retain
-their `Fido` names and low-level access remains `RawCtapHidSession`. This package exposes CTAP2
-operations through `Ctap2Session`; it does not rename wire identifiers such as `FIDO_2_1` or
-`fido-u2f`. WebAuthn is the higher-level client/ceremony API built on CTAP2. PIN prompts therefore
-still say **FIDO2 PIN**, while operation identifiers use names such as `Ctap2.MakeCredential`.
+CTAPHID is the shared USB HID framing transport. Core uses `Fido` in connection and protocol types and
+`RawCtapHidSession` for raw exchanges. `Ctap2Session` exposes CTAP2 operations; `FIDO_2_1` and `fido-u2f`
+are wire identifiers. WebAuthn is the higher-level client/ceremony API built on CTAP2. PIN prompts say
+**FIDO2 PIN**, while operation identifiers use names such as `Ctap2.MakeCredential`.
 
 ### Create a credential
 
@@ -289,9 +288,10 @@ RP acceptance. See [user interaction](../../docs/usage/user-interaction.md) for 
 
 Keep the caller-owned prompt usable through terminal callbacks. Resolution uses an uncancelled token
 and can delay return after cancellation. A failed request callback receives no resolution callback.
-Cancellation requests neither interrupt a baseline Windows synchronous HID read nor impose a native
-completion deadline. If framing, transport or teardown leaves exchange state uncertain, dispose and
-reopen the connection rather than assuming it is reusable.
+For dispatched report I/O, the built-in Windows FIDO HID owner uses `CancelIoEx` to request cancellation
+and still waits for native completion and request retirement. Native success can win the race. Neither
+report cancellation nor CTAPHID keep-alive cancellation imposes a native completion deadline. If framing,
+transport or teardown leaves exchange state uncertain, dispose and reopen the connection.
 
 ## Constraints
 
@@ -363,18 +363,16 @@ Core chooses APDU format from connection support before its ordinary `ForceShort
 - Registration responses require attested credential data. When the ED flag is set, the signed
   suffix must contain exactly one CBOR map. Assertion credential counts use the unsigned wire
   width (`uint?`); decoding still does not verify a ceremony or reserve an assertion sequence.
-- The legacy `TryGetLargeBlobSupport` reads a registration support boolean, not a write result.
-  The synthetic large-blob DTO and key accessor are removed; use `LargeBlobKey` on the credential
-  response for the implemented storage route.
+- `TryGetLargeBlobSupport` reads a registration support boolean, not a write result.
+  Use `LargeBlobKey` on the credential response for the implemented storage route.
 - Typed `MakeCredentialAsync` rejects empty `credBlob` inputs and values beyond the device's
   GetInfo-advertised capacity before sending; raw requests remain the caller's responsibility.
 - `GetAssertionResponse.User` is native account-picker data, not a browser-filtered result. The application
   decides what to disclose to the relying party. Use the opaque user ID for account binding and do not
   forward display names or other identifying device metadata indiscriminately.
 - Fingerprint feedback `0x0B`, `0x0D` and `0x0E` are `Exists`, `NoUserActivity` and `NoUpTransition`.
-  `DatabaseFull` (`0x0C`) follows python-fido2; CTAP 2.1 leaves that value unused. The former
-  `FingerprintSensorInfo.MaxTemplateCount` was an unqualified interpretation of key 4; that key
-  remains available through `RawData` but is not advertised as a capacity.
+  `DatabaseFull` (`0x0C`) follows python-fido2; CTAP 2.1 leaves that value unused. Fingerprint sensor
+  response key 4 is available in `RawData`; the SDK does not interpret it as a capacity.
 - hmac-secret derives from credential-scoped random secrets, with distinct verified/unverified modes.
   WebAuthn PRF adds client-side input hashing and requires the verified variant when supported
   evaluation applies. At authentication the selected credential's entry or fallback input determines

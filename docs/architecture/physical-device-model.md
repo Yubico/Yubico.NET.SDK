@@ -308,28 +308,16 @@ Secure Channel Protocol is valid only on SmartCard. Supplying `SessionCreationOp
 without an explicit override selects SmartCard automatically. Explicitly selecting a non-SmartCard transport
 with SCP parameters throws `NotSupportedException` during session initialization.
 
-## Migration From The Per-Interface Handle Model
+## Migrating from v1 discovery and connections
 
-In v1, an `IYubiKey` was effectively one transport interface, and code commonly inspected a scalar
-connection type and enumerated one row per interface. In v2:
+At the v1 baseline, [`YubiKeyDevice.FindAll()`](https://github.com/Yubico/Yubico.NET.SDK/blob/731225e0f1747f9d54e621409e24017d14503ba5/Yubico.YubiKey/src/Yubico/YubiKey/YubiKeyDevice.Static.cs#L34-L99)
+delegates to `FindByTransport(Transport.All)` and already groups interfaces when it can match them.
+[`IYubiKeyDevice`](https://github.com/Yubico/Yubico.NET.SDK/blob/731225e0f1747f9d54e621409e24017d14503ba5/Yubico.YubiKey/src/Yubico/YubiKey/IYubiKeyDevice.cs#L27-L74)
+exposes `AvailableTransports` and synchronous `Connect(YubiKeyApplication)` and `Connect(byte[] applicationId)`;
+it also inherits metadata properties from `IYubiKeyDeviceInfo`.
 
-| v1 pattern | v2 replacement |
-| --- | --- |
-| One `IYubiKey` per interface; multiple rows for one physical key | One `IYubiKey` per physical key; interfaces in `AvailableConnections` |
-| Scalar `yubiKey.ConnectionType` to decide routing | `yubiKey.AvailableConnections` + `yubiKey.SupportsConnection(...)` |
-| Parameterless `ConnectAsync()` picks "the" transport | `ConnectAsync<TConnection>()` for a specific interface; parameterless throws on multi-interface devices |
-| Reaching for Management types to read metadata | Read-only metadata types now in `Yubico.YubiKit.Core.Devices`; read via `GetDeviceInfoAsync()` |
-| Applet extension assumed a single transport | Applet extensions select via documented default order + optional `SessionCreationOptions.PreferredConnectionType` |
-
-Practical steps:
-
-1. Stop enumerating per-interface; treat each `FindAllAsync` result as a physical device and branch on
-   `AvailableConnections` / `SupportsConnection(...)`.
-2. Replace any scalar connection-type routing with typed `ConnectAsync<TConnection>()` or an applet session
-   extension.
-3. Where you need a specific transport, set `SessionCreationOptions.PreferredConnectionType`; otherwise rely
-   on the documented default order. Connection failures do not select another interface.
-4. Update metadata type references to `Yubico.YubiKit.Core.Devices`.
-5. Dispose every connection at the scope that created it. If you create a connection and pass it to
-   `Session.CreateAsync(connection)`, keep the connection in its own `await using`; the session will not
-   close it. Dispose one session before constructing the next on that connection.
+In v2, use `FindAllAsync` for fresh discovery and inspect `AvailableConnections` or `SupportsConnection(...)`
+for the observed slots. Use the applet's async session factory for application selection or
+`ConnectAsync<TConnection>()` for a specific raw interface. Direct factory sessions borrow your connection;
+dispose the session before the enclosing connection scope ends. Use `CachedDeviceInfo` for last-known metadata
+and a Management session for live reads. See the [migration guide](../migration/v1-to-v2.md) for examples.

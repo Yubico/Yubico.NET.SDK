@@ -232,8 +232,10 @@ Pass a `cancellationToken` to request cancellation; an admitted SmartCard
 exchange drains before returning, and cancellation does not roll back configuration already sent. HID wait
 cancellation has transport-specific behavior. Await operations sequentially: overlapping exchanges are
 refused, not queued. A multi-page read contains separate exchanges; it is not one atomic public operation.
-Await the complete public task before disposal or input cleanup. On the current Windows HID path, report
-calls run synchronously and a blocked native call must return before protocol cancellation can advance.
+Await the complete public task before disposal or input cleanup. Built-in typed Windows HID uses overlapped
+FIDO I/O and runs blocking OTP feature calls on a worker; those native calls do not block the caller thread.
+Active OTP calls must return even after cancellation, and native success can win the race. Direct HID report
+opens/calls are synchronous, and custom HID adapters can run synchronous calls before returning a task.
 Disposing a connection concurrently with I/O is not a way to prove native completion or release.
 
 Configuration can change how the device behaves afterwards. `DeviceFlags.TouchEject` makes the CCID smart card

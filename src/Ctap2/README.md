@@ -385,10 +385,11 @@ Core chooses APDU format from connection support before its ordinary `ForceShort
   actual SDK profile and limited P-256/SHA-256 raw-message verifier are not full draft conformance.
   Build requests with `ExtensionBuilder.WithPreviewSign(...)`, read registration results with
   `PreviewSignGeneratedKey.TryFromMakeCredentialResponse(...)`, and read assertion signatures with
-  `ExtensionOutput.TryGetPreviewSign(...)`. These results are parsed, not verified. Encode typed
+  `ExtensionOutput.TryGetPreviewSign(...)`. These results are parsed, not verified. Both Try methods
+  return `false` for absent or malformed output and log a warning for malformed output. Encode typed
   signing arguments with `CoseSignArgs.ToAdditionalArgs()`. If you have the encoded assertion extension
-  value, use `PreviewSignAuthenticationOutput.Decode(...)`. Both previewSign and its ARKG helpers use
-  `YKEXP001`.
+  value, use `PreviewSignAuthenticationOutput.Decode(...)`, which throws for malformed output. Both
+  previewSign and its ARKG helpers use `YKEXP001`.
 
 ## Example
 

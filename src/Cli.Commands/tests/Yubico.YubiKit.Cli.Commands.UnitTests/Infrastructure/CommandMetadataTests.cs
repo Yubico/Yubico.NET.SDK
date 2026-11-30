@@ -25,6 +25,7 @@ public sealed class CommandConsoleCollection;
 [Collection("Command console")]
 public sealed class CommandMetadataTests
 {
+    private const string CapturedName = "Security Key [blue]Ключ 😀[/]";
     private static readonly CommandContext Context = new([], new EmptyArguments(), "test", null);
 
     [Theory]
@@ -172,7 +173,9 @@ public sealed class CommandMetadataTests
         Assert.Equal(selection.Info, command.Context.Info);
         Assert.Equal(ConnectionType.HidFido, command.Context.SessionOptions.PreferredConnectionType);
         Assert.Empty(device.OpenedTypes);
-        Assert.Contains("cached-part", output.Console.Output, StringComparison.Ordinal);
+        Assert.Contains(CapturedName, output.Console.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("cached-part", output.Console.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("[[blue]]", output.Console.Output, StringComparison.Ordinal);
         Assert.Contains("222", output.Console.Output, StringComparison.Ordinal);
     }
 
@@ -222,6 +225,11 @@ public sealed class CommandMetadataTests
         Assert.True(device.Connection.InfoReads > 0);
         Assert.True(device.Connection.Disposed);
         Assert.Contains(infoCommand ? "333" : "30 seconds", output.Console.Output, StringComparison.Ordinal);
+        if (infoCommand)
+        {
+            Assert.Contains($"Device Name: {CapturedName}", output.Console.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("[[blue]]", output.Console.Output, StringComparison.Ordinal);
+        }
     }
 
     [Theory]
@@ -314,7 +322,8 @@ public sealed class CommandMetadataTests
     private static DeviceSelection Selection(IYubiKey device) => new(
         device, 222, FormFactor.UsbAKeychain, "5.8.0", device.AvailableConnections)
     {
-        Info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 8, 0)) with { PartNumber = "cached-part" }
+        DeviceName = CapturedName,
+        Info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 8, 0)) with { PartNumber = "cached-part", ReportedName = "Different observation" }
     };
 
     private sealed class ProbeCommand : YkCommandBase<GlobalSettings>

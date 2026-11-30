@@ -204,11 +204,13 @@ public sealed class DeviceSelector
     private async Task<DeviceSelection> GetSelectionAsync(Candidate candidate, CancellationToken cancellationToken)
     {
         await EnsureInfoAsync(candidate, cancellationToken);
+        var name = candidate.Device.DeviceName ?? candidate.Info?.DeviceName;
         return new DeviceSelection(candidate.Device, candidate.SerialNumber,
             candidate.Info?.FormFactor ?? FormFactor.Unknown,
             candidate.Info?.FirmwareVersion.ToString() ?? "Unknown", candidate.Device.AvailableConnections)
         {
-            Info = candidate.Info
+            Info = candidate.Info,
+            DeviceName = name
         };
     }
 
@@ -235,7 +237,7 @@ public sealed class DeviceSelector
     }
 
     private static string FormatChoice(DeviceSelection selection) =>
-        $"YubiKey {FormFactorFormatter.Format(selection.FormFactor)} - Serial: {selection.SerialNumber?.ToString() ?? "N/A"}, " +
+        $"{selection.DeviceName ?? "YubiKey"} - Serial: {selection.SerialNumber?.ToString() ?? "N/A"}, " +
         $"Firmware: {selection.FirmwareVersion} ({ConnectionTypeFormatter.Format(selection.ConnectionType)})";
 
     private sealed class Candidate(IYubiKey device)

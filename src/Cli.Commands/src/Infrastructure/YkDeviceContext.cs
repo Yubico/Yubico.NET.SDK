@@ -70,11 +70,8 @@ public sealed class YkDeviceContext
     }
 
     /// <summary>
-    ///     Returns a human-readable device banner line, preferring the part number from
-    ///     <see cref="Info" /> over the generic form-factor display name.
+    ///     Returns the selection's captured device display label. Later metadata does not rename it;
+    ///     the part number remains a separate information field.
     /// </summary>
-    public string DisplayBanner =>
-        Info?.PartNumber is { Length: > 0 } partNumber
-            ? $"{partNumber} — S/N: {Selection.SerialNumber?.ToString() ?? "N/A"} [{Selection.FirmwareVersion}]"
-            : Selection.DisplayName;
+    public string DisplayBanner => Selection.DisplayName;
 }

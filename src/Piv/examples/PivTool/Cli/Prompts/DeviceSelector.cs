@@ -11,10 +11,19 @@ namespace Yubico.YubiKit.Piv.Examples.PivTool.Cli.Prompts;
 /// <summary>PIV's banner shape omits the transport suffix used by the shared selection result.</summary>
 public record DeviceSelection(IYubiKey Device, int? SerialNumber, FormFactor FormFactor, string FirmwareVersion)
 {
+    /// <summary>Gets or initializes the product name captured for this selection, or null when unknown.</summary>
+    /// <remarks>
+    ///     The selector forwards the shared selection's captured name without reading the device again.
+    ///     The value is not recalculated when metadata changes and does not establish the device's name.
+    ///     It defaults to null; manually constructed selections must supply a captured name explicitly
+    ///     or retain the UI placeholder. Reading performs no I/O. Escape the raw value at rendering.
+    /// </remarks>
+    public string? DeviceName { get; init; }
+
     /// <summary>Gets the device display name.</summary>
     public string DisplayName => SerialNumber.HasValue
-        ? $"YubiKey {FormFactorFormatter.Format(FormFactor)} - S/N: {SerialNumber}"
-        : $"YubiKey {FormFactorFormatter.Format(FormFactor)}";
+        ? $"{DeviceName ?? "YubiKey"} - S/N: {SerialNumber}"
+        : DeviceName ?? "YubiKey";
 }
 
 /// <summary>SmartCard-only selection for the PIV menus.</summary>
@@ -28,9 +37,10 @@ public static class DeviceSelector
     {
         var selection = await Selector.SelectDeviceAsync(cancellationToken);
         return selection is null ? null : new DeviceSelection(
-            selection.Device, selection.SerialNumber, selection.FormFactor, selection.FirmwareVersion);
+            selection.Device, selection.SerialNumber, selection.FormFactor, selection.FirmwareVersion)
+        {
+            DeviceName = selection.DeviceName
+        };
     }
 
-    /// <summary>Formats form factor for display.</summary>
-    public static string FormatFormFactor(FormFactor formFactor) => FormFactorFormatter.Format(formFactor);
 }

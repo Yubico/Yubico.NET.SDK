@@ -41,11 +41,20 @@ public record DeviceSelection(
     /// </summary>
     public DeviceInfo? Info { get; init; }
 
+    /// <summary>Gets or initializes the product name captured for this selection, or null when unknown.</summary>
+    /// <remarks>
+    ///     The selector captures an established device name before invocation-local metadata. The value
+    ///     is not recalculated when Info or device metadata changes and does not establish the device's
+    ///     name. It defaults to null; manually constructed selections must supply a captured name explicitly
+    ///     or retain the UI placeholder. Reading performs no I/O. Escape the raw value at rendering.
+    /// </remarks>
+    public string? DeviceName { get; init; }
+
     /// <summary>
     /// Gets a display string for this device (e.g., "YubiKey 5C - S/N: 12345678 (SmartCard)").
     /// </summary>
     public string DisplayName =>
         SerialNumber.HasValue
-            ? $"YubiKey {FormFactorFormatter.Format(FormFactor)} - S/N: {SerialNumber} ({ConnectionTypeFormatter.Format(ConnectionType)})"
-            : $"YubiKey {FormFactorFormatter.Format(FormFactor)} ({ConnectionTypeFormatter.Format(ConnectionType)})";
+            ? $"{DeviceName ?? "YubiKey"} - S/N: {SerialNumber} ({ConnectionTypeFormatter.Format(ConnectionType)})"
+            : $"{DeviceName ?? "YubiKey"} ({ConnectionTypeFormatter.Format(ConnectionType)})";
 }

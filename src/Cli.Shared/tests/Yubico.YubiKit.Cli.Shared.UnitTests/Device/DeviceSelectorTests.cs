@@ -10,6 +10,85 @@ namespace Yubico.YubiKit.Cli.Shared.UnitTests.Device;
 
 public sealed class DeviceSelectorTests
 {
+    [Theory]
+    [InlineData("Security Key NFC - Enterprise Edition")]
+    [InlineData("YubiKey")]
+    public async Task Select_EstablishedNamePrecedesObservation_CapturesGetterExactlyOnce(string name)
+    {
+        var cached = Info(222) with { ReportedName = "Newer observation", FormFactor = FormFactor.UsbCKeychain };
+        var device = new FakeKey(ConnectionType.SmartCard, 222, cached) { EstablishedName = name };
+        using var flow = new SelectionFlow([device]);
+
+        var selection = await flow.SelectAsync();
+
+        Assert.NotNull(selection);
+        Assert.Equal(name, selection.DeviceName);
+        Assert.Equal($"{name} - S/N: 222 (SmartCard)", selection.DisplayName);
+        Assert.Equal(selection.DisplayName, selection.DisplayName);
+        var refreshed = selection with { Info = cached with { ReportedName = "Different metadata" } };
+        Assert.Equal(name, refreshed.DeviceName);
+        Assert.Equal(selection.DisplayName, refreshed.DisplayName);
+        Assert.Equal(1, device.NameReads);
+        Assert.Empty(flow.Reads);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Select_NameUnknownAtCapture_KeepsLocalFallbackOrPlaceholderUntilNextSelection(bool hasMetadata)
+    {
+        var device = new FakeKey(ConnectionType.SmartCard, 222,
+            hasMetadata ? Info(222) with { ReportedName = "Invocation [local]" } : null)
+        {
+            NameOnRead = count => count == 1 ? null : "Established later"
+        };
+        using var flow = new SelectionFlow([device]) { Read = (_, _) => Task.FromResult<DeviceInfo?>(null) };
+
+        var selection = await flow.SelectAsync();
+
+        Assert.NotNull(selection);
+        Assert.Equal(hasMetadata ? "Invocation [local]" : null, selection.DeviceName);
+        Assert.Equal($"{(hasMetadata ? "Invocation [local]" : "YubiKey")} - S/N: 222 (SmartCard)", selection.DisplayName);
+        device.CachedDeviceInfo = Info(222) with { ReportedName = "Later metadata" };
+        var refreshed = selection with { Info = device.CachedDeviceInfo };
+        Assert.Equal(selection.DisplayName, refreshed.DisplayName);
+        Assert.Equal(1, device.NameReads); // Neither construction nor repeated display recaptures after the null.
+
+        var next = await flow.SelectAsync();
+        Assert.NotNull(next);
+        Assert.Equal("Established later", next.DeviceName);
+        Assert.Equal(2, device.NameReads);
+        Assert.Equal(hasMetadata ? 0 : 1, flow.Reads.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Select_CapturesAfterExistingEnrichment_WithoutAnExtraNameRead(bool establishesDuringRead)
+    {
+        var device = new FakeKey(ConnectionType.SmartCard);
+        var liveInfo = Info(222) with { ReportedName = "Invocation-local name" };
+        using var flow = new SelectionFlow([device])
+        {
+            Read = (_, _) =>
+            {
+                Assert.Equal(0, device.NameReads);
+                if (establishesDuringRead)
+                    device.EstablishedName = "Established during enrichment";
+                return Task.FromResult<DeviceInfo?>(liveInfo);
+            }
+        };
+
+        var selection = await flow.SelectAsync();
+
+        Assert.NotNull(selection);
+        Assert.Equal(establishesDuringRead ? "Established during enrichment" : "Invocation-local name", selection.DeviceName);
+        Assert.Equal(liveInfo, selection.Info);
+        Assert.Equal([device], flow.Reads);
+        Assert.Equal(1, device.NameReads);
+        Assert.Equal(establishesDuringRead ? "Established during enrichment" : null, device.EstablishedName);
+    }
+
     [Fact]
     public async Task Select_KnownSerialAndCachedLabel_DoesNotReadLiveMetadata()
     {
@@ -177,13 +256,18 @@ public sealed class DeviceSelectorTests
     [Fact]
     public async Task Select_InteractiveIdenticalLabels_CanSelectSecondDevice()
     {
-        var first = new FakeKey(ConnectionType.SmartCard, cached: Info(null));
-        var second = new FakeKey(ConnectionType.SmartCard, cached: Info(null));
+        const string name = "Key [blue]Ключ 😀[/]";
+        var first = new FakeKey(ConnectionType.SmartCard, cached: Info(null)) { EstablishedName = name };
+        var second = new FakeKey(ConnectionType.SmartCard, cached: Info(null)) { EstablishedName = name };
         using var flow = new SelectionFlow([first, second], interactive: true);
         flow.Console.Input.PushKey(ConsoleKey.DownArrow);
         flow.Console.Input.PushKey(ConsoleKey.Enter);
 
         Assert.Same(second, (await flow.SelectAsync())?.Device);
+        Assert.Contains(name, flow.Console.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("[[blue]]", flow.Console.Output, StringComparison.Ordinal);
+        Assert.Equal(1, first.NameReads);
+        Assert.Equal(1, second.NameReads);
         Assert.Empty(flow.Reads);
     }
 
@@ -362,6 +446,17 @@ public sealed class DeviceSelectorTests
         public ConnectionType AvailableConnections => connections;
         public int? SerialNumber => serial;
         public DeviceInfo? CachedDeviceInfo { get; set; } = cached;
+        public string? EstablishedName { get; set; }
+        public Func<int, string?>? NameOnRead { get; init; }
+        public int NameReads { get; private set; }
+        public string? DeviceName
+        {
+            get
+            {
+                NameReads++;
+                return NameOnRead is { } read ? read(NameReads) : EstablishedName;
+            }
+        }
         public int SupportChecks { get; private set; }
         public bool SupportsConnection(ConnectionType type)
         {

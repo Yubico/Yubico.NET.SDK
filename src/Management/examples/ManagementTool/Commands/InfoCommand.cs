@@ -35,9 +35,10 @@ public static class InfoCommand
 
         var info = result.DeviceInfo.Value;
 
+        OutputHelpers.WriteKeyValue("Device Name", selection.DeviceName ?? "YubiKey");
         OutputHelpers.WriteKeyValue("Serial Number", info.SerialNumber?.ToString() ?? "N/A");
         OutputHelpers.WriteKeyValue("Firmware Version", info.VersionName);
-        OutputHelpers.WriteKeyValue("Form Factor", DeviceSelector.FormatFormFactor(info.FormFactor));
+        OutputHelpers.WriteKeyValue("Form Factor", info.FormFactor.ToString());
 
         if (info.PartNumber is not null)
         {

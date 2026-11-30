@@ -32,7 +32,7 @@ public static class DeviceInfoMenu
             {
                 // Get device info using the Management extension
                 var deviceInfo = await selection.Device.GetDeviceInfoAsync(cancellationToken: cancellationToken);
-                DisplayDeviceDetails(deviceInfo);
+                DisplayDeviceDetails(deviceInfo, selection.DeviceName);
 
                 // Get PIV-specific retry info
                 await using var session = await selection.Device.CreatePivSessionAsync(
@@ -49,11 +49,12 @@ public static class DeviceInfoMenu
             });
     }
 
-    private static void DisplayDeviceDetails(DeviceInfo info)
+    private static void DisplayDeviceDetails(DeviceInfo info, string? deviceName)
     {
+        OutputHelpers.WriteKeyValue("Device Name", deviceName ?? "YubiKey");
         OutputHelpers.WriteKeyValue("Serial Number", info.SerialNumber?.ToString());
         OutputHelpers.WriteKeyValue("Firmware Version", info.VersionName);
-        OutputHelpers.WriteKeyValue("Form Factor", DeviceSelector.FormatFormFactor(info.FormFactor));
+        OutputHelpers.WriteKeyValue("Form Factor", info.FormFactor.ToString());
 
         if (info.IsFips)
         {

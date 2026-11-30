@@ -12,6 +12,33 @@ namespace Yubico.YubiKit.Cli.Commands.UnitTests.Infrastructure;
 public sealed class YkDeviceContextTests
 {
     [Fact]
+    public void DisplayBanner_UsesCapturedSelection_NotPartNumberOrNewObservation()
+    {
+        var device = new FakeYubiKey();
+        var info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)) with { PartNumber = "cached-part", ReportedName = "Observation" };
+        var selection = new DeviceSelection(device, 222, FormFactor.UsbCKeychain, "5.7.0", ConnectionType.SmartCard | ConnectionType.HidFido)
+        {
+            DeviceName = "Security Key [blue]Ключ[/]", Info = info
+        };
+        var context = new YkDeviceContext { Device = device, Selection = selection, Info = info with { ReportedName = "Newer observation" } };
+
+        Assert.Equal("Security Key [blue]Ключ[/] - S/N: 222 (SmartCard, FIDO HID)", context.DisplayBanner);
+        Assert.Equal(selection.DisplayName, context.DisplayBanner);
+        Assert.DoesNotContain("cached-part", context.DisplayBanner, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DisplayBanner_UncapturedSelection_UsesPlaceholderEvenWithPartNumber()
+    {
+        var device = new FakeYubiKey();
+        var selection = new DeviceSelection(device, null, FormFactor.UsbCKeychain, "5.7.0", ConnectionType.SmartCard);
+        var context = new YkDeviceContext { Device = device, Selection = selection,
+            Info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)) with { PartNumber = "cached-part" } };
+
+        Assert.Equal("YubiKey (SmartCard)", context.DisplayBanner);
+    }
+
+    [Fact]
     public void SessionOptions_ReturnsFreshOptionsWithPreferredConnection()
     {
         var context = new YkDeviceContext

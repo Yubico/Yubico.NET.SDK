@@ -21,6 +21,43 @@ namespace Yubico.YubiKit.Cli.Shared.UnitTests.Device;
 public class ConnectionTypeFormatterTests
 {
     [Fact]
+    public void DeviceSelection_ManualConstruction_DefaultsToPlaceholderWithoutReadingDeviceOrInfoName()
+    {
+        var device = new FakeYubiKey();
+        var selection = new DeviceSelection(device, null, FormFactor.UsbCKeychain, "5.7.0", ConnectionType.SmartCard)
+        {
+            Info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)) with { ReportedName = "Metadata name" }
+        };
+
+        Assert.Null(selection.DeviceName);
+        Assert.Equal("YubiKey (SmartCard)", selection.DisplayName);
+        Assert.Equal(0, device.NameReads);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(123)]
+    public void DeviceSelection_CapturedName_IsRawAndIndependentOfFormFactorOrInfoReplacement(int? serial)
+    {
+        var device = new FakeYubiKey();
+        const string name = "Security Key [blue]Ключ 😀[/]";
+        var selection = new DeviceSelection(device, serial, FormFactor.UsbCKeychain, "5.7.0", ConnectionType.SmartCard | ConnectionType.HidFido)
+        {
+            DeviceName = name
+        };
+        var changed = selection with
+        {
+            FormFactor = FormFactor.UsbABiometricKeychain,
+            Info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 8, 0)) with { ReportedName = "Different observation" }
+        };
+
+        Assert.Same(name, changed.DeviceName);
+        Assert.Equal(serial.HasValue ? $"{name} - S/N: {serial} (SmartCard, FIDO HID)" : $"{name} (SmartCard, FIDO HID)", changed.DisplayName);
+        Assert.Equal(selection.DisplayName, changed.DisplayName);
+        Assert.Equal(0, device.NameReads);
+    }
+
+    [Fact]
     public void Format_CombinedConnections_ReturnsJoinedTransportNames()
     {
         var value = ConnectionType.SmartCard | ConnectionType.HidFido | ConnectionType.HidOtp;
@@ -47,6 +84,8 @@ public class ConnectionTypeFormatterTests
     {
         public string DeviceId => "fake";
         public ConnectionType AvailableConnections => ConnectionType.SmartCard | ConnectionType.HidFido;
+        public int NameReads { get; private set; }
+        public string? DeviceName { get { NameReads++; return "Must not be inferred"; } }
 
         public Task<TConnection> ConnectAsync<TConnection>(CancellationToken cancellationToken = default)
             where TConnection : class, IConnection =>

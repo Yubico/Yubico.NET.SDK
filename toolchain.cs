@@ -1,6 +1,8 @@
 #!/usr/bin/env dotnet run
 
 #:package Bullseye
+#:package Markdig
+#:package YamlDotNet
 #:property PublishAot=false
 
 #:include scripts/toolchain/Conventions.cs

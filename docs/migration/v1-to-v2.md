@@ -45,11 +45,11 @@ numbers and Boolean equality. V2 `IYubiKey.SerialNumber` is nullable; discovery 
 an applet session for the caller. `SameDeviceAs(IYubiKey)` returns `Unknown`, `Same`, or `Different`.
 Keep `Unknown` distinct when correlating device records; do not use it as an equality result. See the
 [physical device model](../architecture/physical-device-model.md#migrating-from-v1-discovery-and-connections)
-and `core-device-serial-and-correlation` in `v1-to-v2-map.yml`.
+and `map:core-device-serial-and-correlation` in `v1-to-v2-map.yml`.
 
 ### HID Interface Type Classification
 
-V1's `IHidDevice.UsagePage` (`HidUsagePage`: `Unknown`, `Fido`, `Keyboard`) classified a device from the HID UsagePage field alone; `Keyboard = 1` was actually the Generic Desktop usage page, not specifically a keyboard, so v1 code paired it with `Usage` to detect the YubiKey OTP interface. V2 classifies from the full UsagePage+Usage pair through `IHidInterface.InterfaceType` (`HidInterfaceType`: `Unknown`, `Fido`, `Otp`). Migrate `UsagePage == HidUsagePage.Fido` to `InterfaceType == HidInterfaceType.Fido`, and `UsagePage == HidUsagePage.Keyboard` (v1's OTP-interface check) to `InterfaceType == HidInterfaceType.Otp`. See `hid-usage-page-to-interface-type` in `v1-to-v2-map.yml`. Most applications should prefer `YubiKeyManager`/`IYubiKey` discovery and `ConnectionType` over raw `IHidInterface` classification.
+V1's `IHidDevice.UsagePage` (`HidUsagePage`: `Unknown`, `Fido`, `Keyboard`) classified a device from the HID UsagePage field alone; `Keyboard = 1` was actually the Generic Desktop usage page, not specifically a keyboard, so v1 code paired it with `Usage` to detect the YubiKey OTP interface. V2 classifies from the full UsagePage+Usage pair through `IHidInterface.InterfaceType` (`HidInterfaceType`: `Unknown`, `Fido`, `Otp`). Migrate `UsagePage == HidUsagePage.Fido` to `InterfaceType == HidInterfaceType.Fido`, and `UsagePage == HidUsagePage.Keyboard` (v1's OTP-interface check) to `InterfaceType == HidInterfaceType.Otp`. See `map:hid-usage-page-to-interface-type` in `v1-to-v2-map.yml`. Most applications should prefer `YubiKeyManager`/`IYubiKey` discovery and `ConnectionType` over raw `IHidInterface` classification.
 
 Direct `IHidInterface.ConnectToIOReports` and `ConnectToFeatureReports` calls are synchronous expert
 opens. The caller owns the returned connection and report results, and these opens do not acquire an
@@ -159,7 +159,7 @@ and key parameters remain explicit unless an applet documents a separate credent
 `UserPresenceContext` also carries `Operation` (a stable per-applet identifier from `UserPresenceOperations`,
 always set on SDK-created contexts) and `Intent` (optional application-supplied text attached with
 `UserPresenceIntent.BeginScope("...")` around the SDK call). Neither has a v1 equivalent; adopting them when
-migrating a v1 touch callback is optional. See `user-presence-operation-and-intent` in `v1-to-v2-map.yml` and
+migrating a v1 touch callback is optional. See `map:user-presence-operation-and-intent` in `v1-to-v2-map.yml` and
 `docs/usage/user-interaction.md`.
 
 ## Common Migration Recipes
@@ -236,7 +236,7 @@ Migration notes:
 - Some v1 metadata properties moved into richer v2 fields. For example, v1 `FirmwareVersion` often corresponds to `DeviceInfo.FirmwareVersion` for comparisons and `DeviceInfo.VersionName` for display.
 - Reuse one session for multiple Management operations instead of creating repeated one-shot sessions.
 - Configuration changes are persistent and may reboot the device; keep read-only device-info migrations separate from configuration migrations.
-- The snippet uses `YubiKeyManager.FindFirstAsync(...)`, the one-shot single-device discovery helper; see `core-find-first-discovery-helpers` in `v1-to-v2-map.yml`.
+- The snippet uses `YubiKeyManager.FindFirstAsync(...)`, the one-shot single-device discovery helper; see `map:core-find-first-discovery-helpers` in `v1-to-v2-map.yml`.
 
 Account for these decoder differences when porting metadata code:
 
@@ -653,7 +653,7 @@ Use `Yubico.YubiKit.Piv` for PIV operations. Review authentication, PIN/PUK hand
 
 V2 provides PIN-only management-key mode (`GetPinOnlyModeAsync`, `SetPinOnlyModeAsync`, `RecoverPinOnlyModeAsync`)
 and typed CHUID, CCC, ADMIN DATA, and Key History objects. V2 can recover existing PIN-derived modes but
-cannot newly enable them. See `piv-pin-only-mode` and `piv-typed-data-objects` in `v1-to-v2-map.yml`.
+cannot newly enable them. See `map:piv-pin-only-mode` and `map:piv-typed-data-objects` in `v1-to-v2-map.yml`.
 
 Migrate v1 touch notification to
 `SessionCreationOptions.UserPresencePrompt`. This does not collect or retry a PIN, PUK, or management key.
@@ -670,23 +670,23 @@ inspect fresh state before repeating reset.
 
 ### FIDO2
 
-Use `Yubico.YubiKit.Ctap2` for FIDO2 authenticator operations over CTAP2. Review transport selection, PIN/UV flows, credential management, and authenticator state assumptions manually. See `ctap2-semantic-rename` in `v1-to-v2-map.yml` for the current package/session/factory rename.
+Use `Yubico.YubiKit.Ctap2` for FIDO2 authenticator operations over CTAP2. Review transport selection, PIN/UV flows, credential management, and authenticator state assumptions manually. See `map:ctap2-semantic-rename` in `v1-to-v2-map.yml` for the current package/session/factory rename.
 
 Touch notification uses `SessionCreationOptions.UserPresencePrompt`. FIDO HID can report the live
 `DeviceWaiting` signal; smart-card FIDO uses policy-based notification. PIN and UV input remain separate.
 
 `AuthenticatorInfo`, `FingerprintSensorInfo`, `EnrollmentSampleResult`, `CredentialMetadata`, and
 `RelyingPartyInfo` expose original CBOR in `RawData` for fields the typed model does not cover. See
-`fido2-forward-compat-raw-data` in `v1-to-v2-map.yml`. `AuthenticatorInfo.VendorPrototypeConfigCommands`
+`map:fido2-forward-compat-raw-data` in `v1-to-v2-map.yml`. `AuthenticatorInfo.VendorPrototypeConfigCommands`
 uses `IReadOnlyList<ulong>` for CTAP GetInfo key `0x15`; do not narrow those IDs to `int` or `uint`.
 
-For retry queries and credential enumeration, see `fido2-openpgp-webauthn-typed-result-contracts` in the map.
+For retry queries and credential enumeration, see `map:fido2-openpgp-webauthn-typed-result-contracts` in the map.
 Inspect the named retry fields, retain the nullable PIN power-cycle result, and dispose the credential
 enumeration result after consuming its entries.
 
 ### WebAuthn
 
-Use `Yubico.YubiKit.WebAuthn` for the higher-level W3C WebAuthn API. It is a new package built on top of `Yubico.YubiKit.Ctap2` (`ICtap2Session`); v1 had no equivalent package. `WebAuthnClient` accepts an optional `ICredentialPrompt` (`Yubico.YubiKit.Core.Credentials`) that supplies a PIN on demand instead of requiring `pinBytes` up front, and owns a bounded retry loop instead of v1 FIDO2 code's global, unbounded `KeyCollector` pattern; see `webauthn-credential-prompt` in `v1-to-v2-map.yml`.
+Use `Yubico.YubiKit.WebAuthn` for the higher-level W3C WebAuthn API. It is a new package built on top of `Yubico.YubiKit.Ctap2` (`ICtap2Session`); v1 had no equivalent package. `WebAuthnClient` accepts an optional `ICredentialPrompt` (`Yubico.YubiKit.Core.Credentials`) that supplies a PIN on demand instead of requiring `pinBytes` up front, and owns a bounded retry loop instead of v1 FIDO2 code's global, unbounded `KeyCollector` pattern; see `map:webauthn-credential-prompt` in `v1-to-v2-map.yml`.
 
 WebAuthn touch notification is the separate `IUserPresencePrompt` supplied in the FIDO session's
 `SessionCreationOptions`; over FIDO HID it receives the authenticator's live wait signal.
@@ -709,7 +709,7 @@ Use `Yubico.YubiKit.Oath` for TOTP/HOTP credential management and code calculati
 
 `IOathSession.IsPasswordProtected` reports device password state independently of session unlock state.
 V2 provides `AuthenticateAndRetryAsync` and typed `OathException`/`OathFailureReason`; see
-`oath-password-protection-state`, `oath-authenticate-and-retry`, and `oath-exception` in `v1-to-v2-map.yml`.
+`map:oath-password-protection-state`, `map:oath-authenticate-and-retry`, and `map:oath-exception` in `v1-to-v2-map.yml`.
 
 Touch-required credential calculations notify `SessionCreationOptions.UserPresencePrompt` from policy evidence.
 
@@ -727,7 +727,7 @@ for the all-zero disable request; an empty string is a configuration with an emp
 Use `StaticPasswordSlotConfiguration(string, KeyboardLayout)` for layout-aware static passwords and
 `YubicoOtpChallengeResponseSlotConfiguration`/`CalculateYubicoOtpAsync` for Yubico OTP challenge-response.
 HMAC-SHA1 and Yubico OTP key inputs of invalid length fail before device I/O. See
-`yubiotp-static-password-keyboard` and `yubiotp-yubico-otp-challenge-response` in `v1-to-v2-map.yml`.
+`map:yubiotp-static-password-keyboard` and `map:yubiotp-yubico-otp-challenge-response` in `v1-to-v2-map.yml`.
 
 Migrate v1 `UseTouchNotifier` to `SessionCreationOptions.UserPresencePrompt`. OTP HID reports a live
 `DeviceWaiting` signal. SmartCard has no authoritative wait signal and does not notify; the cached keyboard
@@ -749,7 +749,7 @@ KDF transitions, persistent card state and any optional secure-channel setup man
 Only recognized VERIFY, CHANGE and Reset-Code statuses produce `OpenPgpInvalidPinException`. Inspect the
 original `SW`, command header and nullable `RetriesRemaining`; other statuses remain general APDU errors.
 Both User verification references derive PW1 and query the User counter, not the Reset Code counter.
-An ambiguous rejection is not a reason to retry automatically. See `openpgp-exception` in `v1-to-v2-map.yml`.
+An ambiguous rejection is not a reason to retry automatically. See `map:openpgp-exception` in `v1-to-v2-map.yml`.
 
 `DecryptAsync` returns caller-owned writable `Memory<byte>`; clear that exact span after its last use.
 Generation times use `uint` seconds with zero meaning unspecified. Diagnose unknown response algorithms
@@ -772,13 +772,13 @@ for example, target KVN `0x03` with `Of(0x02)` requests replacement of version 2
 `New` still replaces a factory SCP03 set on first import. See the [key-management guide](../../src/SecurityDomain/README.md).
 
 For key listings, migrate v1 `GetKeyInformation()` from nested dictionaries to the typed list returned by
-`ListKeyInformationAsync()`. See `security-domain-openpgp-key-info-rename` in the map.
+`ListKeyInformationAsync()`. See `map:security-domain-openpgp-key-info-rename` in the map.
 
 Session creation with SCP parameters and post-reset default SCP03 setup wrap selected configuration failures
 (`ApduException`, `BadResponseException`, or `NotSupportedException`) in `SecureChannelException`, preserving
 the original failure as `InnerException`. `StatusWord` comes from the first `ApduException` in that chain.
 Earlier protocol preparation/application selection failures and cancellation are not wrapped by this catch;
-later per-operation failures retain their original types. See `securitydomain-exception` in `v1-to-v2-map.yml`.
+later per-operation failures retain their original types. See `map:securitydomain-exception` in `v1-to-v2-map.yml`.
 
 ### YubiHSM
 
@@ -794,10 +794,10 @@ status before deciding on another attempt. Each call makes one attempt, with ret
 application. Migrate v1 touch notification to
 `SessionCreationOptions.UserPresencePrompt`; known touch-required credentials produce a required policy
 notification, an unknown touch value or LIST failure is advisory, and a credential absent from a successful
-LIST remains silent. See `yubihsm-retry-exception`,
-`yubihsm-touch-notify`, and `user-presence-prompt` in `v1-to-v2-map.yml`. `HsmAuthCredential.RetriesRemaining`
+LIST remains silent. See `map:yubihsm-retry-exception`,
+`map:yubihsm-touch-notify`, and `map:user-presence-prompt` in `v1-to-v2-map.yml`. `HsmAuthCredential.RetriesRemaining`
 is the listed retry count before deletion, corresponding to the v1 authentication-info field;
-see `yubihsm-credential-retries-remaining-rename`.
+see `map:yubihsm-credential-retries-remaining-rename`.
 
 Pass a disposable `CredentialPassword` for `credentialPassword`, `currentPassword` and `newPassword`.
 Use `FromUtf8` for up to 16 encoded UTF-8 bytes (zero-padded), or `FromRaw` for exactly 16 opaque bytes.
@@ -820,7 +820,7 @@ finally
 
 The separate PBKDF2 `derivationPassword` still takes borrowed UTF-8 `ReadOnlyMemory<byte>` and the
 caller clears its buffer. It derives the HSM's long-lived key pair; the credential password protects
-use of the YubiKey credential. See `yubihsm-credential-password-bytes` in the map.
+use of the YubiKey credential. See `map:yubihsm-credential-password-bytes` in the map.
 
 ## Manual Low-Level Command Cases
 

@@ -38,6 +38,7 @@ Also read the current migration artifacts if present:
 ## Anti-Hallucination Rules
 
 - V2 is unreleased. Use the range to identify changes to the v1-to-current-v2 mapping. Suggest edits to existing guide/map text, without alpha-to-alpha guidance, earlier-v2 comparisons, or dated change logs.
+- In suggested guide text, cite a mapping ID with a map: prefix inside a Markdown code span, for example `map:core-find-first-discovery-helpers`. Leave ordinary inline code unmarked.
 - If a mapping is not supported by code or existing migration artifacts, say it needs manual review.
 - Never claim a mechanical migration when lifecycle, transport, security, exception behavior, or protocol bytes are ambiguous.
 - Treat internal-only changes as `none` unless public behavior changes are visible.

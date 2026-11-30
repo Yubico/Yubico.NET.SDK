@@ -41,6 +41,7 @@ Read:
 
 - Do not create new authoritative mappings without evidence.
 - Do not invent recipe examples. A recipe needs both v1 and v2 source evidence plus a precise map entry; otherwise record the gap as manual-review.
+- Cite a mapping ID in the guide with a map: prefix inside a Markdown code span, for example `map:core-find-first-discovery-helpers`. Leave ordinary inline code unmarked.
 - Do not remove manual-review warnings merely because they are inconvenient.
 - Treat `.state.yml` as read-only. Only the post-merge workflow advances `last_analyzed_commit`.
 - Do not rewrite the guide into marketing copy; keep it operational for migrating developers.

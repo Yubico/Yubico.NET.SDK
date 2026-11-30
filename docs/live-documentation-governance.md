@@ -10,7 +10,7 @@ not broad generated rewrites.
 | --- | --- | --- | --- | --- |
 | Docs hygiene | Active docs only | `DiscoverActiveDocumentationFiles()` in `toolchain.cs` | `dotnet toolchain.cs -- docs-qa` | Broken links, unbalanced fences, known stale examples |
 | Architecture diagrams | `docs/architecture/**` | `sdk-architecture-map.yml` + Mermaid source blocks | `dotnet toolchain.cs -- docs-architecture` and architecture-docs workflows | Evidence drift, stale rendered images, unmapped diagram boxes |
-| Migration docs | `docs/migration/v1-to-v2.md`, `v1-to-v2-map.yml`, `.state.yml` | pinned v1 `develop` vs current v2 `yubikit` | migration-docs workflows | v1-to-v2 API guidance drift |
+| Migration docs | `docs/migration/v1-to-v2.md`, `v1-to-v2-map.yml`, `.state.yml` | pinned v1 `develop` vs current v2 `yubikit` | migration-docs workflows and `docs-qa` | guidance drift, malformed map YAML, duplicate or unresolved map IDs |
 | Inventory | Active docs report | `dotnet toolchain.cs -- docs-list-active` | `dotnet toolchain.cs -- docs-inventory` | Review signals only; never auto-rewrite |
 
 ## Active Docs Boundary
@@ -19,8 +19,13 @@ not broad generated rewrites.
 `dotnet toolchain.cs -- docs-list-active`; it must not independently reimplement the boundary.
 
 The active set includes root Markdown, top-level `docs/*.md`, `docs/usage/**`,
-`docs/troubleshooting/**`, `docs/architecture/**`, and module `README.md` / `CLAUDE.md` files
+`docs/troubleshooting/**`, `docs/architecture/**`, top-level `docs/migration/*.md`, and module `README.md` / `CLAUDE.md` files
 under `src/**`. It excludes archive/planning/research/spec/template material by design.
+The migration gaps baseline is preserved as a historical record; `docs-qa` checks its Markdown hygiene,
+not whether its findings reflect current behavior. Migration map checks cover YAML, unique IDs, and
+explicitly marked `map:core-find-first-discovery-helpers`-style references in Markdown code spans in the
+guide and migration prompts. See [Documentation QA](../TOOLCHAIN.md#documentation-qa) for the exact
+syntax. These checks do not verify the technical claims in the entries.
 
 ## Report-Only Inventory
 

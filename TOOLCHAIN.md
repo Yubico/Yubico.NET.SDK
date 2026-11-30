@@ -231,13 +231,14 @@ and follow your credential-rotation policy. Gitignored output is not secret stor
 
 ## Documentation QA
 
-Run `dotnet toolchain.cs docs-qa` to validate bounded active documentation hygiene.
+Run `dotnet toolchain.cs docs-qa` to check active Markdown, the migration map, and package READMEs.
 
 The target scans:
 
 - root `*.md` files
 - top-level `docs/*.md`
 - `docs/usage/**`, `docs/troubleshooting/**`, and `docs/architecture/**`
+- top-level `docs/migration/*.md`, including the historical gaps baseline for Markdown hygiene only
 - module `src/**/README.md` and `src/**/CLAUDE.md`
 
 It intentionally excludes archived or planning material under `docs/archive`, `docs/completed`, `docs/plans`, `docs/research`, `docs/reviews`, `docs/specs`, and `docs/templates`.
@@ -247,6 +248,12 @@ Current checks:
 - fenced code blocks are balanced
 - local markdown links outside fenced code examples resolve to existing files or directories
 - stale FIDO2 user-presence trait examples that do not use `Category=RequiresUserPresence` are rejected
+- `docs/migration/v1-to-v2-map.yml` must parse as YAML with a non-empty `mappings` sequence and unique lowercase kebab-case IDs
+- in the migration guide and migration prompts, a code span whose text starts with `map:` must contain
+  exactly a lowercase kebab-case map ID after the prefix, for example `map:core-find-first-discovery-helpers`.
+  Unmarked code spans are ignored. CommonMark rules allow matching backtick runs (including double
+  backticks) and remove one surrounding space when present on both sides. Fenced code blocks opened
+  with three or more backticks or tildes are ignored for reference checking.
 
 Snippet compilation is not part of this target. README examples are treated as documentation samples whose local links and fences must stay valid; compile-time snippet validation needs a separate approved phase.
 

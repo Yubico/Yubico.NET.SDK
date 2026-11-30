@@ -153,6 +153,35 @@ public interface IYubiKey
     DeviceInfo? CachedDeviceInfo => null;
 
     /// <summary>
+    ///     Gets the product name established for this device snapshot, or null until discovery has
+    ///     obtained successful Management device information. Reading this property performs no I/O.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         A successful Management operation reads all announced pages and parses the complete response.
+    ///         The first such result used for this snapshot establishes its name permanently, after serial
+    ///         consistency checks. Missing optional fields do not defer establishment. A failed, canceled,
+    ///         or incomplete operation does not establish a name. Older firmware has Rust-compatible display
+    ///         naming without changing the SDK's minimum supported firmware of 5.0. No preview designation
+    ///         is added. Once non-null, the value never changes or becomes empty
+    ///         for the lifetime of this device object, even if later metadata differs.
+    ///     </para>
+    ///     <para>
+    ///         <see cref="CachedDeviceInfo"/> refreshes independently; its calculated <see cref="DeviceInfo.DeviceName"/>
+    ///         can differ from this established label. Retained and removed objects may expose historical information.
+    ///         This property does not check presence, open a connection, or refresh data.
+    ///     </para>
+    ///     <para>
+    ///         The name is display text, not unique identity, a feature check, or proof of FIPS approval.
+    ///         Escape it for the output medium. <see cref="SerialNumber"/> retains its independent identity contract.
+    ///         The default implementation returns null, even when a custom implementation exposes
+    ///         CachedDeviceInfo. A custom implementation may supply a no-I/O name with the same write-once
+    ///         contract. A UI placeholder is not an established name.
+    ///     </para>
+    /// </remarks>
+    string? DeviceName => null;
+
+    /// <summary>
     ///     Answers whether this reference and <paramref name="other" /> describe the same physical key.
     ///     Reference identity is evaluated first. Distinct references are then compared by serial number,
     ///     with <see cref="DeviceCorrelation.Unknown" /> returned when either serial is unknown.

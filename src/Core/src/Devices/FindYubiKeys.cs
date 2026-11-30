@@ -433,41 +433,57 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
         // Always evict stale metadata once per scan, including scans with no published devices.
         EvictAbsentMetadata(evidence, interfaces);
 
-        var devices = merged.Where(device => device.DeviceInfo is null).ToList();
-        if (devices.Count == 0)
-            return;
-
         // Read best-effort metadata for each published key concurrently. Grouping is already computed and
         // does not depend on these results, but the bounded reads are awaited and may delay scan completion
         // by up to the metadata budget. Reads and cache writes remain in the captured evidence epoch; if
         // transport activity swaps it out, stale completion cannot reach current scans.
-        var reads = devices.Select(async device =>
-        {
-            var key = device.PhysicalIdentityKey;
-            if (evidence.MetadataCache.TryGetValue(key, out var cached))
-            {
-                device.DeviceInfo = cached.Info;
-                return;
-            }
-
-            // Identity disambiguation already consumed this scan's bounded device-info budget, potentially
-            // while waiting for worker admission before native open. Do not stack a metadata budget onto it;
-            // a failed identity read is retried on the next scan.
-            if (device.IdentityReadBudgetConsumedThisScan)
-                return;
-
-            var info = await CompositeMetadataReader
-                .TryReadAsync(device, DiscoveryBudgets.MetadataRead, Logger, cancellationToken, evidence.ReadScope)
-                .ConfigureAwait(false);
-
-            if (info is { } metadata)
-            {
-                evidence.MetadataCache[key] = new MetadataCacheEntry(metadata, device.InterfaceIds);
-                device.DeviceInfo = metadata;
-            }
-        });
+        var reads = merged.Select(device => FinalizeMetadataAsync(evidence, device, cancellationToken));
 
         await Task.WhenAll(reads).ConfigureAwait(false);
+    }
+
+    private async Task FinalizeMetadataAsync(EvidenceEpoch evidence, YubiKeyDevice device, CancellationToken cancellationToken)
+    {
+        var (info, agreedSerial) = device.PendingDiscoveryEvidence;
+        device.PendingDiscoveryEvidence = default;
+        cancellationToken.ThrowIfCancellationRequested();
+        var key = device.PhysicalIdentityKey;
+        DeviceInfo? cachedInfo = evidence.MetadataCache.TryGetValue(key, out var cached) ? cached.Info : null;
+
+        // Staged agreement includes the available descriptor serials. This is identity consistency,
+        // not a quality election: check even an unselected cache before descriptor/budget early exits.
+        // The selected whole observation is also checked below, before any establishing assignment.
+        if (!YubiKeyDevice.TryAgreeSerial(ref agreedSerial, cachedInfo?.SerialNumber))
+        {
+            _ = evidence.MetadataCache.TryRemove(key, out _);
+            return;
+        }
+
+        info ??= cachedInfo;
+        if (info is null)
+        {
+            // Do not stack another budget after identity disambiguation. A failed identity read can retry
+            // on a later scan; a whole successful response with missing optional fields needs no enrichment.
+            if (device.IdentityReadBudgetConsumedThisScan)
+                return;
+            info = await CompositeMetadataReader
+                .TryReadAsync(device, DiscoveryBudgets.MetadataRead, Logger, cancellationToken, evidence.ReadScope)
+                .ConfigureAwait(false);
+        }
+
+        if (info is not { } metadata)
+            return;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!YubiKeyDevice.TryAgreeSerial(ref agreedSerial, metadata.SerialNumber))
+        {
+            _ = evidence.MetadataCache.TryRemove(key, out _);
+            return;
+        }
+
+        // Captured epochs remain independent after invalidation. Publish one whole accepted observation;
+        // the setter establishes the snapshot's name without borrowing agreedSerial for its identity.
+        evidence.MetadataCache[key] = new MetadataCacheEntry(metadata, device.InterfaceIds);
+        device.DeviceInfo = metadata;
     }
 
     private static void EvictAbsentIdentities(EvidenceEpoch evidence, IReadOnlyList<InterfaceCandidate> interfaces)

@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using Yubico.YubiKit.Core.Abstractions;
-
 namespace Yubico.YubiKit.Core.Devices;
 
 /// <summary>
@@ -415,14 +413,37 @@ internal static class CompositeDeviceMerger
             return;
         }
 
+        // Topology/PID completeness does not attest serial agreement. Reject contradictions in any
+        // available whole observation, including observations not selected below, without extra reads.
+        if (!TryGetAgreedSerial(ordered, out var agreedSerial))
+        {
+            AddStandaloneDevices(ordered, result);
+            return;
+        }
+
         var deviceInfo = ordered.Select(m => m.DeviceInfo).FirstOrDefault(di => di.HasValue);
         result.Add(new YubiKeyDevice(
             deviceId,
             Slot(ordered, ConnectionType.SmartCard),
             Slot(ordered, ConnectionType.HidFido),
             Slot(ordered, ConnectionType.HidOtp),
-            deviceInfo,
-            ordered.Any(descriptor => descriptor.IdentityReadBudgetConsumed)));
+            deviceInfo: null,
+            ordered.Any(descriptor => descriptor.IdentityReadBudgetConsumed))
+        {
+            PendingDiscoveryEvidence = (deviceInfo, agreedSerial)
+        });
+    }
+
+    private static bool TryGetAgreedSerial(IEnumerable<DeviceInterfaceDescriptor> descriptors, out int? agreedSerial)
+    {
+        agreedSerial = null;
+        foreach (var descriptor in descriptors)
+        {
+            if (!YubiKeyDevice.TryAgreeSerial(ref agreedSerial, descriptor.Serial) ||
+                !YubiKeyDevice.TryAgreeSerial(ref agreedSerial, descriptor.DeviceInfo?.SerialNumber))
+                return false;
+        }
+        return true;
     }
 
     private static void AddStandaloneDevices(
@@ -435,14 +456,20 @@ internal static class CompositeDeviceMerger
 
     private static void AddStandaloneDevice(
         DeviceInterfaceDescriptor descriptor,
-        List<YubiKeyDevice> result) =>
+        List<YubiKeyDevice> result)
+    {
+        var serial = descriptor.Serial is not null and not 0 ? descriptor.Serial : descriptor.DeviceInfo?.SerialNumber;
         result.Add(new YubiKeyDevice(
             descriptor.Device.InterfaceId,
             descriptor.Connection == ConnectionType.SmartCard ? descriptor.Device : null,
             descriptor.Connection == ConnectionType.HidFido ? descriptor.Device : null,
             descriptor.Connection == ConnectionType.HidOtp ? descriptor.Device : null,
-            descriptor.DeviceInfo,
-            descriptor.IdentityReadBudgetConsumed));
+            deviceInfo: null,
+            descriptor.IdentityReadBudgetConsumed)
+        {
+            PendingDiscoveryEvidence = (descriptor.DeviceInfo, serial is 0 ? null : serial)
+        });
+    }
 
     private static IYubiKeyConnectionSlot? Slot(
         IReadOnlyList<DeviceInterfaceDescriptor> descriptors,

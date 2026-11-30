@@ -29,6 +29,66 @@ public class CompositeDeviceMergerTests
     private static DeviceInterfaceDescriptor Nfc(string id) =>
         new(new FakeSlot(id, ConnectionType.SmartCard), ConnectionType.SmartCard, IsUsb: false, null, null, null);
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Merge_ConflictingAvailableSerials_UsesExistingStandaloneFallback(bool topology, bool metadataOnlyEvidence)
+    {
+        var first = DeviceNameTests.Create("5.7.0") with { SerialNumber = 111, ReportedName = "Key 111" };
+        var second = first with { SerialNumber = 222, ReportedName = "Key 222" };
+        var descriptors = new[]
+        {
+            Usb("conflict:cc", ConnectionType.SmartCard, FullKeyPid, metadataOnlyEvidence ? null : 111, first),
+            Usb("conflict:fido", ConnectionType.HidFido, FullKeyPid, metadataOnlyEvidence ? null : 222, second),
+            Usb("conflict:otp", ConnectionType.HidOtp, FullKeyPid)
+        };
+        if (topology)
+            descriptors = [.. descriptors.Select(descriptor => descriptor with { TopologyKey = "same-container" })];
+
+        var result = CompositeDeviceMerger.Merge(descriptors);
+
+        Assert.Equal(3, result.Count);
+        Assert.All(result, device =>
+        {
+            Assert.Single(device.InterfaceIds);
+            Assert.Null(device.CachedDeviceInfo);
+            Assert.Null(device.DeviceName);
+            Assert.Null(device.SerialNumber);
+        });
+        Assert.Equal(first, Assert.Single(result, device => device.DeviceId == "conflict:cc").PendingDiscoveryEvidence.Info);
+        Assert.Equal(second, Assert.Single(result, device => device.DeviceId == "conflict:fido").PendingDiscoveryEvidence.Info);
+        Assert.Null(Assert.Single(result, device => device.DeviceId == "conflict:otp").PendingDiscoveryEvidence.Info);
+    }
+
+    [Theory]
+    [InlineData(111, 111, 111, 111)]
+    [InlineData(null, 111, 0, 111)]
+    [InlineData(0, null, 111, 111)]
+    [InlineData(null, null, null, null)]
+    [InlineData(0, null, 0, null)]
+    public void Merge_AgreeingOrUnknownSerials_StagesFirstWholeObservationWithoutEstablishing(
+        int? firstSerial, int? secondSerial, int? thirdSerial, int? expectedAgreedSerial)
+    {
+        var first = DeviceNameTests.Create("5.7.0") with { SerialNumber = firstSerial, ReportedName = "First whole observation" };
+        var second = first with { SerialNumber = secondSerial, ReportedName = "Unselected observation" };
+        var descriptors = new[]
+        {
+            Usb("agree:cc", ConnectionType.SmartCard, FullKeyPid, firstSerial, first),
+            Usb("agree:fido", ConnectionType.HidFido, FullKeyPid, secondSerial, second),
+            Usb("agree:otp", ConnectionType.HidOtp, FullKeyPid, thirdSerial)
+        };
+
+        var device = Assert.Single(CompositeDeviceMerger.Merge(descriptors));
+
+        Assert.Equal(first, device.PendingDiscoveryEvidence.Info);
+        Assert.Equal(expectedAgreedSerial, device.PendingDiscoveryEvidence.AgreedSerial);
+        Assert.Null(device.CachedDeviceInfo);
+        Assert.Null(device.DeviceName);
+        Assert.Null(device.SerialNumber); // Staging is a rejection fence, not the deferred serial handoff.
+    }
+
     [Fact]
     public void Merge_FullKeySamePid_MergesByPidWithoutSerial()
     {
@@ -183,7 +243,7 @@ public class CompositeDeviceMergerTests
     }
 
     [Fact]
-    public void Merge_SerialPath_CachesDiscoveryDeviceInfo()
+    public void Merge_SerialPath_StagesDiscoveryDeviceInfoUntilFinderFinalization()
     {
         var info = default(DeviceInfo) with { FirmwareVersion = new FirmwareVersion(5, 7, 2), SerialNumber = 103 };
 
@@ -197,8 +257,10 @@ public class CompositeDeviceMergerTests
 
         var composite = Assert.Single(merged, c => c.DeviceId == "ykphysical:103");
         var published = Assert.IsType<YubiKeyDevice>(composite);
-        Assert.NotNull(published.DeviceInfo);
-        Assert.Equal(103, published.DeviceInfo!.Value.SerialNumber);
+        Assert.Null(published.CachedDeviceInfo);
+        Assert.Null(published.DeviceName);
+        Assert.Equal(info, published.PendingDiscoveryEvidence.Info);
+        Assert.Equal(103, published.PendingDiscoveryEvidence.AgreedSerial);
     }
     private sealed class FakeSlot(string deviceId, ConnectionType connectionType) : IYubiKeyConnectionSlot
     {

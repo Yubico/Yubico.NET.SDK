@@ -21,6 +21,30 @@ namespace Yubico.YubiKit.Core.UnitTests.Devices;
 public class SnapshotDiffTests
 {
     [Fact]
+    public void Apply_RefreshThenSelectedSerialReplacement_PreservesNamesOnRetainedAndRemovedObjects()
+    {
+        var firstInfo = DeviceNameTests.Create("5.7.0") with { SerialNumber = 111, ReportedName = "Original" };
+        var first = Published("first", "stable-members", firstInfo);
+        var current = SnapshotDiff.Apply([], [first], 1).Next;
+        var refreshedInfo = firstInfo with { ReportedName = "Refreshed" };
+        var (refreshed, updates) = SnapshotDiff.Apply(current, [Published("next", "stable-members", refreshedInfo)], 2);
+
+        Assert.Same(first, Assert.IsType<DeviceUpdated>(Assert.Single(updates)).Device);
+        Assert.Equal(refreshedInfo, first.CachedDeviceInfo);
+        Assert.Equal("Original", first.DeviceName);
+
+        var successor = Published("successor", "stable-members", firstInfo with { SerialNumber = 222, ReportedName = "Successor" });
+        var (next, changes) = SnapshotDiff.Apply(refreshed, [successor], 3);
+        Assert.Collection(changes,
+            change => Assert.Same(first, Assert.IsType<DeviceRemoved>(change).Device),
+            change => Assert.Same(successor, Assert.IsType<DeviceAdded>(change).Device));
+        Assert.Equal("Original", first.DeviceName);
+        Assert.Equal("Successor", Assert.Single(next).Value.DeviceName);
+        var freshUnknown = Published("fresh-one-shot", "stable-members", null);
+        Assert.Null(freshUnknown.DeviceName);
+    }
+
+    [Fact]
     public void Apply_RemovalsAdditionsAndMetadataUpdates_AreGroupedInThatOrder()
     {
         var removed = new FakeYubiKey("removed");
@@ -127,7 +151,7 @@ public class SnapshotDiffTests
     [Fact]
     public void Apply_MissingMetadata_PreservesLastSuccessfulMetadataWithoutUpdate()
     {
-        var metadata = default(DeviceInfo) with { SerialNumber = 103, IsLocked = true };
+        var metadata = DeviceNameTests.Create("5.7.0") with { SerialNumber = 103, IsLocked = true, ReportedName = "Known name" };
         var first = Published("first", "a", metadata);
         var current = SnapshotDiff.Apply([], [first], 1).Next;
 
@@ -136,6 +160,7 @@ public class SnapshotDiffTests
         Assert.Empty(changes);
         Assert.Same(first, Assert.Single(next).Value);
         Assert.Equal(metadata, first.DeviceInfo);
+        Assert.Equal("Known name", first.DeviceName);
     }
 
     [Fact]

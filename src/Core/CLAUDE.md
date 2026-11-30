@@ -667,6 +667,13 @@ aliases an input TLV's memory. Read-only access is not independent ownership or 
 Successful serial-less metadata can remain cached; unchanged scans need not retry it. Identity-cache
 PID checks do not extend to the separate metadata cache's member-ID keyed entries.
 
+Ordinary device-info application masks (tags 0x01/0x03/0x0D/0x0E/0x18) accept any nonempty
+big-endian integer width. `CapabilityMapper.FromApp` projects onto the low 32 bits of the existing
+`int`-backed `DeviceCapabilities`, matching Java's integer carrier; it does not read the first two bytes
+or reject wider fields. Bits above bit 31 are not represented. FIPS tags 0x14/0x15 retain their separate
+one-or-two-byte mapping. Management writes remain unsigned 16-bit and reject out-of-width masks rather
+than truncating them. `DeviceInfoCapabilityWidthTests` covers decoding and the read/write boundary.
+
 Use `YubiKeyManager.FindFirstAsync(predicate, interfaces, cancellationToken)` when absence is exceptional and
 `FindFirstOrDefaultAsync` when it is not. They select after one independent fresh `FindAllAsync` operation;
 they do not wait for insertion, and callers must not treat discovery order as stable. Use the named

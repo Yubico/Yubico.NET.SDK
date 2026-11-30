@@ -23,6 +23,8 @@ namespace Yubico.YubiKit.Core.Devices;
 ///     Supported applications describe device capability; enabled applications describe configuration on each
 ///     transport. These values describe an observation, not current presence or operation success. Decoding
 ///     supplies defaults for absent optional fields, so false, zero, and empty values can also mean unreported.
+///     Ordinary application masks are variable-width big-endian integers projected onto the low 32 bits of
+///     <see cref="DeviceCapabilities"/>. Higher bits are not represented. FIPS fields use a separate mapping.
 ///     <see cref="ChallengeResponseTimeout"/> retains its source memory; copying this struct shares that memory.
 /// </remarks>
 public readonly record struct DeviceInfo
@@ -180,6 +182,9 @@ public readonly record struct DeviceInfo
     ///     A qualifier whose type differs from <see cref="VersionQualifierType.Final"/> supplies the effective
     ///     firmware version, including an unnamed qualifier type. The returned timeout memory borrows its
     ///     input TLV storage; keep that storage alive and unchanged while using the result.
+    ///     Ordinary application fields (0x01, 0x03, 0x0D, 0x0E, 0x18) accept any nonempty width and retain
+    ///     the low 32 bits of the big-endian value, including unnamed bits. FIPS fields (0x14, 0x15)
+    ///     still require one or two bytes and use their separate application-bit mapping.
     /// </remarks>
     /// <param name="tlvs">Decoded device-information fields. Unknown tags are ignored; duplicate tags are rejected.</param>
     /// <param name="defaultVersion">Version used in preference to tag 0x05, or null to use that tag.</param>
@@ -288,7 +293,7 @@ public readonly record struct DeviceInfo
     {
         if (!data.TryGetValue(tag, out var value))
             return DeviceCapabilities.None;
-        // Accept nonempty fields here; CapabilityMapper.FromApp determines which bytes are interpreted.
+        // Application masks are extensible integers, unlike the bounded FIPS compatibility profile below.
         if (value.IsEmpty)
             throw new BadResponseException($"Invalid device info tag 0x{tag:X2} length 0; expected a capability value.");
         return CapabilityMapper.FromApp(value);
@@ -415,10 +420,11 @@ internal static class CapabilityMapper
 
     public static DeviceCapabilities FromApp(ReadOnlyMemory<byte> appData)
     {
-        if (appData.IsEmpty) return DeviceCapabilities.None;
-
-        return appData.Length == 1
-            ? (DeviceCapabilities)appData.Span[0]
-            : (DeviceCapabilities)BinaryPrimitives.ReadUInt16BigEndian(appData.Span);
+        // Match Java's variable-width integer decoding within the existing 32-bit enum carrier.
+        // Retain the least-significant bits of wider values, not their first two bytes.
+        uint capabilities = 0;
+        foreach (byte value in appData.Span)
+            capabilities = (capabilities << 8) | value;
+        return unchecked((DeviceCapabilities)capabilities);
     }
 }

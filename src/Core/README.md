@@ -181,6 +181,13 @@ answer different questions: use the applet operation's prerequisites rather than
 from any one of them. Major-zero firmware versions, including `0.0.0`, pass optimistic SDK feature
 checks; that is compatibility policy, not evidence that hardware implements every feature.
 
+Ordinary USB/NFC capability and reset-blocked fields decode as variable-width big-endian integers,
+retaining the low 32 bits (including unnamed bits) in `DeviceCapabilities`. For example, `00 00 10`
+reports PIV, just like `10` or `00 10`; bits above bit 31 are not represented. Empty present fields remain
+invalid. FIPS capability/approval fields keep their separate one-or-two-byte mapping. Configuration
+writes still require unsigned 16-bit masks: copying a reported mask with higher bits into `DeviceConfig`
+throws instead of silently truncating it.
+
 ### PC/SC sharing policy and migration
 
 Built-in PC/SC connections default to strict `SmartCardSharing.Exclusive`. If another smart-card client

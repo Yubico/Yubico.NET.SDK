@@ -680,6 +680,9 @@ Those are SDK limits, not firmware maxima. Zero disables auto-eject or requests 
 default (normally 15 seconds), respectively. Auto-eject is an inactivity timer; assigning it does not
 implicitly set TouchEject. `Validate()` rejects exact USB `None` and out-of-width request values before
 encoding; in-width unknown bits are preserved. Check device-supported masks before writing.
+Core reads variable-width ordinary application masks into the low 32 bits of `DeviceCapabilities`;
+response acceptance does not widen these unsigned 16-bit configuration requests. Read/modify/write
+with any reported bits above bit 15 is rejected rather than silently truncated.
 
 `CurrentLockCode` authorizes each protected command. `NewLockCode` sets/replaces the code, or removes
 it when all sixteen bytes are zero; an empty memory value is invalid. The session borrows both buffers

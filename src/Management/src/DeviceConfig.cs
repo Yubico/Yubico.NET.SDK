@@ -42,6 +42,8 @@ namespace Yubico.YubiKit.Management;
 ///         These checks do not verify firmware or application support on the selected device. Check
 ///         <see cref="DeviceInfo.UsbSupported" /> and <see cref="DeviceInfo.NfcSupported" /> before choosing
 ///         application masks, and keep at least one supported USB application enabled.
+///         Capability requests are unsigned 16-bit masks. Reported masks containing bits above bit 15
+///         are rejected rather than truncated, even though device-information reads can represent them.
 ///     </para>
 /// </remarks>
 public sealed record DeviceConfig

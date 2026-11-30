@@ -15,7 +15,11 @@
 namespace Yubico.YubiKit.Core.Devices;
 
 /// <summary>Application bits carried by device capability and configuration fields.</summary>
-/// <remarks>The containing field determines whether bits mean supported, enabled, or another application status.</remarks>
+/// <remarks>
+///     The containing field determines whether bits mean supported, enabled, or another application status.
+///     This enum is a 32-bit bitmask, including unnamed bits. Device-information decoding retains the low
+///     32 bits of ordinary application fields; configuration writes support only unsigned 16-bit masks.
+/// </remarks>
 [Flags]
 public enum DeviceCapabilities
 {

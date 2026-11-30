@@ -86,6 +86,12 @@ Console.WriteLine($"Configuration locked: {info.IsLocked}");
 applications. After a configuration write, reported persisted values need not mean the active interfaces
 have already changed.
 
+Ordinary capability masks accept variable-width big-endian response values and retain their low 32 bits,
+including unnamed bits. `00 00 10` therefore reports PIV, not an empty set. Bits above bit 31 are not
+represented. Configuration writes remain unsigned 16-bit: a reported mask with bits above bit 15
+cannot be copied back through `DeviceConfig` without an out-of-range exception. FIPS fields retain
+their separate one-or-two-byte mapping.
+
 Each call performs device I/O, but the firmware field also uses the version captured during session
 initialization: that default takes precedence over the ordinary firmware tag, while a non-final qualifier
 can replace it. A firmware override changes session policy, not this returned value. Live reads and writes

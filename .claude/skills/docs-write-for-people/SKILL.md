@@ -51,6 +51,15 @@ In order:
 
 Mention outstanding work only if it changes that decision. Don't add asides about checks you skipped or tests that "wouldn't add much". Those raise doubts and don't help the reader decide.
 
+**Say what is, never what isn't.** The human section describes what the work does and what the reader should do. It never describes what the work doesn't do, doesn't include, doesn't show or deliberately leaves out: "does not generate a Preview designation", "no extra reads were added", "this doesn't change X". Each one is something extra the reader has to read and reason about. If a reviewer or agent genuinely needs that fact, put it in the agent notes.
+
+| ❌ Human section | ✅ Human section |
+|---|---|
+| "Use Rust's rules, but do not generate a Preview designation." | "Use Rust's product-name rules." |
+| "No API signatures change." | (leave it out) |
+
+If you ask the reader to act on another PR, ticket or document, link it right there.
+
 ### 4. Keep it plain and short
 
 - Usually two to five sentences.
@@ -72,6 +81,8 @@ Dense and exact is fine here. Include what another agent or a reviewer needs to 
 - Scope limits, follow-ups and open questions
 
 Never include PINs, keys, tokens or other secrets.
+
+Only reference what other readers can open: repository-relative paths, commit hashes, PR and ticket links, CI run links. Local paths such as `/tmp/...` or a home directory mean nothing to anyone else; keep them in local handoff notes.
 
 ## Formats
 
@@ -111,7 +122,7 @@ Fixes [YESDK-1670](https://yubico.atlassian.net/browse/YESDK-1670).
 </details>
 ```
 
-Jira doesn't render `<details>`. In Jira, put the agent notes under a final **Technical details** heading.
+Jira doesn't render `<details>`. In Jira, put the agent notes under a final **Technical details** heading. Jira readers come from across the company, so keep it short: acceptance criteria, key decisions and links to the PR or design. Detailed evidence belongs in the PR.
 
 ### Commit message
 
@@ -173,6 +184,9 @@ The reader doesn't know what "the November changes" are, the hashes mean nothing
 - [ ] No internal labels, card IDs, branch names or commit hashes in the human section
 - [ ] The reader can tell what to do next
 - [ ] Outstanding work is mentioned only if it affects that decision
+- [ ] The human section says nothing about what the work doesn't do, include or show
+- [ ] Anything the reader is asked to act on is linked
+- [ ] Published text has no local paths
 - [ ] Agent notes are separate: `<details>` on GitHub, a **Technical details** heading in Jira, an `Agent notes:` line in commits
 - [ ] No secrets anywhere
 

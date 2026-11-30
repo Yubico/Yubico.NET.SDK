@@ -131,7 +131,7 @@ per-managed-session isolation guarantee. Disposing a directly created session le
 and sends no explicit PIN-clear command. Built-in PC/SC connections default to strict Exclusive sharing. Opting into
 Shared or fallback accepts coexistence rather than establishing PIN isolation. Connection cleanup requests UNPOWER;
 that request and successful release checks are distinct from observing physical power or subsequent PIN state.
-See [PC/SC sharing and migration](../Core/README.md#pcsc-sharing-policy-and-migration) for the application-wide policy.
+See [PC/SC sharing](../Core/README.md#pcsc-sharing) for the application-wide policy.
 
 To rotate a management key, authenticate the current key, securely back up the replacement, then call
 `SetManagementKeyAsync(newType, newKey, requireTouch: false, cancellationToken: token)`. Clear your buffers

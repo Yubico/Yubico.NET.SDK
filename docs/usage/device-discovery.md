@@ -345,7 +345,7 @@ stage has no separate drain timeout. Discovery budgets bound individual waits, n
 already-open native work keeps its lease until actual teardown. If cleanup reaches feed completion,
 healthy uncanceled streams can drain committed history and end normally, existing subscription errors
 remain observable, and later enumerations end empty. Caller-owned sessions and connections retain
-their own lifetimes.
+their own lifetimes. Disposal may overlap active enumerations; do not call it concurrently with itself.
 
 ### Technical troubleshooting
 
@@ -361,6 +361,10 @@ their own lifetimes.
   on the next trigger. Unexpected terminal loop failure faults subscriptions; dispose and create a new monitor.
 - Hotplug triggers globally invalidate identity/metadata evidence immediately before scanning, after
   coalescing. Without hints, same-interface swaps can remain stale until a scan observes absence.
+- Calling `Start()` on a disposed Windows HID listener throws `ObjectDisposedException`; create a new
+  listener instead.
+- On macOS, a null HID manager fails the scan. A null copied HID device set counts as an empty HID
+  result and can remove previously published interfaces; it does not prove that no device is attached.
 - Disposal waits for the in-flight scan within its discovery budgets; cancellation is not proof of native
   release. See [monitor lifecycle](../architecture/event-driven-device-discovery.md#monitor-lifecycle-and-disposal).
 
@@ -368,8 +372,8 @@ The PC/SC listener's native timeout is a maximum wait: an UNAWARE-state query ca
 After success, the listener waits out any remainder of the one-second interval before checking the
 reader list again. This can delay hints, and transient changes between checks can be missed. Stop wakes
 the managed wait but does not prove native drain; partial-start and timeout cleanup are separate. Repeated
-empty discovery is likewise not a native health check: service availability, enumeration context cleanup,
-and nullable macOS manager/device-set handling need their own diagnostics. Preserve the actual backend
+empty discovery is likewise not a native health check: service availability and enumeration context cleanup
+need their own diagnostics. Preserve the actual backend
 code and outcome rather than inferring a physical disconnect or successful native release from an empty list.
 
 ### UI thread marshaling

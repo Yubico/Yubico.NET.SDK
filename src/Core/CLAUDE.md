@@ -87,6 +87,7 @@ Curve relationships are one-to-many: `Keys.FindByCurve` preserves catalog order;
 exactly one construction and fails ambiguity. Ordinary EC parameter callers select `id-ecPublicKey`
 explicitly through `GetNamedEcByCurve`, never an arbitrary first construction sharing the curve.
 Initialization is curves → keys; algorithms reference structural constraints, never the keys initializer.
+Modeled ordinary curves include NIST P-256/P-384/P-521, secp256k1, and Brainpool P256r1/P384r1/P512r1.
 
 Keep concrete `KeyType`, mathematical `CurveInfo`, operation `AlgorithmInfo` and protocol numeric IDs distinct.
 `KeyInfo` navigates to optional `.Curve`, `.Asn1`, `.Cose`. Classification is data-driven; `None` and invalid
@@ -112,6 +113,9 @@ Nested record equality/hash are value-based, including algorithm applicability c
 Within `KeyApplicability`, all fields are AND constraints; `AlgorithmInfo.Applicability` is OR alternatives.
 Fully specified Ed25519/X25519 constrain concrete `KeyType`; generic families/forms stay generic.
 An absent `HashAlgorithm` is not proof of a generic operation: Ed25519 has intrinsic hashing.
+Generic ECDSA can leave its hash unspecified; CBC has no hash parameter. COSE AES-CBC identifiers
+are metadata, not a codec: RFC 9459 still specifies PKCS#7 padding, IV handling, and companion
+integrity protection. Generic CBC metadata selects none of those inputs.
 
 `CoseKeyInfo` in `Core.Cryptography.Cose` contains kty/crv, never an intrinsic alg. Only verified IANA mappings
 are present (secp256k1 = 8; Brainpool P256/P384/P512 = 256/258/259). Active `Ctap2.Cose.CoseKey` remains open-valued and preserves
@@ -638,7 +642,10 @@ does not reconfigure existing factories. Migration/coexistence requires an expli
 `ExclusiveWithSharedFallback` selection at startup before discovery/monitoring, or on one factory.
 Preserve `SCARD_UNPOWER_CARD` on release in every mode. `SmartCardSharingTests` covers selection,
 contention/no-retry, opt-ins, policy snapshots, and release disposition without hardware; it does not
-prove physical card isolation. See [Core usage and migration](README.md#pcsc-sharing-policy-and-migration).
+prove physical card isolation. See [Core PC/SC sharing](README.md#pcsc-sharing).
+
+Built-in transaction-end failure closes admission and scope end logs the result; connection disposal
+reports the stored failure alongside any release errors. Keep scope completion distinct from checked release.
 
 Connections are created via factories:
 
@@ -889,6 +896,20 @@ never disposes it. Management and Security Domain do not retain their unused pre
 shared options shape for every applet.
 
 ## Test Infrastructure
+
+### Linux HID no-hardware filters
+
+```bash
+dotnet toolchain.cs -- test --project Core --filter "FullyQualifiedName~Linux"
+dotnet toolchain.cs -- test --project Core --filter "FullyQualifiedName~LinuxOtp"
+dotnet toolchain.cs -- test --project Core --filter "FullyQualifiedName~LinuxHidRoutingTests"
+dotnet toolchain.cs -- test --project Ctap2 --filter "FullyQualifiedName~Ctap2SessionLinuxCrossLayerTests"
+dotnet toolchain.cs -- test --project YubiOtp --filter "FullyQualifiedName~YubiOtpSessionLinuxCrossLayerTests"
+```
+
+Fake-native tests run on every host; libc-specific cases run only on Linux and exercise glibc
+(`libc.so.6`). These filters exercise managed contracts and selected ABI/framing paths; they do not
+qualify physical hardware, driver behavior, or native AOT.
 
 ### Unit Test Structure
 

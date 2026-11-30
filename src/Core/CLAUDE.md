@@ -127,9 +127,9 @@ integrity protection. Generic CBC metadata selects none of those inputs.
 are present (secp256k1 = 8; Brainpool P256/P384/P512 = 256/258/259). Active `Ctap2.Cose.CoseKey` remains open-valued and preserves
 unknown wire metadata/opaque bytes. PIN/UV key agreement has a separate required protocol profile:
 the current peer helper checks byte-array coordinates and their 32-byte lengths, forces P-256 import,
-and delegates point acceptance to the provider. It does not validate the peer's required kty/crv/alg
-labels or optional-label restrictions. This is a validation gap, not intended forward compatibility;
-correct labels on the platform-generated key do not validate the peer. OpenPGP-specific legacy 25519 OIDs,
+and delegates point acceptance to the provider. It requires peer kty EC2, alg ECDH-ES + HKDF-256 (-25),
+and crv P-256, throwing `ArgumentException` otherwise; it ignores other optional labels and does not echo
+them in its platform key. OpenPGP-specific legacy 25519 OIDs,
 RSA sizes and slot choices live in OpenPgp; Core must never depend on that module.
 
 To add a variant, append an explicit `KeyType` ID, add curve/key data and relationships, and registered COSE

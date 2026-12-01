@@ -26,6 +26,7 @@ Yubico.YubiKit.YubiHsm.HsmAuthRetryException
 Yubico.YubiKit.YubiHsm.HsmAuthRetryException.HsmAuthRetryException(int retriesRemaining, string! message) -> void
 Yubico.YubiKit.YubiHsm.HsmAuthRetryException.RetriesRemaining.get -> int
 Yubico.YubiKit.YubiHsm.HsmAuthSession
+Yubico.YubiKit.YubiHsm.HsmAuthSession.Features
 Yubico.YubiKit.YubiHsm.HsmAuthSession.CalculateSessionKeysAsymmetricAsync(string! label, System.ReadOnlyMemory<byte> context, System.ReadOnlyMemory<byte> publicKey, Yubico.YubiKit.YubiHsm.CredentialPassword! credentialPassword, System.ReadOnlyMemory<byte> cardCryptogram, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.YubiHsm.SessionKeys!>!
 Yubico.YubiKit.YubiHsm.HsmAuthSession.CalculateSessionKeysSymmetricAsync(string! label, System.ReadOnlyMemory<byte> context, Yubico.YubiKit.YubiHsm.CredentialPassword! credentialPassword, System.ReadOnlyMemory<byte>? cardCryptogram = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.YubiHsm.SessionKeys!>!
 Yubico.YubiKit.YubiHsm.HsmAuthSession.ChangeCredentialPasswordAdminAsync(System.ReadOnlyMemory<byte> managementKey, string! label, Yubico.YubiKit.YubiHsm.CredentialPassword! newPassword, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
@@ -78,11 +79,10 @@ static Yubico.YubiKit.YubiHsm.HsmAuthSession.CreateAsync(Yubico.YubiKit.Core.Tra
 static Yubico.YubiKit.YubiHsm.IYubiKeyExtensions.CreateHsmAuthSessionAsync(this Yubico.YubiKit.Core.Abstractions.IYubiKey! yubiKey, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.YubiHsm.HsmAuthSession!>!
 static Yubico.YubiKit.YubiHsm.IYubiKeyExtensions.ListHsmAuthCredentialsAsync(this Yubico.YubiKit.Core.Abstractions.IYubiKey! yubiKey, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.YubiHsm.HsmAuthCredential!>!>!
 static Yubico.YubiKit.YubiHsm.SessionKeys.Parse(System.ReadOnlySpan<byte> response) -> Yubico.YubiKit.YubiHsm.SessionKeys!
-static readonly Yubico.YubiKit.YubiHsm.HsmAuthSession.FeatureAsymmetric -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.YubiHsm.HsmAuthSession.FeatureGetChallenge -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.YubiHsm.HsmAuthSession.FeatureGetChallengeNoPassword -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.YubiHsm.HsmAuthSession.FeatureGetChallengeWithPassword -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.YubiHsm.HsmAuthSession.FeatureHsmAuth -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.YubiHsm.HsmAuthSession.FeaturePasswordChange -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.YubiHsm.HsmAuthSession.Features.Asymmetric.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.YubiHsm.HsmAuthSession.Features.GetChallenge.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.YubiHsm.HsmAuthSession.Features.GetChallengeWithPassword.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.YubiHsm.HsmAuthSession.Features.HsmAuth.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.YubiHsm.HsmAuthSession.Features.PasswordChange.get -> Yubico.YubiKit.Core.Devices.Feature
 static Yubico.YubiKit.YubiHsm.CredentialPassword.FromRaw(System.ReadOnlySpan<byte> raw) -> Yubico.YubiKit.YubiHsm.CredentialPassword!
 static Yubico.YubiKit.YubiHsm.CredentialPassword.FromUtf8(System.ReadOnlySpan<byte> utf8) -> Yubico.YubiKit.YubiHsm.CredentialPassword!

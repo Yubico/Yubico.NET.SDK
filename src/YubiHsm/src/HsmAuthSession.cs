@@ -34,23 +34,29 @@ namespace Yubico.YubiKit.YubiHsm;
 /// </summary>
 public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 {
-    /// <summary>Describes the base applet firmware floor, 5.4.3.</summary>
-    public static readonly Feature FeatureHsmAuth = new("YubiHSM Auth", 5, 4, 3);
-    /// <summary>Gates asymmetric credential operations at version 5.6.0.</summary>
-    public static readonly Feature FeatureAsymmetric = new("Asymmetric credentials", 5, 6, 0);
-    /// <summary>Gates challenge retrieval at version 5.6.0.</summary>
-    public static readonly Feature FeatureGetChallenge = new("Get challenge", 5, 6, 0);
-    /// <summary>Gates user and administrator credential-password changes at version 5.8.0.</summary>
-    public static readonly Feature FeaturePasswordChange = new("Credential password change", 5, 8, 0);
-    /// <summary>Controls transmission of a supplied challenge password from version 5.7.1.</summary>
-    public static readonly Feature FeatureGetChallengeWithPassword = new("Get challenge with password", 5, 7, 1);
+    /// <summary>Firmware feature gates for <see cref="HsmAuthSession"/> operations.</summary>
+    /// <remarks>
+    ///     Pass a gate to <see cref="ApplicationSession.IsSupported(Feature)"/> to check known firmware
+    ///     compatibility. A positive result does not guarantee the operation succeeds; operations enforce
+    ///     their own prerequisites.
+    /// </remarks>
+    public static class Features
+    {
+        /// <summary>Describes the base applet firmware floor, 5.4.3.</summary>
+        public static Feature HsmAuth { get; } = new("YubiHSM Auth", 5, 4, 3);
 
-    /// <summary>
-    ///     Obsolete alias for <see cref="FeatureGetChallengeWithPassword" />. Use that field to test
-    ///     password transmission and <see cref="FeatureGetChallenge" /> to test challenge availability.
-    /// </summary>
-    [Obsolete("Use FeatureGetChallengeWithPassword. Firmware 5.7.1 added password support; earlier firmware already allowed GetChallenge without a password.")]
-    public static readonly Feature FeatureGetChallengeNoPassword = FeatureGetChallengeWithPassword;
+        /// <summary>Gates asymmetric credential operations at version 5.6.0.</summary>
+        public static Feature Asymmetric { get; } = new("Asymmetric credentials", 5, 6, 0);
+
+        /// <summary>Gates challenge retrieval at version 5.6.0.</summary>
+        public static Feature GetChallenge { get; } = new("Get challenge", 5, 6, 0);
+
+        /// <summary>Gates user and administrator credential-password changes at version 5.8.0.</summary>
+        public static Feature PasswordChange { get; } = new("Credential password change", 5, 8, 0);
+
+        /// <summary>Controls transmission of a supplied challenge password from version 5.7.1.</summary>
+        public static Feature GetChallengeWithPassword { get; } = new("Get challenge with password", 5, 7, 1);
+    }
 
     // APDU instruction bytes
     internal const byte InsPut = 0x01;
@@ -187,14 +193,14 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         FirmwareVersion = featureVersion;
     }
 
-    private (FirmwareVersion Framing, FirmwareVersion Features) ResolveFirmware(ReadOnlyMemory<byte> selectResponse)
+    private (FirmwareVersion Framing, FirmwareVersion FeatureVersion) ResolveFirmware(ReadOnlyMemory<byte> selectResponse)
     {
         var cachedInfo = ReadDeviceInfoWithoutOverride();
         var knownVersion = _firmwareOverride ?? cachedInfo?.FirmwareVersion;
         var knownFramingVersion = GetNumericVersion(knownVersion);
         var appletVersion = knownFramingVersion is null ? HsmAuthBackend.ReadVersion(selectResponse) : null;
         var version = knownVersion ?? appletVersion;
-        var framing = knownFramingVersion ?? GetNumericVersion(appletVersion) ?? FeatureHsmAuth.Version;
+        var framing = knownFramingVersion ?? GetNumericVersion(appletVersion) ?? Features.HsmAuth.Version;
         var features = IsPrerelease(cachedInfo) ? new FirmwareVersion() : version ?? new FirmwareVersion();
         return (framing, features);
     }
@@ -567,7 +573,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureAsymmetric);
+        EnsureSupports(Features.Asymmetric);
         ValidateContextLength(context, AsymmetricContextLength);
         try
         {
@@ -628,10 +634,10 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureGetChallenge);
+        EnsureSupports(Features.GetChallenge);
         var labelBytes = ValidateAndEncodeLabel(label);
 
-        var credPwBytes = credentialPassword is not null && IsSupported(FeatureGetChallengeWithPassword)
+        var credPwBytes = credentialPassword is not null && IsSupported(Features.GetChallengeWithPassword)
             ? credentialPassword.Bytes
             : default;
         Memory<byte> data = default;
@@ -668,7 +674,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureAsymmetric);
+        EnsureSupports(Features.Asymmetric);
         ValidateManagementKey(managementKey.Span);
         var labelBytes = ValidateAndEncodeLabel(label);
 
@@ -710,7 +716,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureAsymmetric);
+        EnsureSupports(Features.Asymmetric);
         ValidateManagementKey(managementKey.Span);
         var labelBytes = ValidateAndEncodeLabel(label);
 
@@ -745,7 +751,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureAsymmetric);
+        EnsureSupports(Features.Asymmetric);
         var labelBytes = ValidateAndEncodeLabel(label);
 
         var data = TlvHelper.EncodeAndDisposeList(new Tlv(TagLabel, labelBytes));
@@ -787,7 +793,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeaturePasswordChange);
+        EnsureSupports(Features.PasswordChange);
         var labelBytes = ValidateAndEncodeLabel(label);
 
         ArgumentNullException.ThrowIfNull(currentPassword);
@@ -821,7 +827,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeaturePasswordChange);
+        EnsureSupports(Features.PasswordChange);
         ValidateManagementKey(managementKey.Span);
         var labelBytes = ValidateAndEncodeLabel(label);
 

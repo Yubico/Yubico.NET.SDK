@@ -42,14 +42,11 @@ not applet management/password authority, live channel health or external HSM au
 
 | Feature | Version | Methods |
 |---------|---------|---------|
-| `FeatureHsmAuth` | 5.4.3 | Base applet support |
-| `FeatureAsymmetric` | 5.6.0 | `PutCredentialAsymmetricAsync`, `GenerateCredentialAsymmetricAsync`, `CalculateSessionKeysAsymmetricAsync`, `GetPublicKeyAsync` |
-| `FeatureGetChallenge` | 5.6.0 | `GetChallengeAsync` |
-| `FeatureGetChallengeWithPassword` | 5.7.1 | `GetChallengeAsync` with credential password |
-| `FeaturePasswordChange` | 5.8.0 | `ChangeCredentialPasswordAsync`, `ChangeCredentialPasswordAdminAsync` |
-
-`FeatureGetChallengeNoPassword` is an obsolete alias of `FeatureGetChallengeWithPassword`; test basic
-challenge availability with `FeatureGetChallenge` and password transmission with the correctly named field.
+| `HsmAuthSession.Features.HsmAuth` | 5.4.3 | Base applet support |
+| `HsmAuthSession.Features.Asymmetric` | 5.6.0 | `PutCredentialAsymmetricAsync`, `GenerateCredentialAsymmetricAsync`, `CalculateSessionKeysAsymmetricAsync`, `GetPublicKeyAsync` |
+| `HsmAuthSession.Features.GetChallenge` | 5.6.0 | `GetChallengeAsync` |
+| `HsmAuthSession.Features.GetChallengeWithPassword` | 5.7.1 | `GetChallengeAsync` with credential password |
+| `HsmAuthSession.Features.PasswordChange` | 5.8.0 | `ChangeCredentialPasswordAsync`, `ChangeCredentialPasswordAdminAsync` |
 
 ## Wire Protocol
 

@@ -163,17 +163,11 @@ static class DocsTargets
     static void ValidatePackageReadmeLinks(string relativePath, string text, string docsBranch, List<string> failures)
     {
         var lines = text.Split('\n');
-        var inFence = false;
+        string? openFence = null;
         for (var i = 0; i < lines.Length; i++)
         {
             // Code fences are not prose; `handlers[i](arg)` is not a broken link.
-            if (IsCodeFenceLine(lines[i]))
-            {
-                inFence = !inFence;
-                continue;
-            }
-
-            if (inFence)
+            if (IsInCodeFence(lines[i], ref openFence))
                 continue;
 
             // Inline links, reference definitions, and autolinks all reach the package page.
@@ -215,23 +209,17 @@ static class DocsTargets
 
     static void ValidateCodeFences(string relativePath, string[] lines, List<string> failures)
     {
+        string? openFence = null;
         var openFenceLine = 0;
         for (var i = 0; i < lines.Length; i++)
         {
-            if (!IsCodeFenceLine(lines[i]))
-                continue;
-
-            if (openFenceLine == 0)
-            {
+            var wasOpen = openFence is not null;
+            IsInCodeFence(lines[i], ref openFence);
+            if (!wasOpen && openFence is not null)
                 openFenceLine = i + 1;
-            }
-            else
-            {
-                openFenceLine = 0;
-            }
         }
 
-        if (openFenceLine != 0)
+        if (openFence is not null)
             failures.Add($"{relativePath}:{openFenceLine}: unclosed fenced code block");
     }
 
@@ -300,16 +288,10 @@ static class DocsTargets
     {
         const string where = "package docs";
 
-        var inCodeFence = false;
+        string? openFence = null;
         for (var i = 0; i < lines.Length; i++)
         {
-            if (IsCodeFenceLine(lines[i]))
-            {
-                inCodeFence = !inCodeFence;
-                continue;
-            }
-
-            if (inCodeFence)
+            if (IsInCodeFence(lines[i], ref openFence))
                 continue;
 
             var targets = Regex.Matches(lines[i], @"\]\(([^)\s]+)")
@@ -381,26 +363,123 @@ static class DocsTargets
             {
                 var comment = LineComment(lines[i]);
                 if (comment is not null)
-                    ValidateNoProvenanceText(relativePath, i + 1, comment, "shipping code comments", failures);
+                    ValidateShippingComment(relativePath, i + 1, comment, failures);
             }
         }
 
         return failures;
     }
 
-    // The // or /// comment on a line, whole-line or trailing. "://" in a URL is not a comment start.
+    static void ValidateShippingComment(string relativePath, int lineNumber, string comment, List<string> failures)
+    {
+        const string where = "shipping code comments";
+
+        // URLs, XML href attributes and relative paths alike: any docs/research/ path segment.
+        foreach (Match match in Regex.Matches(comment, @"[^\s""'<>()\[\]]*(?<![\w.-])docs/research/[^\s""'<>()\[\]]*"))
+            failures.Add($"{relativePath}:{lineNumber}: reference '{match.Value.TrimEnd('.', ',', ';', ':')}' points into internal docs/research/ material, which does not belong in {where}; state the fact the reader needs instead; see docs/WRITING-STYLE.md");
+
+        ValidateNoProvenanceText(relativePath, lineNumber, comment, where, failures);
+    }
+
+    // The // or /// comment on a line, whole-line or trailing. A small line-local lexer skips string
+    // and char literals and one-line /* */ comments first, so "// YESDK-1" inside a string is not a
+    // comment, and "://" is never a comment start. Interpolation holes count as string content.
+    // Verbatim (@"") and raw (""") strings that span lines are not tracked: their continuation lines
+    // are lexed as code, and a // there reads as a comment.
     static string? LineComment(string line)
     {
-        var index = 0;
-        while ((index = line.IndexOf("//", index, StringComparison.Ordinal)) >= 0)
+        var i = 0;
+        while (i < line.Length)
         {
-            if (index == 0 || line[index - 1] != ':')
-                return line[index..];
+            if (line[i] != '/' || i + 1 == line.Length)
+            {
+                i = SkipLiteral(line, i);
+                continue;
+            }
 
-            index += 2;
+            if (line[i + 1] == '*')
+            {
+                // An unclosed /* runs past this line; block comments are out of scope.
+                var end = line.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                if (end < 0)
+                    return null;
+
+                i = end + 2;
+                continue;
+            }
+
+            if (line[i + 1] == '/' && (i == 0 || line[i - 1] != ':'))
+                return line[i..];
+
+            i += line[i + 1] == '/' ? 2 : 1;
         }
 
         return null;
+    }
+
+    // The index just past the string or char literal starting at start, or start + 1 when none starts
+    // there. An unterminated literal runs to the end of the line.
+    static int SkipLiteral(string line, int start)
+    {
+        if (line[start] == '\'')
+            return SkipEscaped(line, start + 1, '\'');
+
+        var quote = start;
+        while (quote < line.Length && line[quote] is ('$' or '@'))
+            quote++;
+
+        if (quote == line.Length || line[quote] != '"')
+            return start + 1;
+
+        return line.AsSpan(start, quote - start).Contains('@')
+            ? SkipVerbatim(line, quote + 1)
+            : SkipRegularOrRaw(line, quote);
+    }
+
+    // Three or more quotes open a raw string, closed by the same run; fewer is a regular string.
+    static int SkipRegularOrRaw(string line, int quote)
+    {
+        var quoteRun = 0;
+        while (quote + quoteRun < line.Length && line[quote + quoteRun] == '"')
+            quoteRun++;
+
+        if (quoteRun < 3)
+            return SkipEscaped(line, quote + 1, '"');
+
+        var close = line.IndexOf(new string('"', quoteRun), quote + quoteRun, StringComparison.Ordinal);
+        return close < 0 ? line.Length : close + quoteRun;
+    }
+
+    // A regular string or char literal body: backslash escapes the next character.
+    static int SkipEscaped(string line, int index, char terminator)
+    {
+        while (index < line.Length)
+        {
+            if (line[index] == '\\')
+                index += 2;
+            else if (line[index] == terminator)
+                return index + 1;
+            else
+                index++;
+        }
+
+        return line.Length;
+    }
+
+    // A verbatim string body: "" is an escaped quote.
+    static int SkipVerbatim(string line, int index)
+    {
+        while (index < line.Length)
+        {
+            if (line[index] != '"')
+                index++;
+            else if (index + 1 < line.Length && line[index + 1] == '"')
+                index += 2;
+            else
+                return index + 1;
+        }
+
+        return line.Length;
     }
 
     static void ValidateLocalMarkdownLinks(
@@ -409,16 +488,10 @@ static class DocsTargets
         string[] lines,
         List<string> failures)
     {
-        var inCodeFence = false;
+        string? openFence = null;
         for (var i = 0; i < lines.Length; i++)
         {
-            if (IsCodeFenceLine(lines[i]))
-            {
-                inCodeFence = !inCodeFence;
-                continue;
-            }
-
-            if (inCodeFence)
+            if (IsInCodeFence(lines[i], ref openFence))
                 continue;
 
             foreach (Match match in Regex.Matches(lines[i], @"(?<!!)\[[^\]]+\]\((?<target>[^)]+)\)"))
@@ -454,5 +527,28 @@ static class DocsTargets
         return false;
     }
 
-    static bool IsCodeFenceLine(string line) => Regex.IsMatch(line, @"^\s*```");
+    // CommonMark fenced code blocks: a run of three or more ` or ~. A closing fence uses the opening
+    // character, is at least as long and has only whitespace after it, so ``` inside a ~~~ block is
+    // content. Returns true when the line is a fence or inside a fenced block (not prose); openFence
+    // holds the open fence's run, or null outside a block.
+    static bool IsInCodeFence(string line, ref string? openFence)
+    {
+        var match = Regex.Match(line, @"^\s*(`{3,}|~{3,})(.*)$");
+        if (openFence is null)
+        {
+            if (match.Success)
+                openFence = match.Groups[1].Value;
+
+            return match.Success;
+        }
+
+        var fence = match.Groups[1].Value;
+        if (match.Success &&
+            fence[0] == openFence[0] &&
+            fence.Length >= openFence.Length &&
+            string.IsNullOrWhiteSpace(match.Groups[2].Value))
+            openFence = null;
+
+        return true;
+    }
 }

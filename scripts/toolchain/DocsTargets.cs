@@ -105,6 +105,11 @@ static class DocsTargets
     static void ValidateSkillFrontmatter(string relativePath, string skillId, string[] lines, List<string> failures)
     {
         var fields = ReadFrontmatter(lines);
+        if (fields is null)
+        {
+            failures.Add($"{relativePath}:1: skill frontmatter has no closing '---'; end the header block before the skill text");
+            return;
+        }
 
         if (!fields.TryGetValue("name", out var name))
             failures.Add($"{relativePath}:1: skill frontmatter has no name; add 'name: {skillId}' (see docs/AI-DOCS-GUIDE.md)");
@@ -118,21 +123,25 @@ static class DocsTargets
     }
 
     // The single-line `key: value` fields of a leading --- block, with their 1-based line numbers.
-    // Surrounding quotes are removed; an empty dictionary means the file has no frontmatter.
-    static Dictionary<string, (int Line, string Value)> ReadFrontmatter(string[] lines)
+    // Surrounding quotes are removed. An empty dictionary means the file has no frontmatter; null means
+    // the block is never closed.
+    static Dictionary<string, (int Line, string Value)>? ReadFrontmatter(string[] lines)
     {
         var fields = new Dictionary<string, (int Line, string Value)>(StringComparer.Ordinal);
         if (lines.Length == 0 || lines[0].Trim() != "---")
             return fields;
 
-        for (var i = 1; i < lines.Length && lines[i].Trim() != "---"; i++)
+        for (var i = 1; i < lines.Length; i++)
         {
+            if (lines[i].Trim() == "---")
+                return fields;
+
             var match = Regex.Match(lines[i], @"^(?<key>[A-Za-z][\w-]*):\s*(?<value>.*)$");
             if (match.Success)
                 fields[match.Groups["key"].Value] = (i + 1, match.Groups["value"].Value.Trim().Trim('"', '\''));
         }
 
-        return fields;
+        return null;
     }
 
     // Outside fenced code, so a template can show a made-up name.

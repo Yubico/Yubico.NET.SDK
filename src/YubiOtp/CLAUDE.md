@@ -58,6 +58,9 @@ OTP HID path:
 
 An explicit override takes precedence; otherwise cached device info wins over the applet version for admission.
 Unknown or prerelease firmware bypasses command preflight, without discarding a known numeric framing version.
+Operation gates are public as `YubiOtpSession.Features.*` (`Serial`, `HmacSha1`, `YubicoOtpChallengeResponse`,
+`Update`, `Swap`, `Ndef`, `ScanMap`). Operations check them through `EnsureOtpSupports(Features.X)`, which applies
+that bypass; the public `IsSupported` compares the gate with the session's `FirmwareVersion` without the bypass.
 Required status and cancellation failures still propagate. ConfigState gates use the raw OTP-status firmware and
 are skipped only for alpha/beta versions.
 Core's local readiness/touch windows are checked between awaited native calls, not hard
@@ -177,12 +180,12 @@ firmware and bypass rules in [Session Initialization](#session-initialization).
 
 | Gate | Minimum | Code | Failure |
 | --- | --- | --- | --- |
-| `GetSerialNumberAsync` | 2.2.0 | `FeatureSerial` | `NotSupportedException` |
-| `CalculateHmacSha1Async`, `CalculateYubicoOtpAsync` | 2.2.0 | `FeatureHmacSha1`, `FeatureYubicoOtpChallengeResponse` | `NotSupportedException` |
-| `UpdateConfigurationAsync` | 2.2.0 | `FeatureUpdate` | `NotSupportedException` |
-| `SwapSlotsAsync` | 2.3.0 | `FeatureSwap` | `NotSupportedException` |
-| `SetScanMapAsync`, `ResetScanMapAsync` | 3.0.0 | `FeatureScanMap` | `NotSupportedException` |
-| `SetNdefConfigurationAsync`, `DisableNdefAsync` | 3.0.0 | `FeatureNdef` | `NotSupportedException` |
+| `GetSerialNumberAsync` | 2.2.0 | `Features.Serial` | `NotSupportedException` |
+| `CalculateHmacSha1Async`, `CalculateYubicoOtpAsync` | 2.2.0 | `Features.HmacSha1`, `Features.YubicoOtpChallengeResponse` | `NotSupportedException` |
+| `UpdateConfigurationAsync` | 2.2.0 | `Features.Update` | `NotSupportedException` |
+| `SwapSlotsAsync` | 2.3.0 | `Features.Swap` | `NotSupportedException` |
+| `SetScanMapAsync`, `ResetScanMapAsync` | 3.0.0 | `Features.ScanMap` | `NotSupportedException` |
+| `SetNdefConfigurationAsync`, `DisableNdefAsync` | 3.0.0 | `Features.Ndef` | `NotSupportedException` |
 | HMAC-SHA1, HOTP, static password, Yubico OTP challenge-response and update configurations | 2.2.0 | `MinimumFirmwareVersion` overrides (base 2.0.0) | `NotSupportedException` from Put/Update |
 | `ConfigState.IsConfigured` | 2.1.0 | `MinVersionConfigured` | `InvalidOperationException` |
 | `ConfigState.IsTouchTriggered` | 3.0.0 | `MinVersionTouchTriggered` | `InvalidOperationException` |

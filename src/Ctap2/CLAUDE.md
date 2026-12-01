@@ -586,19 +586,29 @@ The following schematic declarations summarize actual `Ctap2Session` firmware me
 to paste into the library. They do not check model hardware, advertised command/extension or permission:
 
 ```csharp
-public static readonly Feature FeatureFido2 = new("FIDO2", 5, 0, 0);
-public static readonly Feature FeatureBioEnrollment = new("Bio Enrollment", 5, 2, 0);
-public static readonly Feature FeatureCredentialManagement = new("Credential Management", 5, 2, 0);
-public static readonly Feature FeatureHmacSecretMc = new("hmac-secret-mc", 5, 4, 0);
-public static readonly Feature FeatureAuthenticatorConfig = new("Authenticator Config", 5, 4, 0);
-public static readonly Feature FeatureCredBlob = new("credBlob", 5, 5, 0);
-public static readonly Feature FeatureEncIdentifier = new("Encrypted Identifier", 5, 7, 0);
+public sealed class Ctap2Session : ApplicationSession, ICtap2Session
+{
+    public static class Features
+    {
+        public static Feature Fido2 { get; } = new("FIDO2", 5, 0, 0);
+        public static Feature BioEnrollment { get; } = new("Bio Enrollment", 5, 2, 0);
+        public static Feature CredentialManagement { get; } = new("Credential Management", 5, 2, 0);
+        public static Feature HmacSecretMc { get; } = new("hmac-secret-mc", 5, 4, 0);
+        public static Feature AuthenticatorConfig { get; } = new("Authenticator Config", 5, 4, 0);
+        public static Feature CredBlob { get; } = new("credBlob", 5, 5, 0);
+        public static Feature EncIdentifier { get; } = new("Encrypted Identifier", 5, 7, 0);
+    }
+}
 ```
+
+Inside the session, refer to a gate as `Features.Name`; elsewhere use `Ctap2Session.Features.Name`. The
+USB SmartCard gate (`FeatureFido2UsbSmartCard`, 5.8.0) is a private transport check and stays outside
+`Features`.
 
 With a `FirmwareVersion firmwareVersion`, a threshold comparison can rule out known older firmware.
 Major-zero sentinel/default metadata passes `IsSupportedByFirmware`; this is not qualified feature support:
 ```csharp
-if (!Ctap2Session.FeatureBioEnrollment.IsSupportedByFirmware(firmwareVersion))
+if (!Ctap2Session.Features.BioEnrollment.IsSupportedByFirmware(firmwareVersion))
 {
     throw new NotSupportedException("Bio enrollment requires firmware 5.2+");
 }

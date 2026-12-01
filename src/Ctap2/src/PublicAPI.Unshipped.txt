@@ -545,6 +545,7 @@ Yubico.YubiKit.Ctap2.Extensions.MinPinLengthOutput.MinPinLengthOutput() -> void
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignSigningParams.Tbs.get -> System.ReadOnlyMemory<byte>
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignSigningParams.Tbs.init -> void
 Yubico.YubiKit.Ctap2.Ctap2Session
+Yubico.YubiKit.Ctap2.Ctap2Session.Features
 Yubico.YubiKit.Ctap2.Ctap2Session.GetAssertionAsync(string! rpId, System.ReadOnlyMemory<byte> clientDataHash, Yubico.YubiKit.Ctap2.Credentials.GetAssertionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Ctap2.Credentials.GetAssertionResponse!>!
 Yubico.YubiKit.Ctap2.Ctap2Session.GetInfoAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Ctap2.AuthenticatorInfo!>!
 Yubico.YubiKit.Ctap2.Ctap2Session.GetNextAssertionAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Ctap2.Credentials.GetAssertionResponse!>!
@@ -846,6 +847,13 @@ static Yubico.YubiKit.Ctap2.Credentials.UnknownAttestationStatement.operator ==(
 static Yubico.YubiKit.Ctap2.Crypto.EncryptedMetadataDecryptor.DecryptCredStoreState(System.ReadOnlySpan<byte> ppuat, System.ReadOnlySpan<byte> encCredStoreState) -> byte[]?
 static Yubico.YubiKit.Ctap2.Crypto.EncryptedMetadataDecryptor.DecryptIdentifier(System.ReadOnlySpan<byte> ppuat, System.ReadOnlySpan<byte> encIdentifier) -> byte[]?
 static Yubico.YubiKit.Ctap2.Crypto.EncryptedMetadataDecryptor.DeriveKey(System.ReadOnlySpan<byte> ppuat, System.ReadOnlySpan<byte> info) -> byte[]!
+static Yubico.YubiKit.Ctap2.Ctap2Session.Features.AuthenticatorConfig.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Ctap2.Ctap2Session.Features.BioEnrollment.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Ctap2.Ctap2Session.Features.CredBlob.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Ctap2.Ctap2Session.Features.CredentialManagement.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Ctap2.Ctap2Session.Features.EncIdentifier.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Ctap2.Ctap2Session.Features.Fido2.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Ctap2.Ctap2Session.Features.HmacSecretMc.get -> Yubico.YubiKit.Core.Devices.Feature
 static Yubico.YubiKit.Ctap2.CtapException.ThrowIfError(Yubico.YubiKit.Ctap2.CtapStatus status) -> void
 static Yubico.YubiKit.Ctap2.CtapException.ThrowIfError(byte status) -> void
 [YKEXP001]static Yubico.YubiKit.Ctap2.Extensions.ArkgP256GeneratedKey.operator !=(Yubico.YubiKit.Ctap2.Extensions.ArkgP256GeneratedKey? left, Yubico.YubiKit.Ctap2.Extensions.ArkgP256GeneratedKey? right) -> bool
@@ -891,13 +899,6 @@ static readonly Yubico.YubiKit.Ctap2.Credentials.AttestationFormat.FidoU2F -> Yu
 static readonly Yubico.YubiKit.Ctap2.Credentials.AttestationFormat.None -> Yubico.YubiKit.Ctap2.Credentials.AttestationFormat
 static readonly Yubico.YubiKit.Ctap2.Credentials.AttestationFormat.Packed -> Yubico.YubiKit.Ctap2.Credentials.AttestationFormat
 static readonly Yubico.YubiKit.Ctap2.Credentials.AttestationFormat.Tpm -> Yubico.YubiKit.Ctap2.Credentials.AttestationFormat
-static readonly Yubico.YubiKit.Ctap2.Ctap2Session.FeatureAuthenticatorConfig -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.Ctap2.Ctap2Session.FeatureBioEnrollment -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.Ctap2.Ctap2Session.FeatureCredBlob -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.Ctap2.Ctap2Session.FeatureCredentialManagement -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.Ctap2.Ctap2Session.FeatureEncIdentifier -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.Ctap2.Ctap2Session.FeatureFido2 -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.Ctap2.Ctap2Session.FeatureHmacSecretMc -> Yubico.YubiKit.Core.Devices.Feature
 virtual Yubico.YubiKit.Ctap2.Cose.CoseKey.EqualityContract.get -> System.Type!
 virtual Yubico.YubiKit.Ctap2.Cose.CoseKey.Equals(Yubico.YubiKit.Ctap2.Cose.CoseKey? other) -> bool
 virtual Yubico.YubiKit.Ctap2.Cose.CoseKey.PrintMembers(System.Text.StringBuilder! builder) -> bool

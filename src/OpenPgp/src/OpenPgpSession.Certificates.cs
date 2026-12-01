@@ -38,7 +38,7 @@ public sealed partial class OpenPgpSession
             return attData.Length > 0 ? X509CertificateLoader.LoadCertificate(attData.Span) : null;
         }
 
-        EnsureSupports(FeatureCertificates);
+        EnsureSupports(Features.Certificates);
 
         // SELECT DATA to choose the certificate slot
         await SelectCertificateSlotAsync(keyRef, cancellationToken).ConfigureAwait(false);
@@ -75,7 +75,7 @@ public sealed partial class OpenPgpSession
             return;
         }
 
-        EnsureSupports(FeatureCertificates);
+        EnsureSupports(Features.Certificates);
 
         await SelectCertificateSlotAsync(keyRef, cancellationToken).ConfigureAwait(false);
 
@@ -99,7 +99,7 @@ public sealed partial class OpenPgpSession
             return;
         }
 
-        EnsureSupports(FeatureCertificates);
+        EnsureSupports(Features.Certificates);
 
         await SelectCertificateSlotAsync(keyRef, cancellationToken).ConfigureAwait(false);
 

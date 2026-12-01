@@ -1491,7 +1491,7 @@ public sealed class OpenPgpSessionWireTests
             new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(4, 3, 5) },
             () => throw new InvalidOperationException("The override bypasses cached metadata."), token);
 
-        Assert.False(session.IsSupported(OpenPgpSession.FeatureEc));
+        Assert.False(session.IsSupported(OpenPgpSession.Features.Ec));
         Assert.Equal([0xA4, 0xCA], connection.TransmittedCommands.Select(command => command[1]).ToArray());
     }
 
@@ -1502,7 +1502,7 @@ public sealed class OpenPgpSessionWireTests
         var token = TestContext.Current.CancellationToken;
         await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
 
-        Assert.True(session.IsSupported(OpenPgpSession.FeatureUnverify));
+        Assert.True(session.IsSupported(OpenPgpSession.Features.Unverify));
         Assert.Equal([0xA4, 0xF1, 0xCA], connection.TransmittedCommands.Select(command => command[1]).ToArray());
     }
 

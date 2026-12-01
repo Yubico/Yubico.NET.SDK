@@ -17,17 +17,17 @@ namespace Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 public static class SmartCardMaxApduSizes
 {
     /// <summary>
-    ///     The SDK's NEO complete-command ceiling in bytes, including framing rather than just data.
+    ///     The complete-command ceiling in bytes, including framing, in effect before the protocol is configured.
     /// </summary>
     public const int Neo = 1390;
 
     /// <summary>
-    ///     The SDK's YubiKey 4 complete-command ceiling in bytes, including framing.
+    ///     An intermediate complete-command ceiling in bytes, including framing; see <see cref="Yk43" />.
     /// </summary>
     public const int Yk4 = 2038;
 
     /// <summary>
-    ///     The SDK's YubiKey 4.3-and-later complete-command ceiling in bytes, including framing.
+    ///     The complete-command ceiling in bytes, including framing, that the SDK uses for firmware 5.0 and later.
     /// </summary>
     public const int Yk43 = 3062;
 

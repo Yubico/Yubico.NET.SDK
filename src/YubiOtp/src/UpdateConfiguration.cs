@@ -99,7 +99,7 @@ public sealed class UpdateConfiguration : SlotConfiguration
     }
 
     /// <summary>
-    /// Enables reduced activation delay where applicable, not only for slot 2; firmware rules vary.
+    /// Enables reduced activation delay where applicable, not only for slot 2.
     /// </summary>
     public UpdateConfiguration FastTrigger(bool enable = true)
     {

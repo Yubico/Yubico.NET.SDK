@@ -257,8 +257,7 @@ public interface IOpenPgpSession : IApplicationSession
     /// </summary>
     /// <remarks>
     ///     Verify the Admin PIN first. Each count is 1–255. This vendor command changes persistent retry
-    ///     settings; the SDK leaves family/firmware support to the card. NEO firmware can also restore default
-    ///     PIN values, so qualify that device's behavior and recovery credentials before changing counts.
+    ///     settings.
     /// </remarks>
     Task SetPinAttemptsAsync(
         int userAttempts,
@@ -288,9 +287,7 @@ public interface IOpenPgpSession : IApplicationSession
     ///     RSA 2048. Later failure/cancellation can leave partial changes;
     ///     inspect fresh application data/public key before retrying. Successful generation refreshes the cache,
     ///     but refresh itself can fail after key creation. Manage certificates and fingerprint/time metadata separately.
-    ///     EC generation uses the SDK's 5.2.0 check. On-card RSA generation is refused before writing
-    ///     attributes for firmware in [4.2.0, 4.3.5). This deliberately starts earlier than the affected
-    ///     range in YSA-2017-01 (4.2.6–4.3.4); 4.3.5 and independent RSA imports are not blocked.
+    ///     EC generation uses the SDK's 5.2.0 check.
     ///     Replacing the factory ATT key irreversibly loses manufacturer attestation provenance.
     /// </remarks>
     Task GenerateKeyAsync(
@@ -312,7 +309,7 @@ public interface IOpenPgpSession : IApplicationSession
     ///     The caller retains and disposes <paramref name="privateKey" />. Attribute writes can invalidate the
     ///     previous key before import succeeds; cancellation or refresh failure can follow a persistent change.
     ///     Inspect a fresh read before retrying. Certificates and fingerprint/time metadata are separate.
-    ///     EC uses the SDK's 5.2.0 check. Historical NEO import encoding remains unqualified.
+    ///     EC uses the SDK's 5.2.0 check.
     ///     Replacing the factory ATT key irreversibly loses manufacturer attestation provenance.
     /// </remarks>
     /// <param name="keyRef">The target key slot.</param>
@@ -333,8 +330,8 @@ public interface IOpenPgpSession : IApplicationSession
     /// </summary>
     /// <remarks>
     ///     Verify the Admin PIN first. The method writes RSA 4096 attributes followed by RSA 2048 and
-    ///     refreshes application data. This destructive sequence has no rollback and remains unqualified
-    ///     on NEO, whose vendor deletion path differs. Certificates and host-written metadata are separate.
+    ///     refreshes application data. This destructive sequence has no rollback. Certificates and
+    ///     host-written metadata are separate.
     /// </remarks>
     Task DeleteKeyAsync(
         KeyRef keyRef,
@@ -499,7 +496,7 @@ public interface IOpenPgpSession : IApplicationSession
     /// <summary>
     ///     Gets the User Interaction Flag for the specified key slot.
     /// </summary>
-    /// <remarks>Reads the slot directly using the SDK's 4.2.0 UIF check. Card support varies by slot and policy.</remarks>
+    /// <remarks>Reads the UIF from the card on each call. Card support varies by slot and policy.</remarks>
     Task<Uif> GetUifAsync(
         KeyRef keyRef,
         CancellationToken cancellationToken = default);
@@ -509,10 +506,15 @@ public interface IOpenPgpSession : IApplicationSession
     /// </summary>
     /// <remarks>
     ///     Verify the Admin PIN first. Updates persistent policy and the session's UIF override cache after
-    ///     success. The SDK checks 4.2.0; cached and ATT policies require additional card support. A fixed
-    ///     ordinary-slot policy clears on key replacement/deletion or application reset. Fixed ATT policy
-    ///     survives reset and requires ATT key replacement, which loses factory private-key provenance.
+    ///     success. <see cref="Uif.Cached" />, <see cref="Uif.CachedFixed" /> and any policy for
+    ///     <see cref="KeyRef.Att" /> require firmware 5.2.1. A fixed ordinary-slot policy clears on key
+    ///     replacement/deletion or application reset. Fixed ATT policy survives reset and requires ATT key
+    ///     replacement, which loses factory private-key provenance.
     /// </remarks>
+    /// <exception cref="NotSupportedException">
+    ///     Thrown when <paramref name="uif" /> is a cached policy, or <paramref name="keyRef" /> is
+    ///     <see cref="KeyRef.Att" />, and the device firmware is below 5.2.1.
+    /// </exception>
     Task SetUifAsync(
         KeyRef keyRef,
         Uif uif,
@@ -651,7 +653,6 @@ public interface IOpenPgpSession : IApplicationSession
 
     /// <summary>
     ///     Attempts the OpenPGP application reset sequence: PIN blocking, TERMINATE and ACTIVATE.
-    ///     Requires firmware 1.0.6+.
     /// </summary>
     /// <remarks>
     ///     Successful device reset irreversibly removes ordinary keys/certificates and restores application

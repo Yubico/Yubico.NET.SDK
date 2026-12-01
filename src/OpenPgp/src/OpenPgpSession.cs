@@ -41,10 +41,10 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
 {
     // ── Feature Constants ─────────────────────────────────────────────
 
-    /// <summary>Current SDK version threshold for application reset (1.0.6).</summary>
+    /// <summary>Feature descriptor for the OpenPGP application reset.</summary>
     public static readonly Feature FeatureReset = new("OpenPGP Reset", 1, 0, 6);
 
-    /// <summary>Current SDK UIF threshold (4.2.0); individual policies/slots need additional card support.</summary>
+    /// <summary>Feature descriptor for User Interaction Flag (touch policy) support.</summary>
     public static readonly Feature FeatureUif = new("OpenPGP UIF", 4, 2, 0);
 
     private static readonly Feature FeatureCachedAndAttestationUif = new("OpenPGP cached or attestation UIF", 5, 2, 1);

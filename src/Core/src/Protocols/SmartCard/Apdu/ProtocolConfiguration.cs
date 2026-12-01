@@ -19,8 +19,9 @@ public readonly record struct ProtocolConfiguration
 {
     /// <summary>Gets whether configured production firmware should use short APDU command chaining.</summary>
     /// <remarks>
-    ///     Applied for production firmware 4.0 and later. Earlier firmware retains the existing format;
-    ///     major-zero development firmware follows a separate permissive configuration path.
+    ///     When true, the SDK sends short APDUs with command chaining even if the connection supports extended
+    ///     APDUs. For major-zero development firmware the SDK ignores this setting and uses extended APDUs whenever
+    ///     the connection supports them.
     /// </remarks>
     public bool ForceShortApdus { get; init; }
 

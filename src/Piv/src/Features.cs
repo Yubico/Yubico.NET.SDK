@@ -52,13 +52,11 @@ public static class Features
     public static Feature Rsa3072Rsa4096 { get; } = new("RSA 3072/4096", 5, 7, 0);
 
     /// <summary>
-    /// Checks if RSA key generation is supported for the given firmware version.
-    /// As a conservative ROCA precaution, the SDK excludes firmware from 4.2.0 inclusive to 4.3.5
-    /// exclusive. This is a generation-only policy, not a statement that every excluded version is affected.
-    /// Other device/profile constraints still apply.
+    /// Checks whether the SDK allows on-device RSA key generation for the given firmware version.
+    /// Every firmware version 5.0 and later is allowed; other device and profile constraints still apply.
     /// </summary>
     /// <param name="version">Firmware version to check.</param>
-    /// <returns>True when the version falls outside the modeled ROCA exclusion interval.</returns>
+    /// <returns>True when the SDK allows on-device RSA key generation for <paramref name="version" />.</returns>
     public static bool SupportsRsaGeneration(FirmwareVersion version) =>
         version < new FirmwareVersion(4, 2, 0) || version >= new FirmwareVersion(4, 3, 5);
 }

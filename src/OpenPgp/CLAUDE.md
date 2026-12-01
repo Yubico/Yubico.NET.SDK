@@ -169,7 +169,10 @@ old-family device qualification remains separate. On-card RSA generation is refu
 `[4.2.0, 4.3.5)` as a conservative policy; YSA-2017-01 identifies 4.2.6–4.3.4 as affected and
 4.3.5 as corrected. Independently generated imports are not subject to this gate. On known production
 firmware below 4.0, `TransmitCredentialAsync` also takes the count from VERIFY 63Cx and queries PIN status
-after CHANGE 6985.
+after CHANGE 6985. NEO firmware can also restore default PIN values when PIN attempts change, so
+`SetPinAttemptsAsync` on NEO needs its own qualification of recovery credentials. Older keys can return the
+discretionary data objects directly in the 0x6E value instead of nested under 0x73;
+`ApplicationRelatedData.Parse` falls back to the outer value when 0x73 is absent.
 
 ## Security Requirements
 

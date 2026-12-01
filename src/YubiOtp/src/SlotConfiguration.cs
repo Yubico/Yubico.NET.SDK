@@ -40,8 +40,7 @@ namespace Yubico.YubiKit.YubiOtp;
 /// </code>
 /// Inputs are copied into private storage. Dispose the configuration, and separately clear caller-owned
 /// source buffers and every GetConfig result. Base defaults enable SerialApiVisible and AllowUpdate.
-/// Serial visibility flags merge across slots on legacy devices; clearing one slot need not hide the
-/// device serial globally. Firmware checks cover the configuration type, not every selected flag/length.
+/// Firmware checks cover the configuration type, not every selected flag/length.
 /// </remarks>
 public abstract class SlotConfiguration : IDisposable
 {
@@ -78,10 +77,6 @@ public abstract class SlotConfiguration : IDisposable
     /// <summary>
     /// Enables or disables dormant mode for the slot.
     /// </summary>
-    /// <remarks>
-    /// Legacy Manual 3.3 describes activation by clearing this flag as one-way during updates: setting
-    /// it again requires full replacement. Applicability depends on device firmware.
-    /// </remarks>
     public SlotConfiguration Dormant(bool enable = true)
     {
         SetExtFlag(ExtendedFlag.Dormant, enable);

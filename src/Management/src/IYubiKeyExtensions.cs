@@ -38,7 +38,7 @@ public static class IYubiKeyExtensions
         ///     Creates and disposes an owned session/connection even if the read fails. Initialization can
         ///     itself query metadata before this read. See <see cref="CreateManagementSessionAsync" /> for
         ///     transport selection and initialization, and <see cref="IManagementSession.GetDeviceInfoAsync" />
-        ///     for supported firmware, optional fields, and multi-exchange/cancellation boundaries.
+        ///     for optional fields, firmware-version handling, and multi-exchange/cancellation boundaries.
         /// </remarks>
         /// <param name="options">Optional transport, protocol, firmware-override, and SCP creation settings.</param>
         /// <param name="cancellationToken">

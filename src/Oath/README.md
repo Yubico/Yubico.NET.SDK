@@ -13,14 +13,15 @@ password protecting them. The programmable OTP slots belong to [Yubico.YubiKit.Y
   for USB CCID or an NFC reader.
 - A YubiKey with firmware 5.0 or later and OATH enabled. SDK firmware gates are:
 
-  | Feature | Firmware condition |
-  |---------|--------------------|
-  | Rename credential | SDK gate: effective version 5.3.1+ |
-  | Secure-channel session | SDK gate: effective version 5.6.3+ for any SCP parameters; SCP11 also requires 5.7.2+ in Core |
+  | Feature | Firmware condition | Gate |
+  |---------|--------------------|------|
+  | Rename credential | SDK gate: effective version 5.3.1+ | `OathSession.Features.RenameCredential` |
+  | Secure-channel session | SDK gate: effective version 5.6.3+ for any SCP parameters; SCP11 also requires 5.7.2+ in Core | `OathSession.Features.Scp03` |
 
   OATH has no general session-open firmware floor. SDK gates use the detected applet version unless
   `SessionCreationOptions.FirmwareVersionOverride` supplies the effective version. The 5.6.3 SCP gate
-  describes current SDK behavior, not a confirmed earliest hardware version for OATH over SCP.
+  describes current SDK behavior, not a confirmed earliest hardware version for OATH over SCP. To check a
+  gate on an open session, pass it to `session.IsSupported`; the operations check their gates themselves.
 
 - Transport: SmartCard only, over USB CCID or NFC. Setting `PreferredConnectionType` to anything other than
   `ConnectionType.SmartCard` throws `ArgumentException`.
@@ -259,7 +260,7 @@ session from within a workflow.
   An `InvalidOperationException` alone does not confirm RESET: the protocol may refuse the exchange before
   transmission. If reinitialization fails on a connection you supplied, close and reopen it before creating
   another session; it may be out of sync.
-- `RenameCredentialAsync` throws `NotSupportedException` through `EnsureSupports` below effective version 5.3.1,
+- `RenameCredentialAsync` throws `NotSupportedException` below effective version 5.3.1,
   as does passing any non-null `ScpKeyParameters` below 5.6.3. Core additionally requires 5.7.2+ for SCP11.
   While the applet is locked, protected operations fail with an `OathException`
   whose `Reason` is `OathFailureReason.Locked` until `ValidateAsync` succeeds.

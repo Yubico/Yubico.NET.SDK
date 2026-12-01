@@ -32,6 +32,8 @@ public sealed partial class OpenPgpSession
 
         if (keyRef == KeyRef.Att)
         {
+            EnsureSupports(Features.Attestation);
+
             // Attestation certificate uses its own DO (0xFC)
             var attData = await GetDataCoreAsync(DataObject.AttCertificate, cancellationToken)
                 .ConfigureAwait(false);
@@ -70,6 +72,8 @@ public sealed partial class OpenPgpSession
 
         if (keyRef == KeyRef.Att)
         {
+            EnsureSupports(Features.Attestation);
+
             await PutDataAsync(DataObject.AttCertificate, certificate.RawData, cancellationToken)
                 .ConfigureAwait(false);
             return;
@@ -94,6 +98,8 @@ public sealed partial class OpenPgpSession
 
         if (keyRef == KeyRef.Att)
         {
+            EnsureSupports(Features.Attestation);
+
             await PutDataAsync(DataObject.AttCertificate, ReadOnlyMemory<byte>.Empty, cancellationToken)
                 .ConfigureAwait(false);
             return;

@@ -66,7 +66,7 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
         /// <summary>Current SDK threshold for ordinary per-slot certificate access (5.2.0).</summary>
         public static Feature Certificates { get; } = new("OpenPGP Certificates", 5, 2, 0);
 
-        /// <summary>Current SDK target-key attestation threshold (5.2.0).</summary>
+        /// <summary>Current SDK threshold (5.2.0) for key attestation and the ATT certificate operations.</summary>
         public static Feature Attestation { get; } = new("OpenPGP Key Attestation", 5, 2, 0);
 
         /// <summary>Current SDK algorithm-information query threshold (5.2.0).</summary>

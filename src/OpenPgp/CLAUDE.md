@@ -163,7 +163,8 @@ Public gates live in the nested `OpenPgpSession.Features` class; inside the sess
 | Cached or ATT UIF writes | `Features.CachedAndAttestationUif` | 5.2.1 | `EnsureSupports` |
 | EC key support | `Features.Ec` | 5.2.0 | `EnsureSupports` |
 | Certificates | `Features.Certificates` | 5.2.0 | `EnsureSupports` |
-| Key attestation | `Features.Attestation` | 5.2.0 | `EnsureSupports` |
+| Key attestation and ATT certificate get/put/delete | `Features.Attestation` | 5.2.0 | `EnsureSupports` |
+| KDF writes (`SetKdfAsync`) | Extended Capabilities `Kdf` flag, not a version | — | `NotSupportedException` before PUT DATA |
 | Algorithm information | `Features.AlgorithmInfo` | 5.2.0 | `IsSupported` |
 | Unverify PIN | `Features.Unverify` | 5.6.0 | `EnsureSupports` |
 

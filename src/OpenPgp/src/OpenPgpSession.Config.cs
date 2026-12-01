@@ -204,6 +204,9 @@ public sealed partial class OpenPgpSession
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(kdf);
 
+        if (!_appData.Discretionary.ExtendedCapabilities.Flags.HasFlag(ExtendedCapabilityFlags.Kdf))
+            throw new NotSupportedException("KDF is not supported by this version of the YubiKey.");
+
         _logger.LogInformation("Setting KDF configuration");
 
         byte[] encoded = kdf.ToBytes();

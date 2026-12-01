@@ -455,6 +455,7 @@ public interface IOpenPgpSession : IApplicationSession
     ///     Ordinary cardholder reads use the SDK's 5.2.0 check and occurrence selection. ATT uses its
     ///     separate data object directly. Reading/decoding a certificate performs no trust-chain validation.
     /// </remarks>
+    /// <exception cref="NotSupportedException">This version of the YubiKey does not support the operation.</exception>
     /// <exception cref="ApduException">
     ///     Certificate-slot selection failed, or the certificate read failed with a status other than
     ///     the cardholder-slot absence response described above.
@@ -474,6 +475,7 @@ public interface IOpenPgpSession : IApplicationSession
     ///     the caller retains and disposes the supplied certificate. Ordinary slots use the 5.2.0 SDK check
     ///     and SELECT DATA; ATT writes its separate data object. Respect the advertised certificate-size limit.
     /// </remarks>
+    /// <exception cref="NotSupportedException">This version of the YubiKey does not support the operation.</exception>
     Task PutCertificateAsync(
         KeyRef keyRef,
         X509Certificate2 certificate,
@@ -487,6 +489,7 @@ public interface IOpenPgpSession : IApplicationSession
     ///     ATT certificate deletion removes public attestation material that application reset preserves;
     ///     save a copy first if needed. Ordinary slots use the SDK's 5.2.0 certificate check.
     /// </remarks>
+    /// <exception cref="NotSupportedException">This version of the YubiKey does not support the operation.</exception>
     Task DeleteCertificateAsync(
         KeyRef keyRef,
         CancellationToken cancellationToken = default);
@@ -581,6 +584,7 @@ public interface IOpenPgpSession : IApplicationSession
     ///     and recovery on a dedicated device before provisioning production credentials. Configure KDF before
     ///     ordinary keys; the card can refuse F9 with conditions-not-satisfied depending on application state.
     /// </remarks>
+    /// <exception cref="NotSupportedException">This version of the YubiKey does not support KDF.</exception>
     Task SetKdfAsync(
         Kdf kdf,
         CancellationToken cancellationToken = default);

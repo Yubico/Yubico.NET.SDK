@@ -1468,6 +1468,45 @@ public sealed class OpenPgpSessionWireTests
         new([OkResponse(), VersionResponse(), ApplicationRelatedDataResponse(), .. trailingResponses]);
 
     [Fact]
+    public async Task SetKdfAsync_WithoutKdfCapability_ThrowsNotSupportedBeforeWrite()
+    {
+        var connection = new RecordingSmartCardConnection(
+            OkResponse(), VersionResponse(), ApplicationRelatedDataResponse(kdfSupported: false));
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+        var kdf = new TrackingKdf([0x81, 0x01, 0x00]);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => session.SetKdfAsync(kdf, token));
+
+        Assert.Equal(3, connection.TransmittedCommands.Count);
+    }
+
+    [Fact]
+    public async Task AttestationCertificateOperations_BelowAttestationFirmware_ThrowNotSupportedBeforeSending()
+    {
+        var connection = new RecordingSmartCardConnection(
+            OkResponse(), [0x05, 0x01, 0x00, 0x90, 0x00], ApplicationRelatedDataResponse());
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+        using var certificate = CreateSelfSignedCertificate();
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => session.GetCertificateAsync(KeyRef.Att, token));
+        await Assert.ThrowsAsync<NotSupportedException>(() => session.PutCertificateAsync(KeyRef.Att, certificate, token));
+        await Assert.ThrowsAsync<NotSupportedException>(() => session.DeleteCertificateAsync(KeyRef.Att, token));
+
+        Assert.Equal(3, connection.TransmittedCommands.Count);
+    }
+
+    private static X509Certificate2 CreateSelfSignedCertificate()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=OpenPGP attestation gate", key, HashAlgorithmName.SHA256);
+        return request.CreateSelfSigned(
+            new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
     public async Task LegacyFirmware_UsesBuiltInAlgorithmsAndRejectsUnsupportedUifBeforeWrite()
     {
         var connection = new RecordingSmartCardConnection(OkResponse(), [0x04, 0x04, 0x00, 0x90, 0x00], ApplicationRelatedDataResponse());
@@ -1857,17 +1896,21 @@ public sealed class OpenPgpSessionWireTests
         Uif? att = null,
         AlgorithmAttributes? decipherAttributes = null,
         bool attributesChangeable = true,
-        byte userLimit = 0x7F) =>
-        [.. BuildApplicationRelatedData(sig, dec, aut, att, decipherAttributes, attributesChangeable, userLimit), 0x90, 0x00];
+        byte userLimit = 0x7F,
+        bool kdfSupported = true) =>
+        [.. BuildApplicationRelatedData(sig, dec, aut, att, decipherAttributes, attributesChangeable, userLimit, kdfSupported), 0x90, 0x00];
 
     private static byte[] BuildApplicationRelatedData(Uif? sig, Uif? dec, Uif? aut, Uif? att,
-        AlgorithmAttributes? decipherAttributes, bool attributesChangeable, byte userLimit)
+        AlgorithmAttributes? decipherAttributes, bool attributesChangeable, byte userLimit, bool kdfSupported)
     {
         // AID: D276000124010304000612345678 (OpenPGP v3.4, Yubico, serial 12345678).
         byte[] aid = [0xD2, 0x76, 0x00, 0x01, 0x24, 0x01, 0x03, 0x04, 0x00, 0x06, 0x12, 0x34, 0x56, 0x78];
         byte[] historicalBytes = [0x00, 0x73, 0x00, 0x01, 0x80, 0x05, 0x90, 0x00];
         byte[] rsa2048Attributes = [0x01, 0x08, 0x00, 0x00, 0x11, 0x00];
-        byte[] extendedCapabilities = [attributesChangeable ? (byte)0x75 : (byte)0x71, 0x00, 0x00, 0xFF, 0x04, 0x80, 0x00, 0xFF, 0x00, 0x00];
+        byte capabilityFlags = attributesChangeable ? (byte)0x75 : (byte)0x71;
+        if (!kdfSupported)
+            capabilityFlags &= unchecked((byte)~(byte)ExtendedCapabilityFlags.Kdf);
+        byte[] extendedCapabilities = [capabilityFlags, 0x00, 0x00, 0xFF, 0x04, 0x80, 0x00, 0xFF, 0x00, 0x00];
         byte[] pwStatus = [0x00, userLimit, 0x7F, 0x7F, 0x03, 0x00, 0x03];
         var fingerprints = new byte[60];
         var caFingerprints = new byte[60];

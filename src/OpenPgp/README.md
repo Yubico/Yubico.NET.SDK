@@ -22,7 +22,7 @@ check a path before calling it, pass its gate to `session.IsSupported`, for exam
 
 | SDK check | Gate in `OpenPgpSession.Features` | Version |
 |---|---|---|
-| EC generation/import, ordinary per-slot certificates, attestation, algorithm-list query | `Ec`, `Certificates`, `Attestation`, `AlgorithmInfo` | 5.2.0 |
+| EC generation/import, ordinary per-slot certificates, attestation and the ATT certificate, algorithm-list query | `Ec`, `Certificates`, `Attestation`, `AlgorithmInfo` | 5.2.0 |
 | Cached or ATT UIF policy (`SetUifAsync`) | `CachedAndAttestationUif` | 5.2.1 |
 | Corrected SELECT DATA framing; earlier supported versions use a length-prefix workaround | None; the session applies it | 5.4.4 |
 | User PIN unverification | `Unverify` | 5.6.0 |

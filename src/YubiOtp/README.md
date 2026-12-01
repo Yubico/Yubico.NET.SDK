@@ -69,7 +69,9 @@ Programming examples require a slot you are authorized to overwrite; they cannot
 The one-shot `device.GetConfigStateAsync()` extension opens and disposes its own session.
 
 `GetConfigState()` reads a cached snapshot from session creation or the last successful write, not fresh device
-I/O. Its firmware is the raw OTP-status version and can differ from the session's effective version. Trigger
+I/O. Its firmware is the raw OTP-status version and can differ from the session's effective version. Over NFC
+on firmware 5.0.0 through 5.2.4 the key cannot report reliable slot state, so both slots are reported as
+configured and not touch-triggered, and writes leave that snapshot unchanged. Trigger
 bits describe keyboard activation; they do not reveal the slot mode, `RequireTouch`, short-challenge mode,
 access code, or secret material. Keep your intended configuration in your application.
 

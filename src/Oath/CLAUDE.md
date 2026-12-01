@@ -134,7 +134,6 @@ chosen protocol edition/profile separately, especially for Core SCP empty comman
 
 - Unit tests: `tests/Yubico.YubiKit.Oath.UnitTests/`
 - Integration tests: `tests/Yubico.YubiKit.Oath.IntegrationTests/`
-- **ALWAYS use `dotnet toolchain.cs test`** — never `dotnet test` directly
 
 ## Reset and timestamp boundaries
 

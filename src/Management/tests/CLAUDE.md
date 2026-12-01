@@ -1,10 +1,11 @@
 # CLAUDE.md - Management Tests
 
 This file provides guidance for the Management module test infrastructure.
+For overall repo conventions, see the repository root [CLAUDE.md](../../../CLAUDE.md).
 
 ## Required Reading
 
-**CRITICAL:** Read [`docs/TESTING.md`](../../../docs/TESTING.md) for test runner requirements. Key rule: **ALWAYS use `dotnet toolchain.cs test` - NEVER use `dotnet test` directly.**
+Read [`docs/TESTING.md`](../../../docs/TESTING.md) for test runner requirements.
 
 For Management-specific test patterns, device filtering, and test state utilities, see the **Test Infrastructure** section in [`../CLAUDE.md`](../CLAUDE.md#test-infrastructure---advanced-device-filtering).
 

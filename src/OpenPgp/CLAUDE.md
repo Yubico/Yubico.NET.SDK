@@ -167,7 +167,9 @@ uses the applet version floor of 1.0.7 on the major-1 path and 4.3.1 otherwise. 
 modulus-bearing CRT template as format 03. NEO deletion is unsupported rather than overwriting the key;
 old-family device qualification remains separate. On-card RSA generation is refused before writing attributes on
 `[4.2.0, 4.3.5)` as a conservative policy; YSA-2017-01 identifies 4.2.6–4.3.4 as affected and
-4.3.5 as corrected. Independently generated imports are not subject to this gate.
+4.3.5 as corrected. Independently generated imports are not subject to this gate. On known production
+firmware below 4.0, `TransmitCredentialAsync` also takes the count from VERIFY 63Cx and queries PIN status
+after CHANGE 6985.
 
 ## Security Requirements
 

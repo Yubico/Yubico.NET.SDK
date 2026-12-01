@@ -11,12 +11,10 @@ password protecting them. The programmable OTP slots belong to [Yubico.YubiKit.Y
 
 - .NET 10. On Linux, configure [PC/SC and reader support](../../docs/linux-setup.md#pcsc-for-smartcard-access)
   for USB CCID or an NFC reader.
-- A YubiKey 4 or 5 series device with OATH enabled. Feature requirements and SDK gates are:
+- A YubiKey with firmware 5.0 or later and OATH enabled. SDK firmware gates are:
 
   | Feature | Firmware condition |
   |---------|--------------------|
-  | Touch-required credentials | Device requirement: 4.2.4+; not preflight-checked by the SDK |
-  | SHA-512 credentials | Device requirement: 4.3.1+; not preflight-checked by the SDK |
   | Rename credential | SDK gate: effective version 5.3.1+ |
   | Secure-channel session | SDK gate: effective version 5.6.3+ for any SCP parameters; SCP11 also requires 5.7.2+ in Core |
 
@@ -72,7 +70,7 @@ the same way, after the previous session/connection scope has ended. The one-sho
 `ParseUri` returns a `CredentialData` that owns its decoded secret bytes. Dispose it after use.
 `PutCredentialAsync` adds the credential or overwrites the existing credential with the same raw credential ID,
 produced by `GetId()`. Use a different ID if you want to keep both.
-Set `requireTouch: true` to require touch for individual calculations (firmware 4.2.4+). Bulk calculations return
+Set `requireTouch: true` to require touch for individual calculations. Bulk calculations return
 `null` for these entries, as described below.
 
 `ParseUri` and PUT require digits from 6 through 8, a positive TOTP period, and a HOTP counter from 0 through

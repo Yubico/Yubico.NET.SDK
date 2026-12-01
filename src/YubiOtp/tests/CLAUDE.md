@@ -1,10 +1,11 @@
 # CLAUDE.md - YubiOTP Tests
 
 This file provides guidance for the YubiOTP module test infrastructure.
+For overall repo conventions, see the repository root [CLAUDE.md](../../../CLAUDE.md).
 
 ## Required Reading
 
-**CRITICAL:** Read [`docs/TESTING.md`](../../../docs/TESTING.md) for test runner requirements. Key rule: **ALWAYS use `dotnet toolchain.cs test` - NEVER use `dotnet test` directly.**
+Read [`docs/TESTING.md`](../../../docs/TESTING.md) for test runner requirements.
 
 ## Test Projects
 

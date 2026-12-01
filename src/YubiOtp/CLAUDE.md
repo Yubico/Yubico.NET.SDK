@@ -1,6 +1,7 @@
 # CLAUDE.md - YubiOTP Module
 
 This file provides Claude-specific guidance for working with the YubiOTP module.
+For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
 ## Module Context
 
@@ -161,6 +162,8 @@ and limited to overlapping known member IDs.
 - HOTP stores `imf / 16` as a big-endian `ushort`. Nonzero preset output still needs physical qualification.
 - Scan-map programming takes 45 bytes at firmware 3.0.0 or later. The separate reset sends 45 zeros.
 - Type/operation minimums do not validate every legacy flag, password length, preset counter, or hardware feature.
+- `UpdateConfigurationAsync` rejects access-code changes on effective firmware 4.3.2–4.3.5, treating omission
+  and six zero bytes as the same unprotected value.
 - SmartCard rejects write status shorter than six bytes after fallback. It accepts a sequence increment
   or a reset from a positive sequence when empty or in the effective [5.0.0, 5.4.3) window.
 - SmartCard data reads return the expected prefix, allowing excess data. HID data reads validate CRC over

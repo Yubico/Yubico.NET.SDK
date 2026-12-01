@@ -12,6 +12,7 @@ allowlists, and attempts a destructive Security Domain reset. Other modules cons
 ## Requirements
 
 - .NET 10 on Windows, macOS, or Linux; Linux also needs PC/SC and udev rules ([Linux setup](../../docs/linux-setup.md)).
+- A YubiKey with firmware 5.3 or later; SCP11 needs 5.7.2 or later.
 - SmartCard transport only, over USB CCID or NFC.
 
 | Feature | Minimum firmware |

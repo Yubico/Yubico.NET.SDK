@@ -10,20 +10,15 @@ v2 (this SDK) lives only on `yubikit` and `yubikit-*` branches. `develop` (the r
 - Unrelated work must start a **new stack**. Do not mix unrelated concerns into an existing stack or PR.
 - Keep every PR focused and independently reviewable: one purpose per PR, minimal diff, clear review boundary.
 
-Minimal flow (always pass `--base`; without it `gh stack` targets the repository default `develop`, which shares no history with `yubikit`, and GitHub closes a v2 PR moved there):
-```bash
-gh stack init --base yubikit <branch>   # v2 work; v1 work uses --base develop
-gh stack add <branch>
-gh stack submit
-gh stack rebase && gh stack push && gh stack submit
-```
+Always pass `--base`: without it `gh stack` targets the repository default `develop`. The commands are in the
+[Git workflow](../CLAUDE.md#git-workflow) section of the root `CLAUDE.md` and in the `workflow-stack` skill.
 
 ## Analyzer and Formatting Workflow
 
 - Roslyn analyzers are enabled via `Directory.Build.props` for every project. The solution defaults to `AnalysisLevel=latest` with `AnalysisMode=AllEnabledByDefault` so new rules surface automatically.
 - Test projects run with `AnalysisMode=Recommended`. If a test project needs a stricter or more relaxed profile, add scoped overrides in `.editorconfig` or adjust the conditional property group in `Directory.Build.props`.
 - The analyzer package set lives in `Directory.Build.targets`. Add new analyzer dependencies there so every project picks them up consistently.
-- Run analyzers locally with either `dotnet build Yubico.YubiKit.sln` or `dotnet format analyzers`. Both commands respect the analyzer configuration and report diagnostics.
+- Run analyzers locally with either `dotnet toolchain.cs -- build` or `dotnet format analyzers`. Both commands respect the analyzer configuration and report diagnostics.
 
 ## .editorconfig Ownership
 
@@ -34,9 +29,9 @@ gh stack rebase && gh stack push && gh stack submit
 ## Building and testing
 
 ```bash
-dotnet toolchain.cs build
-dotnet toolchain.cs test
-dotnet toolchain.cs pack
+dotnet toolchain.cs -- build
+dotnet toolchain.cs -- test
+dotnet toolchain.cs -- pack
 ```
 
 Always go through `toolchain.cs`; it handles the xUnit v2/v3 runner differences and per-module scoping.
@@ -61,5 +56,5 @@ Explorer.
 
 ## Continuous Integration Expectations
 
-- CI should run `dotnet toolchain.cs test` at minimum. Add a dedicated formatting or analyzer step (`dotnet format --verify-no-changes`) if you want the pipeline to enforce style automatically.
+- CI should run `dotnet toolchain.cs -- test` at minimum. Add a dedicated formatting or analyzer step (`dotnet format --verify-no-changes`) if you want the pipeline to enforce style automatically.
 - Suppress diagnostics only with justification. Prefer targeted `.editorconfig` overrides or `[SuppressMessage]` attributes over global disables.

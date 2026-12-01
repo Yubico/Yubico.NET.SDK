@@ -2,13 +2,6 @@
 
 This file provides Claude-specific guidance for working with the CTAP2 module. **Read the root [CLAUDE.md](../../CLAUDE.md) first** for general repository patterns.
 
-## Documentation Maintenance
-
-> **Important:** This documentation is subject to change. When working on this module:
-> - **Notable changes** to APIs, patterns, or behavior should be documented here
-> - **New features** (e.g., new CTAP commands, extensions) should include usage examples
-> - **Breaking changes** require updates with migration guidance
-
 ## Module Context
 
 ### Naming boundaries

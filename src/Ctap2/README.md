@@ -10,7 +10,7 @@ and config sub-systems. `Yubico.YubiKit.WebAuthn` builds the WebAuthn client API
 ## Requirements
 
 - .NET 10. On Linux, install PC/SC and the udev rules described in [linux-setup.md](../../docs/linux-setup.md).
-- YubiKey 5 series, Security Key series, or YubiKey Bio series with firmware 5.0.0 or later.
+- A YubiKey or Security Key with firmware 5.0 or later, including the YubiKey Bio series.
 - Transports: HID FIDO over USB, or SmartCard (CCID) where the connected authenticator exposes the FIDO AID.
   NFC requires a current PC/SC connection reporting `Transport.Nfc`; USB SmartCard uses the SDK's 5.8.0+ gate.
 

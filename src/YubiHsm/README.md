@@ -11,6 +11,7 @@ library to provision the HSM, complete authentication, and exchange protected co
 ## Requirements
 
 - .NET 10 on Windows, macOS, or Linux; Linux also needs PC/SC and udev rules ([Linux setup](../../docs/linux-setup.md)).
+- A YubiKey with firmware 5.4.3 or later. Some features need later firmware; see the table below.
 - SmartCard transport, over USB CCID or NFC, with the YubiHSM Auth application enabled. See Yubico's
   [enablement guidance](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-yubihsm-auth.html).
 

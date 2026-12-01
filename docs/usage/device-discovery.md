@@ -163,8 +163,7 @@ new object, the new object gets its name from its own read.
 When the device reports a name, `DeviceName` uses it unchanged. Otherwise the SDK calculates the name from
 the form factor, firmware version, supported applications, NFC support, and the Security Key, FIPS and
 edition fields. The name describes the product, not its configuration: a YubiKey 5 NFC with NFC disabled is
-still named "YubiKey 5 NFC". Keys with firmware older than 5.0 are named too, for example "YubiKey 4" or
-"YubiKey NEO", but the SDK supports firmware 5.0 and later.
+still named "YubiKey 5 NFC".
 
 Use the name as a display label, and use `FormFactor.ToString()` when you want to show the shape. The device
 can supply the text, so escape it for the output medium. To identify a device, use `SerialNumber`; to check what

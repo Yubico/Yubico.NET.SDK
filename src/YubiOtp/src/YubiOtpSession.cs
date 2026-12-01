@@ -59,7 +59,7 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
         /// <summary>
         ///     Updating a configured slot with <see cref="YubiOtpSession.UpdateConfigurationAsync"/>.
         /// </summary>
-        public static Feature Update { get; } = new("Slot Update", 2, 2, 0);
+        public static Feature Update { get; } = new("Slot Update", 2, 3, 0);
 
         /// <summary>
         ///     Swapping the two slot configurations with <see cref="YubiOtpSession.SwapSlotsAsync"/>.

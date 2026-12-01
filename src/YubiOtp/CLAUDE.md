@@ -182,11 +182,12 @@ firmware and bypass rules in [Session Initialization](#session-initialization).
 | --- | --- | --- | --- |
 | `GetSerialNumberAsync` | 2.2.0 | `Features.Serial` | `NotSupportedException` |
 | `CalculateHmacSha1Async`, `CalculateYubicoOtpAsync` | 2.2.0 | `Features.HmacSha1`, `Features.YubicoOtpChallengeResponse` | `NotSupportedException` |
-| `UpdateConfigurationAsync` | 2.2.0 | `Features.Update` | `NotSupportedException` |
+| `UpdateConfigurationAsync` | 2.3.0 | `Features.Update` | `NotSupportedException` |
 | `SwapSlotsAsync` | 2.3.0 | `Features.Swap` | `NotSupportedException` |
 | `SetScanMapAsync`, `ResetScanMapAsync` | 3.0.0 | `Features.ScanMap` | `NotSupportedException` |
 | `SetNdefConfigurationAsync`, `DisableNdefAsync` | 3.0.0 | `Features.Ndef` | `NotSupportedException` |
-| HMAC-SHA1, HOTP, static password, Yubico OTP challenge-response and update configurations | 2.2.0 | `MinimumFirmwareVersion` overrides (base 2.0.0) | `NotSupportedException` from Put/Update |
+| HMAC-SHA1, HOTP, static password and Yubico OTP challenge-response configurations | 2.2.0 | `MinimumFirmwareVersion` overrides (base 2.0.0) | `NotSupportedException` from Put |
+| Update configuration | 2.3.0 | `UpdateConfiguration.MinimumFirmwareVersion`, matching `Features.Update` and the 2.3 `AllowUpdate` flag | `NotSupportedException` from Update |
 | `ConfigState.IsConfigured` | 2.1.0 | `MinVersionConfigured` | `InvalidOperationException` |
 | `ConfigState.IsTouchTriggered` | 3.0.0 | `MinVersionTouchTriggered` | `InvalidOperationException` |
 

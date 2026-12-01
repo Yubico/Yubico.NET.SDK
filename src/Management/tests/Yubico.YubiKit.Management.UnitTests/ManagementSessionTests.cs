@@ -416,7 +416,7 @@ public class ManagementSessionTests
         await using var connection = new VersionedSmartCardConnection(4, 0) { UnknownSelectVersion = true };
         await using var session = await ManagementSession.CreateAsync(connection, cancellationToken: ct);
 
-        Assert.True(session.IsSupported(new Feature("configuration", 5, 0, 0)));
+        Assert.True(session.IsSupported(ManagementSession.Features.SetConfig));
         _ = await Assert.ThrowsAsync<ApduException>(() => session.GetDeviceInfoAsync(ct));
         Assert.Equal(2, connection.Reads);
     }

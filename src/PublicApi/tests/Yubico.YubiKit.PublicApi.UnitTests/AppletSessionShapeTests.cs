@@ -1,5 +1,6 @@
 using System.Reflection;
 using Yubico.YubiKit.Core.Abstractions;
+using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Sessions;
 using Yubico.YubiKit.Ctap2;
 using Yubico.YubiKit.Management;
@@ -72,6 +73,66 @@ public sealed class AppletSessionShapeTests
 
         Assert.Empty(violations);
     }
+
+    [Fact]
+    public void AppletSessions_PublishFeatureGatesInNestedFeaturesClass()
+    {
+        var violations = new List<string>();
+
+        foreach (var (session, _, _) in Sessions)
+        {
+            var features = session.GetNestedType("Features", BindingFlags.Public);
+            if (features is null || !features.IsAbstract || !features.IsSealed)
+            {
+                violations.Add($"{session.Name} has no public static nested Features class");
+                continue;
+            }
+
+            var gates = features.GetProperties(BindingFlags.Public | BindingFlags.Static)
+                .Where(static property => property.PropertyType == typeof(Feature))
+                .ToArray();
+            if (gates.Length == 0)
+                violations.Add($"{session.Name}.Features declares no Feature properties");
+
+            foreach (var gate in gates)
+            {
+                if (gate.CanWrite)
+                    violations.Add($"{session.Name}.Features.{gate.Name} is settable");
+                if (gate.Name.StartsWith("Feature", StringComparison.Ordinal))
+                    violations.Add($"{session.Name}.Features.{gate.Name} repeats the Feature prefix");
+            }
+
+            if (features.GetFields(BindingFlags.Public | BindingFlags.Static).Any(static f => f.FieldType == typeof(Feature)))
+                violations.Add($"{session.Name}.Features exposes Feature fields instead of properties");
+
+            var sessionGates = session.GetMembers(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(static member => member switch
+                {
+                    FieldInfo field => field.FieldType == typeof(Feature),
+                    PropertyInfo property => property.PropertyType == typeof(Feature),
+                    _ => false
+                });
+            foreach (var member in sessionGates)
+                violations.Add($"{session.Name}.{member.Name} is a gate outside {session.Name}.Features");
+        }
+
+        var sessionTypes = Sessions.Select(static s => s.Session).ToHashSet();
+        foreach (var assembly in sessionTypes.Select(static s => s.Assembly).Distinct())
+        {
+            var standalone = assembly.GetExportedTypes()
+                .Where(type => !type.IsNested && !sessionTypes.Contains(type) && DeclaresStaticFeatures(type));
+            foreach (var type in standalone)
+                violations.Add($"{type.FullName} declares gates outside a session's Features class");
+        }
+
+        Assert.Empty(violations);
+    }
+
+    private static bool DeclaresStaticFeatures(Type type) =>
+        type.GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Any(static field => field.FieldType == typeof(Feature)) ||
+        type.GetProperties(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Any(static property => property.PropertyType == typeof(Feature));
 
     internal static bool SameSignature(MethodInfo left, MethodInfo right) =>
         left.Name == right.Name &&

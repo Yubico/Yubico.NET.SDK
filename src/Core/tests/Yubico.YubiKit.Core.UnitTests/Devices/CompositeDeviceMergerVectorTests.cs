@@ -256,10 +256,9 @@ public class CompositeDeviceMergerVectorTests
         // with only ONE complementary interface enumerated (key A's OTP, key B's FIDO), no serials. The
         // two descriptors present the same grouping evidence as one fully visible 0x0403 key: PID count is 1
         // and observed == expected, so the merger takes the PID shortcut and groups across keys.
-        // That result can persist while distinguishing evidence remains unread or cached. Contradictory
-        // nonzero serials actually available within a later batch reject the group even on the PID shortcut;
-        // see Merge_ConflictingAvailableSerials_UsesExistingStandaloneFallback. This does not refresh stale
-        // evidence or hand an unselected observation's agreed serial to the identity/replacement channel.
+        // That result can persist while distinguishing evidence remains unread or cached. If a later scan
+        // reads different nonzero serials for the members, the merger splits the group even on the PID
+        // shortcut; see Merge_GroupedInterfacesReportDifferentSerials_ListsEachInterfaceSeparately.
         // The assertions pin that cross-key member set; this single-scan vector does not test convergence.
         var result = CompositeDeviceMerger.Merge(
         [
@@ -280,10 +279,9 @@ public class CompositeDeviceMergerVectorTests
         // {OTP, FIDO} (serial 111) while key B is visible ONLY as an unread CCID (null serial). The three
         // descriptors present the same grouping evidence as one fully visible 0x0407 key: PID count is 1 and
         // observed == expected, so the merger takes the PID shortcut — attributing key B's CCID to key A.
-        // The misattribution can persist while CCID identity remains unread or cached. A different nonzero
-        // serial actually present on CCID in a later batch now rejects this group, including on the PID
-        // shortcut; see Merge_ConflictingAvailableSerials_UsesExistingStandaloneFallback. Cache freshness
-        // and the unselected-serial identity handoff remain separate limits, not repaired by that guard.
+        // The misattribution can persist while CCID identity remains unread or cached. If a later scan reads
+        // a different nonzero serial on the CCID, the merger splits this group, including on the PID shortcut;
+        // see Merge_GroupedInterfacesReportDifferentSerials_ListsEachInterfaceSeparately.
         // The assertions pin the misattributed members in one scan, not a later healing scan.
         var result = CompositeDeviceMerger.Merge(
         [

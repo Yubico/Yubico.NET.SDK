@@ -14,9 +14,9 @@
 
 namespace Yubico.YubiKit.Core.Devices;
 
-// Rust 745c52198: management.rs:692-776 and device.rs:253-384,663-716.
-// Reproduce parser → production fixups → get_name locally, omitting only the preview designation.
-// Never change reported metadata or FirmwareVersion's independent compatibility policy.
+// Keeps names compatible with the Rust yubikit crate's get_name, including the device-info parser corrections
+// and fixups it applies first, except that there is no preview designation. Corrections apply only to the
+// values used for naming: never change the reported DeviceInfo fields or FirmwareVersion, which feature checks use.
 internal static class DeviceNameFormatter
 {
     internal static string? Format(DeviceInfo info)
@@ -53,7 +53,7 @@ internal static class DeviceNameFormatter
         (version.Major << 16) | (version.Minor << 8) | version.Patch;
 
     private static DeviceCapabilities GetNamingUsbCapabilities(DeviceInfo info) =>
-        // Rust's parser correction is based on the ordinary wire/fallback version, BEFORE qualification.
+        // As in Rust's parser, the 4.2.4 correction keys on the reported (or default) version, before any qualifier applies.
         (info.NamingBaseFirmwareVersion ?? info.FirmwareVersion) is { Major: 4, Minor: 2, Patch: 4 }
             ? (DeviceCapabilities)0x003F
             : (DeviceCapabilities)((int)info.UsbSupported & 0xFFFF);

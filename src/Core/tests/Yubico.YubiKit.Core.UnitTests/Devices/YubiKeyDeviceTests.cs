@@ -50,7 +50,7 @@ public class YubiKeyDeviceTests
     }
 
     [Fact]
-    public void DeviceName_FirstSuccessfulAssignment_IsCarriedThroughEveryMetadataReplacement()
+    public void DeviceName_FirstMetadataAssignment_KeepsNameThroughLaterReplacements()
     {
         var local = FullKey(out _, out _, out _);
         IYubiKey device = local;
@@ -78,7 +78,7 @@ public class YubiKeyDeviceTests
     }
 
     [Fact]
-    public void DeviceName_SerialLatch_DoesNotPatchAnObservationOrEstablishedName()
+    public void DeviceName_LaterMetadataWithoutSerial_KeepsNameAndMetadataStaysSerialless()
     {
         var info = DeviceNameTests.Create("5.7.0") with { IsSky = true, SerialNumber = 111 };
         var device = FullKey(out _, out _, out _, info);
@@ -92,7 +92,7 @@ public class YubiKeyDeviceTests
     }
 
     [Fact]
-    public async Task DeviceName_ConcurrentFirstAssignments_HaveOneImmutablePublicationWinner()
+    public async Task DeviceName_ConcurrentFirstAssignments_OneNameWinsAndStays()
     {
         var device = FullKey(out _, out _, out _);
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -139,7 +139,7 @@ public class YubiKeyDeviceTests
     }
 
     [Fact]
-    public async Task DeviceName_FirstPublicationWins_NotFirstInvocation_AndFormattingDoesNotHoldWriterLock()
+    public async Task DeviceName_SlowNameCalculation_DoesNotBlockOtherWriterAndFirstPublishedNameWins()
     {
         var device = FullKey(out _, out _, out _);
         using var releaseFormatting = new ManualResetEventSlim();

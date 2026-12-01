@@ -22,7 +22,7 @@ namespace Yubico.YubiKit.Core.UnitTests.Devices;
 public class SnapshotDiffTests
 {
     [Fact]
-    public void Apply_RefreshThenSelectedSerialReplacement_PreservesNamesOnRetainedAndRemovedObjects()
+    public void Apply_MetadataRefreshThenSerialReplacement_EachObjectKeepsItsFirstName()
     {
         var firstInfo = DeviceNameTests.Create("5.7.0") with { SerialNumber = 111, ReportedName = "Original" };
         var first = Published("first", "stable-members", firstInfo);

@@ -94,13 +94,15 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
                 var candidate = metadata.DeviceName;
                 lock (_deviceInfoLock)
                 {
-                    // Publish metadata/name together. Every replacement preserves the first non-null name,
-                    // including concurrent writers; no I/O, callbacks or formatting runs under this lock.
+                    // Publish metadata and name in one snapshot, keeping the first non-null name across
+                    // replacements and concurrent writers. The name is calculated before taking the lock.
                     var establishedName = _deviceInfo?.EstablishedName ?? candidate;
                     Volatile.Write(ref _deviceInfo, new DeviceInfoSnapshot(metadata, establishedName));
 
-                    // Identity remains independent: never fill the observation/name from this serial latch.
-                    // Repository scan correlation prevents proven substitutions reaching retained updates.
+                    // The serial is latched independently of DeviceInfo churn: a later read whose metadata
+                    // carries no serial keeps the known serial, and the latched serial is never copied into
+                    // metadata or the name. Repository scan correlation prevents proven substitutions from
+                    // reaching this retained-object update path.
                     if (metadata.SerialNumber is { } serial)
                         Volatile.Write(ref _serialNumber, serial);
                 }
@@ -114,8 +116,8 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
     /// <inheritdoc />
     public string? DeviceName => Volatile.Read(ref _deviceInfo)?.EstablishedName;
 
-    // Transient scan evidence only. The finder consumes/clears it before its one initial assignment.
-    // AgreedSerial is a rejection fence, never a source for filling metadata, identity or a name.
+    // Set by CompositeDeviceMerger and cleared by FindYubiKeys.FinalizeMetadataAsync before it assigns DeviceInfo.
+    // AgreedSerial only rejects conflicting serials; never copy it into metadata, SerialNumber or the name.
     internal (DeviceInfo? Info, int? AgreedSerial) PendingDiscoveryEvidence { get; set; }
 
     internal static bool TryAgreeSerial(ref int? agreedSerial, int? candidate)

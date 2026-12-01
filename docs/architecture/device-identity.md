@@ -263,14 +263,16 @@ event stream and records which layer observed the removal, so a recurrence will 
   unchanged scans. The identity cache validates Product ID; the metadata cache currently keys successful
   values by member identifiers without the same PID check. Use a fresh Find for an independent observation
   and Management for current configuration, while keeping native discovery cleanup separate from waiter completion.
-- `IYubiKey.DeviceName` now supplies a no-I/O, write-once product label from the first accepted full
-  Management result. `DeviceInfo.DeviceName` is the independent observation calculation; neither is identity
-  or a feature check. Naming follows Rust's legacy/current rules without a preview designation or a PID
-  marketing-name table; it does not lower the 5.0+ support policy. See [product names](../usage/device-discovery.md#product-names-and-migration).
-- Available batch serial contradictions are rejected before metadata assignment. The separate identity
-  handoff remains deferred: an agreed serial from unselected metadata does not reach the device latch or
-  `SnapshotDiff`. If selected metadata omits serial, an incumbent can remain despite different known evidence
-  elsewhere. Naming does not repair that limitation or independently attest every grouped interface.
+- `IYubiKey.DeviceName` gives a product name for display. Discovery sets it from the first complete
+  Management device-information read assigned to the object, and the object keeps it for its lifetime.
+  `DeviceInfo.DeviceName` calculates a name for one metadata value. Identity stays with `SerialNumber`. See
+  [product names](../usage/device-discovery.md#product-names).
+- When grouped interfaces report different serial numbers, discovery lists them as separate devices.
+  Metadata whose serial disagrees with the group's serials or with the cached metadata is not assigned, and
+  the cache entry is evicted.
+- When the metadata assigned to a device has no serial number, a serial read on another interface of the
+  same group only rejects conflicts; it does not reach `SerialNumber` or `SnapshotDiff`, so a retained object
+  can remain although another interface reported a different serial.
 - Run the repeatable `HotPlugIdentityContractTests` ceremony (`RequiresUserPresence`) as one narrowly
   filtered test per invocation with a human ready to remove or insert hardware. Never run the whole
   user-presence category as a blocking lane.

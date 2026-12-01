@@ -12,7 +12,7 @@ namespace Yubico.YubiKit.Cli.Commands.UnitTests.Infrastructure;
 public sealed class YkDeviceContextTests
 {
     [Fact]
-    public void DisplayBanner_UsesCapturedSelection_NotPartNumberOrNewObservation()
+    public void DisplayBanner_SelectionHasName_ShowsItInsteadOfPartNumberOrNewerMetadata()
     {
         var device = new FakeYubiKey();
         var info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)) with { PartNumber = "cached-part", ReportedName = "Observation" };
@@ -28,7 +28,7 @@ public sealed class YkDeviceContextTests
     }
 
     [Fact]
-    public void DisplayBanner_UncapturedSelection_UsesPlaceholderEvenWithPartNumber()
+    public void DisplayBanner_SelectionWithoutName_ShowsPlaceholderNotPartNumber()
     {
         var device = new FakeYubiKey();
         var selection = new DeviceSelection(device, null, FormFactor.UsbCKeychain, "5.7.0", ConnectionType.SmartCard);

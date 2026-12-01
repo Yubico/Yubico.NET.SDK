@@ -17,7 +17,7 @@ public class DeviceNameTests
                 int? serial = 123, int usb = M, bool nfc = false, bool sky = false, bool fips = false, bool pin = false) =>
                 cases.Add(version, form, serial, usb, nfc, sky, fips, pin, expected);
 
-            // Exact make_info fixtures: pinned Rust device.rs:780-991,1019-1064.
+            // make_info fixtures from the Rust yubikit crate's device tests.
             Add("YubiKey NEO", "3.5.0", FormFactor.Unknown, usb: 0x21, nfc: true);
             Add("YubiKey 4", "4.3.7", serial: 456, usb: 0x31);
             Add("YubiKey FIPS (4 Series)", "4.4.5", serial: 789, usb: 0x11, fips: true);
@@ -27,7 +27,7 @@ public class DeviceNameTests
             Add("Security Key NFC", "5.2.8", serial: null, usb: F, nfc: true, sky: true);
             Add("YubiKey Bio - FIDO Edition", "5.5.6", FormFactor.UsbABiometricKeychain, 400, F);
             Add("YubiKey C Bio - Multi-protocol Edition", "5.6.0", FormFactor.UsbCBiometricKeychain, 500, 0x210);
-            Add("YubiKey 5", "5.0.1", serial: 600, usb: 0x11); // Preview designation deliberately removed.
+            Add("YubiKey 5", "5.0.1", serial: 600, usb: 0x11); // Preview firmware gets the ordinary name.
             Add("Security Key A - Enterprise Edition", "5.4.3", serial: 700, usb: F, sky: true);
             Add("Security Key NFC", "5.1.2", serial: null, usb: F, nfc: true);
             Add("YubiKey 5A", "5.2.4", serial: 800, usb: 0x11);
@@ -35,7 +35,7 @@ public class DeviceNameTests
             Add("Security Key by Yubico", "5.0.2", serial: null, usb: F);
             Add("FIDO U2F Security Key", "0.0.0", FormFactor.Unknown, null, 2, sky: true);
 
-            // Python test_device.py:42-189, checked against Rust's builder rather than Python's fixups.
+            // Cases from yubikey-manager's Python test_device.py; expected names follow the Rust rules where they differ.
             (FormFactor Form, bool Nfc, string Ordinary, string Security)[] forms =
             [
                 (FormFactor.UsbAKeychain, false, "YubiKey 5A", "Security Key A"),
@@ -61,7 +61,8 @@ public class DeviceNameTests
             Add("YubiKey 5 NFC - Enhanced PIN", "5.3.0", nfc: true, pin: true);
             Add("YubiKey 5C NFC - Enhanced PIN", "5.3.0", FormFactor.UsbCKeychain, nfc: true, pin: true);
 
-            // Decisions 11/12: ordinary flow at every former-preview boundary; keep the 5.1 builder floor.
+            // Preview firmware versions get the same names as release firmware; the SDK has no preview
+            // designation. Other than Security Keys, 5.0.x firmware without reported text is "YubiKey 5".
             foreach (var patch in new[] { 0, 1, 2, 255 })
                 Add("YubiKey 5", $"5.0.{patch}");
             Add("YubiKey 5", "5.0.2", FormFactor.UsbCKeychain, nfc: true, fips: true, pin: true);
@@ -78,7 +79,7 @@ public class DeviceNameTests
                 Add("YubiKey C Bio - Multi-protocol Edition", $"5.5.{patch}", FormFactor.UsbCBiometricKeychain, usb: 0x210);
             }
 
-            // Legacy and precedence vectors from design section 6 / Rust device.rs:280-309,676-716.
+            // Firmware older than 5.0, and the order of the Security Key and FIPS checks, as in Rust's get_name.
             Add("YubiKey (0.0.0)", "0.0.0", FormFactor.Unknown);
             Add("YubiKey (0.3.2)", "0.3.2");
             Add("YubiKey", "1.0.0", usb: 1);
@@ -100,7 +101,7 @@ public class DeviceNameTests
             Add("YubiKey 4", "4.2.4", usb: 3);
             Add("YubiKey 4", "4.2.4", serial: null, usb: 2);
 
-            // Exclusive form/edition ordering, absent serial normalization, unknown masks/forms/future majors.
+            // Form and edition suffix order, zero and absent serials, and unknown capability bits, form factors and majors.
             Add("YubiKey 5A FIPS", fips: true, pin: true);
             Add("YubiKey Bio FIPS", form: FormFactor.UsbABiometricKeychain, usb: F, fips: true);
             Add("Security Key NFC", serial: null, usb: F, nfc: true, sky: true, pin: true);
@@ -131,7 +132,7 @@ public class DeviceNameTests
 
     [Theory]
     [MemberData(nameof(NamingVectors))]
-    public void DeviceName_RustParserFixupAndFormatterVectors_MatchWithoutChangingObservation(
+    public void DeviceName_ProductVectors_ReturnExpectedNameWithoutChangingMetadata(
         string version, FormFactor form, int? serial, int usb, bool nfc, bool sky, bool fips, bool pin, string expected)
     {
         var info = Create(version, form) with
@@ -154,7 +155,7 @@ public class DeviceNameTests
 
     public static TheoryData<string, string> RawPayloads => new()
     {
-        // All eight exact Python test_device.py:192-233 payloads; Swift AndroidParityTests:23-76 agrees.
+        // The eight raw device-info payloads from yubikey-manager's Python test_device.py.
         { "YubiKey 5C NFC - Enhanced PIN", "0102033f0302033f0204020b885b04010305030507040602000007010f0801000d02033f0e02033f0a01000f010020030000002103000000100101110400000000120100130c3738434c5546583530303050140200001502000016010117010018020000" },
         { "YubiKey 5C NFC FIPS", "0102033d0302033d020401ea505104018305030507040602000007010f0801000d02033d0e02033d0a01000f010020030000002103000000100101110400000000120100130c3738434c55465835303030501402001f1502001f16010117010018020000" },
         { "YubiKey 5 Nano", "0102033f0302033e020401c234c404010205030507010602000007010f0801000a01000f010020030000002103000000100101110400000000120100130c3738434c55465835303030501402000015020008160100170100" },
@@ -167,7 +168,7 @@ public class DeviceNameTests
 
     [Theory]
     [MemberData(nameof(RawPayloads))]
-    public void DeviceName_ExactSiblingPayload_Matches(string expected, string hex)
+    public void DeviceName_RecordedDeviceInfoPayload_ReturnsExpectedName(string expected, string hex)
     {
         using var tlvs = TlvHelper.DecodeList(Convert.FromHexString(hex).AsSpan());
         var info = DeviceInfo.CreateFromTlvs(tlvs, new FirmwareVersion(5, 3, 0));
@@ -179,7 +180,7 @@ public class DeviceNameTests
     [InlineData("", "YubiKey 5C FIPS")]
     [InlineData("C328", "YubiKey 5C FIPS")]
     [InlineData("D09AD0BBD18ED18720F09F9880", "Ключ 😀")]
-    public void DeviceName_ParsedReportedText_WinsOrFallsBack(string hex, string expected)
+    public void DeviceName_ParsedReportedName_UsedWhenValidOtherwiseCalculated(string hex, string expected)
     {
         using var tlvs = new DisposableTlvList([new Tlv(0x05, [5, 7, 0]), new Tlv(0x04, [0x83]),
             new Tlv(0x1B, Convert.FromHexString(hex))]);
@@ -192,7 +193,7 @@ public class DeviceNameTests
     [InlineData("5.0.1", "YubiKey Preview")]
     [InlineData("6.0.0", "A Custom Name")]
     [InlineData("5.7.0", " [Ключ] e\u0301 😀 ")]
-    public void DeviceName_ReportedText_PrecedesEveryGeneration(string version, string name)
+    public void DeviceName_ReportedName_UsedForEveryFirmwareVersion(string version, string name)
     {
         var info = Create(version) with { ReportedName = name };
 
@@ -205,7 +206,7 @@ public class DeviceNameTests
     [InlineData(2, "YubiKey 5C NFC")]
     [InlineData(3, "YubiKey 5C NFC")]
     [InlineData(255, "YubiKey 5C NFC")]
-    public void DeviceName_QualifierResolution_IsLocalAndPreservesRawIdentifier(int type, string expected)
+    public void DeviceName_QualifierType_OnlyAlphaAndBetaChangeNamingVersion(int type, string expected)
     {
         using var fields = ParsedFields([5, 7, 0], [5, 2, 2], type);
         var info = DeviceInfo.CreateFromTlvs(fields, null);
@@ -221,7 +222,7 @@ public class DeviceNameTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void DeviceName_WireVersionPrecedesFallback_WithoutChangingCompatibility(bool finalQualifier, bool usbC)
+    public void DeviceName_DefaultVersionSupplied_NamesForReportedFirmwareAndKeepsFirmwareVersion(bool finalQualifier, bool usbC)
     {
         using var fields = ParsedFields([5, 7, 0], finalQualifier ? new byte[] { 5, 2, 2 } : null, 2, usbC, nfc: usbC);
         var info = DeviceInfo.CreateFromTlvs(fields, new FirmwareVersion(5, 2, 2));
@@ -233,7 +234,7 @@ public class DeviceNameTests
     }
 
     [Fact]
-    public void DeviceName_MissingWireVersionAndUnknownQualifier_RetainsSuppliedOrdinaryBase()
+    public void DeviceName_NoReportedFirmwareAndUnknownQualifier_NamesForDefaultVersion()
     {
         using var fields = ParsedFields(null, [5, 2, 2], 3);
         var info = DeviceInfo.CreateFromTlvs(fields, new FirmwareVersion(5, 7, 0));
@@ -245,7 +246,7 @@ public class DeviceNameTests
     [Theory]
     [InlineData(1, "YubiKey C Bio - FIDO Edition")]
     [InlineData(2, "YubiKey (0.0.1)")]
-    public void DeviceName_DevelopmentBase_OnlyAlphaBetaOverrideNumericLegacyVersion(int type, string expected)
+    public void DeviceName_ZeroMajorFirmware_UsesQualifierVersionOnlyForAlphaOrBeta(int type, string expected)
     {
         using var fields = ParsedFields([0, 0, 1], [5, 8, 0], type, form: FormFactor.UsbCBiometricKeychain, usb: F, nfc: false);
         var info = DeviceInfo.CreateFromTlvs(fields, null);
@@ -256,7 +257,7 @@ public class DeviceNameTests
     [Theory]
     [InlineData("5.7.0", "4.2.4", 3, FormFactor.UsbAKeychain, "YubiKey Edge")]
     [InlineData("4.2.4", "5.8.0", F, FormFactor.UsbABiometricKeychain, "YubiKey Bio - Multi-protocol Edition")]
-    public void DeviceName_Usb424Correction_PrecedesQualifierResolution(string ordinary, string qualified, int usb, FormFactor form, string expected)
+    public void DeviceName_Firmware424UsbCorrection_DependsOnReportedVersionNotQualifier(string ordinary, string qualified, int usb, FormFactor form, string expected)
     {
         using var fields = ParsedFields(VersionBytes(ordinary), VersionBytes(qualified), 0, form: form, usb: usb, nfc: false);
         var info = DeviceInfo.CreateFromTlvs(fields, null);
@@ -268,7 +269,7 @@ public class DeviceNameTests
     }
 
     [Fact]
-    public void DeviceName_DefaultAndExplicitZeroVersion_KeepUnknownSeparateFromLegacy()
+    public void DeviceName_DefaultValue_IsNullWhileZeroAndLegacyVersionsAreNamed()
     {
         Assert.Null(default(DeviceInfo).DeviceName);
         var info = Create("0.0.0");
@@ -309,7 +310,7 @@ public class DeviceNameTests
     [InlineData(DeviceCapabilities.Piv, "YubiKey Bio - Multi-protocol Edition")]
     [InlineData(DeviceCapabilities.OpenPgp, "YubiKey Bio")]
     [InlineData(DeviceCapabilities.HsmAuth, "YubiKey Bio")]
-    public void DeviceName_EachNonFidoApplication_PreventsFidoEditionAndEarlySkyInference(DeviceCapabilities application, string expected)
+    public void DeviceName_EachNonFidoApplication_PreventsFidoEditionAndEarlySecurityKeyName(DeviceCapabilities application, string expected)
     {
         var bio = Create("5.7.0", FormFactor.UsbABiometricKeychain) with { UsbSupported = (DeviceCapabilities)F | application };
         var early = Create("5.1.2") with { SerialNumber = null, UsbSupported = (DeviceCapabilities)F | application };
@@ -319,7 +320,7 @@ public class DeviceNameTests
     }
 
     [Fact]
-    public void DeviceName_CompleteResponseWithOnlyFirmware_CalculatesBasicNameImmediately()
+    public void DeviceName_OnlyFirmwareReported_ReturnsYubiKey5()
     {
         using var version = new Tlv(0x05, [5, 7, 0]);
 

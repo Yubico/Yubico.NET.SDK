@@ -14,7 +14,7 @@ public class DeviceInfoNamingContractTests
     [InlineData(null, "Custom Name")]
     [InlineData(null, " [Ключ] 😀 ")]
     [InlineData(null, "  ")]
-    public void DeviceName_PublicInitializers_PreferReportedTextWithoutParserPermission(string? version, string name)
+    public void DeviceName_InitializedMetadataWithReportedName_ReturnsReportedName(string? version, string name)
     {
         var info = version is null ? default : CreateMetadata(FirmwareVersion.FromString(version)
             ?? throw new ArgumentException("Fixture version is invalid.", nameof(version)));
@@ -24,7 +24,7 @@ public class DeviceInfoNamingContractTests
     }
 
     [Fact]
-    public void DeviceName_PublicInitializers_CalculateWithoutWireProvenanceAndKeepDefaultUnknown()
+    public void DeviceName_InitializedMetadata_CalculatesNameAndDefaultIsNull()
     {
         var info = CreateMetadata(new FirmwareVersion(5, 7, 0));
 
@@ -40,7 +40,7 @@ public class DeviceInfoNamingContractTests
     [InlineData(2, true)]
     [InlineData(3, false)]
     [InlineData(3, true)]
-    public async Task GetDeviceInfoAsync_ManagementRead_UsesWireNamingVersionRatherThanInitializationDefault(int qualifierType, bool usbC)
+    public async Task GetDeviceInfoAsync_DefaultVersionDiffersFromReported_NamesForReportedFirmware(int qualifierType, bool usbC)
     {
         await using var connection = new ManagementConnection(qualifierType, usbC);
         await using var session = await ManagementSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);

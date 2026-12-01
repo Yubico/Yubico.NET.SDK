@@ -450,9 +450,9 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
         var key = device.PhysicalIdentityKey;
         DeviceInfo? cachedInfo = evidence.MetadataCache.TryGetValue(key, out var cached) ? cached.Info : null;
 
-        // Staged agreement includes the available descriptor serials. This is identity consistency,
-        // not a quality election: check even an unselected cache before descriptor/budget early exits.
-        // The selected whole observation is also checked below, before any establishing assignment.
+        // The staged serial already agrees with every descriptor serial. Check the cached metadata too, even
+        // when a descriptor result is used instead and before the budget exit; the metadata finally selected
+        // is checked again below, before assignment.
         if (!YubiKeyDevice.TryAgreeSerial(ref agreedSerial, cachedInfo?.SerialNumber))
         {
             _ = evidence.MetadataCache.TryRemove(key, out _);
@@ -462,8 +462,8 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
         info ??= cachedInfo;
         if (info is null)
         {
-            // Do not stack another budget after identity disambiguation. A failed identity read can retry
-            // on a later scan; a whole successful response with missing optional fields needs no enrichment.
+            // Identity disambiguation already consumed this scan's bounded device-info budget. Do not stack
+            // a metadata budget onto it; a failed identity read is retried on the next scan.
             if (device.IdentityReadBudgetConsumedThisScan)
                 return;
             info = await CompositeMetadataReader
@@ -480,8 +480,8 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
             return;
         }
 
-        // Captured epochs remain independent after invalidation. Publish one whole accepted observation;
-        // the setter establishes the snapshot's name without borrowing agreedSerial for its identity.
+        // The cache write stays in the captured epoch, so it cannot reach scans after invalidation. The first
+        // DeviceInfo assignment also sets the device's name.
         evidence.MetadataCache[key] = new MetadataCacheEntry(metadata, device.InterfaceIds);
         device.DeviceInfo = metadata;
     }

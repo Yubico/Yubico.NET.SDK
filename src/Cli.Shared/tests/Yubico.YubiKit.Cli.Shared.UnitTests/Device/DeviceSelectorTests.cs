@@ -13,7 +13,7 @@ public sealed class DeviceSelectorTests
     [Theory]
     [InlineData("Security Key NFC - Enterprise Edition")]
     [InlineData("YubiKey")]
-    public async Task Select_EstablishedNamePrecedesObservation_CapturesGetterExactlyOnce(string name)
+    public async Task Select_DeviceHasName_UsesItOverMetadataNameAndReadsItOnce(string name)
     {
         var cached = Info(222) with { ReportedName = "Newer observation", FormFactor = FormFactor.UsbCKeychain };
         var device = new FakeKey(ConnectionType.SmartCard, 222, cached) { EstablishedName = name };
@@ -35,7 +35,7 @@ public sealed class DeviceSelectorTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Select_NameUnknownAtCapture_KeepsLocalFallbackOrPlaceholderUntilNextSelection(bool hasMetadata)
+    public async Task Select_DeviceNameNullAtSelection_KeepsMetadataNameOrPlaceholderUntilNextSelection(bool hasMetadata)
     {
         var device = new FakeKey(ConnectionType.SmartCard, 222,
             hasMetadata ? Info(222) with { ReportedName = "Invocation [local]" } : null)
@@ -64,7 +64,7 @@ public sealed class DeviceSelectorTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Select_CapturesAfterExistingEnrichment_WithoutAnExtraNameRead(bool establishesDuringRead)
+    public async Task Select_LiveMetadataRead_ReadsDeviceNameOnceAfterTheRead(bool establishesDuringRead)
     {
         var device = new FakeKey(ConnectionType.SmartCard);
         var liveInfo = Info(222) with { ReportedName = "Invocation-local name" };

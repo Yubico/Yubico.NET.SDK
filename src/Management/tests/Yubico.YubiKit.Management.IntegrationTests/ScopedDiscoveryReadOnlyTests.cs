@@ -58,11 +58,11 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 
     [SkippableFact]
-    public async Task FindAllAsync_DeviceNameAgreesWithInitialObservationAndSurvivesSeparateReadOnlySessions()
+    public async Task FindAllAsync_DeviceName_MatchesMetadataNameAndStaysSameAcrossLiveReads()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
-        // One discovery attempt: an unavailable native owner is qualification failure, not a reason to poll.
+        // Discover once without retrying: a key whose metadata cannot be read fails the test.
         var scanned = await YubiKeyManager.FindAllAsync(cancellationToken: token);
         Assert.All(scanned, view => Assert.NotNull(view.CachedDeviceInfo));
         var views = Authorized(scanned);

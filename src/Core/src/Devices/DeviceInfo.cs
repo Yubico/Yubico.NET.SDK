@@ -82,14 +82,11 @@ public readonly record struct DeviceInfo
     public required bool HasPinComplexity { get; init; }
     /// <summary>The UTF-8 part number, or null when absent, empty, or invalid UTF-8.</summary>
     public required string? PartNumber { get; init; }
-    /// <summary>Gets or initializes the device-reported product name, or null when unavailable.</summary>
+    /// <summary>The product name the device reports (tag 0x1B), or null when absent, empty, or invalid UTF-8.</summary>
     /// <remarks>
-    ///     <see cref="CreateFromTlvs"/> decodes tag 0x1B as strict UTF-8. An absent, empty, or invalid
-    ///     UTF-8 value produces null without rejecting otherwise valid device information. Valid text
-    ///     is preserved without trimming, normalization, or localization. <see cref="DeviceName"/> prefers
-    ///     nonempty reported text for every firmware version, including on manually initialized metadata.
-    ///     This property alone does not establish a device name. Escape reported text for its output medium.
-    ///     The physical label is exposed separately by <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.DeviceName"/>.
+    ///     The rest of the device information is still decoded when this value is invalid. Valid
+    ///     text is kept as reported, without trimming or normalization. When this property is nonempty,
+    ///     <see cref="DeviceName"/> returns it. The device supplies this text, so escape it for the output medium.
     /// </remarks>
     public string? ReportedName { get; init; }
     /// <summary>Whether the NFC-restriction field equals 1; false when absent.</summary>
@@ -109,8 +106,7 @@ public readonly record struct DeviceInfo
     /// <summary>The effective firmware version used for compatibility checks.</summary>
     /// <remarks>
     ///     A non-final qualifier supplies this version; otherwise the supplied default or reported firmware is used.
-    ///     <see cref="DeviceName"/> resolves its naming version separately, preferring reported firmware and
-    ///     treating only Alpha/Beta qualifiers as overrides. Naming does not change compatibility checks.
+    ///     <see cref="DeviceName"/> can be calculated for a different version; see that property.
     /// </remarks>
     public required FirmwareVersion FirmwareVersion { get; init; }
     /// <summary>The decoded release qualifier, or a final qualifier with iteration zero for the effective default version.</summary>
@@ -120,39 +116,36 @@ public readonly record struct DeviceInfo
     /// <summary>The reported STM component version, or null when absent or 0.0.0.</summary>
     public FirmwareVersion? StmVersion { get; init; }
 
-    // Wire firmware wins over a supplied fallback for naming, independently of compatibility resolution.
+    // Inputs that only naming uses. NamingBaseFirmwareVersion is the reported tag 0x05 version (the default
+    // version only when that tag is absent). A present NFC-supported tag counts as NFC support, even when zero.
     internal FirmwareVersion? NamingBaseFirmwareVersion { get; init; }
     internal bool HasNfcSupportedTag { get; init; }
     internal bool HasNfcSupportedTransport => HasNfcSupportedTag || NfcSupported != DeviceCapabilities.None;
 
     /// <summary>
-    ///     Gets the product name calculated for this metadata observation, or null when neither a nonempty
-    ///     reported name nor a naming firmware version is available. This calculation performs no I/O
-    ///     and does not establish a device name.
+    ///     Gets the product name for this metadata, for example "YubiKey 5C NFC", or null when the metadata has
+    ///     neither a reported name nor a firmware version. Calculating the name performs no I/O.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         Nonempty <see cref="ReportedName"/> takes precedence for every firmware version. Otherwise naming
-    ///         uses Rust's generation, supported-application and supported-transport rules, including legacy
-    ///         firmware names, but without a preview designation. Enabled state and NFC restrictions do not
-    ///         determine the product name. Missing optional fields can produce a basic name. The result
-    ///         is never an empty string. Naming legacy metadata does not make that firmware supported.
+    ///         When <see cref="ReportedName"/> is nonempty, this property returns it. Otherwise the name is
+    ///         calculated from the form factor, the firmware version, the applications supported over USB, NFC
+    ///         support, and the Security Key, FIPS, serial-number and PIN-complexity fields. Metadata with fewer
+    ///         of these fields gives a less specific name, such as "YubiKey 5". The name is never an empty string.
+    ///         It describes the product, not its configuration: a YubiKey 5 NFC with NFC disabled is still named
+    ///         "YubiKey 5 NFC".
     ///     </para>
     ///     <para>
-    ///         Publicly initialized metadata uses the same calculation; there is no parser-only source
-    ///         eligibility gate. Parsed observations retain their wire firmware and NFC-tag presence.
-    ///         Naming prefers reported firmware over a supplied fallback, and only Alpha/Beta qualifiers
-    ///         replace that version. Other raw qualifier identifiers have Final naming behavior. This
-    ///         can differ from <see cref="FirmwareVersion"/>'s unchanged compatibility policy. For manually
-    ///         initialized values without wire provenance, FirmwareVersion supplies the ordinary naming version.
-    ///         Known Rust parser/fixup corrections are applied locally for naming without changing the
-    ///         observation's reported flags, capability masks, or the SDK's feature-support policy.
+    ///         The firmware version used for naming can differ from <see cref="FirmwareVersion"/>. For metadata
+    ///         decoded by <see cref="CreateFromTlvs"/>, it is the version in tag 0x05, even when a different
+    ///         default version was supplied. A copy made with a <c>with</c> expression keeps that naming version even
+    ///         if the copy sets a different <see cref="FirmwareVersion"/>. For metadata created with an object initializer, it is
+    ///         <see cref="FirmwareVersion"/>. For alpha and beta firmware, the qualifier's version is used instead.
     ///     </para>
     ///     <para>
-    ///         This result describes this observation, not an already-established device label. It can
-    ///         differ from the device's stable name after refresh. A with-copy retains parsed wire
-    ///         provenance; changing its compatibility FirmwareVersion does not replace that provenance.
-    ///         Treat the result as display text, not identity or a security guarantee, and escape it.
+    ///         This name describes one metadata value. For a name that stays the same for a discovered device,
+    ///         use <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.DeviceName"/>. Use the name as a display
+    ///         label and escape it for the output medium; to identify a device, use <see cref="SerialNumber"/>.
     ///     </para>
     /// </remarks>
     public string? DeviceName => DeviceNameFormatter.Format(this);
@@ -169,8 +162,7 @@ public readonly record struct DeviceInfo
     ///     to publish <see cref="DeviceUpdated"/> only when metadata actually changed.
     ///     Equality and hashing read the current timeout bytes; keep their backing storage unchanged while
     ///     comparing values or using a value as a hash-collection key.
-    ///     Naming equality uses effective supported-NFC presence and ordinary/resolved naming firmware by value,
-    ///     rather than raw provenance storage, a derived name, or a physical object's established label.
+    ///     Values that compare equal have the same <see cref="DeviceName"/>.
     /// </remarks>
     public bool Equals(DeviceInfo other) =>
         IsSky == other.IsSky &&
@@ -240,9 +232,10 @@ public readonly record struct DeviceInfo
     ///     Absent optional fields use false, zero, null, or empty-memory defaults. A supplied firmware version takes precedence
     ///     over tag 0x05, but a present firmware field must still have a valid encoding.
     ///     A qualifier whose type differs from <see cref="VersionQualifierType.Final"/> supplies the effective
-    ///     firmware version, including an unnamed qualifier type. Naming separately retains reported firmware
-    ///     (or the fallback only when absent), and whether supported NFC was reported, even with a zero mask.
-    ///     For example, reported 5.7.0 with fallback 5.2.2 has compatibility firmware 5.2.2 but names as 5.7.0.
+    ///     firmware version, including an unnamed qualifier type. Unless the qualifier is alpha or beta,
+    ///     <see cref="DeviceName"/> is calculated for the version in tag 0x05 when present: with tag 0x05 at
+    ///     5.7.0 and a default version of 5.2.2, <see cref="FirmwareVersion"/> is 5.2.2 and the name is
+    ///     calculated for 5.7.0.
     ///     The returned timeout memory borrows its input TLV storage; keep that storage alive and unchanged while using the result.
     /// </remarks>
     /// <param name="tlvs">Decoded device-information fields. Unknown tags are ignored; duplicate tags are rejected.</param>

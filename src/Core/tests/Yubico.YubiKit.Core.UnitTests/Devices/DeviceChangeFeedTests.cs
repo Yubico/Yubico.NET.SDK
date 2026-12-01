@@ -25,7 +25,7 @@ public class DeviceChangeFeedTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Subscribe_PausedReplay_ExposesRetainedObjectWithWriteOnceName(bool initiallyNamed)
+    public async Task Subscribe_ReplayedDeviceAdded_CarriesLiveObjectThatKeepsItsFirstName(bool initiallyNamed)
     {
         var feed = new DeviceChangeFeed();
         var info = DeviceNameTests.Create("5.7.0") with { SerialNumber = 111, ReportedName = "Established" };
@@ -36,7 +36,7 @@ public class DeviceChangeFeedTests
         var savedEvent = Assert.IsType<DeviceAdded>(replay.Current);
         Assert.Equal(initiallyNamed ? "Established" : null, savedEvent.Device.DeviceName);
 
-        feed.Apply([Published(info)]); // Replay is paused before SnapshotComplete while null may establish.
+        feed.Apply([Published(info)]); // The subscriber has not read SnapshotComplete; the device gets its first metadata now.
         feed.Apply([Published(info with { ReportedName = "Later observation" })]);
         Assert.Same(original, savedEvent.Device);
         Assert.Equal("Established", savedEvent.Device.DeviceName);

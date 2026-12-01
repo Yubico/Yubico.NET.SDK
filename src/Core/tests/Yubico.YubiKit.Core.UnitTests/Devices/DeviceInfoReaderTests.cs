@@ -36,7 +36,7 @@ public class DeviceInfoReaderTests
     [InlineData(ConnectionType.HidOtp)]
     public async Task ReadAsync_FourPagesWithMoreDataOnlyOnPageZero_ParsesFinalNameAndQualifier(ConnectionType transport)
     {
-        // #781 shape: the first page is parseable but must not be returned before all three remaining pages.
+        // Page 0 parses on its own and announces three more pages; the reader must read pages 1 to 3 before returning.
         var script = new PageScript(
             BuildPage(new Tlv(0x05, [0, 0, 1]), new Tlv(0x02, [1, 2, 3, 4]), new Tlv(0x10, [3])),
             BuildPage(new Tlv(0x19, [0x01, 3, 6, 0, 0, 0x02, 1, 1, 0x03, 4, 0, 0, 0, 42])),
@@ -69,7 +69,7 @@ public class DeviceInfoReaderTests
 
     [Theory]
     [MemberData(nameof(LaterPageFailures))]
-    public async Task ReadAsync_LaterPageFails_DoesNotReturnUsefulPrefix(ConnectionType transport, string failure)
+    public async Task ReadAsync_LaterPageFails_ThrowsInsteadOfReturningEarlierPages(ConnectionType transport, string failure)
     {
         byte[] secondPage = failure switch
         {
@@ -100,7 +100,7 @@ public class DeviceInfoReaderTests
     [InlineData(ConnectionType.SmartCard)]
     [InlineData(ConnectionType.HidFido)]
     [InlineData(ConnectionType.HidOtp)]
-    public async Task ReadAsync_CanceledWhileLaterPageBlocked_DoesNotReturnUsefulPrefix(ConnectionType transport)
+    public async Task ReadAsync_CanceledWhileLaterPageBlocked_ThrowsInsteadOfReturningEarlierPages(ConnectionType transport)
     {
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var script = new PageScript(UsefulFirstPage()) { BlockPage = 1 };
@@ -124,7 +124,7 @@ public class DeviceInfoReaderTests
     }
 
     [Fact]
-    public async Task ReadAsync_OtpLaterPageHasInvalidCrc_DoesNotReturnUsefulPrefix()
+    public async Task ReadAsync_OtpLaterPageHasInvalidCrc_ThrowsInsteadOfReturningEarlierPages()
     {
         var secondFrame = BuildOtpFrame(BuildPage(new Tlv(0x70, [1])));
         secondFrame[^1] ^= 0xFF;

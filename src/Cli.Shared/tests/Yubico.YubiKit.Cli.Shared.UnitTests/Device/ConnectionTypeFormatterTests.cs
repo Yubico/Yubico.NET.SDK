@@ -21,7 +21,7 @@ namespace Yubico.YubiKit.Cli.Shared.UnitTests.Device;
 public class ConnectionTypeFormatterTests
 {
     [Fact]
-    public void DeviceSelection_ManualConstruction_DefaultsToPlaceholderWithoutReadingDeviceOrInfoName()
+    public void DeviceSelection_ConstructedWithoutName_ShowsPlaceholderWithoutReadingDeviceOrInfoName()
     {
         var device = new FakeYubiKey();
         var selection = new DeviceSelection(device, null, FormFactor.UsbCKeychain, "5.7.0", ConnectionType.SmartCard)
@@ -37,7 +37,7 @@ public class ConnectionTypeFormatterTests
     [Theory]
     [InlineData(null)]
     [InlineData(123)]
-    public void DeviceSelection_CapturedName_IsRawAndIndependentOfFormFactorOrInfoReplacement(int? serial)
+    public void DeviceSelection_WithName_KeepsUnescapedNameWhenFormFactorOrInfoChanges(int? serial)
     {
         var device = new FakeYubiKey();
         const string name = "Security Key [blue]Ключ 😀[/]";

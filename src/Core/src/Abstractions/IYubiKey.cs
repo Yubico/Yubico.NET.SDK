@@ -144,8 +144,8 @@ public interface IYubiKey
     ///         <see cref="SerialNumber" /> retains its independent identity contract. In particular, it can
     ///         remain known even when the latest metadata snapshot does not contain a serial number. Use
     ///         that property, not the serial in this snapshot, for durable physical identity.
-    ///         <see cref="DeviceName"/> retains its first established label independently; this snapshot's
-    ///         <see cref="DeviceInfo.DeviceName"/> can calculate a different name after refresh.
+    ///         <see cref="DeviceName"/> keeps the first name it was given; after a refresh, this snapshot's
+    ///         <see cref="DeviceInfo.DeviceName"/> can differ from it.
     ///     </para>
     ///     <para>
     ///         The default implementation returns <see langword="null" /> so existing custom device
@@ -155,31 +155,25 @@ public interface IYubiKey
     DeviceInfo? CachedDeviceInfo => null;
 
     /// <summary>
-    ///     Gets the product name established for this device snapshot, or null until discovery has
-    ///     obtained successful Management device information. Reading this property performs no I/O.
+    ///     Gets the product name to display for this YubiKey, for example "YubiKey 5C NFC", or
+    ///     <see langword="null" /> until discovery has read the device information.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         A successful Management operation reads all announced pages and parses the complete response.
-    ///         The first such result used for this snapshot establishes its name permanently, after serial
-    ///         consistency checks. Missing optional fields do not defer establishment. A failed, canceled,
-    ///         or incomplete operation does not establish a name. Older firmware has Rust-compatible display
-    ///         naming without changing the SDK's minimum supported firmware of 5.0. No preview designation
-    ///         is added. Once non-null, the value never changes or becomes empty
-    ///         for the lifetime of this device object, even if later metadata differs.
+    ///         Reading this property performs no I/O. Discovery sets the name when it first gives this device
+    ///         object device information read in full from the Management application; until then, show a
+    ///         placeholder such as "YubiKey". Once set, the name stays the same for the lifetime of this
+    ///         device object, even if a later <see cref="CachedDeviceInfo"/> gives a different
+    ///         <see cref="DeviceInfo.DeviceName"/>.
     ///     </para>
     ///     <para>
-    ///         <see cref="CachedDeviceInfo"/> refreshes independently; its calculated <see cref="DeviceInfo.DeviceName"/>
-    ///         can differ from this established label. Retained and removed objects may expose historical information.
-    ///         This property does not check presence, open a connection, or refresh data.
-    ///         Separate DeviceName and CachedDeviceInfo getter calls do not provide an atomic pair.
+    ///         Use the name as a display label. The device can supply the text, so escape it for the output
+    ///         medium. To identify a device, use <see cref="SerialNumber"/>; to check what it supports or
+    ///         which applications are FIPS-approved, use <see cref="CachedDeviceInfo"/>.
     ///     </para>
     ///     <para>
-    ///         The name is display text, not unique identity, a feature check, or proof of FIPS approval.
-    ///         Escape it for the output medium. <see cref="SerialNumber"/> retains its independent identity contract.
-    ///         The default implementation returns null, even when a custom implementation exposes
-    ///         CachedDeviceInfo. A custom implementation may supply a no-I/O name with the same write-once
-    ///         contract. A UI placeholder is not an established name.
+    ///         The default implementation returns <see langword="null" />. An implementation that supplies a
+    ///         name must do so without I/O and keep it fixed once set.
     ///     </para>
     /// </remarks>
     string? DeviceName => null;

@@ -100,7 +100,7 @@ public class FindYubiKeysFaultInjectionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task FindAllAsync_CacheAndDescriptorSerialConflict_RejectsBeforeAssignmentAndEvictsCache(bool selectedOmitsSerial)
+    public async Task FindAllAsync_CachedAndNewSerialsDisagree_AssignsNoMetadataAndEvictsCache(bool selectedOmitsSerial)
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         var (find, factory, pcsc, hid) = CreateTwoDualKeyRig();
@@ -154,7 +154,7 @@ public class FindYubiKeysFaultInjectionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task FindAllAsync_SameSerialDescriptorAlwaysPrecedesCache_RegardlessOfOptionalFields(bool cacheRicher)
+    public async Task FindAllAsync_SameSerialInDescriptorAndCache_UsesDescriptorMetadata(bool cacheRicher)
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         var (find, factory, pcsc, hid) = CreateTwoDualKeyRig();
@@ -182,7 +182,7 @@ public class FindYubiKeysFaultInjectionTests
 
             SetVisibleDualKeys(pcsc, hid, includeSecond: false);
             var reused = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
-            Assert.Equal(expected, reused.DeviceName); // cache now holds the selected whole descriptor result.
+            Assert.Equal(expected, reused.DeviceName); // The cache now holds the descriptor's metadata.
             Assert.Equal(5, factory.TotalConnectCalls);
         }
         finally
@@ -192,7 +192,7 @@ public class FindYubiKeysFaultInjectionTests
     }
 
     [Fact]
-    public async Task FinalizeMetadataAsync_NewFullReadContradictsGroupingSerial_RejectsWithoutFallbackOrCacheWrite()
+    public async Task FinalizeMetadataAsync_ReadSerialDiffersFromGroupSerial_DiscardsReadWithoutRetryOrCaching()
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         var (find, factory, pcsc, hid) = CreateTwoDualKeyRig();
@@ -223,7 +223,7 @@ public class FindYubiKeysFaultInjectionTests
     }
 
     [Fact]
-    public async Task FinalizeMetadataAsync_CanceledBeforeDescriptorCacheAssignment_PublishesNothingAndClearsStaging()
+    public async Task FinalizeMetadataAsync_CanceledBeforeAssignment_PublishesNothingAndClearsStaging()
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         var (find, factory, pcsc, hid) = CreateTwoDualKeyRig();
@@ -255,7 +255,7 @@ public class FindYubiKeysFaultInjectionTests
     [InlineData(null)]
     [InlineData(0)]
     [InlineData(111)]
-    public async Task FinalizeMetadataAsync_UnknownOrAgreeingReadSerial_AcceptsOneWholeObservation(int? reportedSerial)
+    public async Task FinalizeMetadataAsync_ReadSerialUnknownOrMatching_AssignsReadMetadataUnchanged(int? reportedSerial)
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         var (find, factory, _, _) = CreateTwoDualKeyRig();
@@ -266,7 +266,7 @@ public class FindYubiKeysFaultInjectionTests
             await FinalizeStagedAsync(find, staged, TestContext.Current.CancellationToken);
 
             Assert.Equal("Whole observation", staged.DeviceName);
-            Assert.Equal(reportedSerial, staged.CachedDeviceInfo?.SerialNumber); // No field splicing.
+            Assert.Equal(reportedSerial, staged.CachedDeviceInfo?.SerialNumber); // The group serial is not copied in.
             Assert.Equal((null, null), staged.PendingDiscoveryEvidence);
             Assert.Equal(1, factory.ConnectCalls(ReaderA));
             Assert.Equal(0, factory.ConnectCalls(OtpA));
@@ -278,7 +278,7 @@ public class FindYubiKeysFaultInjectionTests
     }
 
     [Fact]
-    public async Task FindAllAsync_FullSparseSuccess_EstablishesBasicNameWithoutEnrichment()
+    public async Task FindAllAsync_CompleteReadWithOnlyFirmware_SetsBasicNameWithoutReadingAgain()
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         var (find, factory, pcsc, hid) = CreateTwoDualKeyRig();
@@ -319,8 +319,8 @@ public class FindYubiKeysFaultInjectionTests
 
     private static Task FinalizeStagedAsync(FindYubiKeys finder, YubiKeyDevice device, CancellationToken cancellationToken)
     {
-        // Exercise the real captured-epoch finalizer for synthetic grouping-only evidence, without adding
-        // a production injection hook or the separately deferred serial-to-identity handoff.
+        // Call the private finalizer through reflection so the test can supply staged evidence without a
+        // production test hook.
         var evidenceField = typeof(FindYubiKeys).GetField("_evidence", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(evidenceField);
         var finalizer = typeof(FindYubiKeys).GetMethod("FinalizeMetadataAsync", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -355,7 +355,7 @@ public class FindYubiKeysFaultInjectionTests
     }
 
     [Fact]
-    public async Task FindAllAsync_LaterPageIdentityFailures_DoNotCacheOrPublishPrefixEvidence()
+    public async Task FindAllAsync_LaterIdentityPageFails_CachesAndPublishesNothing()
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         var (find, factory, _, _) = CreateTwoDualKeyRig();
@@ -388,7 +388,7 @@ public class FindYubiKeysFaultInjectionTests
     }
 
     [Fact]
-    public async Task FindAllAsync_LaterPageMetadataFailure_DoesNotCacheOrPublishPrefixEvidence()
+    public async Task FindAllAsync_LaterMetadataPageFails_CachesAndPublishesNothing()
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         const string path = "paged-metadata-fido";
@@ -419,7 +419,7 @@ public class FindYubiKeysFaultInjectionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task FindAllAsync_MetadataStopsAtFirstFullSuccess_WithoutSplicingFailedPrefix(bool failFirst)
+    public async Task FindAllAsync_MetadataRead_UsesFirstCompleteReadAndStops(bool failFirst)
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         var factory = new ScriptedIdentityFactory();

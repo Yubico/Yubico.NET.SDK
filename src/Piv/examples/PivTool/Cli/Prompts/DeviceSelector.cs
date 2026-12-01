@@ -11,12 +11,12 @@ namespace Yubico.YubiKit.Piv.Examples.PivTool.Cli.Prompts;
 /// <summary>PIV's banner shape omits the transport suffix used by the shared selection result.</summary>
 public record DeviceSelection(IYubiKey Device, int? SerialNumber, FormFactor FormFactor, string FirmwareVersion)
 {
-    /// <summary>Gets or initializes the product name captured for this selection, or null when unknown.</summary>
+    /// <summary>Gets or initializes the product name to display for the selected device, or null when no name is known.</summary>
     /// <remarks>
-    ///     The selector forwards the shared selection's captured name without reading the device again.
-    ///     The value is not recalculated when metadata changes and does not establish the device's name.
-    ///     It defaults to null; manually constructed selections must supply a captured name explicitly
-    ///     or retain the UI placeholder. Reading performs no I/O. Escape the raw value at rendering.
+    ///     <see cref="DeviceSelector.SelectDeviceAsync"/> copies this from the shared selection, so it is the name
+    ///     captured when the device was selected and stays the same if the device's metadata changes later.
+    ///     A selection created with the constructor has a null name, and <see cref="DisplayName"/> then uses "YubiKey"
+    ///     in its place; set this property to show a name. The value is not escaped; escape it for the output medium.
     /// </remarks>
     public string? DeviceName { get; init; }
 

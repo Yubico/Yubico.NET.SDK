@@ -16,7 +16,7 @@ public class PivToolDeviceSelectionTests
     [Theory]
     [InlineData(null)]
     [InlineData(222)]
-    public void Selection_ManualConstruction_DefaultsToPlaceholderUnlessNameExplicitlyCaptured(int? serial)
+    public void Selection_ConstructedWithoutName_ShowsPlaceholderUntilNameIsSet(int? serial)
     {
         var device = new CountingKey();
         var selection = new PivSelection(device, serial, FormFactor.UsbCKeychain, "5.7.0");
@@ -32,12 +32,12 @@ public class PivToolDeviceSelectionTests
     }
 
     [Fact]
-    public async Task Selector_ForwardsAlreadyCapturedSharedName_WithoutAnotherPhysicalGetterOrRead()
+    public async Task SelectDeviceAsync_CopiesSharedSelectionName_WithoutReadingDeviceAgain()
     {
         var device = new CountingKey();
-        // Keep the real public PIV adapter and shared selector. Temporarily replace only the existing
-        // selector's discovery/read delegates, restoring both in finally; no production test hook,
-        // visibility grant or project reference is introduced. This collection is nonparallel.
+        // Replace the shared selector's discovery and read delegates through reflection, restoring them in
+        // finally, so the real PIV adapter runs without a production test hook. The selector is static, so
+        // this collection runs without parallelization.
         var selectorField = typeof(PivSelector).GetField("Selector", BindingFlags.NonPublic | BindingFlags.Static);
         Assert.NotNull(selectorField);
         var selector = Assert.IsType<SharedSelector>(selectorField.GetValue(null));

@@ -151,8 +151,9 @@ public class CompositeDiscoveryRetentionTests
         public ConnectionType ConnectionType => type;
     }
 
-    // Enumerators and wire connections are fake; merging, all-pages parsing, captured-epoch finalization
-    // and publication remain production code. In particular, never publish the merger's staged objects.
+    // Only enumeration and the wire connections are fake; merging, page reads, metadata assignment and
+    // publication run production code. Use the finder's results, not CompositeDeviceMerger output, which has
+    // no metadata assigned yet.
     private sealed class RetentionFinder : IFindPcscDevices, IFindHidInterfaces, IDisposable
     {
         private readonly string _prefix = $"retention:{Guid.NewGuid():N}:";

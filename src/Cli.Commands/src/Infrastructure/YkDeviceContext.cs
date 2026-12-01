@@ -70,8 +70,8 @@ public sealed class YkDeviceContext
     }
 
     /// <summary>
-    ///     Returns the selection's captured device display label. Later metadata does not rename it;
-    ///     the part number remains a separate information field.
+    ///     Returns the selection's <see cref="DeviceSelection.DisplayName"/>, which shows the product name
+    ///     captured at selection.
     /// </summary>
     public string DisplayBanner => Selection.DisplayName;
 }

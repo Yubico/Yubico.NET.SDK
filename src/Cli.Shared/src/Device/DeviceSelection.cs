@@ -41,12 +41,14 @@ public record DeviceSelection(
     /// </summary>
     public DeviceInfo? Info { get; init; }
 
-    /// <summary>Gets or initializes the product name captured for this selection, or null when unknown.</summary>
+    /// <summary>Gets or initializes the product name to display for the selected device, or null when no name is known.</summary>
     /// <remarks>
-    ///     The selector captures an established device name before invocation-local metadata. The value
-    ///     is not recalculated when Info or device metadata changes and does not establish the device's
-    ///     name. It defaults to null; manually constructed selections must supply a captured name explicitly
-    ///     or retain the UI placeholder. Reading performs no I/O. Escape the raw value at rendering.
+    ///     <see cref="DeviceSelector"/> sets this once, when it creates the selection, from
+    ///     <see cref="IYubiKey.DeviceName"/> or, when that is null, from the name calculated from <see cref="Info"/>.
+    ///     The value stays the same if <see cref="Info"/> or the device's metadata changes later; select the device
+    ///     again to pick up a name that discovery sets afterwards. A selection created with the constructor has a
+    ///     null name, and <see cref="DisplayName"/> then uses "YubiKey" in its place; set this property to show a name.
+    ///     The value is not escaped; escape it for the output medium.
     /// </remarks>
     public string? DeviceName { get; init; }
 

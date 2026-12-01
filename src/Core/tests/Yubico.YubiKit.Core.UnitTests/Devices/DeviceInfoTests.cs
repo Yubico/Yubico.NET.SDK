@@ -7,7 +7,7 @@ namespace Yubico.YubiKit.Core.UnitTests.Devices;
 public class DeviceInfoTests
 {
     [Fact]
-    public void Equals_DifferentOrdinaryBasesWithSameQualifiedVersion_RemainDistinctNamingObservations()
+    public void Equals_SameQualifierVersionButDifferentReportedFirmware_AreNotEqual()
     {
         using var modernFields = DeviceNameTests.ParsedFields([5, 7, 0], [5, 8, 0], 0,
             form: FormFactor.UsbABiometricKeychain, usb: 0x202, nfc: false);
@@ -26,7 +26,7 @@ public class DeviceInfoTests
     }
 
     [Fact]
-    public void Equals_SupportedNfcPresence_IsEffectiveRatherThanRawStorageProvenance()
+    public void Equals_NfcSupport_ComparesWhetherNfcIsSupportedNotHowItWasDecoded()
     {
         using var absentFields = DeviceNameTests.ParsedFields([5, 7, 0], nfc: false);
         using var zeroFields = DeviceNameTests.ParsedFields([5, 7, 0]);
@@ -45,7 +45,7 @@ public class DeviceInfoTests
     }
 
     [Fact]
-    public void Equals_OrdinaryBaseComparesByValue_NotByParserProvenanceStorage()
+    public void Equals_ParsedAndInitializedValuesWithSameFields_AreEqual()
     {
         using var fields = DeviceNameTests.ParsedFields([5, 7, 0], nfc: false);
         var parsed = DeviceInfo.CreateFromTlvs(fields, null);

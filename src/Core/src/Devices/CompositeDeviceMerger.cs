@@ -413,8 +413,8 @@ internal static class CompositeDeviceMerger
             return;
         }
 
-        // Topology/PID completeness does not attest serial agreement. Reject contradictions in any
-        // available whole observation, including observations not selected below, without extra reads.
+        // A complete topology or PID group can still hold interfaces of different keys. If any serial already
+        // read for the group disagrees, including metadata not selected below, list the interfaces separately.
         if (!TryGetAgreedSerial(ordered, out var agreedSerial))
         {
             AddStandaloneDevices(ordered, result);

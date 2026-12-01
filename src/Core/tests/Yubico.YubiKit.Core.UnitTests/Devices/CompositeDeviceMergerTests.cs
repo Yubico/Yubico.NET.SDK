@@ -34,7 +34,7 @@ public class CompositeDeviceMergerTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void Merge_ConflictingAvailableSerials_UsesExistingStandaloneFallback(bool topology, bool metadataOnlyEvidence)
+    public void Merge_GroupedInterfacesReportDifferentSerials_ListsEachInterfaceSeparately(bool topology, bool metadataOnlyEvidence)
     {
         var first = DeviceNameTests.Create("5.7.0") with { SerialNumber = 111, ReportedName = "Key 111" };
         var second = first with { SerialNumber = 222, ReportedName = "Key 222" };
@@ -68,7 +68,7 @@ public class CompositeDeviceMergerTests
     [InlineData(0, null, 111, 111)]
     [InlineData(null, null, null, null)]
     [InlineData(0, null, 0, null)]
-    public void Merge_AgreeingOrUnknownSerials_StagesFirstWholeObservationWithoutEstablishing(
+    public void Merge_SerialsAgreeOrUnknown_StagesFirstMetadataWithoutPublishingIt(
         int? firstSerial, int? secondSerial, int? thirdSerial, int? expectedAgreedSerial)
     {
         var first = DeviceNameTests.Create("5.7.0") with { SerialNumber = firstSerial, ReportedName = "First whole observation" };
@@ -86,7 +86,7 @@ public class CompositeDeviceMergerTests
         Assert.Equal(expectedAgreedSerial, device.PendingDiscoveryEvidence.AgreedSerial);
         Assert.Null(device.CachedDeviceInfo);
         Assert.Null(device.DeviceName);
-        Assert.Null(device.SerialNumber); // Staging is a rejection fence, not the deferred serial handoff.
+        Assert.Null(device.SerialNumber); // The agreed serial only rejects conflicts; it does not set the device's serial.
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public class CompositeDeviceMergerTests
     }
 
     [Fact]
-    public void Merge_SerialPath_StagesDiscoveryDeviceInfoUntilFinderFinalization()
+    public void Merge_SerialPath_StagesDiscoveryDeviceInfoWithoutPublishingIt()
     {
         var info = default(DeviceInfo) with { FirmwareVersion = new FirmwareVersion(5, 7, 2), SerialNumber = 103 };
 

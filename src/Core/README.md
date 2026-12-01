@@ -155,23 +155,22 @@ remain per attempt, and cancellation does not prove native work drained. See
 [independent scoped scans](../../docs/usage/device-discovery.md#independent-scoped-scans) for scope,
 metadata, identity, and lifetime bounds.
 
-### Display a stable product name
+### Display a product name
 
 ```csharp
-string? name = device.DeviceName; // No I/O; null means not established yet.
-Console.WriteLine(name ?? "YubiKey"); // A UI placeholder, not an established name.
+// Assumes a discovered `device`.
+Console.WriteLine(device.DeviceName ?? "YubiKey");
 ```
 
-The first successful, serial-consistent Management result used for this object establishes its name.
-Success means all announced pages were read and parsed; missing optional fields do not delay establishment.
-Failed, canceled, or partial reads cannot establish a name. Once non-null, it survives metadata refreshes
-and removal unchanged. A new device object establishes its own name.
+`DeviceName` is the product name to show for a discovered device, such as "YubiKey 5C NFC". Reading it
+performs no I/O. Discovery sets it from the first complete Management device-information read it assigns to
+the device object; until then it is null, so show a placeholder. Once set, the name stays the same for the
+lifetime of that object, even if later metadata gives a different name. A new device object gets its own name.
 
-`DeviceInfo.DeviceName` instead calculates a name for one observation; `ReportedName` exposes optional
-device-reported UTF-8 text. Naming follows Rust's current and legacy rules with no generated preview
-designation: non-SKY 5.0.x without reported text is `YubiKey 5`. Naming-local firmware/NFC/capability corrections do not change
-reported fields or feature checks. Names are display text: escape them for the output medium, and use
-serials rather than names for identity. See [product names and migration](../../docs/usage/device-discovery.md#product-names-and-migration).
+`DeviceInfo.DeviceName` is the name calculated from one metadata value, and `DeviceInfo.ReportedName` is the
+name the device reports, if any. Use the name as a display label: the device can supply the text, so escape it
+for the output medium, and use `SerialNumber` to identify a device. See
+[product names](../../docs/usage/device-discovery.md#product-names).
 
 ### Read last-known device metadata without I/O
 

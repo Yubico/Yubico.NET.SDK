@@ -36,8 +36,12 @@ this skill picks the API and shows the buffer pattern for the SDK's async method
 | The SDK asks for a secret during an operation (WebAuthn ceremonies, through `WebAuthnClientOptions.CredentialPrompt`) | Implement `ICredentialPrompt.RequestSecretAsync(CredentialPromptContext, CancellationToken)` | Returns `ValueTask<IMemoryOwner<byte>?>`; `null` means the user declined |
 | Your code already has the secret, as characters or bytes | Rent from `ArrayPool<byte>.Shared` and pass a slice | A buffer you clear and return in `finally` |
 
-A `null` credential means the user declined; stop the operation rather than retrying with an empty
-secret. The console reader's behavior with redirected input, cancellation and hex keys is in
+A `null` credential means there is nothing to send: stop the operation, and never send an empty secret
+instead. From `PinPrompt`, `null` means the user declined (Escape, an empty entry, or end of input). From
+`ConsoleCredentialReader`, it can also mean the entry failed the length or character rules or the confirmation
+didn't match. `ICredentialPrompt` is stricter: `null` means only that the user declined, so an adapter over
+`ConsoleCredentialReader` asks again after rejected input and throws when input ends, rather than returning its
+`null`. The console reader's behavior with redirected input, cancellation and hex keys is in
 [User interaction § Acquiring credentials](../../../docs/usage/user-interaction.md#acquiring-credentials).
 
 ## Pass the Secret to the SDK

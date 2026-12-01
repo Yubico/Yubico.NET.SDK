@@ -21,6 +21,8 @@ Source: `docs/COMMIT_GUIDELINES.md` §5, Commit Message Format. VS Code reads th
 ## Trailers
 
 - Trailers go at the end of the message, after a blank line.
+- `Complexity-Justification: <Type.Method>: <reason>` when keeping a method that the complexity check marks
+  new or worse; `dotnet toolchain.cs -- complexity` prints the line to copy.
 - `BREAKING CHANGE: <what callers must change>`, with `!` after the scope in the subject.
 
 ## Example

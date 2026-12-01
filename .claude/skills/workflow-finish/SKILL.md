@@ -102,9 +102,9 @@ git branch -d <feature-branch>
 # Push branch
 git push -u origin <feature-branch>
 
-# Create PR: write the description with write-change-notes (GitHub PR description format).
-# Base is yubikit, or the yubikit-* branch the work was cut from.
-gh pr create --base yubikit --title "<title>" --body "$(cat <<'EOF'
+# Create PR against the base from Step 2; write the description with write-change-notes
+# (GitHub PR description format).
+gh pr create --base <base-branch> --title "<title>" --body "$(cat <<'EOF'
 <PR description from write-change-notes>
 EOF
 )"

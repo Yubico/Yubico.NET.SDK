@@ -383,9 +383,10 @@ static class DocsTargets
 
     // The // or /// comment on a line, whole-line or trailing. A small line-local lexer skips string
     // and char literals and one-line /* */ comments first, so "// YESDK-1" inside a string is not a
-    // comment, and "://" is never a comment start. Interpolation holes count as string content.
-    // Verbatim (@"") and raw (""") strings that span lines are not tracked: their continuation lines
-    // are lexed as code, and a // there reads as a comment.
+    // comment, and "://" is never a comment start. Interpolation holes are lexed as code, so string
+    // and char literals nested in them are skipped too. Verbatim (@"") and raw (""") strings, and
+    // interpolation holes, that span lines are not tracked: their continuation lines are lexed as code,
+    // and a // there reads as a comment.
     static string? LineComment(string line)
     {
         var i = 0;
@@ -431,23 +432,125 @@ static class DocsTargets
         if (quote == line.Length || line[quote] != '"')
             return start + 1;
 
-        return line.AsSpan(start, quote - start).Contains('@')
-            ? SkipVerbatim(line, quote + 1)
-            : SkipRegularOrRaw(line, quote);
+        var prefix = line.AsSpan(start, quote - start);
+        return prefix.IsEmpty
+            ? SkipRegularOrRaw(line, quote)
+            : SkipPrefixedString(line, quote, prefix.Count('$'), prefix.Contains('@'));
+    }
+
+    // @"…", or an interpolated string: $"…", $@"…", @$"…", or raw $"""…""" whose $ count is the
+    // number of braces that open a hole.
+    static int SkipPrefixedString(string line, int quote, int dollars, bool verbatim)
+    {
+        if (dollars == 0)
+            return SkipVerbatim(line, quote + 1);
+
+        var rawQuotes = verbatim ? 0 : CountQuotes(line, quote);
+        if (rawQuotes < 3)
+            rawQuotes = 0;
+
+        return SkipInterpolated(line, quote + Math.Max(rawQuotes, 1), new InterpolatedString(verbatim, rawQuotes, dollars));
     }
 
     // Three or more quotes open a raw string, closed by the same run; fewer is a regular string.
     static int SkipRegularOrRaw(string line, int quote)
     {
-        var quoteRun = 0;
-        while (quote + quoteRun < line.Length && line[quote + quoteRun] == '"')
-            quoteRun++;
-
+        var quoteRun = CountQuotes(line, quote);
         if (quoteRun < 3)
             return SkipEscaped(line, quote + 1, '"');
 
         var close = line.IndexOf(new string('"', quoteRun), quote + quoteRun, StringComparison.Ordinal);
         return close < 0 ? line.Length : close + quoteRun;
+    }
+
+    static int CountQuotes(string line, int index)
+    {
+        var count = 0;
+        while (index + count < line.Length && line[index + count] == '"')
+            count++;
+
+        return count;
+    }
+
+    // RawQuotes is 0 for a regular or verbatim interpolated string.
+    readonly record struct InterpolatedString(bool Verbatim, int RawQuotes, int HoleBraces);
+
+    // An interpolated string body from index: string parts follow the regular, verbatim or raw rules,
+    // and each interpolation hole is skipped as code.
+    static int SkipInterpolated(string line, int index, InterpolatedString shape)
+    {
+        while (index < line.Length)
+        {
+            var end = InterpolatedStringEnd(line, index, shape);
+            if (end > 0)
+                return end;
+
+            index = line[index] == '{' ? SkipBraces(line, index, shape) : NextInterpolatedIndex(line, index, shape);
+        }
+
+        return line.Length;
+    }
+
+    // The index just past the closing quote(s) when the string ends at index; otherwise 0.
+    static int InterpolatedStringEnd(string line, int index, InterpolatedString shape)
+    {
+        if (shape.RawQuotes > 0)
+            return line.AsSpan(index).StartsWith(new string('"', shape.RawQuotes)) ? index + shape.RawQuotes : 0;
+
+        if (line[index] != '"')
+            return 0;
+
+        var escapedQuote = shape.Verbatim && index + 1 < line.Length && line[index + 1] == '"';
+        return escapedQuote ? 0 : index + 1;
+    }
+
+    // Steps over one string-part character, or a two-character escape (\x, or "" in a verbatim string).
+    static int NextInterpolatedIndex(string line, int index, InterpolatedString shape)
+    {
+        var escape = shape.Verbatim ? '"' : '\\';
+        return shape.RawQuotes == 0 && line[index] == escape ? index + 2 : index + 1;
+    }
+
+    // In a regular or verbatim interpolated string {{ is a literal brace and { opens a hole. In a raw
+    // one a run of at least HoleBraces braces opens a hole; a shorter run is content.
+    static int SkipBraces(string line, int index, InterpolatedString shape)
+    {
+        var run = 0;
+        while (index + run < line.Length && line[index + run] == '{')
+            run++;
+
+        if (shape.RawQuotes == 0)
+            return run >= 2 ? index + 2 : SkipHole(line, index + 1);
+
+        return run >= shape.HoleBraces ? SkipHole(line, index + run) : index + run;
+    }
+
+    // An interpolation hole body is code: nested braces are counted and nested literals, including
+    // interpolated strings, are skipped. Returns the index just past the hole's closing }.
+    static int SkipHole(string line, int index)
+    {
+        var depth = 0;
+        while (index < line.Length)
+        {
+            switch (line[index])
+            {
+                case '{':
+                    depth++;
+                    index++;
+                    break;
+                case '}' when depth == 0:
+                    return index + 1;
+                case '}':
+                    depth--;
+                    index++;
+                    break;
+                default:
+                    index = SkipLiteral(line, index);
+                    break;
+            }
+        }
+
+        return line.Length;
     }
 
     // A regular string or char literal body: backslash escapes the next character.

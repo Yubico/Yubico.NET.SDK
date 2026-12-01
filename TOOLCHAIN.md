@@ -244,7 +244,7 @@ It intentionally excludes archived or planning material under `docs/archive`, `d
 
 Current checks:
 
-- fenced code blocks (```` ``` ```` or `~~~`, closed by the same character at least as long) are balanced; the other checks skip their content
+- fenced code blocks (```` ``` ```` or `~~~`, closed by the same character at least as long) are balanced; the link and provenance checks skip their content, while the stale-pattern and agent-file checks also scan code examples
 - local markdown links outside fenced code examples resolve to existing files or directories
 - stale FIDO2 user-presence trait examples that do not use `Category=RequiresUserPresence` are rejected
 - human-facing docs (`README.md`, `PACKAGE_README.md` and `docs/usage/**`) do not reference the agent instruction files `CLAUDE.md` or `AGENTS.md`

@@ -77,10 +77,6 @@ public abstract class SlotConfiguration : IDisposable
     /// <summary>
     /// Enables or disables dormant mode for the slot.
     /// </summary>
-    /// <remarks>
-    /// Legacy Manual 3.3 describes activation by clearing this flag as one-way during updates: setting
-    /// it again requires full replacement. Applicability depends on device firmware.
-    /// </remarks>
     public SlotConfiguration Dormant(bool enable = true)
     {
         SetExtFlag(ExtendedFlag.Dormant, enable);

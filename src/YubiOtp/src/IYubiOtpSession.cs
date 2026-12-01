@@ -26,8 +26,8 @@ namespace Yubico.YubiKit.YubiOtp;
 /// remain caller-owned and must be disposed. Successful challenge-response output transfers to the
 /// caller, who must clear it after use; a read-only view does not erase its backing storage.
 /// Transport support for a session does not guarantee every command on every device/interface.
-/// SmartCard programming-sequence checks currently bypass effective firmware 5.0.0 inclusive to 5.5.0
-/// exclusive and accept zero after any predecessor. Short fallback status can escape rejection. These
+/// On effective firmware 5.0.0 inclusive to 5.4.3 exclusive, SmartCard programming-sequence checks accept a
+/// reset to zero after any predecessor. Short fallback status can escape rejection. These
 /// limitations mean successful return is not exhaustive malformed-status or write-acceptance validation.
 /// Await the complete public task before starting another operation or disposing the session. A write
 /// can require a second status exchange, and CRC checking, cached-state updates and prompt callbacks
@@ -116,9 +116,6 @@ public interface IYubiOtpSession : IApplicationSession
     /// non-empty and not exactly 6 bytes. No device I/O is performed when this is thrown.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="slot"/> is not a defined value.</exception>
-    /// <exception cref="NotSupportedException">
-    /// Thrown when <paramref name="config"/> requires a firmware version newer than the device has.
-    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown (SmartCard transport only) when the device's programming-sequence counter does not
     /// advance as expected after the write, indicating the YubiKey rejected the configuration.

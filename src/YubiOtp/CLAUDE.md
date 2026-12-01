@@ -58,7 +58,8 @@ OTP HID path:
 
 An explicit override takes precedence; otherwise cached device info wins over the applet version for admission.
 Unknown or prerelease firmware bypasses command preflight, without discarding a known numeric framing version.
-Required status and cancellation failures still propagate. ConfigState gates still use raw status.
+Required status and cancellation failures still propagate. ConfigState gates use the raw OTP-status firmware and
+are skipped only for alpha/beta versions.
 Core's local readiness/touch windows are checked between awaited native calls, not hard
 call-duration bounds. Custom IOtpHidConnection providers must supply eight-byte reports; built-in length
 checks do not establish central defensive handling for malformed custom input. Keep Core report/NEO
@@ -171,8 +172,8 @@ and limited to overlapping known member IDs.
 
 ## Firmware below 5.0
 
-Every 5.0+ key passes these gates, so public XML docs leave them out. The code still enforces them. Session
-gates use the effective firmware and are skipped when it is alpha/beta or prerelease (`_admitAllFirmwareGates`).
+Every 5.0+ key passes these gates, so public XML docs leave them out. The code still enforces them, with the
+firmware and bypass rules in [Session Initialization](#session-initialization).
 
 | Gate | Minimum | Code | Failure |
 | --- | --- | --- | --- |
@@ -186,21 +187,19 @@ gates use the effective firmware and are skipped when it is alpha/beta or prerel
 | `ConfigState.IsConfigured` | 2.1.0 | `MinVersionConfigured` | `InvalidOperationException` |
 | `ConfigState.IsTouchTriggered` | 3.0.0 | `MinVersionTouchTriggered` | `InvalidOperationException` |
 
-`ConfigState` checks the raw OTP-status firmware and skips its gates only for `IsAlphaOrBeta`.
-
 On effective firmware 4.3.2 through 4.3.5 (`AccessCodeUpdateRestrictedFrom` inclusive to
 `AccessCodeUpdateRestrictedUntil` 4.3.6 exclusive, in `YubiOtpSession.cs`), `UpdateConfigurationAsync` throws
 `NotSupportedException` unless the new access code equals the current one. Omission and six zero bytes compare
 as the same unprotected value.
 
-Legacy flag notes from the personalization documentation, which the builders do not enforce:
+Older-firmware flag behavior from Yubico's yubikey-personalization documentation and the YubiKey Manual
+(version 3.3). The builders do not enforce it:
 
-- The v1.20.0 manual documents `SerialBtnVisible` for 2.x and no USB serial visibility on 3.0/3.1.
-- On legacy devices, serial visibility flags merge across both slots, so clearing one slot need not hide the
-  serial globally.
-- Manual 3.3 documents the delay flags for older firmware, fast trigger only with one configuration, and
-  firmware-specific numeric-keypad support. Tagged personalization documentation notes fast triggering is always
-  effective on 3+.
+- `SerialBtnVisible` applies to 2.x firmware; 3.0 and 3.1 do not expose the serial over USB.
+- On older keys, serial visibility flags merge across both slots, so clearing one slot need not hide the serial.
+- The delay flags, fast trigger with only one configuration, and numeric-keypad support vary by older firmware;
+  fast triggering is always in effect on 3.0 and later.
+- Clearing `Dormant` in an update activates the slot one way: setting it again requires a full replacement.
 
 ## Test Infrastructure
 

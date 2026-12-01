@@ -257,7 +257,7 @@ public interface IOpenPgpSession : IApplicationSession
     /// </summary>
     /// <remarks>
     ///     Verify the Admin PIN first. Each count is 1–255. This vendor command changes persistent retry
-    ///     settings; the SDK leaves family/firmware support to the card.
+    ///     settings.
     /// </remarks>
     Task SetPinAttemptsAsync(
         int userAttempts,

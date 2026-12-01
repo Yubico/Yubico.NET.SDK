@@ -20,8 +20,9 @@ allowlists, and attempts a destructive Security Domain reset. Other modules cons
 | Security Domain application, SCP03 | 5.3.0 |
 | SCP11a, SCP11b, SCP11c | 5.7.2 |
 
-The API also exposes 5.7.0 feature descriptors for key attestation and allowlists. These descriptors do not
-establish device/profile applicability on their own; this module has no public key-attestation operation.
+`SecurityDomainSession.Features.KeyAttestation` and `SecurityDomainSession.Features.AllowList` describe the
+5.7.0 firmware minimum for key attestation and allowlists. A passing check covers firmware only, not whether a
+device or SCP profile supports the feature; this module has no public key-attestation operation.
 
 Keys are addressed by a `KeyReference(byte Kid, byte Kvn)`. The KID (key identifier) selects the protocol —
 `ScpKid.SCP03` (0x01), `ScpKid.SCP11a` (0x11), `ScpKid.SCP11b` (0x13), `ScpKid.SCP11c` (0x15) — and the KVN

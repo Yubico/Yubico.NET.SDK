@@ -13,7 +13,8 @@ Write as an experienced engineer explaining the SDK to another capable engineer 
 
 - Lead with behavior or the reader's task. Remove introductory throat-clearing.
 - Name the actor: caller, session, SDK, device, or operating system.
-- Use exact terminology consistently. Explain unfamiliar domain terms where needed.
+- Use exact terminology consistently. Explain unfamiliar domain terms where needed. Prefer the plain word to
+  a design's term of art ("set", not "established") unless the term is a public identifier.
 - Use plain words and the active voice. Avoid hype ("comprehensive", "robust", "seamless", "significantly"),
   stacked hedges, "not just X, but Y", and bold scattered through sentences.
 - Verify every claim against the current source before writing it. If you cannot confirm something, leave it
@@ -69,12 +70,12 @@ Each kind of content has one home. Other places link to it, or summarize it whil
 | How to use a package for common tasks | `src/<Module>/README.md` | XML documentation |
 | Whether this is the right package, and how to install it | `src/<Module>/PACKAGE_README.md` | Anywhere else on its own |
 | Tasks that span packages (discovery, user interaction) | `docs/usage/` | Repeated in each README |
-| Rationale, constraints, trade-offs, full protocol detail | `docs/architecture/`, or a design note beside the code; linked from the README | READMEs beyond a summary |
+| Rationale, constraints, trade-offs, known limitations, full protocol detail | `docs/architecture/`, or a design note beside the code; linked from the README | READMEs beyond a summary |
 | Platform setup (PC/SC, udev) | `docs/linux-setup.md`, following [Usage guides](#usage-guides) | Repeated in READMEs |
 | Differences from v1 | The documents in [Migration from v1](#migration-from-v1) | READMEs, XML documentation, usage guides |
 | Changes between alpha or preview builds | Commits and PRs | Every active doc |
 | Release status (alpha, pre-release), which describes the current state | The status note in each README and the alpha banner in each package page | |
-| Internal mechanics, invariants, and protocol gotchas | The module `CLAUDE.md`, or a code comment; see [Code comments](#code-comments) | READMEs, XML documentation on public members |
+| Internal mechanics, invariants, known limitations, and protocol gotchas | The module `CLAUDE.md`, or a code comment; see [Code comments](#code-comments) | READMEs, XML documentation on public members |
 | Maintainer and test guidance, including "maintainer verification" sections | The module `CLAUDE.md` or `src/<Module>/tests/README.md` | Module READMEs, package pages, `docs/usage/` |
 | Evidence and audit records: test transcripts, findings, verification results | The PR, a record in `docs/research/`, or the module `CLAUDE.md` | |
 | Provenance, design history, and reviewer caveats | PR descriptions, commit messages, agent notes, `docs/research/`, `docs/plans/` | |
@@ -213,8 +214,10 @@ the caller relies on, rather than how it is implemented or why it was designed t
 Code comments are read by a maintainer who needs to change the code safely. They explain local intent or a
 non-obvious constraint, without restating the code: why an order matters, which invariant a lock protects,
 which device behavior forces an unusual shape. When code matches another implementation for interoperability,
-say what must stay compatible. A constraint that explains one piece of code goes in a comment beside it; one
-that affects several files or how to work in the module goes in the module `CLAUDE.md`.
+say what must stay compatible and name the implementation and function, for example the Rust yubikit crate's
+`get_name`; commit hashes and line numbers go in the PR. A constraint that explains one piece of code goes in
+a comment beside it; one that affects several files or how to work in the module goes in the module
+`CLAUDE.md`.
 
 **Check:** Does each comment tell the maintainer something the code does not show? Is it still true and useful
 to someone who never saw the PR that introduced it?
@@ -284,7 +287,9 @@ current code, with no residue of design history?
 
 Tests and their comments are read by a maintainer looking at a failing test. Name each test for the behavior
 under test, following the pattern in [`docs/TESTING.md`](TESTING.md#use-descriptive-test-names). Tests cover
-behavior the code has; a proposal that was dropped leaves no test or name behind. A test may name the ticket
+behavior the code has; a proposal that was dropped leaves no test or name behind. Keep a test if any assertion
+would fail under a plausible regression of current behavior, and name it for that behavior; delete it only when
+every assertion guards a design that no longer exists. A test may name the ticket
 it reproduces, for example with an `Audit` trait. Comments in tests follow [Code comments](#code-comments).
 
 **Check:** Does the test name tell the maintainer which behavior broke?

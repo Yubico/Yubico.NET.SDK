@@ -49,7 +49,9 @@ for the text.
 
 4. **Write for the section's reader, and move the rest.**
    For each sentence the reader does not need, find its home in
-   [Where content belongs](../../../docs/WRITING-STYLE.md#where-content-belongs) and put it there.
+   [Where content belongs](../../../docs/WRITING-STYLE.md#where-content-belongs) and put it there. If the file
+   already has a section the guide rules out, such as notes on changes between alpha builds, don't add to it;
+   removing it is a separate change.
 
 5. **Run the checks.**
    Answer the section's **Check:** questions, then the

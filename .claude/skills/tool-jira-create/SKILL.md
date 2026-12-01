@@ -1,5 +1,5 @@
 ---
-name: jira-create
+name: tool-jira-create
 description: Use when creating bugs, tasks, stories, or epics in Jira
 ---
 

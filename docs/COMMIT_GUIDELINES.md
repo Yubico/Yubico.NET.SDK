@@ -76,7 +76,7 @@ Use Conventional Commits. Keep descriptions **objective and factual**.
 A small change needs only the subject line. When the change needs explaining, add a blank line, then a short
 paragraph for people, then an `Agent notes:` line followed by bullets with the detail a reviewer or another agent
 needs. The paragraph and the notes follow [Change notes](WRITING-STYLE.md#change-notes) in the writing style
-guide; the `write-change-notes` skill lists what agent notes contain.
+guide; the `docs-write-change-notes` skill lists what agent notes contain.
 
 ```text
 fix(core): derive RSA private key size from modulus (YESDK-1670)

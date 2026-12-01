@@ -1,5 +1,5 @@
 ---
-name: tdd
+name: workflow-tdd
 description: Use when implementing features or fixes - write failing test first, then minimal code to pass
 ---
 

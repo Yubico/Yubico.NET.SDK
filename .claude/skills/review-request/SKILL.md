@@ -1,27 +1,25 @@
 ---
-name: request-review
-description: Use when completing features or before merging - dispatches code reviewer agent
+name: review-request
+description: Use when a feature is complete or before merging - reviews the diff with the embedded reviewer prompt
 ---
 
 # Requesting Code Review
 
 ## Use when
 
-- Completing a task in subagent-driven development
 - Finishing a major feature implementation
 - Before merging into the base branch (`yubikit` for v2)
 - When stuck and need fresh perspective
 - Before major refactoring (baseline check)
 - After fixing complex bugs
 
-Dispatch code-reviewer agent to catch issues before they cascade.
+Run the reviewer prompt below to catch issues before they cascade.
 
 **Core principle:** Review early, review often.
 
 ## When to Request Review
 
 **Mandatory:**
-- After each task in subagent-driven development
 - After completing major feature
 - Before merging into the base branch
 
@@ -38,9 +36,9 @@ BASE_SHA=$(git rev-parse HEAD~1)  # or the whole branch: $(git merge-base HEAD o
 HEAD_SHA=$(git rev-parse HEAD)
 ```
 
-**2. Dispatch code-reviewer agent:**
+**2. Run the reviewer prompt:**
 
-Use Task tool with agent_type: "general-purpose" and the code-reviewer prompt template.
+Fill in the [Code Reviewer Prompt Template](#code-reviewer-prompt-template) and run it in a fresh agent or session.
 
 **Template placeholders:**
 - `{WHAT_WAS_IMPLEMENTED}` - What you just built
@@ -118,7 +116,7 @@ You: Let me request code review before proceeding.
 BASE_SHA=$(git log --oneline | grep "Task 1" | head -1 | awk '{print $1}')
 HEAD_SHA=$(git rev-parse HEAD)
 
-[Dispatch code-reviewer agent with template]
+[Run the template in a fresh agent or session]
 
 [Agent returns]:
   Strengths: Clean architecture, real tests
@@ -132,15 +130,6 @@ You: [Fix progress indicators]
 ```
 
 ## Integration with Workflows
-
-**Subagent-Driven Development:**
-- Review after EACH task
-- Catch issues before they compound
-- Fix before moving to next task
-
-**Executing Plans:**
-- Review after each batch (3 tasks)
-- Get feedback, apply, continue
 
 **Ad-Hoc Development:**
 - Review before merge

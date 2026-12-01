@@ -1,6 +1,6 @@
 ---
-name: write-docs
-description: Use when writing or editing text stored in the repo - XML docs, code comments, exception or log messages, a module README or PACKAGE_README, anything under docs/, a CLAUDE.md, the text of a skill or agent (load `write-skill`/`write-agent` for the file structure), or test names - finds the docs/WRITING-STYLE.md section for that reader (for PRs, issues, commits and Jira use write-change-notes)
+name: docs-write-docs
+description: Use when writing or editing text stored in the repo - XML docs, code comments, exception or log messages, a module README or PACKAGE_README, anything under docs/, a CLAUDE.md, the text of a skill, or test names - finds the docs/WRITING-STYLE.md section for that reader (for PRs, issues, commits and Jira use docs-write-change-notes)
 ---
 
 # Write Docs
@@ -19,15 +19,15 @@ to the home the guide gives it.
 **Use this skill when:**
 - Writing or editing XML documentation, `//` comments, or exception and log messages
 - Writing or editing a module `README.md` or `PACKAGE_README.md`, the root `README.md`, or anything under `docs/`
-- Writing or editing a root, module or test `CLAUDE.md`, a skill, or an agent file
+- Writing or editing a root, module or test `CLAUDE.md`, or a skill
 - Naming tests or commenting them
 - Creating a module or test directory that needs its own README and `CLAUDE.md`
 
 **Don't use when:**
-- Writing a PR description, GitHub issue, commit message, Jira text or status comment (use `write-change-notes`)
+- Writing a PR description, GitHub issue, commit message, Jira text or status comment (use `docs-write-change-notes`)
 
-To create a skill or agent, load `write-skill` or `write-agent` first for the file structure, then use this skill
-for the text.
+To create a skill, follow the file structure in [`docs/AI-DOCS-GUIDE.md`](../../../docs/AI-DOCS-GUIDE.md), then use
+this skill for the text.
 
 ## Process
 
@@ -61,7 +61,7 @@ for the text.
 6. **Run the tools.**
    Run `dotnet toolchain.cs -- docs-qa`. What it scans and checks is in
    [`TOOLCHAIN.md` § Documentation QA](../../../TOOLCHAIN.md#documentation-qa). If you edited `.cs` files,
-   build with the `build-project` skill: XML documentation is generated and warnings are errors, so a broken
+   build with the `domain-build` skill: XML documentation is generated and warnings are errors, so a broken
    `cref` fails the build.
 
 ## New module or test directory
@@ -70,7 +70,7 @@ for the text.
    [Package README](../../../docs/WRITING-STYLE.md#package-readme). If the module is packed, create
    `src/<Module>/PACKAGE_README.md` following [Package page](../../../docs/WRITING-STYLE.md#package-page).
 2. Create `src/<Module>/CLAUDE.md` in the submodule format of
-   [`docs/AI-DOCS-GUIDE.md`](../../../docs/AI-DOCS-GUIDE.md) (section 4, "Submodule CLAUDE.md"), with the
+   [`docs/AI-DOCS-GUIDE.md`](../../../docs/AI-DOCS-GUIDE.md) (section 3, "Submodule CLAUDE.md"), with the
    content [Agent guidance](../../../docs/WRITING-STYLE.md#agent-guidance) assigns to a module `CLAUDE.md`.
 3. For a test directory with its own harness or setup, create `src/<Module>/tests/CLAUDE.md` in the same
    format. Add `src/<Module>/tests/README.md` when contributors need steps to run or set up the tests.
@@ -104,6 +104,5 @@ Each row links the rule it breaks.
 
 ## Related Skills
 
-- `write-change-notes` - PR descriptions, issues, commit message bodies, Jira and status comments
-- `write-skill`, `write-agent` - file structure for a new skill or agent
-- `build-project` - building after `.cs` edits
+- `docs-write-change-notes` - PR descriptions, issues, commit message bodies, Jira and status comments
+- `domain-build` - building after `.cs` edits

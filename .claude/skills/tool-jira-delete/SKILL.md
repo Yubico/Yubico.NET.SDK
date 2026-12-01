@@ -1,5 +1,5 @@
 ---
-name: jira-delete
+name: tool-jira-delete
 description: Use when permanently removing a Jira issue - irreversible action
 ---
 

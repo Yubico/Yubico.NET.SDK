@@ -1,5 +1,5 @@
 ---
-name: write-change-notes
+name: docs-write-change-notes
 description: Use when writing PR descriptions, GitHub issues, commit message bodies, Jira descriptions or comments, or status updates - plain summary for people first, then agent notes in a separate section (status comments have none)
 ---
 
@@ -24,7 +24,7 @@ notes to check or continue the work.
 - Posting a Jira or GitHub comment that reports status or recommends an action, such as closing a ticket
 
 **Don't use when:**
-- Writing anything stored in the repository, such as code comments, XML docs, READMEs or `CLAUDE.md` (use `write-docs`)
+- Writing anything stored in the repository, such as code comments, XML docs, READMEs or `CLAUDE.md` (use `docs-write-docs`)
 - Writing internal handoff files or plans meant only for agents
 - Replying inline to a code review comment, where one or two sentences is enough
 
@@ -145,7 +145,7 @@ The reader doesn't know what "the November changes" are, the hashes mean nothing
 
 ## Related Skills
 
-- `commit` (`git-commit`) - staging and commit rules; this skill and `docs/COMMIT_GUIDELINES.md` for the message
-- `jira-update` / `jira-create` - posting the text this skill produces
-- `request-review` - opening PRs for review
-- `write-docs` - anything stored in the repository
+- `git-commit` - staging and commit rules; this skill and `docs/COMMIT_GUIDELINES.md` for the message
+- `tool-jira-update` / `tool-jira-create` - posting the text this skill produces
+- `review-request` - opening PRs for review
+- `docs-write-docs` - anything stored in the repository

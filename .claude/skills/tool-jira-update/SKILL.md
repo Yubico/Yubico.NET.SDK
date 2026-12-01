@@ -1,5 +1,5 @@
 ---
-name: jira-update
+name: tool-jira-update
 description: Use when editing, transitioning, commenting, or reassigning Jira issues
 ---
 
@@ -15,7 +15,7 @@ description: Use when editing, transitioning, commenting, or reassigning Jira is
 
 A comprehensive tool to modify existing Jira tickets. Use this to refine issue details, move tickets through the workflow, organize hierarchies (Epics/Subtasks), or add progress notes.
 
-Write comments and descriptions with `write-change-notes` (`.claude/skills/docs-write-change-notes/SKILL.md`).
+Write comments and descriptions with `docs-write-change-notes` (`.claude/skills/docs-write-change-notes/SKILL.md`).
 
 ## Prerequisites
 - `JIRA_DOMAIN`
@@ -84,7 +84,7 @@ Error: Cannot move to "Done". Valid next steps: "In Progress", "Review"
 
 ## Valid Status Values
 
-**Do not guess statuses.** Use `jira-project-statuses` to find the exact names (e.g., "Closed" vs "Done").
+**Do not guess statuses.** Find the exact names (e.g., "Closed" vs "Done") with the project statuses command in `tool-jira-search`.
 
 ## Examples
 

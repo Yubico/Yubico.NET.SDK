@@ -1,5 +1,5 @@
 ---
-name: build-project
+name: domain-build
 description: REQUIRED for building/compiling .NET code - NEVER use dotnet build directly
 ---
 
@@ -22,8 +22,8 @@ Build the Yubico.NET.SDK using the custom `toolchain.cs` script with Bullseye ta
 **NEVER use `dotnet build`, `dotnet restore`, or `dotnet pack` directly.**
 
 **Don't use when:**
-- Running tests (use `test-project` skill instead)
-- Running tests with coverage (use `test-project` skill instead)
+- Running tests (use `domain-test` skill instead)
+- Running tests with coverage (use `domain-test` skill instead)
 
 ## Core Command
 
@@ -169,4 +169,4 @@ Build completed successfully when:
 
 ## Related Skills
 
-- `test-project` - For running tests and coverage
+- `domain-test` - For running tests and coverage

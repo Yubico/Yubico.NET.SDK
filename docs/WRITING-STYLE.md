@@ -81,7 +81,7 @@ Each kind of content has one home. Other places link to it, or summarize it whil
 | Evidence and audit records: test transcripts, findings, verification results | The PR, a record in `docs/research/`, or the module `CLAUDE.md` | |
 | Provenance, design history, and reviewer caveats | PR descriptions, commit messages, agent notes, `docs/research/`, `docs/plans/` | |
 | Commit message format, `Agent notes:` line, trailers | [`docs/COMMIT_GUIDELINES.md`](COMMIT_GUIDELINES.md) | |
-| File formats for skills, agents, and `CLAUDE.md` | [`docs/AI-DOCS-GUIDE.md`](AI-DOCS-GUIDE.md) | |
+| File formats for skills and `CLAUDE.md` | [`docs/AI-DOCS-GUIDE.md`](AI-DOCS-GUIDE.md) | |
 | Build, test, branch, and staging commands | [`TOOLCHAIN.md`](../TOOLCHAIN.md); root [`CLAUDE.md`](../CLAUDE.md) carries the mandates | |
 
 `docs/research/` is internal. READMEs, package pages, `docs/usage/`, and API reference state the guarantee and
@@ -120,7 +120,7 @@ This table routes each place that holds prose to the section that governs it.
 | `docs/migration/`, `docs/v1-to-v2-comparison.md`, and `docs/v2-highlights.md` | [Migration from v1](#migration-from-v1) |
 | `TOOLCHAIN.md`, the other topic guides in `docs/*.md`, `docs/troubleshooting/`, and test READMEs, such as `src/<Module>/tests/README.md`, `src/Tests.Shared/README.md`, and `src/PublicApi/README.md` | [Contributor guides](#contributor-guides) |
 | Example app READMEs and help text in `src/<Module>/examples/<Tool>/`, and help text in `src/Cli/`, `src/Cli.Commands/`, and `src/Cli.Shared/` | [Code examples](#code-examples) |
-| `AGENTS.md`, every `CLAUDE.md`, `.claude/skills/`, `.claude/agents/`, `.github/agents/`, `.github/prompts/`, `.github/copilot-instructions.md`, `.github/commit-guidelines-copilot-autogenerate.md`, and `.agent/rules/` | [Agent guidance](#agent-guidance) |
+| `AGENTS.md`, every `CLAUDE.md`, `.claude/skills/`, `.github/prompts/`, `.github/copilot-instructions.md`, `.github/commit-guidelines-copilot-autogenerate.md`, and `.agent/rules/` | [Agent guidance](#agent-guidance) |
 | Test methods, test classes, and comments in tests | [Test names and comments](#test-names-and-comments) |
 | PR descriptions, GitHub issues, commit messages, Jira tickets and comments, and status comments | [Change notes](#change-notes) |
 | `docs/research/`, `docs/plans/`, dated plan files at the repository root, `verification/`, and `docs/docs-inventory-report.md` | [Historical records](#historical-records) |
@@ -313,7 +313,7 @@ on, and put links last.
 The agent notes follow, kept separate: in `<details>` on GitHub, and under a final **Technical details** heading
 in Jira, kept to acceptance criteria, key decisions, and links, with detailed evidence in the PR. The commit
 form is in [`docs/COMMIT_GUIDELINES.md`](COMMIT_GUIDELINES.md). Agent notes carry the exact detail a reviewer or
-another agent needs; the `write-change-notes` skill lists what they contain.
+another agent needs; the `docs-write-change-notes` skill lists what they contain.
 
 **Check:** Does the human section make sense to someone who has not followed the work, and can they tell what
 to do next? Is anything they must act on linked? Are the agent notes separate, and free of secrets?

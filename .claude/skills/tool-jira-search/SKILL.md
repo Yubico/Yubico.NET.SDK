@@ -1,5 +1,5 @@
 ---
-name: jira-search
+name: tool-jira-search
 description: Use when finding issues by filters or discovering project status names
 ---
 
@@ -66,10 +66,30 @@ The output is a JSON object with two top-level keys: meta and issues.
 
 - Status Check: Verify the status field of the returned issues. If you expected "In Progress" but see "Review", adjust your mental model of the ticket's state.
 
-### Discovery Workflow
-If you don't know the status names, run:
+## Project statuses
+
+To find the valid status names for a project, run:
 
 ```bash
-
-bun run .claude/skills/jira-issue-search/jira-issue-search.ts --project <KEY> --exclude-status "Closed"
+bun run .claude/skills/tool-jira-search/tool-jira-get-project-statuses.ts --project <KEY>
 ```
+
+The output lists each status once, with its `name` and its Jira status category (`To Do`, `In Progress` or
+`Done`):
+
+```json
+{
+  "project": "YESDK",
+  "total_unique_statuses": 3,
+  "statuses": [
+    { "name": "Closed", "category": "Done" },
+    { "name": "Review", "category": "In Progress" },
+    { "name": "Todo", "category": "To Do" }
+  ]
+}
+```
+
+Use `category` to decide what a status means: for open or active work, take the statuses in `To Do` and
+`In Progress`; for finished work, `Done`. Pass the exact `name` to `--status` or `--exclude-status` here
+(several names separated by commas, for example `--status "Todo, Review"`) and to `--status` in
+`tool-jira-update`.

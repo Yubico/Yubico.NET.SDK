@@ -1,5 +1,5 @@
 ---
-name: test-project
+name: domain-test
 description: REQUIRED for running tests - NEVER use dotnet test directly
 ---
 
@@ -22,8 +22,8 @@ Run tests for Yubico.NET.SDK using the custom `toolchain.cs` script. This handle
 **NEVER use `dotnet test` directly.** The codebase uses mixed xUnit v2/v3 which requires special handling.
 
 **Don't use when:**
-- Only building without testing (use `build-project` skill instead)
-- Creating packages (use `build-project` skill instead)
+- Only building without testing (use `domain-build` skill instead)
+- Creating packages (use `domain-build` skill instead)
 
 ## Core Command
 
@@ -227,5 +227,5 @@ Tests completed successfully when:
 
 ## Related Skills
 
-- `build-project` - For building without testing
-- `tdd` - For test-driven development workflow
+- `domain-build` - For building without testing
+- `workflow-tdd` - For test-driven development workflow

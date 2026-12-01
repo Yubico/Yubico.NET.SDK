@@ -1,5 +1,5 @@
 ---
-name: stack
+name: workflow-stack
 description: Use when creating, managing, or submitting stacked pull requests - guides gh stack workflow for keeping PRs clean and focused (one concern per PR)
 ---
 
@@ -190,6 +190,4 @@ GitHub requires fully linear history to merge. If trunk moved, rebase before sub
 
 ## Related Skills
 
-- `workflow-worktree-stack` — Use when you want one worktree per layer for parallel/isolated development
 - `git-commit` — Use before `gh stack add` to ensure clean, conventional commits per layer
-- `workflow-finish` — Use when the stack is fully merged and the branch needs cleanup

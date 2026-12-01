@@ -6,7 +6,7 @@ Guidance for AI agents working in this repository. Yubico.NET.SDK (YubiKit) is a
 
 ## Project Overview
 
-`net10.0`, `LangVersion=14.0`, nullable reference types enabled throughout. Reference docs for new platform features live in `docs/net10/`. Use new .NET 10 library + C# 14 features actively.
+`net10.0`, `LangVersion=14.0`, nullable reference types enabled throughout. Use new .NET 10 library + C# 14 features actively.
 
 **Modules** (all under `src/` with `Yubico.YubiKit.` prefix stripped from directory names; assembly/namespace/DLL names retain the prefix):
 
@@ -34,21 +34,23 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 
 **Documentation & Research:**
 - ✅ ALWAYS use Context7 MCP (`context7-query-docs`) for library/API docs, code patterns, framework usage — without waiting to be asked
-- ✅ Use Perplexity AI (`.claude/skills/tool-perplexity-search/SKILL.md`) for current events, recent releases, up-to-date web information
 
 **Writing:**
-- ✅ Load `write-docs` (`docs-write-docs`) before writing or editing docs, READMEs, XML docs, comments, exception and log messages, `CLAUDE.md` files, skills, agents or test names; load `write-change-notes` (`docs-write-change-notes`) for PRs, issues, commit message bodies and Jira. The rules are in `docs/WRITING-STYLE.md`.
+- ✅ Load `docs-write-docs` before writing or editing docs, READMEs, XML docs, comments, exception and log messages, `CLAUDE.md` files, skills or test names; load `docs-write-change-notes` for PRs, issues, commit message bodies and Jira. The rules are in `docs/WRITING-STYLE.md`.
 
 **Skills to apply when coding here** (load via Skill tool when intent matches):
 - `domain-build` — building/compiling .NET code (NEVER `dotnet build` directly)
 - `domain-test` — running tests (NEVER `dotnet test` directly)
 - `docs-write-docs` — text stored in the repo (see **Writing** above)
 - `docs-write-change-notes` — PRs, issues, commit message bodies and Jira (see **Writing** above)
-- `domain-yubikit-compare` — porting between Java YubiKit and C# SDK (byte-level analysis)
-- `workflow-interface-refactor` — refactoring classes to interfaces for testability
+- `git-commit` — staging and committing
+- `workflow-stack` — stacked pull requests with `gh stack`
 - `workflow-tdd` — test-driven implementation
-- `workflow-debug` — systematic root-cause analysis
-- `tool-perplexity-search` — up-to-date web information
+- `review-request`, `review-receive` — requesting a code review, and acting on review feedback
+- `domain-pinvoke-porting` — porting platform P/Invoke code
+- `domain-secure-credential-prompt` — handling PIN, PUK, password or other secret input
+- `workflow-security-audit` — auditing sensitive-data handling and memory safety
+- `tool-jira-create`, `tool-jira-search`, `tool-jira-update`, `tool-jira-delete` — Jira issues
 
 **Memory Management:**
 - ✅ Sync + ≤512 bytes → `Span<byte>` with `stackalloc`
@@ -69,7 +71,7 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 - ❌ NEVER store a privately-cloned `byte[]` of sensitive data in a `struct`. Struct copies share the array reference, so zeroing that storage reaches its aliases; the hazard is shared mutation and ambiguous lifetime/disposal ownership. Use a `sealed class` with `IDisposable` and call `ZeroMemory` in `Dispose()`.
 - ✅ `ReadOnlyMemory<byte>` passthrough **is** safe in a `readonly record struct` — all copies reference the same caller-owned memory, so zeroing the source zeroes all views. Caller is responsible for zeroing after transmission. See `ApduCommand` as the canonical passthrough example.
 
-> Deep dive: `.claude/skills/domain-security-guidelines/SKILL.md` and `.claude/skills/domain-secure-credential-prompt/SKILL.md` (load when handling PIN/PUK/keys, designing a sensitive-data type, or auditing for memory hygiene).
+> Deep dive: `.claude/skills/domain-secure-credential-prompt/SKILL.md` (load when handling PIN/PUK/keys) and `.claude/skills/workflow-security-audit/SKILL.md` (load when designing a sensitive-data type or auditing for memory hygiene).
 
 **Modern C#:**
 - ✅ ALWAYS use `is null` / `is not null` (never `== null`)
@@ -107,8 +109,6 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 - ❌ NEVER implement based on conceptual understanding alone
 - ❌ NEVER skip verifying exact encoding details (TLV structure, byte order, flags)
 
-> Deep dive: `.claude/skills/domain-yubikit-compare/SKILL.md` (load when porting from yubikit-android or comparing protocol implementations).
-
 **Crypto APIs:**
 - ✅ USE: `SHA256.HashData(data, outputSpan)` (Span-based)
 - ❌ AVOID: `SHA256.Create().ComputeHash(data)` (allocates array)
@@ -130,14 +130,6 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 - ❌ NEVER write validation-only or skipped-as-placeholder tests (see Test Philosophy below — verbatim policy)
 
 > Deep dive: `docs/TESTING.md` (load when authoring tests, picking traits, or running integration tests).
-
-**Codebase Orientation:**
-- ✅ Run `codemapper .` to generate API surface maps (~1.5s for entire repo)
-- ✅ Maps output to `./codebase_ast/` — one file per project (gitignored, agent-readable)
-- ✅ Find symbols: `grep -rn "IYubiKey" ./codebase_ast/`
-- ✅ Load context: `cat ./codebase_ast/Yubico.YubiKit.Core.txt`
-
-> Deep dive: `.claude/skills/tool-codemapper/SKILL.md`.
 
 ## Build and Test
 
@@ -162,7 +154,7 @@ Read the **RESULT block** at the end of every run (and the exit code), not the r
 
 Valid device response data that the SDK does not yet model must not block users. Represent extensible protocol identifiers with open value carriers where practical, and preserve complete raw response bytes so callers can inspect new fields. Malformed encodings, missing required fields, and security-critical protocol data remain strict. Prefer response-side raw escape hatches; request encoders must not blindly re-emit unknown response fields and must continue to model and validate what they send.
 
-`codemapper .` generates the full surface map. The non-obvious patterns:
+### Non-obvious patterns
 
 - **Device discovery** — static `YubiKeyManager.Find…Async` uses a fresh scoped finder per call. `WatchAsync` owns a private monitor per enumeration; `CreateMonitorAsync` returns an initialized shared `YubiKeyMonitor`. Both streams emit `DeviceAdded` replay, `SnapshotComplete`, then live `DeviceChange` records. Build a projection or call `FindAllAsync` for a one-off. The ownership rule is: manager watch creates a producer; monitor watch subscribes to an existing one. No reactive dependency; see `docs/usage/device-discovery.md`.
 - **Access tiers** — Applet sessions are the golden path; public `RawSmartCardSession`, `RawCtapHidSession`, and `RawOtpHidSession` provide guarded low-level exchanges; public raw connection I/O is explicitly unguarded direct raw-connection access, with framing, sequencing, and recovery left to the caller. `ProtocolFactory` and the `IProtocol` family are internal session machinery. See [Raw Access Tiers](docs/architecture/raw-access-tiers.md).
@@ -625,14 +617,14 @@ If you answered "no" to any of these, don't write the test.
 ## Git Workflow
 
 - **Branch lines.** v2 (this rewrite) lives only on **`yubikit`** (the source-of-truth root) and **`yubikit-*`** branches such as `yubikit-applets`. `develop` (v1 development, and the repository's default branch) and `main` (v1 releases) hold the legacy v1 SDK and share **no git history** with `yubikit`. v2 is expected to move to `main` in the future; until it does, v2 work never targets `develop` or `main`.
-- Base branch for v2 PRs: **`yubikit`**, or the `yubikit-*` branch the work was cut from. Check rather than assume: `git merge-base HEAD origin/yubikit` succeeds only on v2 history (the `stack` skill, step 1, has the full check). Tools that default to the repository's default branch (`gh pr create`, `gh stack`) pick `develop`, so always pass the base explicitly. A v2 PR retargeted to `develop` is closed by GitHub and cannot be reopened. CI (`build.yml`) runs on pushes and PRs to `yubikit*` and `yubikit/**` branches only, so a PR against `develop` would also get no v2 checks.
+- Base branch for v2 PRs: **`yubikit`**, or the `yubikit-*` branch the work was cut from. Check rather than assume: `git merge-base HEAD origin/yubikit` succeeds only on v2 history (the `workflow-stack` skill, step 1, has the full check). Tools that default to the repository's default branch (`gh pr create`, `gh stack`) pick `develop`, so always pass the base explicitly. A v2 PR retargeted to `develop` is closed by GitHub and cannot be reopened. CI (`build.yml`) runs on pushes and PRs to `yubikit*` and `yubikit/**` branches only, so a PR against `develop` would also get no v2 checks.
 - Only commit files YOU created or modified in the current session
 - Stage explicitly with `git add path/to/file` — NEVER `git add .` or `git add -A`
 - Use GitHub stacked PRs (`gh stack`) for multi-layer work. Put unrelated work in a **separate stack**; do not piggyback unrelated changes into an existing stack/PR.
 - Keep each stack layer and PR narrow and independently reviewable (one concern per PR, no mixed unrelated diffs).
 - Before pushing or submitting a PR, finish the Pre-Commit Checklist on the final changes. A successful build with warnings is not a passing gate; do not disable analyzers or warnings-as-errors to push.
 
-Minimal stack flow (always pass `--base`: the default is `develop`, and a v2 PR moved there is closed for good. See the `stack` skill, step 1):
+Minimal stack flow (always pass `--base`: the default is `develop`, and a v2 PR moved there is closed for good. See the `workflow-stack` skill, step 1):
 ```bash
 gh stack init --base yubikit <branch>   # v2; v1 work uses --base develop
 gh stack add <branch>

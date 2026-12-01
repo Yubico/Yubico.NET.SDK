@@ -1,5 +1,5 @@
 ---
-name: secure-credential-prompt
+name: domain-secure-credential-prompt
 description: Use when handling PIN, PUK, passwords, or sensitive user input - ensures memory zeroing and proper lifetime management
 ---
 
@@ -249,5 +249,5 @@ Before completing credential-handling code:
 
 ## Related Skills
 
-- `security-guidelines` - Broader security patterns for YubiKey operations
+- `workflow-security-audit` - Auditing sensitive-data handling across the codebase
 - `domain-build` - Building projects with security-sensitive code

@@ -1,6 +1,6 @@
 ---
-name: security-audit
-description: Use when auditing the YubiKit codebase for sensitive data handling errors, security taxonomy violations, and memory-safety bugs. Two-phase: mechanical grep pass first, then semantic agent analysis for issues grep cannot detect.
+name: workflow-security-audit
+description: "Use when auditing the YubiKit codebase for sensitive data handling errors, security taxonomy violations, and memory-safety bugs. Two-phase: mechanical grep pass first, then semantic agent analysis for issues grep cannot detect."
 ---
 
 # YubiKit Security Audit
@@ -22,7 +22,6 @@ Detects sensitive-data-handling violations across the YubiKit codebase using a t
 - You want a CI-enforced security gate
 
 **Don't use when:**
-- Auditing PRDs (use `domain-security-guidelines` / `security-auditor` agent)
 - General code quality scan (use global `/CodeAudit`)
 
 ---
@@ -333,6 +332,5 @@ T5 and T7 (semantic checks) are agent-only and cannot be automated in CI.
 
 ## Related Skills
 
-- `domain-security-guidelines` — PRD-phase security audit
 - `domain-build` — Build before audit to catch compile errors
 - `workflow-tdd` — Write tests for any new zeroing paths added

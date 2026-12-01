@@ -1,5 +1,5 @@
 ---
-name: receive-review
+name: review-receive
 description: Use when receiving feedback - requires verification before implementing, not blind agreement
 ---
 

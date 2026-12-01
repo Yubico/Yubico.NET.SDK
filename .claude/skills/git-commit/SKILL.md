@@ -1,5 +1,5 @@
 ---
-name: commit
+name: git-commit
 description: Use when committing changes - enforces commit guidelines (NEVER use git add . or git commit -a)
 ---
 
@@ -78,7 +78,7 @@ Format: `type(scope): <factual description>`
 git commit -m "type(scope): factual description"
 ```
 
-For a message with a body, use the format in [`docs/COMMIT_GUIDELINES.md` § Body](../../../docs/COMMIT_GUIDELINES.md#body) and write the body with `write-change-notes`:
+For a message with a body, use the format in [`docs/COMMIT_GUIDELINES.md` § Body](../../../docs/COMMIT_GUIDELINES.md#body) and write the body with `docs-write-change-notes`:
 ```bash
 git commit -F- <<'EOF'
 type(scope): factual description
@@ -155,4 +155,4 @@ Before completing:
 
 ## Reference
 
-See `docs/COMMIT_GUIDELINES.md` for full guidelines, including the message body and trailers. For the body's wording, use `write-change-notes` (`.claude/skills/docs-write-change-notes/SKILL.md`).
+See `docs/COMMIT_GUIDELINES.md` for full guidelines, including the message body and trailers. For the body's wording, use `docs-write-change-notes` (`.claude/skills/docs-write-change-notes/SKILL.md`).

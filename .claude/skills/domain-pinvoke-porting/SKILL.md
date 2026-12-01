@@ -1,5 +1,5 @@
 ---
-name: pinvoke-porting
+name: domain-pinvoke-porting
 description: Use when porting platform-specific P/Invoke code - legacy to modern C# with safety patterns
 ---
 

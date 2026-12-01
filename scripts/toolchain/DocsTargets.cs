@@ -138,11 +138,15 @@ static class DocsTargets
 
             var match = Regex.Match(lines[i], @"^(?<key>[A-Za-z][\w-]*):\s*(?<value>.*)$");
             if (match.Success)
-                fields[match.Groups["key"].Value] = (i + 1, match.Groups["value"].Value.Trim().Trim('"', '\''));
+                fields[match.Groups["key"].Value] = (i + 1, Unquote(match.Groups["value"].Value.Trim()));
         }
 
         return null;
     }
+
+    // Removes one matching pair of surrounding quotes; an unmatched quote stays so the field checks see it.
+    static string Unquote(string value) =>
+        value.Length >= 2 && value[0] is ('"' or '\'') && value[^1] == value[0] ? value[1..^1] : value;
 
     // Outside fenced code, so a template can show a made-up name.
     static void ValidateSkillReferences(
@@ -164,10 +168,11 @@ static class DocsTargets
     }
 
     // A .claude/skills/, .claude/agents/ or .github/agents/ path, bare or inside a relative link, must exist.
-    // Placeholders such as .claude/skills/<id>/SKILL.md and globs are skipped.
+    // Placeholders such as .claude/skills/<id>/SKILL.md, globs and paths inside http(s) URLs are skipped.
     static void ValidateSkillAndAgentPaths(string repoRoot, string relativePath, int lineNumber, string text, List<string> failures)
     {
-        foreach (Match match in Regex.Matches(text, @"(?<![\w.-])(?<!~/)\.(?:claude/skills|claude/agents|github/agents)/[^\s`'""()\[\]]+"))
+        var localText = Regex.Replace(text, @"https?://[^\s)>\]]+", " ");
+        foreach (Match match in Regex.Matches(localText, @"(?<![\w.-])(?<!~/)\.(?:claude/skills|claude/agents|github/agents)/[^\s`'""()\[\]]+"))
         {
             var token = match.Value.TrimEnd('.', ',', ';', ':');
             if (token.IndexOfAny(['<', '*']) >= 0)

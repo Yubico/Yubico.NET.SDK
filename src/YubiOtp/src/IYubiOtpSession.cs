@@ -26,9 +26,12 @@ namespace Yubico.YubiKit.YubiOtp;
 /// remain caller-owned and must be disposed. Successful challenge-response output transfers to the
 /// caller, who must clear it after use; a read-only view does not erase its backing storage.
 /// Transport support for a session does not guarantee every command on every device/interface.
-/// On effective firmware 5.0.0 inclusive to 5.4.3 exclusive, SmartCard programming-sequence checks accept a
-/// reset to zero after any predecessor. Short fallback status can escape rejection. These
-/// limitations mean successful return is not exhaustive malformed-status or write-acceptance validation.
+/// Over SmartCard, each write must advance the device's programming-sequence counter by one. A reset from a
+/// nonzero value to zero is also accepted when the returned status reports no configured slot and no inverted
+/// LED, and on effective firmware 5.0.0 inclusive to 5.4.3 exclusive in any state. Any other sequence value throws
+/// <see cref="InvalidOperationException"/>, and a status response shorter than six bytes throws
+/// <see cref="Yubico.YubiKit.Core.BadResponseException"/>. A successful return does not prove that the
+/// device applied every setting.
 /// Await the complete public task before starting another operation or disposing the session. A write
 /// can require a second status exchange, and CRC checking, cached-state updates and prompt callbacks
 /// extend beyond Core's per-exchange guard. Keep configurations and prompt services alive through that work.

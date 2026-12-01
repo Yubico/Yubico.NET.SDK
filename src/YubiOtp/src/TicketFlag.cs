@@ -18,7 +18,7 @@ namespace Yubico.YubiKit.YubiOtp;
 /// Ticket flags (TKTFLAG) controlling OTP ticket generation behavior.
 /// </summary>
 /// <remarks>
-/// Keyboard flags and their legacy delay behavior depend on mode/firmware. Use a mode-specific builder;
+/// The effect of keyboard flags depends on the slot mode. Use a mode-specific builder;
 /// combining raw flag names does not establish a supported device configuration.
 /// </remarks>
 [Flags]

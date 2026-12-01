@@ -256,6 +256,7 @@ detected firmware, independent of compatibility overrides.
 Pre-5.0 gates remain in code: `Features.P384`/`UsagePolicy` (4.0.0), `TouchCached`/`Attestation` (4.3.0),
 `Features.SupportsRsaGeneration` refusing on-card RSA generation on `[4.2.0, 4.3.5)` (ROCA, YSA-2017-01), and
 `EnsureFipsKeyPolicySupported` rejecting RSA1024 and PIN policy `Never` on 4.4.x (YubiKey 4 FIPS).
+`Features.Serial` (5.0.0) gates `GetSerialNumberAsync`; every supported key passes it.
 
 ## Known Gotchas
 

@@ -160,16 +160,47 @@ and limited to overlapping known member IDs.
 - Updates send complete masked values, not patches. Defaults are SerialApiVisible/AllowUpdate, other update
   flags clear. New code omission sends zeros; repeat current code in both code arguments to retain protection.
 - HOTP stores `imf / 16` as a big-endian `ushort`. Nonzero preset output still needs physical qualification.
-- Scan-map programming takes 45 bytes at firmware 3.0.0 or later. The separate reset sends 45 zeros.
+- Scan-map programming takes 45 bytes. The separate reset sends 45 zeros.
 - Type/operation minimums do not validate every legacy flag, password length, preset counter, or hardware feature.
-- `UpdateConfigurationAsync` rejects access-code changes on effective firmware 4.3.2–4.3.5, treating omission
-  and six zero bytes as the same unprotected value.
 - SmartCard rejects write status shorter than six bytes after fallback. It accepts a sequence increment
   or a reset from a positive sequence when empty or in the effective [5.0.0, 5.4.3) window.
 - SmartCard data reads return the expected prefix, allowing excess data. HID data reads validate CRC over
   expected length plus two bytes and return the expected prefix; HID writes only check status length here.
 - OtpTool's static command uses its selected layout to translate text. It does not generate TOTP codes;
   settings are not patches, and generated human output intentionally includes secrets. See README.
+
+## Firmware below 5.0
+
+Every 5.0+ key passes these gates, so public XML docs leave them out. The code still enforces them. Session
+gates use the effective firmware and are skipped when it is alpha/beta or prerelease (`_admitAllFirmwareGates`).
+
+| Gate | Minimum | Code | Failure |
+| --- | --- | --- | --- |
+| `GetSerialNumberAsync` | 2.2.0 | `FeatureSerial` | `NotSupportedException` |
+| `CalculateHmacSha1Async`, `CalculateYubicoOtpAsync` | 2.2.0 | `FeatureHmacSha1`, `FeatureYubicoOtpChallengeResponse` | `NotSupportedException` |
+| `UpdateConfigurationAsync` | 2.2.0 | `FeatureUpdate` | `NotSupportedException` |
+| `SwapSlotsAsync` | 2.3.0 | `FeatureSwap` | `NotSupportedException` |
+| `SetScanMapAsync`, `ResetScanMapAsync` | 3.0.0 | `FeatureScanMap` | `NotSupportedException` |
+| `SetNdefConfigurationAsync`, `DisableNdefAsync` | 3.0.0 | `FeatureNdef` | `NotSupportedException` |
+| HMAC-SHA1, HOTP, static password, Yubico OTP challenge-response and update configurations | 2.2.0 | `MinimumFirmwareVersion` overrides (base 2.0.0) | `NotSupportedException` from Put/Update |
+| `ConfigState.IsConfigured` | 2.1.0 | `MinVersionConfigured` | `InvalidOperationException` |
+| `ConfigState.IsTouchTriggered` | 3.0.0 | `MinVersionTouchTriggered` | `InvalidOperationException` |
+
+`ConfigState` checks the raw OTP-status firmware and skips its gates only for `IsAlphaOrBeta`.
+
+On effective firmware 4.3.2 through 4.3.5 (`AccessCodeUpdateRestrictedFrom` inclusive to
+`AccessCodeUpdateRestrictedUntil` 4.3.6 exclusive, in `YubiOtpSession.cs`), `UpdateConfigurationAsync` throws
+`NotSupportedException` unless the new access code equals the current one. Omission and six zero bytes compare
+as the same unprotected value.
+
+Legacy flag notes from the personalization documentation, which the builders do not enforce:
+
+- The v1.20.0 manual documents `SerialBtnVisible` for 2.x and no USB serial visibility on 3.0/3.1.
+- On legacy devices, serial visibility flags merge across both slots, so clearing one slot need not hide the
+  serial globally.
+- Manual 3.3 documents the delay flags for older firmware, fast trigger only with one configuration, and
+  firmware-specific numeric-keypad support. Tagged personalization documentation notes fast triggering is always
+  effective on 3+.
 
 ## Test Infrastructure
 

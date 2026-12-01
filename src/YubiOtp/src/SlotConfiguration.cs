@@ -40,8 +40,7 @@ namespace Yubico.YubiKit.YubiOtp;
 /// </code>
 /// Inputs are copied into private storage. Dispose the configuration, and separately clear caller-owned
 /// source buffers and every GetConfig result. Base defaults enable SerialApiVisible and AllowUpdate.
-/// Serial visibility flags merge across slots on legacy devices; clearing one slot need not hide the
-/// device serial globally. Firmware checks cover the configuration type, not every selected flag/length.
+/// Firmware checks cover the configuration type, not every selected flag/length.
 /// </remarks>
 public abstract class SlotConfiguration : IDisposable
 {

@@ -971,7 +971,10 @@ catch (ApduException ex) when (ex.SW == 0x6A82)
 
 `PcscProtocol.Configure` combines firmware policy, the connection's extended-APDU support, and
 `ProtocolConfiguration.ForceShortApdus`. It uses complete-command constants `Neo`, `Yk4`, and `Yk43`,
-not a 254/2048-byte data rule. Session feature queries describe known-version compatibility; enabled
+not a 254/2048-byte data rule. `Neo` is the default before `Configure`. Production 4.3.0 and later (every 5.x
+key) and major-zero firmware select `Yk43`; production 4.0.0–4.2.x selects `Yk4`. Below 4.0.0, `Configure`
+records the version and any `InsSendRemaining` override but leaves APDU format and `MaxApduSize` unchanged,
+so `ForceShortApdus` has no effect there. Session feature queries describe known-version compatibility; enabled
 capabilities, authorization, provisioning, and actual command success remain applet-specific.
 
 Major-zero versions, including `0.0.0`, pass optimistic feature checks. Raw HID sessions currently

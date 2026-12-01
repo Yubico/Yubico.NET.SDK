@@ -28,6 +28,6 @@ public enum TouchPolicy : byte
     /// <summary>Touch is required for every operation.</summary>
     Always = 0x02,
 
-    /// <summary>Touch is cached for 15 seconds after first touch (requires YubiKey 4.3+).</summary>
+    /// <summary>Touch is cached for 15 seconds after first touch.</summary>
     Cached = 0x03
 }

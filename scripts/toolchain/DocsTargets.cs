@@ -131,18 +131,31 @@ static class DocsTargets
         if (lines.Length == 0 || lines[0].Trim() != "---")
             return fields;
 
+        string? lastKey = null;
         for (var i = 1; i < lines.Length; i++)
         {
             if (lines[i].Trim() == "---")
                 return fields;
 
+            // YAML folds an indented line into the value above it, so "name: a" then "  b" names "a b".
+            if (lastKey is not null && IsContinuationLine(lines[i]))
+            {
+                var (line, value) = fields[lastKey];
+                fields[lastKey] = (line, $"{value} {lines[i].Trim()}");
+                continue;
+            }
+
             var match = Regex.Match(lines[i], @"^(?<key>[A-Za-z][\w-]*):\s*(?<value>.*)$");
+            lastKey = match.Success ? match.Groups["key"].Value : null;
             if (match.Success)
-                fields[match.Groups["key"].Value] = (i + 1, Unquote(match.Groups["value"].Value.Trim()));
+                fields[lastKey!] = (i + 1, Unquote(match.Groups["value"].Value.Trim()));
         }
 
         return null;
     }
+
+    static bool IsContinuationLine(string line) =>
+        line.Length > 0 && char.IsWhiteSpace(line[0]) && line.Trim().Length > 0;
 
     // Removes one matching pair of surrounding quotes; an unmatched quote stays so the field checks see it.
     static string Unquote(string value) =>

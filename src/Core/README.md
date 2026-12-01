@@ -17,6 +17,17 @@ known firmware support, not runtime authentication, device configuration, or gua
 derived applet sessions use it internally. Consumers should invoke operations directly and handle their
 reported errors rather than calling an enforcement method first.
 
+Each applet session publishes its gates in a nested static `Features` class, so the gates for a session are
+listed under its type name, such as `PivSession.Features` or `OathSession.Features`:
+
+```csharp
+// With an initialized IPivSession session.
+if (session.IsSupported(PivSession.Features.MoveKey))
+{
+    // Offer the move-key option in the UI.
+}
+```
+
 ## APDU response ownership
 
 `ApduResponse` is a sealed reference-type owner, not a value-type record. Its constructors copy their

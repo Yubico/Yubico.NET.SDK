@@ -27,7 +27,7 @@ Skills are reusable workflows invoked via `/skillname` in Claude Code or through
 |----------|---------|----------|
 | `workflow-` | Multi-step development processes | `workflow-tdd`, `workflow-debug`, `workflow-verify` |
 | `tool-` | Wrapper around specific tools | `tool-import-skill`, `tool-jira-*` |
-| `docs-` | Documentation creation | `docs-module`, `docs-write-skill` |
+| `docs-` | Documentation creation | `docs-write-docs`, `docs-write-skill` |
 | `agent-` | Agent orchestration patterns | `agent-dispatch`, `agent-ralph-loop` |
 | `domain-` | Domain-specific knowledge | `domain-yubikit-compare`, `domain-build`, `domain-test` |
 | `jira-` | Jira operations | `jira-create`, `jira-search`, `jira-update` |
@@ -111,7 +111,8 @@ Name this section for the domain (e.g., "The Pattern", "Core Command").
 | `dispatch-agents` | Parallel agent orchestration |
 | `ralph-loop` | Autonomous agent loops |
 | `write-skill` | **REQUIRED** before creating skill files |
-| `write-for-people` | Plain-language PRs, issues, commits and Jira comments, with separate agent notes |
+| `write-docs` | Text stored in the repo: XML docs, comments, READMEs, `docs/`, `CLAUDE.md`, skills, test names |
+| `write-change-notes` | Plain-language PRs, issues, commits and Jira comments, with separate agent notes |
 | `write-agent` | **REQUIRED** before creating agent files |
 | `yubikit-compare` | Compare Java and C# YubiKit implementations |
 | `experiment` | Create standalone experiment scripts |

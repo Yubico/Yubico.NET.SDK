@@ -158,6 +158,8 @@ _Output:_ [Expected result]
 
 ## Writing Effective Instructions
 
+Wording and layout follow [Agent guidance](../../../docs/WRITING-STYLE.md#agent-guidance).
+
 Claude Code agents run in isolation - they don't see parent context. Be explicit:
 
 **❌ Vague:**
@@ -324,4 +326,4 @@ Agent is ready when:
 
 - `write-agent-copilot` - For Copilot CLI agents (different format)
 - `write-skill` - For repeatable workflows (not isolated subagents)
-- `write-module-docs` - For README.md/CLAUDE.md documentation
+- `write-docs` - For the text of agents, READMEs, `CLAUDE.md` files and other repository docs

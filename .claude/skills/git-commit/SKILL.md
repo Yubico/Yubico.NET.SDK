@@ -78,12 +78,16 @@ Format: `type(scope): <factual description>`
 git commit -m "type(scope): factual description"
 ```
 
-For multi-line messages:
+For a message with a body, use the format in [`docs/COMMIT_GUIDELINES.md` § Body](../../../docs/COMMIT_GUIDELINES.md#body) and write the body with `write-change-notes`:
 ```bash
-git commit -m "type(scope): summary
+git commit -F- <<'EOF'
+type(scope): factual description
 
-- Detail 1
-- Detail 2"
+<Short paragraph for people.>
+
+Agent notes:
+- <Detail for reviewers and agents>
+EOF
 ```
 
 ### 5. Verify
@@ -111,11 +115,7 @@ git commit -m "chore: add codebase_ast/ to gitignore"
 # You created a new skill with docs update
 git status
 git add .claude/skills/git-commit/SKILL.md CLAUDE.md
-git commit -m "feat(skills): add git commit skill
-
-- Enforce commit guidelines automatically
-- Document forbidden commands
-- Add factual message examples"
+git commit -m "feat(skills): add git commit skill"
 ```
 
 ### When Others Have Staged Files
@@ -155,4 +155,4 @@ Before completing:
 
 ## Reference
 
-See `docs/COMMIT_GUIDELINES.md` for full guidelines. For the message body, use `write-for-people` (`.claude/skills/docs-write-for-people/SKILL.md`).
+See `docs/COMMIT_GUIDELINES.md` for full guidelines, including the message body and trailers. For the body's wording, use `write-change-notes` (`.claude/skills/docs-write-change-notes/SKILL.md`).

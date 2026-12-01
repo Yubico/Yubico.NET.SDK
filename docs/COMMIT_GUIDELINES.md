@@ -1,7 +1,3 @@
-This generic version removes all project-specific file extensions and build systems, making it suitable for any software project. I have also added a "System Prompt" block at the end that you can copy-paste directly into the instructions for other AI agents.
-
----
-
 # Git Commit Guidelines for Agents
 
 **CRITICAL:** These guidelines apply to ALL agents and automated workflows that make commits.
@@ -65,14 +61,41 @@ If `git status` shows files already staged that you did not modify:
 
 Use Conventional Commits. Keep descriptions **objective and factual**.
 
+### Subject line
+
 `type(scope): <description>`
 
 * **Types:** `feat`, `fix`, `docs`, `test`, `refactor`, `chore`
 * **Fact-Based Examples:**
-* `refactor(auth): rename login() to authenticate()`
-* `fix(ui): change button color from blue to red`
-* `feat(db): add 'last_login' column to users table`
+  * `refactor(auth): rename login() to authenticate()`
+  * `fix(ui): change button color from blue to red`
+  * `feat(db): add 'last_login' column to users table`
 
+### Body
 
+A small change needs only the subject line. When the change needs explaining, add a blank line, then a short
+paragraph for people, then an `Agent notes:` line followed by bullets with the detail a reviewer or another agent
+needs. The paragraph and the notes follow [Change notes](WRITING-STYLE.md#change-notes) in the writing style
+guide; the `write-change-notes` skill lists what agent notes contain.
 
----
+```text
+fix(core): derive RSA private key size from modulus (YESDK-1670)
+
+Some valid RSA private keys were rejected or reported as the wrong
+size because the size came from a private key component. The size now
+comes from the modulus, ignoring leading zero bytes.
+
+Agent notes:
+- 127-byte DP gave 2032 bits; 192-byte padded DP gave RSA-3072.
+- Plain Modulus.Length also fails with leading zeros (2056 bits).
+- Perturbation test now uses a fixed short-DP key.
+```
+
+### Trailers
+
+Trailers go at the end of the message, after a blank line.
+
+* `Complexity-Justification: <Type.Method>: <reason>` keeps a method that the complexity check marks new or
+  worse. `dotnet toolchain.cs complexity` prints the line to copy; see
+  [Complexity check](../TOOLCHAIN.md#complexity-check).
+* `BREAKING CHANGE: <what callers must change>`, with `!` after the scope in the subject (Conventional Commits).

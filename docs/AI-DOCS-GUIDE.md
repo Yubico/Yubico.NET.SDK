@@ -63,7 +63,7 @@ Skills are reusable workflows that Claude Code invokes with `/skillname`. They p
 |----------|---------|---------|
 | `workflow-` | Multi-step development processes | `workflow-tdd`, `workflow-debug` |
 | `tool-` | Wrapper around specific tools | `tool-build`, `tool-import-skill` |
-| `docs-` | Documentation creation | `docs-module`, `docs-write-skill` |
+| `docs-` | Documentation creation | `docs-write-docs`, `docs-write-skill` |
 | `agent-` | Agent orchestration patterns | `agent-dispatch`, `agent-ralph-loop` |
 | `domain-` | Domain-specific knowledge | `domain-yubikit-compare` |
 | `jira-` | Jira operations | `jira-create`, `jira-search` |
@@ -126,7 +126,7 @@ How to confirm the skill completed successfully:
 - `## Overview` section with **Core principle**
 - `## Use when` section (lowercase "when" - Claude uses this to decide when to invoke)
 - `## Verification` section with checklist or success criteria
-- Keep descriptions concise; use tables, bullets, code blocks for scannability
+- Wording and layout follow [Agent guidance](WRITING-STYLE.md#agent-guidance)
 
 ### 2. Agents (`.github/agents/<name>.agent.md`)
 
@@ -341,70 +341,9 @@ These files serve as entry points for specific AI tools and should primarily ref
 
 ## Writing Guidelines
 
-### 1. Be Concise
-
-AI tools have context limits. Every word should earn its place.
-
-```markdown
-# ❌ Verbose
-When you are working on this module, you should always remember to
-check the root CLAUDE.md file for general guidelines that apply to
-all modules in the repository.
-
-# ✅ Concise
-See root [CLAUDE.md](../CLAUDE.md) for repo-wide conventions.
-```
-
-### 2. Use Concrete Examples
-
-Abstract rules are forgettable. Examples stick.
-
-```markdown
-# ❌ Abstract
-Always use pattern matching for null checks.
-
-# ✅ Concrete
-// ✅ Use pattern matching
-if (obj is null) { }
-
-// ❌ Avoid equality operator
-if (obj == null) { }
-```
-
-### 3. Structure for Scanning
-
-AI tools scan documents. Use headers, tables, and bullet points.
-
-```markdown
-# ❌ Paragraph
-The build command is dotnet toolchain.cs build and you can also run
-tests with dotnet toolchain.cs test. For coverage you use dotnet toolchain.cs
-coverage and to create packages use dotnet toolchain.cs pack.
-
-# ✅ Structured
-| Command | Purpose |
-|---------|---------|
-| `dotnet toolchain.cs build` | Build solution |
-| `dotnet toolchain.cs test` | Run tests |
-| `dotnet toolchain.cs coverage` | Coverage report |
-| `dotnet toolchain.cs pack` | Create packages |
-```
-
-### 4. Front-Load Critical Information
-
-Put the most important information first. Claude highlights "Use when" and "When to Use" sections.
-
-### 5. Cross-Reference, Don't Duplicate
-
-Reference other documents instead of copying content.
-
-```markdown
-# ❌ Duplicating
-Memory management rules: [copies 50 lines from root CLAUDE.md]
-
-# ✅ Referencing
-See [Memory Management](../CLAUDE.md#memory-management-hierarchy) in root CLAUDE.md.
-```
+This guide covers file formats only. The wording, voice and layout of skills, agents and `CLAUDE.md` files
+follow [Agent guidance](WRITING-STYLE.md#agent-guidance) in the writing style guide, and the `write-docs` skill
+gives the steps.
 
 ## Verification Checklist
 
@@ -420,7 +359,7 @@ When creating or updating AI documentation:
 - [ ] **No circular references** between documentation files
 - [ ] **Dependency direction** is correct (docs → CLAUDE.md → tool files)
 - [ ] **Code examples** are correct and follow codebase conventions
-- [ ] **No duplicate content** - reference instead of copy
+- [ ] **No duplicate content** - link the canonical section instead of copying it ([Agent guidance](WRITING-STYLE.md#agent-guidance))
 
 ## Examples
 
@@ -516,4 +455,4 @@ This guide should be updated when:
 - New required sections are identified
 - Best practices evolve
 
-Last updated: 2026-01-17
+Last updated: 2026-12-01

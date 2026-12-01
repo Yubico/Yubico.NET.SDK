@@ -20,7 +20,7 @@ This skill defines the rules and templates for writing Product Requirements Docu
 
 **Don't use when:**
 - Writing implementation plans (use `write-plan`)
-- Writing code documentation (use `write-module-docs`)
+- Writing code documentation (use `write-docs`)
 - Designing API signatures (that's the DX validator's concern)
 
 ## PRD Template

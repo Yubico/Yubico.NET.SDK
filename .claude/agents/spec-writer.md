@@ -26,7 +26,7 @@ Create Product Requirements Documents (PRDs) from user feature requests. Output 
 
 **Out of scope:**
 - Implementation planning (use `write-plan` skill)
-- Code documentation (use `write-module-docs` skill)
+- Code documentation (use `write-docs` skill)
 - Validating PRDs (use validator agents)
 
 ## Process

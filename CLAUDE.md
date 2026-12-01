@@ -36,9 +36,14 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 - ✅ ALWAYS use Context7 MCP (`context7-query-docs`) for library/API docs, code patterns, framework usage — without waiting to be asked
 - ✅ Use Perplexity AI (`.claude/skills/tool-perplexity-search/SKILL.md`) for current events, recent releases, up-to-date web information
 
+**Writing:**
+- ✅ Load `write-docs` (`docs-write-docs`) before writing or editing docs, READMEs, XML docs, comments, exception and log messages, `CLAUDE.md` files, skills, agents or test names; load `write-change-notes` (`docs-write-change-notes`) for PRs, issues, commit message bodies and Jira. The rules are in `docs/WRITING-STYLE.md`.
+
 **Skills to apply when coding here** (load via Skill tool when intent matches):
 - `domain-build` — building/compiling .NET code (NEVER `dotnet build` directly)
 - `domain-test` — running tests (NEVER `dotnet test` directly)
+- `docs-write-docs` — text stored in the repo (see **Writing** above)
+- `docs-write-change-notes` — PRs, issues, commit message bodies and Jira (see **Writing** above)
 - `domain-yubikit-compare` — porting between Java YubiKit and C# SDK (byte-level analysis)
 - `workflow-interface-refactor` — refactoring classes to interfaces for testability
 - `workflow-tdd` — test-driven implementation
@@ -558,24 +563,30 @@ If you can't test actual behavior due to:
 - Architectural limitations
 
 **Then:**
-1. **Document the limitation** clearly in code comments
-2. **Point to integration tests** that exercise the code path
+1. **Document the limitation** in a comment in the test file, or in the module `CLAUDE.md`. XML documentation states only the contract a caller relies on; see [API reference](docs/WRITING-STYLE.md#api-reference).
+2. **Point to integration tests** that exercise the code path, in the same comment.
 3. **Don't create fake tests** just to have coverage
 
-**Example comment** (illustrative class shell, not the Core implementation):
+**Example** (illustrative; the real method is `ScpState.Scp03InitAsync`):
 ```csharp
-/// <summary>
-///     SCP initialization has a fakeable APDU-processor seam, even though Scp03InitAsync is static.
-/// </summary>
-/// <remarks>
-///     CoreScpAuditReproTests.N2_Scp03InitializeUpdateShortResponse_ThrowsBadResponse supplies a fake
-///     INITIALIZE UPDATE response and checks rejection of malformed lengths. That unit test does not
-///     establish real-device interoperability. Device communication is exercised by integration tests
-///     such as ManagementSessionSimpleTests.CreateManagementSession_WithScp03DefaultKeys_CommunicatesSecurely.
-/// </remarks>
-public class ScpInitializer
+// Source file: the XML documentation states the contract.
+/// <exception cref="BadResponseException">
+///     The INITIALIZE UPDATE response is shorter than 29 bytes, or the card cryptogram does not match.
+/// </exception>
+public static async Task<(ScpState State, byte[] HostCryptogram)> Scp03InitAsync(/* ... */)
+
+// Unit test file: the comment says what the fake covers and which test covers the device.
+public class Scp03InitializeUpdateTests
 {
-    // Test fakeable wire behavior directly; use hardware integration tests for device interoperability.
+    // A fake APDU processor covers rejection of short INITIALIZE UPDATE responses. Communication with a real
+    // device is covered by ManagementSessionSimpleTests.CreateManagementSession_WithScp03DefaultKeys_CommunicatesSecurely.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(28)]
+    public async Task Scp03InitAsync_WhenResponseIsTooShort_ThrowsBadResponseException(int dataLength)
+    {
+        // ...
+    }
 }
 ```
 

@@ -35,7 +35,7 @@ Format: `{category}-{topic}` in kebab-case
 |----------|---------|---------|
 | `workflow-` | Multi-step development processes | `workflow-tdd`, `workflow-debug` |
 | `tool-` | Wrapper around specific tools | `tool-build`, `tool-import-skill` |
-| `docs-` | Documentation creation | `docs-module`, `docs-write-skill` |
+| `docs-` | Documentation creation | `docs-write-docs`, `docs-write-skill` |
 | `agent-` | Agent orchestration patterns | `agent-dispatch`, `agent-ralph-loop` |
 | `domain-` | Domain-specific knowledge | `domain-yubikit-compare` |
 | `jira-` | Jira operations | `jira-create`, `jira-search` |
@@ -238,11 +238,8 @@ Skill completed successfully when:
 **❌ Missing triggers:** No "Use when" section
 **✅ Clear triggers:** Multiple specific conditions
 
-**❌ Wall of text:** Long paragraphs
-**✅ Scannable:** Tables, bullets, code blocks
-
-**❌ Duplicating docs:** Copying from other files
-**✅ Referencing:** Link to canonical sources
+**❌ Ad hoc wording and layout**
+**✅ Follow [Agent guidance](../../../docs/WRITING-STYLE.md#agent-guidance):** voice, layout and linking rules for skills
 
 **❌ Vague output:** "Fix the issue"
 **✅ Specific output:** "Return summary of root cause and changes"
@@ -317,6 +314,6 @@ Skill is ready when:
 
 ## Related Skills
 
-- `write-module-docs` - For README.md/CLAUDE.md in subdirectories
+- `write-docs` - For the text of skills, READMEs, `CLAUDE.md` files and other repository docs
 - `write-agent` - For custom agents (judgment-based, not checklists)
 - `write-ralph-prompt` - For autonomous agent prompts (different structure)

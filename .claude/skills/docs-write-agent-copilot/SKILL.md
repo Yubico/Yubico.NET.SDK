@@ -243,8 +243,8 @@ Define what the agent produces:
 **❌ No output format:** Agent produces inconsistent results
 **✅ Clear output:** Template with expected structure
 
-**❌ Walls of text:** Hard to scan
-**✅ Structured:** Tables, bullets, code blocks, diagrams
+**❌ Ad hoc wording and layout**
+**✅ Follow [Agent guidance](../../../docs/WRITING-STYLE.md#agent-guidance):** voice, layout and linking rules for agents
 
 ## Example: Well-Structured Agent
 
@@ -317,4 +317,4 @@ Agent is ready when:
 
 - `write-agent-claudecode` - For Claude Code agents (different format)
 - `write-skill` - For repeatable workflows (not judgment-based tasks)
-- `write-module-docs` - For README.md/CLAUDE.md documentation
+- `write-docs` - For the text of agents, READMEs, `CLAUDE.md` files and other repository docs

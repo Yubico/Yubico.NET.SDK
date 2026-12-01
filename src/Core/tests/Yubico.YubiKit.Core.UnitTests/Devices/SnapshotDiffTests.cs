@@ -18,33 +18,8 @@ using Yubico.YubiKit.Core.UnitTests.Infrastructure;
 
 namespace Yubico.YubiKit.Core.UnitTests.Devices;
 
-[Collection(DiscoveryWorkerAdmissionCollection.Name)]
 public class SnapshotDiffTests
 {
-    [Fact]
-    public void Apply_MetadataRefreshThenSerialReplacement_EachObjectKeepsItsFirstName()
-    {
-        var firstInfo = DeviceNameTests.Create("5.7.0") with { SerialNumber = 111, ReportedName = "Original" };
-        var first = Published("first", "stable-members", firstInfo);
-        var current = SnapshotDiff.Apply([], [first], 1).Next;
-        var refreshedInfo = firstInfo with { ReportedName = "Refreshed" };
-        var (refreshed, updates) = SnapshotDiff.Apply(current, [Published("next", "stable-members", refreshedInfo)], 2);
-
-        Assert.Same(first, Assert.IsType<DeviceUpdated>(Assert.Single(updates)).Device);
-        Assert.Equal(refreshedInfo, first.CachedDeviceInfo);
-        Assert.Equal("Original", first.DeviceName);
-
-        var successor = Published("successor", "stable-members", firstInfo with { SerialNumber = 222, ReportedName = "Successor" });
-        var (next, changes) = SnapshotDiff.Apply(refreshed, [successor], 3);
-        Assert.Collection(changes,
-            change => Assert.Same(first, Assert.IsType<DeviceRemoved>(change).Device),
-            change => Assert.Same(successor, Assert.IsType<DeviceAdded>(change).Device));
-        Assert.Equal("Original", first.DeviceName);
-        Assert.Equal("Successor", Assert.Single(next).Value.DeviceName);
-        var freshUnknown = Published("fresh-one-shot", "stable-members", null);
-        Assert.Null(freshUnknown.DeviceName);
-    }
-
     [Fact]
     public void Apply_RemovalsAdditionsAndMetadataUpdates_AreGroupedInThatOrder()
     {
@@ -149,10 +124,29 @@ public class SnapshotDiffTests
         Assert.Equal(changed, first.DeviceInfo);
     }
 
+    [Theory]
+    [InlineData(true, "YubiKey 5C NFC")]
+    [InlineData(false, "YubiKey 5")]
+    public void Apply_MetadataDiffersOnlyInNamingInput_EmitsUpdateAndChangesName(bool nfcTag, string expected)
+    {
+        var metadata = DeviceNameTests.Create("5.7.0", FormFactor.UsbCKeychain) with { SerialNumber = 103 };
+        var first = Published("first", "a", metadata);
+        var current = SnapshotDiff.Apply([], [first], 1).Next;
+        Assert.Equal("YubiKey 5C", first.Name);
+        var changed = nfcTag
+            ? metadata with { HasNfcSupportedTag = true }
+            : metadata with { NamingBaseFirmwareVersion = new FirmwareVersion(5, 0, 2) };
+
+        var (_, changes) = SnapshotDiff.Apply(current, [Published("next", "a", changed)], 2);
+
+        Assert.Same(first, Assert.IsType<DeviceUpdated>(Assert.Single(changes)).Device);
+        Assert.Equal(expected, first.Name);
+    }
+
     [Fact]
     public void Apply_MissingMetadata_PreservesLastSuccessfulMetadataWithoutUpdate()
     {
-        var metadata = DeviceNameTests.Create("5.7.0") with { SerialNumber = 103, IsLocked = true, ReportedName = "Known name" };
+        var metadata = default(DeviceInfo) with { SerialNumber = 103, IsLocked = true };
         var first = Published("first", "a", metadata);
         var current = SnapshotDiff.Apply([], [first], 1).Next;
 
@@ -161,7 +155,6 @@ public class SnapshotDiffTests
         Assert.Empty(changes);
         Assert.Same(first, Assert.Single(next).Value);
         Assert.Equal(metadata, first.DeviceInfo);
-        Assert.Equal("Known name", first.DeviceName);
     }
 
     [Fact]
@@ -231,41 +224,18 @@ public class SnapshotDiffTests
     }
 
     [Fact]
-    public async Task Apply_SiblingArrivalAndRemovalWithTierFlip_RetainsIncumbentAndCorrelatedRemoval()
+    public void Apply_SiblingArrivalAndRemovalWithTierFlip_RetainsIncumbentAndCorrelatedRemoval()
     {
-        var token = TestContext.Current.CancellationToken;
-        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(token);
-        var rig = new FindYubiKeysScopeTests.ScopeRig { IncludeSecondKey = true };
-        var finder = rig.CreateFinder(ConnectionType.All);
-        var bothPcsc = rig.Pcsc.Devices;
-        var bothHid = rig.Hid.Devices;
-        var onlyPcsc = bothPcsc.Take(1).ToList();
-        var onlyHid = bothHid.Take(2).ToList();
-        rig.Pcsc.Devices = onlyPcsc;
-        rig.Hid.Devices = onlyHid;
-        try
-        {
-            var first = Assert.Single(await finder.FindAllAsync(ConnectionType.All, token));
-            Assert.NotNull(first.CachedDeviceInfo);
-            var current = SnapshotDiff.Apply([], [first], 1).Next;
-            rig.Pcsc.Devices = bothPcsc;
-            rig.Hid.Devices = bothHid;
-            var observed = await finder.FindAllAsync(ConnectionType.All, token);
-            Assert.All(observed, device => Assert.NotNull(device.CachedDeviceInfo));
-            var (both, arrivals) = SnapshotDiff.Apply(current, observed, 2);
-            var sibling = Assert.IsType<DeviceAdded>(Assert.Single(arrivals)).Device;
-            Assert.Equal("ykphysical:222", sibling.DeviceId);
-            rig.Pcsc.Devices = onlyPcsc;
-            rig.Hid.Devices = onlyHid;
-            var (alone, removals) = SnapshotDiff.Apply(both, await finder.FindAllAsync(ConnectionType.All, token), 3);
-            Assert.Same(sibling, Assert.IsType<DeviceRemoved>(Assert.Single(removals)).Device);
-            Assert.Same(first, Assert.Single(alone).Value);
-            Assert.Same(first, Assert.IsType<DeviceRemoved>(Assert.Single(SnapshotDiff.Apply(alone, [], 4).Changes)).Device);
-        }
-        finally
-        {
-            finder.RetireReadScope();
-        }
+        var first = Assert.Single(CompositeDeviceMerger.Merge(Interfaces("a", null)));
+        var current = SnapshotDiff.Apply([], [first], 1).Next;
+        var (both, arrivals) = SnapshotDiff.Apply(current,
+            CompositeDeviceMerger.Merge([.. Interfaces("a", 103), .. Interfaces("b", 125)]), 2);
+        var sibling = Assert.IsType<DeviceAdded>(Assert.Single(arrivals)).Device;
+        Assert.Equal("ykphysical:125", sibling.DeviceId);
+        var (alone, removals) = SnapshotDiff.Apply(both, CompositeDeviceMerger.Merge(Interfaces("a", null)), 3);
+        Assert.Same(sibling, Assert.IsType<DeviceRemoved>(Assert.Single(removals)).Device);
+        Assert.Same(first, Assert.Single(alone).Value);
+        Assert.Same(first, Assert.IsType<DeviceRemoved>(Assert.Single(SnapshotDiff.Apply(alone, [], 4).Changes)).Device);
     }
 
     [Fact]
@@ -284,6 +254,13 @@ public class SnapshotDiffTests
     private static YubiKeyDevice Published(string id, string tag, DeviceInfo? metadata) =>
         new(id, new FakeSlot($"pcsc:{tag}", ConnectionType.SmartCard),
             new FakeSlot($"hid:{tag}", ConnectionType.HidFido), null, metadata);
+
+    private static DeviceInterfaceDescriptor[] Interfaces(string tag, int? serial) =>
+    [
+        new(new FakeSlot($"pcsc:{tag}", ConnectionType.SmartCard), ConnectionType.SmartCard, true, 0x0407, serial, null),
+        new(new FakeSlot($"hid-fido:{tag}", ConnectionType.HidFido), ConnectionType.HidFido, true, 0x0407, serial, null),
+        new(new FakeSlot($"hid-otp:{tag}", ConnectionType.HidOtp), ConnectionType.HidOtp, true, 0x0407, serial, null)
+    ];
 
     private sealed class FakeSlot(string id, ConnectionType type) : IYubiKeyConnectionSlot
     {

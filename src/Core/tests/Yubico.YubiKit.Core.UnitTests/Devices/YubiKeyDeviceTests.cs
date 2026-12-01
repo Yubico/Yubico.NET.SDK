@@ -24,165 +24,40 @@ public class YubiKeyDeviceTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public void DeviceName_DefaultInterfaceMember_IsNullEvenWhenCustomMetadataChanges()
-    {
-        var custom = new MetadataOnlyYubiKey { CachedDeviceInfo = DeviceNameTests.Create("5.7.0") };
-        IYubiKey device = custom;
-
-        Assert.Null(device.DeviceName);
-        custom.CachedDeviceInfo = Assert.IsType<DeviceInfo>(custom.CachedDeviceInfo) with { ReportedName = "Custom" };
-        Assert.Null(device.DeviceName);
-        Assert.Equal(0, custom.ConnectCalls);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void DeviceName_ReadingSnapshot_PerformsNoIo(bool metadataAvailable)
+    public void Name_ReadingName_PerformsNoIo(bool metadataAvailable)
     {
-        var info = DeviceNameTests.Create("5.7.0") with { ReportedName = "First Name" };
-        IYubiKey device = FullKey(out var smartCard, out var fido, out var otp, metadataAvailable ? info : null);
+        var info = DeviceNameTests.Create("5.7.0") with { Name = "Reported Name" };
+        var device = FullKey(out var smartCard, out var fido, out var otp, metadataAvailable ? info : null);
+        IYubiKey key = device;
 
-        Assert.Equal(metadataAvailable ? "First Name" : null, device.DeviceName);
-        Assert.Equal(metadataAvailable ? "First Name" : null, device.DeviceName);
+        Assert.Equal(metadataAvailable ? "Reported Name" : null, device.Name);
+        Assert.Equal(metadataAvailable ? "Reported Name" : null, key.Name);
         Assert.Equal(0, smartCard.ConnectCalls + fido.ConnectCalls + otp.ConnectCalls);
     }
 
     [Fact]
-    public void DeviceName_FirstMetadataAssignment_KeepsNameThroughLaterReplacements()
+    public void Name_DeviceInfoReplaced_FollowsCurrentDeviceInfo()
     {
-        var local = FullKey(out _, out _, out _);
-        IYubiKey device = local;
-        Assert.Null(device.DeviceName);
-        local.DeviceInfo = null;
-        Assert.Null(device.DeviceName);
+        var device = FullKey(out _, out _, out _);
+        Assert.Null(device.Name);
 
-        var first = DeviceNameTests.Create("5.7.0") with { ReportedName = "First Name", SerialNumber = 111 };
-        local.DeviceInfo = first;
-        var retainedInfo = device.CachedDeviceInfo;
-        var name = device.DeviceName;
-        Assert.Equal("First Name", name);
-
-        var later = first with { ReportedName = "Different Name", SerialNumber = null, IsLocked = true };
-        local.DeviceInfo = later;
-        Assert.Equal(later, device.CachedDeviceInfo);
-        Assert.Equal("Different Name", device.CachedDeviceInfo?.DeviceName);
-        Assert.Same(name, device.DeviceName);
-        local.DeviceInfo = null;
-        Assert.Same(name, device.DeviceName);
-        local.DeviceInfo = later with { ReportedName = null, FirmwareVersion = new FirmwareVersion(4, 4, 5) };
-        Assert.Same(name, device.DeviceName);
-        Assert.Equal(111, device.SerialNumber);
-        Assert.Equal(first, retainedInfo);
-    }
-
-    [Fact]
-    public void DeviceName_LaterMetadataWithoutSerial_KeepsNameAndMetadataStaysSerialless()
-    {
         var info = DeviceNameTests.Create("5.7.0") with { IsSky = true, SerialNumber = 111 };
-        var device = FullKey(out _, out _, out _, info);
-        Assert.Equal("Security Key A - Enterprise Edition", device.DeviceName);
+        device.DeviceInfo = info;
+        Assert.Equal("Security Key A - Enterprise Edition", device.Name);
 
-        var serialless = info with { SerialNumber = null };
-        device.DeviceInfo = serialless;
-        Assert.Equal("Security Key A", device.CachedDeviceInfo?.DeviceName);
-        Assert.Equal("Security Key A - Enterprise Edition", device.DeviceName);
+        device.DeviceInfo = info with { Name = "Reported Name" };
+        Assert.Equal("Reported Name", device.Name);
+
+        // The latched serial does not feed the name; only the current metadata does.
+        device.DeviceInfo = info with { SerialNumber = null };
+        Assert.Equal("Security Key A", device.Name);
         Assert.Equal(111, device.SerialNumber);
-    }
 
-    [Fact]
-    public async Task DeviceName_ConcurrentFirstAssignments_OneNameWinsAndStays()
-    {
-        var device = FullKey(out _, out _, out _);
-        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var ready = new[] { new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
-            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
-        var names = new[] { "First candidate", "Second candidate" };
-        var writers = names.Select((name, i) => Task.Run(async () =>
-        {
-            ready[i].SetResult();
-            await start.Task.WaitAsync(Ct);
-            device.DeviceInfo = DeviceNameTests.Create("5.7.0") with { SerialNumber = 111, ReportedName = name };
-        }, Ct)).ToArray();
-        try
-        {
-            await Task.WhenAll(ready.Select(signal => signal.Task)).WaitAsync(TimeSpan.FromSeconds(5), Ct);
-            start.SetResult();
-            await Task.WhenAll(writers).WaitAsync(TimeSpan.FromSeconds(5), Ct);
-            var winner = device.DeviceName;
-            Assert.Contains(winner, names);
-
-            device.DeviceInfo = DeviceNameTests.Create("5.7.0") with { SerialNumber = 111, ReportedName = "Later refresh" };
-            Assert.Same(winner, device.DeviceName);
-            Assert.Equal("Later refresh", device.CachedDeviceInfo?.ReportedName);
-        }
-        finally
-        {
-            start.TrySetResult();
-            // Join both fake writers before leaving, even if the runner has canceled.
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(writers).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
-        }
-    }
-
-    private sealed class MetadataOnlyYubiKey : IYubiKey
-    {
-        public string DeviceId => "custom-metadata-only";
-        public ConnectionType AvailableConnections => ConnectionType.SmartCard;
-        public DeviceInfo? CachedDeviceInfo { get; set; }
-        public int ConnectCalls { get; private set; }
-        public Task<TConnection> ConnectAsync<TConnection>(CancellationToken cancellationToken = default) where TConnection : class, IConnection
-        {
-            ConnectCalls++;
-            throw new NotSupportedException();
-        }
-    }
-
-    [Fact]
-    public async Task DeviceName_SlowNameCalculation_DoesNotBlockOtherWriterAndFirstPublishedNameWins()
-    {
-        var device = FullKey(out _, out _, out _);
-        using var releaseFormatting = new ManualResetEventSlim();
-        var formattingEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var firmware = new GatedNamingFirmware(formattingEntered, releaseFormatting, Ct);
-        var slowInfo = DeviceNameTests.Create("0.0.1") with { FirmwareVersion = firmware, SerialNumber = 111 };
-        var slow = Task.Factory.StartNew(() => device.DeviceInfo = slowInfo, Ct,
-            TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        Task? fast = null;
-        try
-        {
-            await formattingEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
-            fast = Task.Run(() => device.DeviceInfo = DeviceNameTests.Create("5.7.0") with
-            { SerialNumber = 111, ReportedName = "First publication" }, Ct);
-            await fast.WaitAsync(TimeSpan.FromSeconds(5), Ct);
-            Assert.False(slow.IsCompleted);
-            Assert.Equal("First publication", device.DeviceName);
-
-            releaseFormatting.Set();
-            await slow.WaitAsync(TimeSpan.FromSeconds(5), Ct);
-            Assert.Equal("First publication", device.DeviceName);
-            Assert.Same(firmware, Assert.IsType<DeviceInfo>(device.CachedDeviceInfo).FirmwareVersion);
-        }
-        finally
-        {
-            releaseFormatting.Set();
-            // Both setters must drain before their fake formatting gate is disposed, even on cancellation.
-            _ = await Record.ExceptionAsync(() => Task.WhenAll(slow, fast ?? Task.CompletedTask)
-                .WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
-        }
-    }
-
-    private sealed class GatedNamingFirmware(TaskCompletionSource entered, ManualResetEventSlim release, CancellationToken token)
-        : FirmwareVersion(0, 0, 1)
-    {
-        public override string ToString()
-        {
-            entered.TrySetResult();
-            // A dedicated caller thread models a synchronous formatting callback, never test-thread blocking.
-            if (!release.Wait(TimeSpan.FromSeconds(10), token))
-                throw new TimeoutException("The naming-formatting test gate was not released.");
-            return "0.0.1";
-        }
+        device.DeviceInfo = null;
+        Assert.Equal("Security Key A", device.Name);
     }
 
     [Fact]

@@ -85,10 +85,11 @@ public readonly record struct DeviceInfo
     /// <summary>The product name the device reports (tag 0x1B), or null when absent, empty, or invalid UTF-8.</summary>
     /// <remarks>
     ///     The rest of the device information is still decoded when this value is invalid. Valid
-    ///     text is kept as reported, without trimming or normalization. When this property is nonempty,
-    ///     <see cref="DeviceName"/> returns it. The device supplies this text, so escape it for the output medium.
+    ///     text is kept as reported, without trimming or normalization. For a name to display whether or not the
+    ///     device reports one, use <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/>, which returns this
+    ///     value when it is nonempty. The device supplies this text, so escape it for the output medium.
     /// </remarks>
-    public string? ReportedName { get; init; }
+    public string? Name { get; init; }
     /// <summary>Whether the NFC-restriction field equals 1; false when absent.</summary>
     public required bool IsNfcRestricted { get; init; }
     /// <summary>The CCID inactivity timeout in seconds, decoded from two big-endian bytes; zero when absent.</summary>
@@ -106,7 +107,8 @@ public readonly record struct DeviceInfo
     /// <summary>The effective firmware version used for compatibility checks.</summary>
     /// <remarks>
     ///     A non-final qualifier supplies this version; otherwise the supplied default or reported firmware is used.
-    ///     <see cref="DeviceName"/> can be calculated for a different version; see that property.
+    ///     <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/> can be calculated for a different version;
+    ///     see <see cref="CreateFromTlvs"/>.
     /// </remarks>
     public required FirmwareVersion FirmwareVersion { get; init; }
     /// <summary>The decoded release qualifier, or a final qualifier with iteration zero for the effective default version.</summary>
@@ -122,34 +124,6 @@ public readonly record struct DeviceInfo
     internal bool HasNfcSupportedTag { get; init; }
     internal bool HasNfcSupportedTransport => HasNfcSupportedTag || NfcSupported != DeviceCapabilities.None;
 
-    /// <summary>
-    ///     Gets the product name for this metadata, for example "YubiKey 5C NFC", or null when the metadata has
-    ///     neither a reported name nor a firmware version. Calculating the name performs no I/O.
-    /// </summary>
-    /// <remarks>
-    ///     <para>
-    ///         When <see cref="ReportedName"/> is nonempty, this property returns it. Otherwise the name is
-    ///         calculated from the form factor, the firmware version, the applications supported over USB, NFC
-    ///         support, and the Security Key, FIPS, serial-number and PIN-complexity fields. Metadata with fewer
-    ///         of these fields gives a less specific name, such as "YubiKey 5". The name is never an empty string.
-    ///         It describes the product, not its configuration: a YubiKey 5 NFC with NFC disabled is still named
-    ///         "YubiKey 5 NFC".
-    ///     </para>
-    ///     <para>
-    ///         The firmware version used for naming can differ from <see cref="FirmwareVersion"/>. For metadata
-    ///         decoded by <see cref="CreateFromTlvs"/>, it is the version in tag 0x05, even when a different
-    ///         default version was supplied. A copy made with a <c>with</c> expression keeps that naming version even
-    ///         if the copy sets a different <see cref="FirmwareVersion"/>. For metadata created with an object initializer, it is
-    ///         <see cref="FirmwareVersion"/>. For alpha and beta firmware, the qualifier's version is used instead.
-    ///     </para>
-    ///     <para>
-    ///         This name describes one metadata value. For a name that stays the same for a discovered device,
-    ///         use <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.DeviceName"/>. Use the name as a display
-    ///         label and escape it for the output medium; to identify a device, use <see cref="SerialNumber"/>.
-    ///     </para>
-    /// </remarks>
-    public string? DeviceName => DeviceNameFormatter.Format(this);
-
     /// <summary>The firmware's three-part version for a final release, otherwise the qualifier's formatted version.</summary>
     public string VersionName => VersionQualifier.Type == VersionQualifierType.Final
         ? FirmwareVersion.ToString()
@@ -162,7 +136,8 @@ public readonly record struct DeviceInfo
     ///     to publish <see cref="DeviceUpdated"/> only when metadata actually changed.
     ///     Equality and hashing read the current timeout bytes; keep their backing storage unchanged while
     ///     comparing values or using a value as a hash-collection key.
-    ///     Values that compare equal have the same <see cref="DeviceName"/>.
+    ///     Values that compare equal give the same calculated product name in
+    ///     <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/>.
     /// </remarks>
     public bool Equals(DeviceInfo other) =>
         IsSky == other.IsSky &&
@@ -181,14 +156,13 @@ public readonly record struct DeviceInfo
         FipsApproved == other.FipsApproved &&
         HasPinComplexity == other.HasPinComplexity &&
         PartNumber == other.PartNumber &&
-        string.Equals(ReportedName, other.ReportedName, StringComparison.Ordinal) &&
+        string.Equals(Name, other.Name, StringComparison.Ordinal) &&
         IsNfcRestricted == other.IsNfcRestricted &&
         AutoEjectTimeout == other.AutoEjectTimeout &&
         ChallengeResponseTimeout.Span.SequenceEqual(other.ChallengeResponseTimeout.Span) &&
         DeviceFlags == other.DeviceFlags &&
         Equals(FirmwareVersion, other.FirmwareVersion) &&
         Equals(NamingBaseFirmwareVersion ?? FirmwareVersion, other.NamingBaseFirmwareVersion ?? other.FirmwareVersion) &&
-        Equals(DeviceNameFormatter.GetNamingFirmwareVersion(this), DeviceNameFormatter.GetNamingFirmwareVersion(other)) &&
         Equals(VersionQualifier, other.VersionQualifier) &&
         Equals(FpsVersion, other.FpsVersion) &&
         Equals(StmVersion, other.StmVersion);
@@ -213,14 +187,13 @@ public readonly record struct DeviceInfo
         hash.Add(FipsApproved);
         hash.Add(HasPinComplexity);
         hash.Add(PartNumber);
-        hash.Add(ReportedName, StringComparer.Ordinal);
+        hash.Add(Name, StringComparer.Ordinal);
         hash.Add(IsNfcRestricted);
         hash.Add(AutoEjectTimeout);
         hash.AddBytes(ChallengeResponseTimeout.Span);
         hash.Add(DeviceFlags);
         hash.Add(FirmwareVersion);
         hash.Add(NamingBaseFirmwareVersion ?? FirmwareVersion);
-        hash.Add(DeviceNameFormatter.GetNamingFirmwareVersion(this));
         hash.Add(VersionQualifier);
         hash.Add(FpsVersion);
         hash.Add(StmVersion);
@@ -232,10 +205,11 @@ public readonly record struct DeviceInfo
     ///     Absent optional fields use false, zero, null, or empty-memory defaults. A supplied firmware version takes precedence
     ///     over tag 0x05, but a present firmware field must still have a valid encoding.
     ///     A qualifier whose type differs from <see cref="VersionQualifierType.Final"/> supplies the effective
-    ///     firmware version, including an unnamed qualifier type. Unless the qualifier is alpha or beta,
-    ///     <see cref="DeviceName"/> is calculated for the version in tag 0x05 when present: with tag 0x05 at
-    ///     5.7.0 and a default version of 5.2.2, <see cref="FirmwareVersion"/> is 5.2.2 and the name is
-    ///     calculated for 5.7.0.
+    ///     firmware version, including an unnamed qualifier type. Unless the qualifier is alpha or beta, the
+    ///     product name in <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/> is calculated for the
+    ///     version in tag 0x05 when present: with tag 0x05 at 5.7.0 and a default version of 5.2.2,
+    ///     <see cref="FirmwareVersion"/> is 5.2.2 and the name is calculated for 5.7.0. For alpha and beta
+    ///     firmware, the name is calculated for the qualifier's version.
     ///     The returned timeout memory borrows its input TLV storage; keep that storage alive and unchanged while using the result.
     /// </remarks>
     /// <param name="tlvs">Decoded device-information fields. Unknown tags are ignored; duplicate tags are rejected.</param>
@@ -271,9 +245,9 @@ public readonly record struct DeviceInfo
         if (tlvDict.TryGetSpan(TAG_PART_NUMBER, out var partNumberBytes))
             partNumber = GetUtf8String(partNumberBytes);
 
-        string? reportedName = null;
-        if (tlvDict.TryGetSpan(TAG_NAME, out var reportedNameBytes))
-            reportedName = GetUtf8String(reportedNameBytes);
+        string? name = null;
+        if (tlvDict.TryGetSpan(TAG_NAME, out var nameBytes))
+            name = GetUtf8String(nameBytes);
 
         var autoEjectBytes = ReadFixedField(tlvDict, TAG_AUTO_EJECT_TIMEOUT, 2);
         var autoEjectTimeout = autoEjectBytes.IsEmpty ? (ushort)0 : BinaryPrimitives.ReadUInt16BigEndian(autoEjectBytes.Span);
@@ -305,7 +279,7 @@ public readonly record struct DeviceInfo
             FipsApproved = fipsApprovedCapabilities,
             HasPinComplexity = hasPinComplexity,
             PartNumber = partNumber,
-            ReportedName = reportedName,
+            Name = name,
             IsNfcRestricted = isNfcRestricted,
             AutoEjectTimeout = autoEjectTimeout,
             ChallengeResponseTimeout = challengeResponseTimeout,

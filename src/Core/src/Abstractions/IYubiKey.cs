@@ -144,8 +144,6 @@ public interface IYubiKey
     ///         <see cref="SerialNumber" /> retains its independent identity contract. In particular, it can
     ///         remain known even when the latest metadata snapshot does not contain a serial number. Use
     ///         that property, not the serial in this snapshot, for durable physical identity.
-    ///         <see cref="DeviceName"/> keeps the first name it was given; after a refresh, this snapshot's
-    ///         <see cref="DeviceInfo.DeviceName"/> can differ from it.
     ///     </para>
     ///     <para>
     ///         The default implementation returns <see langword="null" /> so existing custom device
@@ -156,15 +154,20 @@ public interface IYubiKey
 
     /// <summary>
     ///     Gets the product name to display for this YubiKey, for example "YubiKey 5C NFC", or
-    ///     <see langword="null" /> until discovery has read the device information.
+    ///     <see langword="null" /> until device information is available.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         Reading this property performs no I/O. Discovery sets the name when it first gives this device
-    ///         object device information read in full from the Management application; until then, show a
-    ///         placeholder such as "YubiKey". Once set, the name stays the same for the lifetime of this
-    ///         device object, even if a later <see cref="CachedDeviceInfo"/> gives a different
-    ///         <see cref="DeviceInfo.DeviceName"/>.
+    ///         When the device reports a name, this property returns <see cref="DeviceInfo.Name"/>. Otherwise it
+    ///         returns a name calculated from <see cref="CachedDeviceInfo"/>: the form factor, firmware version,
+    ///         applications supported over USB, NFC support, and the Security Key, FIPS, serial-number and
+    ///         PIN-complexity fields. The name describes the product, not its configuration: a YubiKey 5 NFC
+    ///         with NFC disabled is still named "YubiKey 5 NFC". A non-null name is never empty.
+    ///     </para>
+    ///     <para>
+    ///         Reading this property performs no I/O. It is <see langword="null" /> until discovery has read the
+    ///         device information; show a placeholder such as "YubiKey" until then. Each read uses the current
+    ///         <see cref="CachedDeviceInfo"/>, so the name can change when a monitor refreshes that metadata.
     ///     </para>
     ///     <para>
     ///         Use the name as a display label. The device can supply the text, so escape it for the output
@@ -172,11 +175,12 @@ public interface IYubiKey
     ///         which applications are FIPS-approved, use <see cref="CachedDeviceInfo"/>.
     ///     </para>
     ///     <para>
-    ///         The default implementation returns <see langword="null" />. An implementation that supplies a
-    ///         name must do so without I/O and keep it fixed once set.
+    ///         The default implementation calculates the name from <see cref="CachedDeviceInfo"/>, so a custom
+    ///         device that supplies metadata gets the same name as a discovered one. An override must not
+    ///         perform I/O.
     ///     </para>
     /// </remarks>
-    string? DeviceName => null;
+    string? Name => CachedDeviceInfo is { } info ? DeviceNameFormatter.Format(info) : null;
 
     /// <summary>
     ///     Answers whether this reference and <paramref name="other" /> describe the same physical key.

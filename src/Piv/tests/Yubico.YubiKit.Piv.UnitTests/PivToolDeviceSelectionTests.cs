@@ -90,9 +90,9 @@ public class PivToolDeviceSelectionTests
         public int? SerialNumber => 222;
         public DeviceInfo? CachedDeviceInfo { get; } = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0))
             with
-        { ReportedName = "Different observation", FormFactor = FormFactor.UsbCKeychain };
+        { Name = "Different observation", FormFactor = FormFactor.UsbCKeychain };
         public int NameReads { get; private set; }
-        public string? DeviceName
+        public string? Name
         {
             get
             {

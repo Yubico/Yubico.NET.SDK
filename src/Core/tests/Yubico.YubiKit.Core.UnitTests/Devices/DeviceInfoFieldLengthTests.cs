@@ -9,18 +9,18 @@ public class DeviceInfoFieldLengthTests
     [Theory]
     [InlineData(128)]
     [InlineData(300)]
-    public void CreateFromTlvs_ReportedNameWithBerLongLength_PreservesEntireText(int length)
+    public void CreateFromTlvs_NameWithBerLongLength_PreservesEntireText(int length)
     {
         var name = new string('K', length);
         using var tlvs = DecodeFixture(0x1B, Encoding.UTF8.GetBytes(name));
 
         var info = DeviceInfo.CreateFromTlvs(tlvs, null);
 
-        Assert.Equal(name, info.ReportedName);
+        Assert.Equal(name, info.Name);
     }
 
     [Fact]
-    public void CreateFromTlvs_ReportedNameWithoutFirmware_StillRejectsMissingRequiredVersion()
+    public void CreateFromTlvs_NameWithoutFirmware_StillRejectsMissingRequiredVersion()
     {
         using var name = new Tlv(0x1B, "Key"u8);
 
@@ -33,7 +33,7 @@ public class DeviceInfoFieldLengthTests
     [InlineData("")]
     [InlineData("4B6579")]
     [InlineData("C328")]
-    public void CreateFromTlvs_DuplicateReportedName_RejectsEvenEmptyOrInvalidText(string hex)
+    public void CreateFromTlvs_DuplicateName_RejectsEvenEmptyOrInvalidText(string hex)
     {
         using var first = new Tlv(0x1B, "Key"u8);
         using var second = new Tlv(0x1B, Convert.FromHexString(hex));

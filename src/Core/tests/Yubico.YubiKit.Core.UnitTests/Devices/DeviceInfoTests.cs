@@ -20,8 +20,8 @@ public class DeviceInfoTests
         Assert.Equal(modern.VersionQualifier, corrected.VersionQualifier);
         Assert.Equal(modern.UsbSupported, corrected.UsbSupported);
         Assert.NotEqual(modern, corrected);
-        Assert.Equal("YubiKey Bio - FIDO Edition", modern.DeviceName);
-        Assert.Equal("YubiKey Bio - Multi-protocol Edition", corrected.DeviceName);
+        Assert.Equal("YubiKey Bio - FIDO Edition", DeviceNameFormatter.Format(modern));
+        Assert.Equal("YubiKey Bio - Multi-protocol Edition", DeviceNameFormatter.Format(corrected));
         Assert.Equal(2, new HashSet<DeviceInfo> { modern, corrected }.Count);
     }
 
@@ -34,14 +34,14 @@ public class DeviceInfoTests
         var presentZero = DeviceInfo.CreateFromTlvs(zeroFields, null);
 
         Assert.NotEqual(absent, presentZero);
-        Assert.Equal("YubiKey 5C", absent.DeviceName);
-        Assert.Equal("YubiKey 5C NFC", presentZero.DeviceName);
+        Assert.Equal("YubiKey 5C", DeviceNameFormatter.Format(absent));
+        Assert.Equal("YubiKey 5C NFC", DeviceNameFormatter.Format(presentZero));
 
         var manualNonzero = absent with { NfcSupported = DeviceCapabilities.Otp };
         var parsedNonzero = presentZero with { NfcSupported = DeviceCapabilities.Otp };
         Assert.Equal(parsedNonzero, manualNonzero);
         Assert.Equal(parsedNonzero.GetHashCode(), manualNonzero.GetHashCode());
-        Assert.Equal(parsedNonzero.DeviceName, manualNonzero.DeviceName);
+        Assert.Equal(DeviceNameFormatter.Format(parsedNonzero), DeviceNameFormatter.Format(manualNonzero));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class DeviceInfoTests
 
         Assert.Equal(parsed, manual);
         Assert.Equal(parsed.GetHashCode(), manual.GetHashCode());
-        Assert.Equal(parsed.DeviceName, manual.DeviceName);
+        Assert.Equal(DeviceNameFormatter.Format(parsed), DeviceNameFormatter.Format(manual));
     }
 
     [Theory]
@@ -61,13 +61,13 @@ public class DeviceInfoTests
     [InlineData("Ключ 😀")]
     [InlineData("  [Custom] e\u0301  ")]
     [InlineData("Key\0Name")]
-    public void CreateFromTlvs_ReportedName_PreservesUtf8Text(string name)
+    public void CreateFromTlvs_NameTag_PreservesUtf8Text(string name)
     {
         using var tlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, Encoding.UTF8.GetBytes(name)));
 
         var info = DeviceInfo.CreateFromTlvs(tlvs, null);
 
-        Assert.Equal(name, info.ReportedName);
+        Assert.Equal(name, info.Name);
     }
 
     [Theory]
@@ -77,27 +77,27 @@ public class DeviceInfoTests
     [InlineData("EDA080")]
     [InlineData("F09F98")]
     [InlineData("80")]
-    public void CreateFromTlvs_EmptyOrInvalidReportedName_ReturnsNullWithoutLosingMetadata(string hex)
+    public void CreateFromTlvs_EmptyOrInvalidName_ReturnsNullWithoutLosingMetadata(string hex)
     {
         using var tlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, Convert.FromHexString(hex)));
 
         var info = DeviceInfo.CreateFromTlvs(tlvs, null);
 
-        Assert.Null(info.ReportedName);
+        Assert.Null(info.Name);
         Assert.Equal(0x01020304, info.SerialNumber);
         Assert.Equal(new FirmwareVersion(5, 7, 2), info.FirmwareVersion);
     }
 
     [Fact]
-    public void CreateFromTlvs_AbsentReportedName_ReturnsNull()
+    public void CreateFromTlvs_AbsentName_ReturnsNull()
     {
         using var tlvs = CreateRequiredDeviceInfoTlvs();
 
-        Assert.Null(DeviceInfo.CreateFromTlvs(tlvs, null).ReportedName);
+        Assert.Null(DeviceInfo.CreateFromTlvs(tlvs, null).Name);
     }
 
     [Fact]
-    public void Equals_ReportedName_ComparesOrdinalTextAndHashesEqualReparses()
+    public void Equals_Name_ComparesOrdinalTextAndHashesEqualReparses()
     {
         using var firstTlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, "Key"u8));
         using var secondTlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, "Key"u8));
@@ -106,9 +106,9 @@ public class DeviceInfoTests
 
         Assert.Equal(first, second);
         Assert.Equal(first.GetHashCode(), second.GetHashCode());
-        Assert.NotEqual(first, first with { ReportedName = "key" });
-        Assert.NotEqual(first, first with { ReportedName = null });
-        Assert.NotEqual(first with { ReportedName = "é" }, first with { ReportedName = "e\u0301" });
+        Assert.NotEqual(first, first with { Name = "key" });
+        Assert.NotEqual(first, first with { Name = null });
+        Assert.NotEqual(first with { Name = "é" }, first with { Name = "e\u0301" });
     }
 
     [Fact]

@@ -59,11 +59,11 @@ using Yubico.YubiKit.Core.Transports.SmartCard;
 using Yubico.YubiKit.Piv;
 
 IYubiKey device = await YubiKeyManager.FindFirstAsync();
-Console.WriteLine($"{device.DeviceName ?? "YubiKey"} — serial {device.SerialNumber}: {device.AvailableConnections}");
+Console.WriteLine($"{device.Name ?? "YubiKey"} — serial {device.SerialNumber}: {device.AvailableConnections}");
 
 foreach (var each in await YubiKeyManager.FindAllAsync())
 {
-    Console.WriteLine($"  {each.DeviceName ?? "YubiKey"} — {each.SerialNumber}: {each.AvailableConnections}");
+    Console.WriteLine($"  {each.Name ?? "YubiKey"} — {each.SerialNumber}: {each.AvailableConnections}");
 }
 ```
 
@@ -159,18 +159,16 @@ metadata, identity, and lifetime bounds.
 
 ```csharp
 // Assumes a discovered `device`.
-Console.WriteLine(device.DeviceName ?? "YubiKey");
+Console.WriteLine(device.Name ?? "YubiKey");
 ```
 
-`DeviceName` is the product name to show for a discovered device, such as "YubiKey 5C NFC". Reading it
-performs no I/O. Discovery sets it from the first complete Management device-information read it assigns to
-the device object; until then it is null, so show a placeholder. Once set, the name stays the same for the
-lifetime of that object, even if later metadata gives a different name. A new device object gets its own name.
+`Name` is the product name to show for a discovered device, such as "YubiKey 5C NFC". Reading it performs no
+I/O. It is the name the device reports (`DeviceInfo.Name`) or, when the device reports none, a name calculated
+from `CachedDeviceInfo`. It is null until discovery has read the device information, so show a placeholder,
+and it can change when a monitor refreshes the metadata.
 
-`DeviceInfo.DeviceName` is the name calculated from one metadata value, and `DeviceInfo.ReportedName` is the
-name the device reports, if any. Use the name as a display label: the device can supply the text, so escape it
-for the output medium, and use `SerialNumber` to identify a device. See
-[product names](../../docs/usage/device-discovery.md#product-names).
+Use the name as a display label: the device can supply the text, so escape it for the output medium, and use
+`SerialNumber` to identify a device. See [product names](../../docs/usage/device-discovery.md#product-names).
 
 ### Read last-known device metadata without I/O
 

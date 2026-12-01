@@ -13,7 +13,7 @@ using Yubico.YubiKit.Core.Devices;
 var devices = await YubiKeyManager.FindAllAsync();
 foreach (var device in devices)
 {
-    Console.WriteLine($"{device.DeviceName ?? "YubiKey"} ({device.AvailableConnections})");
+    Console.WriteLine($"{device.Name ?? "YubiKey"} ({device.AvailableConnections})");
 }
 ```
 
@@ -119,8 +119,7 @@ than narrowing discovery and accidentally discarding sibling connection slots.
 - Returned `AvailableConnections` contains only observed in-scope interfaces. A YubiKey from a scoped call
   does not gain sibling slots from an earlier scan or a monitor. PID completeness still means the PID's **full**
   expected interface set, not the requested subset. Ambiguous partial observations can split one key
-  into several results. When grouped interfaces report different serial numbers, discovery lists them as
-  separate devices.
+  into several results.
 - Metadata is best-effort, and each returned object can retain historical `CachedDeviceInfo`. Separate
   scans need not produce equal `DeviceId` values or the same grouping. Use known serials for durable
   identity, not scan objects or their identifiers.
@@ -140,35 +139,33 @@ their registry claim and worker admission until background teardown. Cancellatio
 
 ## Product names
 
-`device.DeviceName` is the product name to show for a discovered YubiKey, such as "YubiKey 5C NFC". Reading
-it performs no I/O. Show a placeholder while it is null, as the [quick start](#quick-start) does with
-`device.DeviceName ?? "YubiKey"`.
+`device.Name` is the product name to show for a discovered YubiKey, such as "YubiKey 5C NFC". Reading it
+performs no I/O. Show a placeholder while it is null, as the [quick start](#quick-start) does with
+`device.Name ?? "YubiKey"`.
 
-Discovery sets the name when it reads the device information through the Management application, over
-SmartCard, FIDO HID, or OTP HID. The read must return every page the device announces; if it fails, times out,
-or is canceled, discovery assigns no metadata and `DeviceName` stays null. A monitor retries on later scans,
-and when a read succeeds it sets the name on the same device object and emits `DeviceUpdated`.
+The name comes from the device's `CachedDeviceInfo`, so it is null until discovery has read the device
+information through the Management application, over SmartCard, FIDO HID, or OTP HID. The read must return
+every page the device announces; if it fails, times out, or is canceled, discovery assigns no metadata and
+`Name` stays null. A monitor retries on later scans, and when a read succeeds it updates the same device
+object and emits `DeviceUpdated`.
 
-The first complete read sets the name, even when the device reports few optional fields; the name is then less
-specific, such as "YubiKey 5". Once set, the name stays the same for the lifetime of that device object,
-including after metadata refreshes and in the `DeviceRemoved` event. When discovery republishes a device as a
-new object, the new object gets its name from its own read.
+`Name` is worked out again from the current metadata each time you read it. When a monitor refreshes a
+device's metadata, the name can change; the `DeviceUpdated` event is the point to refresh a label you show.
 
 | Property | What it gives you |
 |---|---|
-| `IYubiKey.DeviceName` | The label for a device object. Set once; null until discovery has read the device information. |
-| `DeviceInfo.DeviceName` | The name calculated from that metadata value. After a refresh it can differ from the device's label. |
-| `DeviceInfo.ReportedName` | The name the device reports about itself, or null when it reports none. |
+| `IYubiKey.Name` | The product name for a device: the name the device reports, or one calculated from `CachedDeviceInfo`. Null until discovery has read the device information. |
+| `DeviceInfo.Name` | The name the device reports about itself, or null when it reports none. |
 
-When the device reports a name, `DeviceName` uses it unchanged. Otherwise the SDK calculates the name from
-the form factor, firmware version, supported applications, NFC support, and the Security Key, FIPS and
+When the device reports a name, `IYubiKey.Name` uses it unchanged. Otherwise the SDK calculates the name
+from the form factor, firmware version, supported applications, NFC support, and the Security Key, FIPS and
 edition fields. The name describes the product, not its configuration: a YubiKey 5 NFC with NFC disabled is
-still named "YubiKey 5 NFC".
+still named "YubiKey 5 NFC". Metadata with few optional fields gives a less specific name, such as "YubiKey 5".
 
 Use the name as a display label, and use `FormFactor.ToString()` when you want to show the shape. The device
 can supply the text, so escape it for the output medium. To identify a device, use `SerialNumber`; to check what
-it supports, use `CachedDeviceInfo` or a live Management read. Custom `IYubiKey` implementations return null
-unless they implement `DeviceName`.
+it supports, use `CachedDeviceInfo` or a live Management read. A custom `IYubiKey` implementation that
+supplies `CachedDeviceInfo` gets the same name from the default `Name` implementation.
 
 ## Cached device metadata
 
@@ -260,10 +257,11 @@ are retained by selector singletons across invocations, and cancellation propaga
 missing device. These bounds describe selection enrichment, not discovery's own metadata probes.
 
 Each selection captures the product name once, when the selector creates it: `DeviceSelection.DeviceName` is
-the device's `DeviceName` or, when that is null, the name calculated from the selection's metadata. Pickers,
-banners and Device Name rows show it, escaped for the console, with "YubiKey" in its place when it is null.
-The captured name stays the same if discovery sets or refreshes the device's metadata later; a new selection
-picks up the change. A `DeviceSelection` you construct yourself, in the shared library or PivTool, starts with
+the device's `Name` or, when that is null, the name the device reports in the selection's metadata
+(`DeviceInfo.Name`). When discovery had no metadata and the selector read it live, a device that reports no
+name is shown as "YubiKey". Pickers, banners and Device Name rows show the name, escaped for the console, with
+"YubiKey" in its place when it is null. The captured name stays the same if discovery sets or refreshes the
+device's metadata later; a new selection picks up the change. A `DeviceSelection` you construct yourself, in the shared library or PivTool, starts with
 a null `DeviceName`; set it to show a name.
 
 Unified `YkCommandBase` carries this metadata into the context and banner without opening Management again.
@@ -293,18 +291,17 @@ await foreach (var change in YubiKeyManager.WatchAsync(ct))
 {
     Console.WriteLine(change switch
     {
-        DeviceAdded added => $"Connected: {added.Device.DeviceName ?? "YubiKey"}",
-        DeviceRemoved removed => $"Removed: {removed.Device.DeviceName ?? "YubiKey"}",
-        DeviceUpdated updated => $"Metadata changed: {updated.Device.DeviceName ?? "YubiKey"}",
+        DeviceAdded added => $"Connected: {added.Device.Name ?? "YubiKey"}",
+        DeviceRemoved removed => $"Removed: {removed.Device.Name ?? "YubiKey"}",
+        DeviceUpdated updated => $"Metadata changed: {updated.Device.Name ?? "YubiKey"}",
         SnapshotComplete complete => $"Initial snapshot ready at revision {complete.Revision}",
         _ => "Unknown change"
     });
 }
 ```
 
-Each change carries the device object itself, not a copy of its metadata. Read `DeviceName` when you handle
-the change: it can still be null on a `DeviceAdded`, and the `DeviceUpdated` that follows a successful
-metadata read is the point to refresh the label.
+Each change carries the device object itself, not a copy of its metadata. Read `Name` when you handle
+the change: it can still be null on a `DeviceAdded`, and a `DeviceUpdated` is the point to refresh the label.
 
 Creation is lazy, on the first `MoveNextAsync`. Each enumeration starts independent listeners and scans.
 Completion, cancellation, an exception, or `break` disposes its private monitor. Cancellation throws
@@ -463,11 +460,10 @@ dotnet toolchain.cs -- test --integration --project Management.IntegrationTests 
 ```
 
 To check naming alone, run only
-`ScopedDiscoveryReadOnlyTests.FindAllAsync_DeviceName_MatchesMetadataNameAndStaysSameAcrossLiveReads`.
-It runs discovery once, without retrying, and checks that each device's `DeviceName` matches the name
-calculated from its discovered metadata. It then reads live Management information over each concrete
-connection in turn and checks that the device's name has not changed. Discovery runs before the allow list
-is applied, so attach only authorized keys.
+`ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo`.
+It runs discovery once, without retrying, reads live Management information over one supported connection,
+and checks that each device's `Name` is set and equals the name for that live device information. Discovery
+runs before the allow list is applied, so attach only authorized keys.
 
 These tests live in the Management integration project only because they compare discovery metadata with
 independent live `ManagementSession.GetDeviceInfoAsync` reads. Core itself needs no Management dependency.

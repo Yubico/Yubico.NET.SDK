@@ -30,7 +30,6 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
     private readonly IYubiKeyConnectionSlot? _smartCard;
     private readonly IYubiKeyConnectionSlot? _hidFido;
     private readonly IYubiKeyConnectionSlot? _hidOtp;
-    private readonly Lock _deviceInfoLock = new();
     private DeviceInfoSnapshot? _deviceInfo;
     private object? _serialNumber; // boxed int, published atomically as a reference
 
@@ -91,21 +90,15 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
         {
             if (value is { } metadata)
             {
-                var candidate = metadata.DeviceName;
-                lock (_deviceInfoLock)
-                {
-                    // Publish metadata and name in one snapshot, keeping the first non-null name across
-                    // replacements and concurrent writers. The name is calculated before taking the lock.
-                    var establishedName = _deviceInfo?.EstablishedName ?? candidate;
-                    Volatile.Write(ref _deviceInfo, new DeviceInfoSnapshot(metadata, establishedName));
+                Volatile.Write(ref _deviceInfo, new DeviceInfoSnapshot(metadata));
 
-                    // The serial is latched independently of DeviceInfo churn: a later read whose metadata
-                    // carries no serial keeps the known serial, and the latched serial is never copied into
-                    // metadata or the name. Repository scan correlation prevents proven substitutions from
-                    // reaching this retained-object update path.
-                    if (metadata.SerialNumber is { } serial)
-                        Volatile.Write(ref _serialNumber, serial);
-                }
+                // The serial is latched independently of DeviceInfo churn: a later successful read
+                // whose metadata carries no serial (serial-less report, mid-reconfiguration read) must
+                // not regress an already-known serial to null. Any later serial-bearing metadata updates
+                // the latch; repository scan correlation prevents proven substitutions from reaching this
+                // retained-object update path.
+                if (metadata.SerialNumber is { } serial)
+                    Volatile.Write(ref _serialNumber, serial);
             }
         }
     }
@@ -114,21 +107,7 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
     public DeviceInfo? CachedDeviceInfo => DeviceInfo;
 
     /// <inheritdoc />
-    public string? DeviceName => Volatile.Read(ref _deviceInfo)?.EstablishedName;
-
-    // Set by CompositeDeviceMerger and cleared by FindYubiKeys.FinalizeMetadataAsync before it assigns DeviceInfo.
-    // AgreedSerial only rejects conflicting serials; never copy it into metadata, SerialNumber or the name.
-    internal (DeviceInfo? Info, int? AgreedSerial) PendingDiscoveryEvidence { get; set; }
-
-    internal static bool TryAgreeSerial(ref int? agreedSerial, int? candidate)
-    {
-        if (candidate is null or 0)
-            return true;
-        if (agreedSerial is not null && agreedSerial != candidate)
-            return false;
-        agreedSerial = candidate;
-        return true;
-    }
+    public string? Name => DeviceInfo is { } info ? DeviceNameFormatter.Format(info) : null;
 
     /// <summary>
     ///     The latched hardware serial number per the <see cref="IYubiKey.SerialNumber" /> contract:
@@ -339,9 +318,8 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
                      ? ConnectionType.HidOtp
                      : ConnectionType.Unknown;
 
-    private sealed class DeviceInfoSnapshot(DeviceInfo value, string? establishedName)
+    private sealed class DeviceInfoSnapshot(DeviceInfo value)
     {
         public DeviceInfo Value { get; } = value;
-        public string? EstablishedName { get; } = establishedName;
     }
 }

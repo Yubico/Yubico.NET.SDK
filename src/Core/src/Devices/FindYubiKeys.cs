@@ -433,57 +433,41 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
         // Always evict stale metadata once per scan, including scans with no published devices.
         EvictAbsentMetadata(evidence, interfaces);
 
+        var devices = merged.Where(device => device.DeviceInfo is null).ToList();
+        if (devices.Count == 0)
+            return;
+
         // Read best-effort metadata for each published key concurrently. Grouping is already computed and
         // does not depend on these results, but the bounded reads are awaited and may delay scan completion
         // by up to the metadata budget. Reads and cache writes remain in the captured evidence epoch; if
         // transport activity swaps it out, stale completion cannot reach current scans.
-        var reads = merged.Select(device => FinalizeMetadataAsync(evidence, device, cancellationToken));
-
-        await Task.WhenAll(reads).ConfigureAwait(false);
-    }
-
-    private async Task FinalizeMetadataAsync(EvidenceEpoch evidence, YubiKeyDevice device, CancellationToken cancellationToken)
-    {
-        var (info, agreedSerial) = device.PendingDiscoveryEvidence;
-        device.PendingDiscoveryEvidence = default;
-        cancellationToken.ThrowIfCancellationRequested();
-        var key = device.PhysicalIdentityKey;
-        DeviceInfo? cachedInfo = evidence.MetadataCache.TryGetValue(key, out var cached) ? cached.Info : null;
-
-        // The staged serial already agrees with every descriptor serial. Check the cached metadata too, even
-        // when a descriptor result is used instead and before the budget exit; the metadata finally selected
-        // is checked again below, before assignment.
-        if (!YubiKeyDevice.TryAgreeSerial(ref agreedSerial, cachedInfo?.SerialNumber))
+        var reads = devices.Select(async device =>
         {
-            _ = evidence.MetadataCache.TryRemove(key, out _);
-            return;
-        }
+            var key = device.PhysicalIdentityKey;
+            if (evidence.MetadataCache.TryGetValue(key, out var cached))
+            {
+                device.DeviceInfo = cached.Info;
+                return;
+            }
 
-        info ??= cachedInfo;
-        if (info is null)
-        {
-            // Identity disambiguation already consumed this scan's bounded device-info budget. Do not stack
-            // a metadata budget onto it; a failed identity read is retried on the next scan.
+            // Identity disambiguation already consumed this scan's bounded device-info budget, potentially
+            // while waiting for worker admission before native open. Do not stack a metadata budget onto it;
+            // a failed identity read is retried on the next scan.
             if (device.IdentityReadBudgetConsumedThisScan)
                 return;
-            info = await CompositeMetadataReader
+
+            var info = await CompositeMetadataReader
                 .TryReadAsync(device, DiscoveryBudgets.MetadataRead, Logger, cancellationToken, evidence.ReadScope)
                 .ConfigureAwait(false);
-        }
 
-        if (info is not { } metadata)
-            return;
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!YubiKeyDevice.TryAgreeSerial(ref agreedSerial, metadata.SerialNumber))
-        {
-            _ = evidence.MetadataCache.TryRemove(key, out _);
-            return;
-        }
+            if (info is { } metadata)
+            {
+                evidence.MetadataCache[key] = new MetadataCacheEntry(metadata, device.InterfaceIds);
+                device.DeviceInfo = metadata;
+            }
+        });
 
-        // The cache write stays in the captured epoch, so it cannot reach scans after invalidation. The first
-        // DeviceInfo assignment also sets the device's name.
-        evidence.MetadataCache[key] = new MetadataCacheEntry(metadata, device.InterfaceIds);
-        device.DeviceInfo = metadata;
+        await Task.WhenAll(reads).ConfigureAwait(false);
     }
 
     private static void EvictAbsentIdentities(EvidenceEpoch evidence, IReadOnlyList<InterfaceCandidate> interfaces)

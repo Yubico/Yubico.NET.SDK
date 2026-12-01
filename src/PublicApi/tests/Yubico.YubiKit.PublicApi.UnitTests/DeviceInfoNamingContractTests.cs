@@ -1,4 +1,5 @@
 using Yubico.YubiKit.Core;
+using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Transports.SmartCard;
 using Yubico.YubiKit.Core.Utilities;
@@ -9,28 +10,70 @@ namespace Yubico.YubiKit.PublicApi.UnitTests;
 public class DeviceInfoNamingContractTests
 {
     [Theory]
+    [InlineData("4B6579", "Key")]
+    [InlineData("D09AD0BBD18ED18720F09F9880", "Ключ 😀")]
+    [InlineData("", null)]
+    [InlineData("C328", null)]
+    public void DeviceInfoName_CreatedFromTlvs_HoldsOnlyValidReportedText(string hex, string? expected)
+    {
+        using var firmware = new Tlv(0x05, [5, 7, 0]);
+        using var name = new Tlv(0x1B, Convert.FromHexString(hex));
+
+        var info = DeviceInfo.CreateFromTlvs([firmware, name], null);
+
+        Assert.Equal(expected, info.Name);
+        Assert.Null(DeviceInfo.CreateFromTlvs([firmware], null).Name);
+    }
+
+    [Fact]
+    public void DeviceInfoName_InitializedMetadata_IsOptionalAndInitOnly()
+    {
+        var info = CreateMetadata(new FirmwareVersion(5, 7, 0));
+
+        Assert.Null(info.Name);
+        Assert.Equal("Custom Name", (info with { Name = "Custom Name" }).Name);
+    }
+
+    [Theory]
     [InlineData("5.7.0", "Custom Name")]
     [InlineData("3.5.0", "Custom Legacy Name")]
     [InlineData(null, "Custom Name")]
     [InlineData(null, " [Ключ] 😀 ")]
     [InlineData(null, "  ")]
-    public void DeviceName_InitializedMetadataWithReportedName_ReturnsReportedName(string? version, string name)
+    public void YubiKeyName_DeviceReportsName_ReturnsThatName(string? version, string name)
     {
         var info = version is null ? default : CreateMetadata(FirmwareVersion.FromString(version)
             ?? throw new ArgumentException("Fixture version is invalid.", nameof(version)));
-        info = info with { ReportedName = name };
+        IYubiKey key = new MetadataOnlyKey { CachedDeviceInfo = info with { Name = name } };
 
-        Assert.Equal(name, info.DeviceName);
+        Assert.Equal(name, key.Name);
     }
 
     [Fact]
-    public void DeviceName_InitializedMetadata_CalculatesNameAndDefaultIsNull()
+    public void YubiKeyName_CustomKeyMetadata_CalculatesNameFromCurrentMetadataWithoutIo()
     {
-        var info = CreateMetadata(new FirmwareVersion(5, 7, 0));
+        var custom = new MetadataOnlyKey();
+        IYubiKey key = custom;
+        Assert.Null(key.Name);
 
-        Assert.Equal("YubiKey 5C", info.DeviceName);
-        Assert.Equal("YubiKey 5C", (info with { ReportedName = "" }).DeviceName);
-        Assert.Null(default(DeviceInfo).DeviceName);
+        custom.CachedDeviceInfo = CreateMetadata(new FirmwareVersion(5, 7, 0));
+        Assert.Equal("YubiKey 5C", key.Name);
+        custom.CachedDeviceInfo = CreateMetadata(new FirmwareVersion(5, 7, 0)) with { Name = "" };
+        Assert.Equal("YubiKey 5C", key.Name);
+        custom.CachedDeviceInfo = CreateMetadata(new FirmwareVersion(5, 7, 0)) with { HasPinComplexity = true };
+        Assert.Equal("YubiKey 5C - Enhanced PIN", key.Name);
+        custom.CachedDeviceInfo = default(DeviceInfo);
+        Assert.Null(key.Name);
+        Assert.Equal(0, custom.ConnectCalls);
+    }
+
+    [Fact]
+    public void YubiKeyName_KeyWithoutMetadataMember_IsNull()
+    {
+        IYubiKey key = new NoMetadataKey();
+
+        Assert.Null(key.CachedDeviceInfo);
+        Assert.Null(key.Name);
     }
 
     [Theory]
@@ -46,8 +89,9 @@ public class DeviceInfoNamingContractTests
         await using var session = await ManagementSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
 
         var info = await session.GetDeviceInfoAsync(TestContext.Current.CancellationToken);
+        IYubiKey key = new MetadataOnlyKey { CachedDeviceInfo = info };
 
-        Assert.Equal(usbC ? "YubiKey 5C NFC" : "YubiKey 5A", info.DeviceName);
+        Assert.Equal(usbC ? "YubiKey 5C NFC" : "YubiKey 5A", key.Name);
         Assert.Equal(new FirmwareVersion(5, 2, 2), info.FirmwareVersion);
         Assert.Equal(2, connection.InfoReadCount);
         Assert.Equal(1, connection.SelectCount);
@@ -75,6 +119,31 @@ public class DeviceInfoNamingContractTests
         FirmwareVersion = firmware,
         VersionQualifier = new VersionQualifier(firmware, VersionQualifierType.Final, 0)
     };
+
+    private sealed class MetadataOnlyKey : IYubiKey
+    {
+        public string DeviceId => "custom-metadata-only";
+        public ConnectionType AvailableConnections => ConnectionType.SmartCard;
+        public DeviceInfo? CachedDeviceInfo { get; set; }
+        public int ConnectCalls { get; private set; }
+
+        public Task<TConnection> ConnectAsync<TConnection>(CancellationToken cancellationToken = default)
+            where TConnection : class, IConnection
+        {
+            ConnectCalls++;
+            throw new NotSupportedException();
+        }
+    }
+
+    private sealed class NoMetadataKey : IYubiKey
+    {
+        public string DeviceId => "custom-no-metadata";
+        public ConnectionType AvailableConnections => ConnectionType.SmartCard;
+
+        public Task<TConnection> ConnectAsync<TConnection>(CancellationToken cancellationToken = default)
+            where TConnection : class, IConnection =>
+            throw new NotSupportedException();
+    }
 
     private sealed class ManagementConnection(int qualifierType, bool usbC) : ISmartCardConnection
     {

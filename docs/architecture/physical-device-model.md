@@ -36,11 +36,11 @@ See also: [device identity and physical-device correlation](./device-identity.md
   interface or that every combination is safe to use concurrently.
 - `int? SerialNumber` — discovery's independently latched durable hardware identity, when known; see
   [device identity](device-identity.md). It is not derived from the latest metadata snapshot.
-- `string? DeviceName` — the product name to display, such as "YubiKey 5C NFC", available without I/O.
-  Discovery sets it from the first complete Management device-information read assigned to this object. It
-  is null until then and stays the same afterwards, including after metadata refresh and in removal events.
-  The default interface implementation returns null. Use `SerialNumber` for identity and `CachedDeviceInfo`
-  for capabilities.
+- `string? Name` — the product name to display, such as "YubiKey 5C NFC", available without I/O. It is the
+  name the device reports, or a name calculated from the current `CachedDeviceInfo`, so it is null until
+  discovery has read metadata and can change when that metadata is refreshed. The default interface
+  implementation calculates it from `CachedDeviceInfo`. Use `SerialNumber` for identity and
+  `CachedDeviceInfo` for capabilities.
 - `DeviceInfo? CachedDeviceInfo` — last-known read-only metadata, available without I/O. It can be null or
   stale; changed metadata on a retained monitor object produces `DeviceUpdated`. The default interface
   implementation returns null for custom implementations.
@@ -69,7 +69,7 @@ var devices = await YubiKeyManager.FindAllAsync(interfaces: ConnectionType.All);
 
 foreach (var device in devices)
 {
-    Console.WriteLine($"{device.DeviceName ?? "YubiKey"}: {device.AvailableConnections}");
+    Console.WriteLine($"{device.Name ?? "YubiKey"}: {device.AvailableConnections}");
 
     if (device.SupportsConnection(ConnectionType.SmartCard))
     {
@@ -119,7 +119,6 @@ activity evict identity and metadata; PID changes are checked by the identity ca
 cache currently lacks an equivalent PID check. Successful serial-less metadata can also remain cached.
 When a later scan obtains metadata for an unchanged
 physical device, the diff updates its retained object and emits `DeviceUpdated` if metadata changed.
-The retained object's `DeviceName` stays unchanged.
 This is last-known data, not continuously refreshed configuration. Request live Management data when
 current configuration matters. `WatchAsync` changes come from snapshot diffs, not native hints.
 These APIs inherit [Device Discovery Guarantees](device-discovery-guarantees.md); they do not strengthen them.
@@ -183,7 +182,7 @@ exposes `YubiKeyDevice`'s existing atomically published snapshot, not a second c
 
 ```csharp
 DeviceInfo? lastKnown = device.CachedDeviceInfo; // No I/O or presence check.
-string? productName = device.DeviceName;        // Set once by discovery; also no I/O.
+string? productName = device.Name;              // Calculated from the current snapshot; no I/O.
 ```
 
 Null means unavailable. Failed metadata reads preserve a successful snapshot, and replacing that snapshot
@@ -194,11 +193,10 @@ can remain historical on retained objects after configuration changes or disconn
 object does not inherit its predecessor's snapshot. `SerialNumber` keeps its independent identity contract
 even if the latest snapshot has no serial. See [cached device metadata](../usage/device-discovery.md#cached-device-metadata).
 
-`DeviceInfo.DeviceName` calculates a name from one metadata value, using `ReportedName` when the device
-reports one. Discovery assigns metadata, and so sets `IYubiKey.DeviceName`, only after reading and parsing
-every page the device announces; a read that fails partway assigns nothing. A complete read with few optional
-fields still sets the name, with a less specific result such as "YubiKey 5". See
-[product names](../usage/device-discovery.md#product-names).
+`IYubiKey.Name` returns `DeviceInfo.Name` when the device reports a name, and otherwise calculates one from
+the snapshot. Discovery assigns metadata only after reading and parsing every page the device announces; a
+read that fails partway assigns nothing. Metadata with few optional fields gives a less specific name, such
+as "YubiKey 5". See [product names](../usage/device-discovery.md#product-names).
 
 A live read uses the Management extension, which opens a transient session:
 

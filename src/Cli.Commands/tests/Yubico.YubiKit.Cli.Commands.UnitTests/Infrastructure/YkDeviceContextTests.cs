@@ -15,12 +15,12 @@ public sealed class YkDeviceContextTests
     public void DisplayBanner_SelectionHasName_ShowsItInsteadOfPartNumberOrNewerMetadata()
     {
         var device = new FakeYubiKey();
-        var info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)) with { PartNumber = "cached-part", ReportedName = "Observation" };
+        var info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)) with { PartNumber = "cached-part", Name = "Observation" };
         var selection = new DeviceSelection(device, 222, FormFactor.UsbCKeychain, "5.7.0", ConnectionType.SmartCard | ConnectionType.HidFido)
         {
             DeviceName = "Security Key [blue]Ключ[/]", Info = info
         };
-        var context = new YkDeviceContext { Device = device, Selection = selection, Info = info with { ReportedName = "Newer observation" } };
+        var context = new YkDeviceContext { Device = device, Selection = selection, Info = info with { Name = "Newer observation" } };
 
         Assert.Equal("Security Key [blue]Ключ[/] - S/N: 222 (SmartCard, FIDO HID)", context.DisplayBanner);
         Assert.Equal(selection.DisplayName, context.DisplayBanner);

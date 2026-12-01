@@ -13,8 +13,10 @@ public record DeviceSelection(IYubiKey Device, int? SerialNumber, FormFactor For
 {
     /// <summary>Gets or initializes the product name to display for the selected device, or null when no name is known.</summary>
     /// <remarks>
-    ///     <see cref="DeviceSelector.SelectDeviceAsync"/> copies this from the shared selection, so it is the name
-    ///     captured when the device was selected and stays the same if the device's metadata changes later.
+    ///     <see cref="DeviceSelector.SelectDeviceAsync"/> copies this from the shared selection: the device's
+    ///     <see cref="IYubiKey.Name"/> or, when that is null, the name the device reports in the metadata read at
+    ///     selection. It is the name captured when the device was selected and stays the same if the device's
+    ///     metadata changes later.
     ///     A selection created with the constructor has a null name, and <see cref="DisplayName"/> then uses "YubiKey"
     ///     in its place; set this property to show a name. The value is not escaped; escape it for the output medium.
     /// </remarks>

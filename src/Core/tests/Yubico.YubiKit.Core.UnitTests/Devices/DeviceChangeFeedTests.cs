@@ -22,56 +22,6 @@ public class DeviceChangeFeedTests
 {
     private static CancellationToken TestToken => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Subscribe_ReplayedDeviceAdded_CarriesLiveObjectThatKeepsItsFirstName(bool initiallyNamed)
-    {
-        var feed = new DeviceChangeFeed();
-        var info = DeviceNameTests.Create("5.7.0") with { SerialNumber = 111, ReportedName = "Established" };
-        var original = Published(initiallyNamed ? info : null);
-        feed.Apply([original]);
-        await using var replay = feed.Subscribe(TestToken).GetAsyncEnumerator(TestToken);
-        Assert.True(await replay.MoveNextAsync());
-        var savedEvent = Assert.IsType<DeviceAdded>(replay.Current);
-        Assert.Equal(initiallyNamed ? "Established" : null, savedEvent.Device.DeviceName);
-
-        feed.Apply([Published(info)]); // The subscriber has not read SnapshotComplete; the device gets its first metadata now.
-        feed.Apply([Published(info with { ReportedName = "Later observation" })]);
-        Assert.Same(original, savedEvent.Device);
-        Assert.Equal("Established", savedEvent.Device.DeviceName);
-        Assert.Equal("Later observation", savedEvent.Device.CachedDeviceInfo?.ReportedName);
-
-        await using var later = feed.Subscribe(TestToken).GetAsyncEnumerator(TestToken);
-        Assert.True(await later.MoveNextAsync());
-        Assert.Same(original, Assert.IsType<DeviceAdded>(later.Current).Device);
-        Assert.Equal("Established", later.Current is DeviceAdded added ? added.Device.DeviceName : null);
-        feed.Apply([]);
-        feed.Complete();
-        Assert.True(await replay.MoveNextAsync());
-        Assert.IsType<SnapshotComplete>(replay.Current);
-        while (await replay.MoveNextAsync())
-        {
-            var device = replay.Current switch
-            {
-                DeviceUpdated updated => updated.Device,
-                DeviceRemoved removed => removed.Device,
-                _ => throw new InvalidOperationException("Unexpected replay tail.")
-            };
-            Assert.Same(original, device);
-            Assert.Equal("Established", device.DeviceName);
-        }
-    }
-
-    private static YubiKeyDevice Published(DeviceInfo? info) =>
-        new("feed-key", new NameTestSlot(), null, null, info);
-
-    private sealed class NameTestSlot : IYubiKeyConnectionSlot
-    {
-        public string InterfaceId => "feed-name-test:smartcard";
-        public ConnectionType ConnectionType => ConnectionType.SmartCard;
-    }
-
     [Fact]
     public async Task Subscribe_EmptySnapshot_EmitsCompletionAtCurrentRevision()
     {

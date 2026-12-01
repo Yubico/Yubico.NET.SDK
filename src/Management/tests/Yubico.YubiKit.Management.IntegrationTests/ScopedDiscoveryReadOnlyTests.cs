@@ -58,7 +58,7 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 
     [SkippableFact]
-    public async Task FindAllAsync_DeviceName_MatchesMetadataNameAndStaysSameAcrossLiveReads()
+    public async Task FindAllAsync_Name_MatchesNameForManagementDeviceInfo()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
@@ -71,20 +71,15 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
         foreach (var view in views)
         {
             var cached = Assert.IsType<DeviceInfo>(view.CachedDeviceInfo);
-            var establishedName = Assert.IsType<string>(view.DeviceName);
-            Assert.NotEmpty(establishedName);
-            Assert.Equal(cached.DeviceName, establishedName);
-            _output.WriteLine($"Serial {view.SerialNumber}: device=\"{establishedName}\"; initial observation=\"{cached.DeviceName}\"; " +
-                $"reported=\"{cached.ReportedName ?? "<absent>"}\"; firmware={cached.VersionName}.");
+            var type = ConcreteTypes.First(view.SupportsConnection);
+            // Returns only after disposing its own session and borrowed connection.
+            var live = await AssertLiveReadAsync(view, type, cached, token);
+            IYubiKey liveMetadata = new MetadataOnlyKey(live);
+            var name = Assert.IsType<string>(view.Name);
 
-            foreach (var type in ConcreteTypes.Where(view.SupportsConnection))
-            {
-                // Each call returns only after disposing its own session and borrowed connection.
-                var live = await AssertLiveReadAsync(view, type, cached, token);
-                Assert.Equal(establishedName, live.DeviceName);
-                Assert.Equal(establishedName, view.DeviceName);
-                AssertMetadataMatches(cached, Assert.IsType<DeviceInfo>(view.CachedDeviceInfo));
-            }
+            Assert.Equal(liveMetadata.Name, name);
+            _output.WriteLine($"Serial {view.SerialNumber}: name=\"{name}\"; reported=\"{live.Name ?? "<absent>"}\"; " +
+                $"firmware={live.VersionName}; read over {type}.");
         }
     }
 
@@ -224,8 +219,6 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
         Assert.Equal(view.SerialNumber, live.SerialNumber);
         AssertMetadataMatches(cached, live);
         AssertMetadataMatches(cached, Assert.IsType<DeviceInfo>(view.CachedDeviceInfo));
-        _output.WriteLine($"Serial {view.SerialNumber}, {type}: device=\"{view.DeviceName}\"; Management observation=\"{live.DeviceName}\"; " +
-            $"reported=\"{live.ReportedName ?? "<absent>"}\"; firmware={live.VersionName}.");
         _output.WriteLine($"{type}: cached/live firmware {live.FirmwareVersion}, {live.FormFactor}, USB {live.UsbEnabled}; serial correlation passed.");
         return live;
     }
@@ -263,5 +256,17 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
         Assert.Equal(expected.UsbEnabled, actual.UsbEnabled);
         Assert.Equal(expected.NfcSupported, actual.NfcSupported);
         Assert.Equal(expected.NfcEnabled, actual.NfcEnabled);
+    }
+
+    // Carries metadata read live so the test can compare the name IYubiKey.Name gives for it.
+    private sealed class MetadataOnlyKey(DeviceInfo info) : IYubiKey
+    {
+        public string DeviceId => "live-management-metadata";
+        public ConnectionType AvailableConnections => ConnectionType.Unknown;
+        public DeviceInfo? CachedDeviceInfo => info;
+
+        public Task<TConnection> ConnectAsync<TConnection>(CancellationToken cancellationToken = default)
+            where TConnection : class, IConnection =>
+            throw new NotSupportedException("This metadata holder has no connections.");
     }
 }

@@ -9,9 +9,8 @@ Yubico.YubiKit.Core.Devices.DeviceChange
 Yubico.YubiKit.Core.Devices.DeviceChange.DeviceChange(Yubico.YubiKit.Core.Devices.DeviceChange! original) -> void
 Yubico.YubiKit.Core.Devices.DeviceChange.Revision.get -> long
 Yubico.YubiKit.Core.Devices.DeviceChange.Revision.init -> void
-Yubico.YubiKit.Core.Devices.DeviceInfo.DeviceName.get -> string?
-Yubico.YubiKit.Core.Devices.DeviceInfo.ReportedName.get -> string?
-Yubico.YubiKit.Core.Devices.DeviceInfo.ReportedName.init -> void
+Yubico.YubiKit.Core.Devices.DeviceInfo.Name.get -> string?
+Yubico.YubiKit.Core.Devices.DeviceInfo.Name.init -> void
 Yubico.YubiKit.Core.Devices.DeviceRemoved
 Yubico.YubiKit.Core.Devices.DeviceRemoved.Deconstruct(out long Revision, out Yubico.YubiKit.Core.Abstractions.IYubiKey! Device) -> void
 Yubico.YubiKit.Core.Devices.DeviceRemoved.Device.get -> Yubico.YubiKit.Core.Abstractions.IYubiKey!
@@ -94,7 +93,7 @@ Yubico.YubiKit.Core.Abstractions.IYubiKey.CachedDeviceInfo.get -> Yubico.YubiKit
 Yubico.YubiKit.Core.Abstractions.IYubiKey.ConnectAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Core.Abstractions.IConnection!>!
 Yubico.YubiKit.Core.Abstractions.IYubiKey.ConnectAsync<TConnection>(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TConnection!>!
 Yubico.YubiKit.Core.Abstractions.IYubiKey.DeviceId.get -> string!
-Yubico.YubiKit.Core.Abstractions.IYubiKey.DeviceName.get -> string?
+Yubico.YubiKit.Core.Abstractions.IYubiKey.Name.get -> string?
 Yubico.YubiKit.Core.Abstractions.IYubiKey.SameDeviceAs(Yubico.YubiKit.Core.Abstractions.IYubiKey! other) -> Yubico.YubiKit.Core.Abstractions.DeviceCorrelation
 Yubico.YubiKit.Core.Abstractions.IYubiKey.SerialNumber.get -> int?
 Yubico.YubiKit.Core.Abstractions.IYubiKey.SupportsConnection(Yubico.YubiKit.Core.Devices.ConnectionType connectionType) -> bool

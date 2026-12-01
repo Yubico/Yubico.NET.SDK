@@ -97,202 +97,22 @@ public class FindYubiKeysFaultInjectionTests
     private const string TripleFidoB = "hidB-fido";
     private const string TripleOtpB = "hidB-otp3";
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FindAllAsync_CachedAndNewSerialsDisagree_AssignsNoMetadataAndEvictsCache(bool selectedOmitsSerial)
-    {
-        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
-        var (find, factory, pcsc, hid) = CreateTwoDualKeyRig();
-        SetVisibleDualKeys(pcsc, hid, includeSecond: false);
-        var phase = 0;
-        factory.ConnectionFactory = name => name is ReaderB or OtpB
-            ? CreateNamedConnection(999, "Sibling")
-            : CreateNamedConnection(phase == 0 ? 111 : phase == 1 ? selectedOmitsSerial && name == ReaderA ? null : 222 : 333,
-                phase == 0 ? "Cached 111" : phase == 1 ? "Contradictory 222" : "Fresh 333");
-        try
-        {
-            var first = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
-            Assert.Equal("Cached 111", first.DeviceName);
-            var current = SnapshotDiff.Apply([], [first], 1).Next;
-            phase = 1;
-            SetVisibleDualKeys(pcsc, hid, includeSecond: true);
-
-            var conflicted = await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken);
-
-            var rejected = Assert.Single(conflicted, device => HasReader(device, ReaderA));
-            Assert.Null(rejected.CachedDeviceInfo);
-            Assert.Null(rejected.DeviceName);
-            Assert.Null(rejected.SerialNumber);
-            Assert.Equal((null, null), Assert.IsType<YubiKeyDevice>(rejected).PendingDiscoveryEvidence);
-            Assert.Equal(5, factory.TotalConnectCalls); // one original metadata read, then four identity reads only.
-            var (retained, changes) = SnapshotDiff.Apply(current, conflicted, 2);
-            Assert.Same(first, retained[YubiKeyDevice.PhysicalIdentityKeyFor(first)]);
-            Assert.DoesNotContain(changes, change => change is DeviceUpdated updated && ReferenceEquals(updated.Device, first));
-            Assert.Equal("Cached 111", first.DeviceName);
-            Assert.Equal(111, first.CachedDeviceInfo?.SerialNumber);
-
-            // Return to the PID-complete path: no descriptors supply metadata. A rejected cache entry
-            // must have been evicted, so a new full read (not either conflicting value) supplies 333.
-            phase = 2;
-            SetVisibleDualKeys(pcsc, hid, includeSecond: false);
-            var successor = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
-            Assert.Equal(333, successor.SerialNumber);
-            Assert.Equal("Fresh 333", successor.DeviceName);
-            Assert.Equal(6, factory.TotalConnectCalls);
-            var replacement = SnapshotDiff.Apply(retained, [successor], 3);
-            Assert.Contains(replacement.Changes, change => change is DeviceRemoved removed && ReferenceEquals(removed.Device, first));
-            Assert.Contains(replacement.Changes, change => change is DeviceAdded added && ReferenceEquals(added.Device, successor));
-            Assert.Equal("Cached 111", first.DeviceName);
-        }
-        finally
-        {
-            find.RetireReadScope();
-        }
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FindAllAsync_SameSerialInDescriptorAndCache_UsesDescriptorMetadata(bool cacheRicher)
-    {
-        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
-        var (find, factory, pcsc, hid) = CreateTwoDualKeyRig();
-        SetVisibleDualKeys(pcsc, hid, includeSecond: false);
-        var descriptorPhase = false;
-        factory.ConnectionFactory = name => name is ReaderB or OtpB
-            ? CreateNamedConnection(999, "Sibling")
-            : CreateNamedConnection(111, descriptorPhase ? cacheRicher ? null : "Descriptor name" : cacheRicher ? "Cache name" : null,
-                nfc: descriptorPhase ? !cacheRicher : cacheRicher);
-        try
-        {
-            var cached = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
-            Assert.Equal(cacheRicher ? "Cache name" : "YubiKey 5A", cached.DeviceName);
-            descriptorPhase = true;
-            SetVisibleDualKeys(pcsc, hid, includeSecond: true);
-
-            var result = await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken);
-
-            var selected = Assert.Single(result, device => HasReader(device, ReaderA));
-            var expected = cacheRicher ? "YubiKey 5A" : "Descriptor name";
-            Assert.Equal(expected, selected.DeviceName);
-            Assert.Equal(!cacheRicher, selected.CachedDeviceInfo?.NfcSupported != DeviceCapabilities.None);
-            Assert.Equal(5, factory.TotalConnectCalls);
-            Assert.Equal((null, null), Assert.IsType<YubiKeyDevice>(selected).PendingDiscoveryEvidence);
-
-            SetVisibleDualKeys(pcsc, hid, includeSecond: false);
-            var reused = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
-            Assert.Equal(expected, reused.DeviceName); // The cache now holds the descriptor's metadata.
-            Assert.Equal(5, factory.TotalConnectCalls);
-        }
-        finally
-        {
-            find.RetireReadScope();
-        }
-    }
-
-    [Fact]
-    public async Task FinalizeMetadataAsync_ReadSerialDiffersFromGroupSerial_DiscardsReadWithoutRetryOrCaching()
-    {
-        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
-        var (find, factory, pcsc, hid) = CreateTwoDualKeyRig();
-        SetVisibleDualKeys(pcsc, hid, includeSecond: false);
-        factory.ConnectionFactory = _ => CreateNamedConnection(222, "Rejected");
-        var staged = StageDualDevice(factory, info: null, agreedSerial: 111);
-        try
-        {
-            await FinalizeStagedAsync(find, staged, TestContext.Current.CancellationToken);
-
-            Assert.Null(staged.CachedDeviceInfo);
-            Assert.Null(staged.DeviceName);
-            Assert.Null(staged.SerialNumber);
-            Assert.Equal((null, null), staged.PendingDiscoveryEvidence);
-            Assert.Equal(1, factory.ConnectCalls(ReaderA));
-            Assert.Equal(0, factory.ConnectCalls(OtpA)); // successful but contradictory read stops this attempt.
-
-            factory.ConnectionFactory = _ => CreateNamedConnection(333, "Accepted");
-            var accepted = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
-            Assert.Equal(333, accepted.SerialNumber);
-            Assert.Equal("Accepted", accepted.DeviceName);
-            Assert.Equal(2, factory.ConnectCalls(ReaderA)); // rejected 222 was not cached.
-        }
-        finally
-        {
-            find.RetireReadScope();
-        }
-    }
-
-    [Fact]
-    public async Task FinalizeMetadataAsync_CanceledBeforeAssignment_PublishesNothingAndClearsStaging()
-    {
-        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
-        var (find, factory, pcsc, hid) = CreateTwoDualKeyRig();
-        SetVisibleDualKeys(pcsc, hid, includeSecond: false);
-        factory.ConnectionFactory = _ => CreateNamedConnection(111, "Cached");
-        try
-        {
-            _ = await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken);
-            var staged = StageDualDevice(factory, DeviceNameTests.Create("5.7.0") with { SerialNumber = 111, ReportedName = "Descriptor" }, 111);
-            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-            await cancellation.CancelAsync();
-
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => FinalizeStagedAsync(find, staged, cancellation.Token));
-
-            Assert.Null(staged.CachedDeviceInfo);
-            Assert.Null(staged.DeviceName);
-            Assert.Equal((null, null), staged.PendingDiscoveryEvidence);
-            var retained = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
-            Assert.Equal("Cached", retained.DeviceName);
-            Assert.Equal(1, factory.TotalConnectCalls);
-        }
-        finally
-        {
-            find.RetireReadScope();
-        }
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData(0)]
-    [InlineData(111)]
-    public async Task FinalizeMetadataAsync_ReadSerialUnknownOrMatching_AssignsReadMetadataUnchanged(int? reportedSerial)
-    {
-        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
-        var (find, factory, _, _) = CreateTwoDualKeyRig();
-        factory.ConnectionFactory = _ => CreateNamedConnection(reportedSerial, "Whole observation");
-        var staged = StageDualDevice(factory, info: null, agreedSerial: 111);
-        try
-        {
-            await FinalizeStagedAsync(find, staged, TestContext.Current.CancellationToken);
-
-            Assert.Equal("Whole observation", staged.DeviceName);
-            Assert.Equal(reportedSerial, staged.CachedDeviceInfo?.SerialNumber); // The group serial is not copied in.
-            Assert.Equal((null, null), staged.PendingDiscoveryEvidence);
-            Assert.Equal(1, factory.ConnectCalls(ReaderA));
-            Assert.Equal(0, factory.ConnectCalls(OtpA));
-        }
-        finally
-        {
-            find.RetireReadScope();
-        }
-    }
-
     [Fact]
     public async Task FindAllAsync_CompleteReadWithOnlyFirmware_SetsBasicNameWithoutReadingAgain()
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         var (find, factory, pcsc, hid) = CreateTwoDualKeyRig();
-        SetVisibleDualKeys(pcsc, hid, includeSecond: false);
-        factory.ConnectionFactory = _ => CreateNamedConnection(null, null, minimal: true);
+        pcsc.Devices = [new FakePcscDevice(ReaderA)];
+        hid.Devices = [new FakeHidInterface(0x0405, HidInterfaceType.Otp, OtpA)];
+        factory.ConnectionFactory = _ => CreateFirmwareOnlyConnection();
         try
         {
             var device = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
-            Assert.Equal("YubiKey 5", device.DeviceName);
+            Assert.Equal("YubiKey 5", device.Name);
             Assert.Null(device.SerialNumber);
             Assert.NotNull(device.CachedDeviceInfo);
             Assert.Equal(1, factory.ConnectCalls(ReaderA));
             Assert.Equal(0, factory.ConnectCalls(OtpA));
-            Assert.Equal((null, null), Assert.IsType<YubiKeyDevice>(device).PendingDiscoveryEvidence);
         }
         finally
         {
@@ -300,53 +120,9 @@ public class FindYubiKeysFaultInjectionTests
         }
     }
 
-    private static void SetVisibleDualKeys(MutableFindPcscDevices pcsc, MutableFindHidInterfaces hid, bool includeSecond)
+    private static FakeSmartCardConnection CreateFirmwareOnlyConnection()
     {
-        pcsc.Devices = includeSecond ? [new FakePcscDevice(ReaderA), new FakePcscDevice(ReaderB)] : [new FakePcscDevice(ReaderA)];
-        hid.Devices = includeSecond
-            ? [new FakeHidInterface(0x0405, HidInterfaceType.Otp, OtpA), new FakeHidInterface(0x0405, HidInterfaceType.Otp, OtpB)]
-            : [new FakeHidInterface(0x0405, HidInterfaceType.Otp, OtpA)];
-    }
-
-    private static bool HasReader(IYubiKey device, string reader) =>
-        Assert.IsType<YubiKeyDevice>(device).InterfaceIds.Any(id => id.EndsWith(reader, StringComparison.Ordinal));
-
-    private static YubiKeyDevice StageDualDevice(ScriptedIdentityFactory factory, DeviceInfo? info, int? agreedSerial) =>
-        Assert.Single(CompositeDeviceMerger.Merge([
-            new(factory.Create(new FakePcscDevice(ReaderA)), ConnectionType.SmartCard, true, 0x0405, agreedSerial, info),
-            new(factory.Create(new FakeHidInterface(0x0405, HidInterfaceType.Otp, OtpA)), ConnectionType.HidOtp, true, 0x0405, agreedSerial, null)
-        ]));
-
-    private static Task FinalizeStagedAsync(FindYubiKeys finder, YubiKeyDevice device, CancellationToken cancellationToken)
-    {
-        // Call the private finalizer through reflection so the test can supply staged evidence without a
-        // production test hook.
-        var evidenceField = typeof(FindYubiKeys).GetField("_evidence", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(evidenceField);
-        var finalizer = typeof(FindYubiKeys).GetMethod("FinalizeMetadataAsync", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(finalizer);
-        return Assert.IsAssignableFrom<Task>(finalizer.Invoke(finder, [evidenceField.GetValue(finder), device, cancellationToken]));
-    }
-
-    private static FakeSmartCardConnection CreateNamedConnection(int? serial, string? name, bool nfc = false, bool minimal = false)
-    {
-        var fields = new List<Tlv> { new(0x05, [5, 7, 0]) };
-        if (!minimal)
-        {
-            fields.Add(new Tlv(0x04, [1]));
-            fields.Add(new Tlv(0x01, [0x02, 0x11]));
-        }
-        if (serial is { } number)
-        {
-            Span<byte> bytes = stackalloc byte[4];
-            BinaryPrimitives.WriteInt32BigEndian(bytes, number);
-            fields.Add(new Tlv(0x02, bytes));
-        }
-        if (name is not null)
-            fields.Add(new Tlv(0x1B, System.Text.Encoding.UTF8.GetBytes(name)));
-        if (nfc)
-            fields.Add(new Tlv(0x0D, [1]));
-        var encoded = TlvHelper.EncodeAndDisposeList([.. fields]);
+        var encoded = TlvHelper.EncodeAndDisposeList(new Tlv(0x05, [5, 7, 0]));
         var connection = new FakeSmartCardConnection();
         connection.EnqueueResponse(new byte[] { 0x90, 0x00 });
         byte[] response = [(byte)encoded.Length, .. encoded.Span, 0x90, 0x00];
@@ -370,7 +146,7 @@ public class FindYubiKeysFaultInjectionTests
         {
             Assert.Null(device.SerialNumber);
             Assert.Null(device.CachedDeviceInfo);
-            Assert.Null(device.DeviceName);
+            Assert.Null(device.Name);
         });
         Assert.Equal(12, factory.TotalConnectCalls);
         Assert.All(factory.PagedConnections, AssertAllPagesRequested);
@@ -381,8 +157,8 @@ public class FindYubiKeysFaultInjectionTests
         var recovered = await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, recovered.Count);
-        Assert.Contains(recovered, device => device.SerialNumber == 333 && device.CachedDeviceInfo?.ReportedName == "Paged Key");
-        Assert.Contains(recovered, device => device.SerialNumber == 444 && device.CachedDeviceInfo?.ReportedName == "Paged Key");
+        Assert.Contains(recovered, device => device.SerialNumber == 333 && device.CachedDeviceInfo?.Name == "Paged Key");
+        Assert.Contains(recovered, device => device.SerialNumber == 444 && device.CachedDeviceInfo?.Name == "Paged Key");
         Assert.All(interfaces, name => Assert.Equal(4, factory.ConnectCalls(name)));
         ((IMonitoredDiscovery)find).Retire();
     }
@@ -402,7 +178,7 @@ public class FindYubiKeysFaultInjectionTests
 
         Assert.Null(failed.SerialNumber);
         Assert.Null(failed.CachedDeviceInfo);
-        Assert.Null(failed.DeviceName);
+        Assert.Null(failed.Name);
         Assert.Equal(1, factory.ConnectCalls(path));
         Assert.All(factory.PagedConnections, AssertAllPagesRequested);
         factory.PageReads(path, serial: 222, failFinalPage: false);
@@ -410,8 +186,8 @@ public class FindYubiKeysFaultInjectionTests
         var recovered = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
 
         Assert.Equal(222, recovered.SerialNumber);
-        Assert.Equal("Paged Key", recovered.CachedDeviceInfo?.ReportedName);
-        Assert.Equal("Paged Key", recovered.DeviceName);
+        Assert.Equal("Paged Key", recovered.CachedDeviceInfo?.Name);
+        Assert.Equal("Paged Key", recovered.Name);
         Assert.Equal(2, factory.ConnectCalls(path));
         ((IMonitoredDiscovery)find).Retire();
     }
@@ -438,8 +214,8 @@ public class FindYubiKeysFaultInjectionTests
 
         Assert.Equal(Triple, device.AvailableConnections);
         Assert.Equal(failFirst ? 222 : 111, device.SerialNumber);
-        Assert.Equal("Paged Key", device.CachedDeviceInfo?.ReportedName);
-        Assert.Equal("Paged Key", device.DeviceName);
+        Assert.Equal("Paged Key", device.CachedDeviceInfo?.Name);
+        Assert.Equal("Paged Key", device.Name);
         Assert.Equal(1, factory.ConnectCalls(TripleReaderA));
         Assert.Equal(failFirst ? 1 : 0, factory.ConnectCalls(TripleOtpA));
         Assert.Equal(0, factory.ConnectCalls(TripleFidoA));
@@ -480,7 +256,7 @@ public class FindYubiKeysFaultInjectionTests
                 var device = Assert.Single(await scan.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
                 Assert.Null(device.SerialNumber);
                 Assert.Null(device.CachedDeviceInfo);
-                Assert.Null(device.DeviceName);
+                Assert.Null(device.Name);
             }
 
             Assert.False(held.Disposed.Task.IsCompleted);
@@ -499,7 +275,7 @@ public class FindYubiKeysFaultInjectionTests
             factory.PageReads(path, serial: 222, failFinalPage: false);
             var recovered = Assert.Single(await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
             Assert.Equal(222, recovered.SerialNumber);
-            Assert.Equal("Paged Key", recovered.CachedDeviceInfo?.ReportedName);
+            Assert.Equal("Paged Key", recovered.CachedDeviceInfo?.Name);
             Assert.Equal(2, factory.ConnectCalls(path));
         }
         finally

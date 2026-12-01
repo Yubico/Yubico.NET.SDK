@@ -204,7 +204,7 @@ public sealed class DeviceSelector
     private async Task<DeviceSelection> GetSelectionAsync(Candidate candidate, CancellationToken cancellationToken)
     {
         await EnsureInfoAsync(candidate, cancellationToken);
-        var name = candidate.Device.DeviceName ?? candidate.Info?.DeviceName;
+        var name = candidate.Device.Name ?? candidate.Info?.Name;
         return new DeviceSelection(candidate.Device, candidate.SerialNumber,
             candidate.Info?.FormFactor ?? FormFactor.Unknown,
             candidate.Info?.FirmwareVersion.ToString() ?? "Unknown", candidate.Device.AvailableConnections)

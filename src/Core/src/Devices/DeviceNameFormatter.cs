@@ -21,8 +21,8 @@ internal static class DeviceNameFormatter
 {
     internal static string? Format(DeviceInfo info)
     {
-        if (!string.IsNullOrEmpty(info.ReportedName))
-            return info.ReportedName;
+        if (!string.IsNullOrEmpty(info.Name))
+            return info.Name;
 
         var firmware = GetNamingFirmwareVersion(info);
         if (firmware is null)
@@ -44,7 +44,7 @@ internal static class DeviceNameFormatter
             : "YubiKey 5";
     }
 
-    internal static FirmwareVersion? GetNamingFirmwareVersion(DeviceInfo info) =>
+    private static FirmwareVersion? GetNamingFirmwareVersion(DeviceInfo info) =>
         info.VersionQualifier is { Type: VersionQualifierType.Alpha or VersionQualifierType.Beta } qualifier
             ? qualifier.FirmwareVersion
             : info.NamingBaseFirmwareVersion ?? info.FirmwareVersion;

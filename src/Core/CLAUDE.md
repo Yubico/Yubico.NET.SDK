@@ -660,39 +660,27 @@ and identity contract remain unchanged, even if a newer metadata snapshot omits 
 coverage is in `YubiKeyDeviceTests` (no connection on access, snapshot replacement, default implementations,
 serial independence) and `SnapshotDiffTests` (retention and replacement isolation).
 
-`IYubiKey.DeviceName` lives in the same `DeviceInfoSnapshot` as the metadata; do not add a second cache.
-Its default interface member returns null, even for custom devices that expose `CachedDeviceInfo`.
-The `YubiKeyDevice.DeviceInfo` setter calculates `metadata.DeviceName` before taking its per-device writer
-`Lock`, then publishes `(metadata, previous.EstablishedName ?? candidate)` through the volatile reference, so
-every replacement and concurrent writer keeps the first non-null name. Getters perform no I/O. Replay and
-removal events carry the retained object, so they show its current name. The serial latch takes only the
-assigned metadata's own serial.
+`IYubiKey.Name` is a default interface member that calls `DeviceNameFormatter.Format(CachedDeviceInfo)` on
+every read, and `YubiKeyDevice.Name` does the same from `DeviceInfo` (internal callers holding the concrete type
+cannot see the default member). There is no name cache or latch: the name follows the current snapshot and can
+change on `DeviceUpdated`. Getters perform no I/O. `DeviceInfo.Name` holds only the tag 0x1B text; the
+formatter returns it when nonempty. There is no public calculated-name helper; keep `DeviceNameFormatter`
+internal. Discovery assigns metadata only from a Management read that returned every announced page.
 
-Discovery assigns metadata only from a Management read that returned every announced page, over any
-supported transport. A read that fails partway assigns nothing and seeds no identity or metadata cache.
-`CompositeDeviceMerger` checks every nonzero descriptor and metadata serial in a group and falls back to
-standalone devices when they disagree. Merged objects carry `PendingDiscoveryEvidence = (Info, AgreedSerial)`
-with null published metadata. `FindYubiKeys.FinalizeMetadataAsync` clears that staging, checks the cached
-metadata's serial before the descriptor and consumed-budget exits, then uses the first descriptor result,
-else the cache, else the bounded first-success read. A serial conflict evicts the metadata cache entry and
-assigns nothing. The first successful assignment sets the name, even when optional fields are missing;
-successful reads are never compared, ranked or merged. Known limitation: an agreed serial from metadata that
-was not assigned is not handed to the serial latch or `SnapshotDiff`; serial-less assigned metadata can leave
-an incumbent retained despite a different serial on another interface.
-
-`DeviceNameFormatter` is a pure port of the Rust yubikit crate's parser corrections, fixups and `get_name`,
-without the preview designation. Naming firmware: the reported tag 0x05 version (the default version only when
-absent), replaced by the qualifier's version only for Alpha/Beta; unknown qualifier types name as Final. Compare
+`DeviceNameFormatter` matches the Rust yubikit crate's parser corrections, fixups and `get_name`, without the
+preview designation. Naming firmware: the reported tag 0x05 version (the default version only when absent),
+replaced by the qualifier's version only for Alpha/Beta; unknown qualifier types name as Final. Compare
 versions numerically, not with the optimistic major-zero feature checks. The 4.2.4 USB correction uses the
 reported version, before the qualifier; FIPS/SKY/NFC fixups use the resolved naming version. Naming uses the
 low 16 USB capability bits, including unnamed bits, and the presence of the NFC-supported tag (present with zero
 counts). Corrections stay local to naming; never rewrite reported flags, masks or feature gates. Without
 reported text, non-SKY 5.0.x is `YubiKey 5`. Names for pre-5.0 firmware do not change the 5.0 firmware floor.
-Equality and hashing include ordinal `ReportedName`, effective NFC presence, and the base and resolved naming
-firmware by value, so equal values have equal names.
-Tests: `DeviceNameTests`, `CompositeDeviceMergerTests`, `FindYubiKeysFaultInjectionTests`, `YubiKeyDeviceTests`,
-`DeviceChangeFeedTests`, `SnapshotDiffTests`, and Management's
-`ScopedDiscoveryReadOnlyTests.FindAllAsync_DeviceName_MatchesMetadataNameAndStaysSameAcrossLiveReads` case.
+Equality and hashing include ordinal `Name`, `HasNfcSupportedTransport`, and
+`NamingBaseFirmwareVersion ?? FirmwareVersion`; with `VersionQualifier` and the other compared fields, equal
+values give equal names, so a change that affects only the name still emits `DeviceUpdated`.
+Tests: `DeviceNameTests`, `DeviceInfoTests`, `YubiKeyDeviceTests`, `SnapshotDiffTests`, the PublicApi
+`DeviceInfoNamingContractTests`, and Management's
+`ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo` case.
 
 Snapshot replacement preserves previously returned scalar fields, but `ChallengeResponseTimeout` currently
 aliases an input TLV's memory. Read-only access is not independent ownership or post-clear stability.

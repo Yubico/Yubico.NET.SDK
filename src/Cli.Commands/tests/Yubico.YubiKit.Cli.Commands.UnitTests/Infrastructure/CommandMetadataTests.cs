@@ -323,7 +323,7 @@ public sealed class CommandMetadataTests
         device, 222, FormFactor.UsbAKeychain, "5.8.0", device.AvailableConnections)
     {
         DeviceName = CapturedName,
-        Info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 8, 0)) with { PartNumber = "cached-part", ReportedName = "Different observation" }
+        Info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 8, 0)) with { PartNumber = "cached-part", Name = "Different observation" }
     };
 
     private sealed class ProbeCommand : YkCommandBase<GlobalSettings>

@@ -26,7 +26,7 @@ public class DeviceInfoReaderTests
 
         var info = await ProtocolDeviceInfo.ReadAsync(connection, TestContext.Current.CancellationToken);
 
-        Assert.Equal(usbC ? "YubiKey 5C NFC" : "YubiKey 5A", info.DeviceName);
+        Assert.Equal(usbC ? "YubiKey 5C NFC" : "YubiKey 5A", DeviceNameFormatter.Format(info));
         Assert.Equal(new FirmwareVersion(5, unknownQualifier ? 2 : 7, unknownQualifier ? 2 : 0), info.FirmwareVersion);
     }
 
@@ -47,8 +47,8 @@ public class DeviceInfoReaderTests
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
         Assert.Equal([0, 1, 2, 3], script.RequestedPages);
-        Assert.Equal("Beta YubiKey PQC C NFC", info.ReportedName);
-        Assert.Equal("Beta YubiKey PQC C NFC", info.DeviceName);
+        Assert.Equal("Beta YubiKey PQC C NFC", info.Name);
+        Assert.Equal("Beta YubiKey PQC C NFC", DeviceNameFormatter.Format(info));
         Assert.Equal(new FirmwareVersion(6, 0, 0), info.FirmwareVersion);
         Assert.Equal(VersionQualifierType.Beta, info.VersionQualifier.Type);
         Assert.Equal(42, info.VersionQualifier.Iteration);

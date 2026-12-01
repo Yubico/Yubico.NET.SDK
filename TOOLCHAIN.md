@@ -247,6 +247,11 @@ Current checks:
 - fenced code blocks are balanced
 - local markdown links outside fenced code examples resolve to existing files or directories
 - stale FIDO2 user-presence trait examples that do not use `Category=RequiresUserPresence` are rejected
+- human-facing docs (`README.md`, `PACKAGE_README.md` and `docs/usage/**`) do not reference the agent instruction files `CLAUDE.md` or `AGENTS.md`
+- package readmes (`src/<Module>/PACKAGE_README.md` and the root `PACKAGE_README.md`) use absolute https links, and every repository link names the `YubiKitDocsBranch` branch from `Directory.Build.props`
+- package-facing docs (root `README.md` and `PACKAGE_README.md`, `src/<Module>/README.md`, `src/<Module>/PACKAGE_README.md` and `docs/usage/**`), outside fenced code blocks, have no links into internal `docs/research/` material and no GitHub links pinned to a commit SHA (`blob`, `tree`, `commit` and `raw.githubusercontent.com`). A pinned link freezes a package reader on a revision that no longer matches the package and carries review provenance that belongs in the PR or commit; branch and tag links still pass. See `docs/WRITING-STYLE.md`
+- the same package-facing docs contain no bare 40-hex commit SHAs, `YESDK-` ticket keys, local machine paths (`/tmp/`, `/home/`, `/Users/`, `C:\Users\`) or source-line citations of other-language files (`piv.py:1111`, `PivSession.java#L42`). Inline code spans are checked like prose
+- `//` and `///` comments in shipping code (`src/<Module>/src/**/*.cs`, excluding `bin/`, `obj/` and generated files) contain no commit-pinned GitHub links, `YESDK-` ticket keys, local machine paths or other-language source-line citations. Bare 40-hex strings are allowed there because they can be SHA-1 test vectors; `/* */` comments are not checked
 
 Snippet compilation is not part of this target. README examples are treated as documentation samples whose local links and fences must stay valid; compile-time snippet validation needs a separate approved phase.
 

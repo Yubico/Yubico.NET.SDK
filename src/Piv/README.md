@@ -500,16 +500,12 @@ Shared Core support for secp256k1 or Brainpool does not add PIV generation, impo
 - `EnsureSupports` is protected session implementation machinery, no longer a public interface member.
   Derived sessions retain it; consumers should call operations directly or use `IsSupported` for UI hints.
 
-The support matrix follows the reviewed [Android PIV source](https://github.com/Yubico/yubikit-android/blob/76b89d35142d9a4937b6b72e5c840e057a280620/piv/src/main/java/com/yubico/yubikit/piv/PivSession.java).
-The reviewed [Python implementation](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py)
-agrees on P-384/policies (4.0), cached touch/attestation (4.3), metadata (5.3), AES (5.4), and
-move/delete/Curve25519/large RSA (5.7). The SDK retains the Android-aligned serial boundary (5.0.0 versus
-Python's 5.0.3), but adopts the conservative generation interval `[4.2.0, 4.3.5)` used by
-[Python PIV](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L619-L622)
-and [Python OpenPGP](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/openpgp.py#L1535-L1537).
-[YSA-2017-01](https://www.yubico.com/support/security-advisories/ysa-2017-01/) identifies 4.2.6–4.3.4;
-the earlier SDK cutoff is a precaution, not confirmation that 4.2.0–4.2.5 are affected. Major-zero development
-firmware retains Core's permissive compatibility handling.
+Feature availability by firmware: P-384 and PIN/touch policies from 4.0; cached touch and attestation from
+4.3; serial numbers from 5.0.0; slot metadata from 5.3; AES management keys from 5.4; move/delete, Curve25519
+and RSA-3072/4096 from 5.7. On-card RSA generation is refused on firmware from 4.2.0 up to, but not including,
+4.3.5: [YSA-2017-01](https://www.yubico.com/support/security-advisories/ysa-2017-01/) identifies 4.2.6–4.3.4,
+and the wider interval is a precaution, not confirmation that 4.2.0–4.2.5 are affected. Major-zero development
+firmware keeps Core's permissive compatibility handling.
 
 ## Security notes
 

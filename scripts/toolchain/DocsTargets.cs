@@ -14,10 +14,13 @@ static class DocsTargets
             var failures = ValidateActiveDocumentation(ctx, ctx.ActiveDocumentationFiles);
             failures.AddRange(ValidatePackageReadmes(ctx, ctx.PackableProjects));
 
+            failures.AddRange(ValidateShippingSourceComments(ctx, ctx.ShippingSourceFiles));
+
             Gates.FailIfAny(failures, "Documentation validation");
 
             PrintInfo($"Validated {ctx.ActiveDocumentationFiles.Length} active documentation file(s)");
             PrintInfo($"Validated {ctx.PackableProjects.Length} package readme(s)");
+            PrintInfo($"Validated comments in {ctx.ShippingSourceFiles.Length} shipping source file(s)");
         });
 
         TargetRegistry.Define("docs-inventory", "Generate the report-only active documentation inventory (requires Bash)", () =>
@@ -55,6 +58,9 @@ static class DocsTargets
             ValidateKnownStaleDocPatterns(relativePath, lines, failures);
             ValidateNoAgentDocReferences(relativePath, lines, failures);
             ValidateLocalMarkdownLinks(relativePath, fullPath, lines, failures);
+
+            if (IsPackageFacingDoc(relativePath))
+                ValidateNoInternalProvenance(ctx, relativePath, fullPath, lines, failures);
         }
 
         return failures;
@@ -102,6 +108,10 @@ static class DocsTargets
                 failures.Add($"{relativePath}: alpha banner is missing or altered; it must match ValidatePackageReadmes in scripts/toolchain/DocsTargets.cs verbatim");
 
             ValidatePackageReadmeLinks(relativePath, text, docsBranch, failures);
+
+            // Module package readmes are outside the active set, so they get the provenance check here.
+            // The root PACKAGE_README.md is in the active set and is checked there.
+            ValidateNoInternalProvenance(ctx, relativePath, readmePath, text.Split('\n'), failures);
         }
 
         // The root readme is packed by any packable project that has no module readme of its own
@@ -262,6 +272,135 @@ static class DocsTargets
             if (Regex.IsMatch(lines[i], @"\b(CLAUDE|AGENTS)\.md\b"))
                 failures.Add($"{relativePath}:{i + 1}: human-facing docs must not reference agent instruction files; link docs/DEV-GUIDE.md instead");
         }
+    }
+
+    // Package-facing docs: the files a package consumer reads, on nuget.org or next to the code.
+    static bool IsPackageFacingDoc(string relativePath)
+    {
+        var normalized = relativePath.Replace('\\', '/');
+        if (normalized is ("README.md" or "PACKAGE_README.md") ||
+            normalized.StartsWith("docs/usage/", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // src/<Module>/README.md only; test, example and nested readmes are contributor material.
+        var parts = normalized.Split('/');
+        return parts.Length == 3 && parts[0] == "src" && parts[2] is ("README.md" or "PACKAGE_README.md");
+    }
+
+    // Mechanical provenance backstop for docs/WRITING-STYLE.md: internal research, pinned commits,
+    // ticket keys, machine paths and other-SDK line citations belong in PRs and commits, not in docs.
+    // Only fenced code blocks are skipped. Inline code spans are checked like prose: a ticket key or
+    // a commit SHA in backticks is still provenance.
+    static void ValidateNoInternalProvenance(
+        ToolchainContext ctx,
+        string relativePath,
+        string fullPath,
+        string[] lines,
+        List<string> failures)
+    {
+        const string where = "package docs";
+
+        var inCodeFence = false;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (IsCodeFenceLine(lines[i]))
+            {
+                inCodeFence = !inCodeFence;
+                continue;
+            }
+
+            if (inCodeFence)
+                continue;
+
+            var targets = Regex.Matches(lines[i], @"\]\(([^)\s]+)")
+                .Concat(Regex.Matches(lines[i], @"^\s*\[[^\]]+\]:\s*(\S+)"))
+                .Concat(Regex.Matches(lines[i], @"<((?:https?|ftp)://[^>\s]+)>"))
+                .Concat(Regex.Matches(lines[i], @"(https?://[^\s)<>\]]+)"))
+                .Select(match => match.Groups[1].Value)
+                .Distinct(StringComparer.Ordinal);
+
+            foreach (var target in targets)
+            {
+                if (LinksIntoResearch(ctx.RepoRoot, fullPath, target))
+                    failures.Add($"{relativePath}:{i + 1}: link '{target}' points into internal docs/research/ material; state the fact a caller needs in the doc itself; see docs/WRITING-STYLE.md");
+            }
+
+            // A bare full SHA in prose. Markdown only: in C# comments 40 hex digits can be a SHA-1 test vector.
+            // The lookbehind leaves SHAs inside URL paths to the pinned-link check.
+            foreach (Match match in Regex.Matches(lines[i], @"(?<![0-9A-Za-z/])[0-9a-fA-F]{40}(?![0-9A-Za-z])"))
+                failures.Add($"{relativePath}:{i + 1}: commit SHA '{match.Value}' belongs in the PR or commit, not in {where}; see docs/WRITING-STYLE.md");
+
+            ValidateNoProvenanceText(relativePath, i + 1, lines[i], where, failures);
+        }
+    }
+
+    static bool LinksIntoResearch(string repoRoot, string fullPath, string target)
+    {
+        if (Regex.IsMatch(target, @"^[a-zA-Z][a-zA-Z0-9+.-]*:"))
+            return target.Contains("/docs/research/", StringComparison.OrdinalIgnoreCase);
+
+        if (target.StartsWith('#'))
+            return false;
+
+        var pathOnly = Uri.UnescapeDataString(target.Split('#', 2)[0]);
+        var containingDirectory = Path.GetDirectoryName(fullPath) ?? repoRoot;
+        var resolved = ProjectDiscovery.RepoRelative(repoRoot, Path.GetFullPath(Path.Combine(containingDirectory, pathOnly)));
+        return resolved.Equals("docs/research", StringComparison.OrdinalIgnoreCase) ||
+               resolved.StartsWith("docs/research/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Shared by package-facing docs and shipping code comments. SHA-256, CTAP 2.1 and hex
+    // constants do not match; naming ykman or yubikey-manager is an allowed interoperability statement.
+    static void ValidateNoProvenanceText(string relativePath, int lineNumber, string text, string where, List<string> failures)
+    {
+        // GitHub blob/tree/commit links and raw.githubusercontent.com links whose ref is a commit SHA.
+        // Branch and tag refs (yubikit, develop, v1.2.3) are not all-hex and pass.
+        foreach (Match match in Regex.Matches(
+                     text,
+                     @"https?://(?:github\.com/[^/\s]+/[^/\s]+/(?:blob|tree|commits?)|raw\.githubusercontent\.com/[^/\s]+/[^/\s]+)/[0-9a-fA-F]{7,40}(?![\w-])[^\s)<>\]""']*"))
+            failures.Add($"{relativePath}:{lineNumber}: GitHub link '{match.Value}' is pinned to a commit; link a branch or tag, and keep the commit in the PR or commit message; see docs/WRITING-STYLE.md");
+
+        foreach (Match match in Regex.Matches(text, @"\bYESDK-\d+\b"))
+            failures.Add($"{relativePath}:{lineNumber}: ticket key '{match.Value}' belongs in the PR or commit, not in {where}; see docs/WRITING-STYLE.md");
+
+        foreach (Match match in Regex.Matches(text, @"(?<![\w.~/-])/(?:tmp|home|Users)/|\b[A-Za-z]:\\(?i:users)\\"))
+            failures.Add($"{relativePath}:{lineNumber}: local machine path '{match.Value}' must not appear in {where}; use a repository-relative path or a placeholder; see docs/WRITING-STYLE.md");
+
+        foreach (Match match in Regex.Matches(text, @"\b[\w-]+\.(?:rs|py|java|kt|swift)(?::\d+|#L\d+)"))
+            failures.Add($"{relativePath}:{lineNumber}: source-line citation '{match.Value}' belongs in the PR or commit, not in {where}; state the behavior instead; see docs/WRITING-STYLE.md");
+    }
+
+    static List<string> ValidateShippingSourceComments(ToolchainContext ctx, string[] sourceFiles)
+    {
+        var failures = new List<string>();
+
+        foreach (var relativePath in sourceFiles)
+        {
+            var lines = File.ReadAllLines(Path.Combine(ctx.RepoRoot, relativePath));
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var comment = LineComment(lines[i]);
+                if (comment is not null)
+                    ValidateNoProvenanceText(relativePath, i + 1, comment, "shipping code comments", failures);
+            }
+        }
+
+        return failures;
+    }
+
+    // The // or /// comment on a line, whole-line or trailing. "://" in a URL is not a comment start.
+    static string? LineComment(string line)
+    {
+        var index = 0;
+        while ((index = line.IndexOf("//", index, StringComparison.Ordinal)) >= 0)
+        {
+            if (index == 0 || line[index - 1] != ':')
+                return line[index..];
+
+            index += 2;
+        }
+
+        return null;
     }
 
     static void ValidateLocalMarkdownLinks(

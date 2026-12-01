@@ -73,6 +73,25 @@ static class ProjectDiscovery
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)];
     }
 
+    /// <summary>src/&lt;Module&gt;/src/**/*.cs: code that ships. Tests, examples, build output and generated files are excluded.</summary>
+    public static string[] DiscoverShippingSourceFiles(string repoRoot)
+    {
+        var srcRoot = Path.Combine(repoRoot, "src");
+        if (!Directory.Exists(srcRoot))
+            return [];
+
+        return [.. Directory.GetDirectories(srcRoot)
+            .Select(moduleDirectory => Path.Combine(moduleDirectory, "src"))
+            .Where(Directory.Exists)
+            .SelectMany(sourceDirectory => Directory.GetFiles(sourceDirectory, "*.cs", SearchOption.AllDirectories))
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") &&
+                           !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") &&
+                           !path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) &&
+                           !path.EndsWith(".Designer.cs", StringComparison.OrdinalIgnoreCase))
+            .Select(path => RepoRelative(repoRoot, path))
+            .OrderBy(path => path, StringComparer.Ordinal)];
+    }
+
     static string[] GetMarkdownFilesUnder(string repoRoot, params string[] pathParts)
     {
         var path = Path.Combine([repoRoot, .. pathParts]);

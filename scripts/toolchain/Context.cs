@@ -27,6 +27,7 @@ sealed class ToolchainContext
     public required string[] UnitTestProjects { get; init; }
     public required string[] IntegrationTestProjects { get; init; }
     public required string[] ActiveDocumentationFiles { get; init; }
+    public required string[] ShippingSourceFiles { get; init; }
 
     /// <summary>Unit test projects, plus integration test projects when --integration is set.</summary>
     public required TestProject[] TestProjects { get; init; }
@@ -75,6 +76,7 @@ sealed class ToolchainContext
             UnitTestProjects = unitTestProjects,
             IntegrationTestProjects = integrationTestProjects,
             ActiveDocumentationFiles = ProjectDiscovery.DiscoverActiveDocumentationFiles(repoRoot),
+            ShippingSourceFiles = ProjectDiscovery.DiscoverShippingSourceFiles(repoRoot),
             TestProjects = ProjectDiscovery.ToTestProjects(repoRoot, testProjects),
         };
     }

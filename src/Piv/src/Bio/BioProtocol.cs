@@ -68,7 +68,8 @@ internal static class BioProtocol
 
     private static BioMetadata ParseBioMetadata(ReadOnlyMemory<byte> data, bool forReset)
     {
-        // Python YubiKit 4ca60f7 piv.py:1111-1133: retries are required; the two flags are optional.
+        // Retries is required. The configured and temporary-PIN flags are optional and read as 0 (false)
+        // when absent, so metadata that omits them still parses.
         using var tlvs = TlvHelper.DecodeList(data);
         var fields = new Dictionary<int, ReadOnlyMemory<byte>>();
         foreach (var tlv in tlvs)

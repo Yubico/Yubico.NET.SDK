@@ -471,10 +471,8 @@ var serviceOptions = new WebAuthnClientOptions
 For browser-compatible use, the application must implement RP syntax validity and browser RP/origin
 binding rules, including public-suffix handling, through its validator. Other native binding models are permitted by
 [WebAuthn Level 3, RP ID](https://www.w3.org/TR/webauthn-3/#rp-id), whose syntax requirement remains
-domain strings or URIs. The delegation also follows python-fido2's
-[`ClientDataCollector` / `DefaultClientDataCollector`](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/client/__init__.py):
-client-data collection delegates RP validation to application-supplied logic. This SDK does not
-implement a policy framework or fetch a Public Suffix List or related-origin resources.
+domain strings or URIs. Client-data collection delegates RP validation to application-supplied logic.
+This SDK does not implement a policy framework or fetch a Public Suffix List or related-origin resources.
 
 **Origin representation limit:** `WebAuthnOrigin` remains a serialized `https://host[:port]` origin,
 or `http` for `localhost` / `*.localhost`, stripping path/query/fragment. Arbitrary native-app,
@@ -524,7 +522,7 @@ does not change the origin in client data or make an assertion acceptable to the
 
 ## Migration from earlier v2 development builds
 
-This is a breaking authorization-policy change (YESDK-1623, audit 15); there was no shipped v1
+This is a breaking authorization-policy change; there was no shipped v1
 WebAuthn package. `PublicSuffixChecker`, `WebAuthnClientOptions.EnterpriseRpIds`, and
 `WebAuthnOrigin.IsRpIdValid` were removed, not deprecated. Replace them with one required callback:
 

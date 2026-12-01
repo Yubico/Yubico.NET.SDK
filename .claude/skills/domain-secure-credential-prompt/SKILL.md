@@ -123,17 +123,22 @@ internal sealed class DialogCredentialPrompt(
             return null; // The user declined.
         }
 
-        byte[] encoded = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetMaxByteCount(entered.Length));
+        byte[]? encoded = null;
         try
         {
+            encoded = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetMaxByteCount(entered.Length));
             int length = Encoding.UTF8.GetBytes(entered, encoded);
             cancellationToken.ThrowIfCancellationRequested();
             return DisposableArrayPoolBuffer.CreateFromSpan(encoded.AsSpan(0, length));
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(encoded);
-            ArrayPool<byte>.Shared.Return(encoded);
+            if (encoded is not null)
+            {
+                CryptographicOperations.ZeroMemory(encoded);
+                ArrayPool<byte>.Shared.Return(encoded);
+            }
+
             Array.Clear(entered);
         }
     }

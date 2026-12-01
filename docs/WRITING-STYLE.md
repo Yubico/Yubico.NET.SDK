@@ -76,6 +76,7 @@ Each kind of content has one home. Other places link to it, or summarize it whil
 | Changes between alpha or preview builds | Commits and PRs | Every active doc |
 | Release status (alpha, pre-release), which describes the current state | The status note in each README and the alpha banner in each package page | |
 | Internal mechanics, invariants, known limitations, and protocol gotchas | The module `CLAUDE.md`, or a code comment; see [Code comments](#code-comments) | READMEs, XML documentation on public members |
+| Behavior on firmware below 5.0 (its feature gates, NEO or YubiKey 4 specifics) | The module `CLAUDE.md`, or a code comment where the code still handles it | READMEs, package pages, usage guides, API reference |
 | Maintainer and test guidance, including "maintainer verification" sections | The module `CLAUDE.md` or `src/<Module>/tests/README.md` | Module READMEs, package pages, `docs/usage/` |
 | Evidence and audit records: test transcripts, findings, verification results | The PR, a record in `docs/research/`, or the module `CLAUDE.md` | |
 | Provenance, design history, and reviewer caveats | PR descriptions, commit messages, agent notes, `docs/research/`, `docs/plans/` | |
@@ -139,8 +140,8 @@ Use this order. Omit a section that has nothing useful to say; do not add one fo
 1. **Title and introduction.** The package name, then one paragraph: what the package does, how it relates
    to Core, and which package to use for adjacent tasks. Follow with the one-line pre-release status note
    linking the repository README.
-2. **Requirements.** Runtime, platforms, supported devices and firmware, and transports. Link setup guides
-   rather than repeating them.
+2. **Requirements.** Runtime, platforms, supported devices and firmware (5.0 and later, or the later minimum
+   the application or a feature needs), and transports. Link setup guides rather than repeating them.
 3. **Installation.** The feed and `dotnet add package` commands, and when to install this package directly.
 4. **Getting started.** One complete, runnable example with all `using` directives.
 5. **Common operations.** One `###` subsection per task, titled as the task ("Calculate codes", "Store and

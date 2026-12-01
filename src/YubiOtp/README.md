@@ -10,38 +10,24 @@ challenge-response, and sets the NFC NDEF record. Stored TOTP and HOTP credentia
 ## Requirements
 
 - .NET 10. On Linux, install PC/SC and the udev rules described in [docs/linux-setup.md](../../docs/linux-setup.md).
-- YubiKey firmware 2.0 or later. The session enforces no minimum; operations and status fields are gated:
-
-  | Feature | SDK-enforced minimum firmware |
-  |---------|------------------|
-  | `ConfigState.IsConfigured` | 2.1.0 |
-  | Serial number read | 2.2.0 |
-  | HMAC-SHA1 challenge-response | 2.2.0 |
-  | Yubico OTP challenge-response | 2.2.0 |
-  | HOTP and static-password configurations | 2.2.0 |
-  | Slot update | 2.2.0 |
-  | Slot swap | 2.3.0 |
-  | NDEF configuration | 3.0.0 |
-  | `ConfigState.IsTouchTriggered` | 3.0.0 |
-
+- A YubiKey with firmware 5.0 or later.
 - Transports: SmartCard (USB CCID and NFC) and OTP HID. `CreateYubiOtpSessionAsync` picks the first supported transport
   in the order SmartCard, then OTP HID; `ScpKeyParameters` without an explicit preference forces SmartCard.
 
-These checks do not validate every flag, password length, hardware capability, or command/transport combination.
-For example, the legacy *YubiKey Manual 3.3* documents static-password limits of 16 characters on 2.1 and
-38 on 2.2, and HOTP counter preset support from 2.2; the configuration-type checks do not enforce those distinctions.
-An NFC operation also needs an NFC-capable key and a suitable programmed slot. Session support for SmartCard
-does not establish challenge-response support over every device's USB CCID or NFC interface. The challenge
-examples below explicitly select OTP HID; this is the supported USB recipe, not a claim of transport parity.
+Firmware gates cover command minimums only; the device, not the SDK, enforces most flag, hardware-capability and
+command/transport rules. An NFC operation also needs an NFC-capable key and a suitable programmed slot. Session
+support for SmartCard does not establish challenge-response support over every device's USB CCID or NFC
+interface. The challenge examples below explicitly select OTP HID; this is the supported USB recipe, not a claim
+of transport parity.
 
 Session creation discovers firmware and slot status before constructing its operational backend. SmartCard
 programming-sequence validation starts from the value returned by OTP selection, including when SCP is enabled.
-On OTP HID, Core reads a first report for protocol firmware, performs the NEO refresh when needed, then
-reads a second report for cached status. Applet commands use cached device-info firmware first, then the applet's
-version if no cache is available. SmartCard still selects OTP for required status; with no cache it probes Management
-first and retains the NEO version fallback. A caller override takes precedence. Major-zero and cached prerelease
-firmware bypass command preflight without replacing a known numeric protocol version. Required initialization still
-fails on transport errors or malformed status. `ConfigState` uses raw OTP status, not session command admission.
+On OTP HID, Core reads a first report for protocol firmware, then reads a second report for cached status.
+Applet commands use cached device-info firmware first, then the applet's version if no cache is available.
+SmartCard still selects OTP for required status; with no cache it probes Management first. A caller override
+takes precedence. Major-zero and cached prerelease firmware bypass command preflight without replacing a known
+numeric protocol version. Required initialization still fails on transport errors or malformed status.
+`ConfigState` uses raw OTP status, not session command admission.
 
 ## Installation
 
@@ -80,8 +66,7 @@ IYubiKey device = await YubiKeyManager.FindFirstAsync();
 The session above is closed before another example opens one. Later blocks are alternative task fragments:
 each needs these directives and an `IYubiKey device` obtained the same way, with no other connection open.
 Programming examples require a slot you are authorized to overwrite; they cannot restore its unreadable secrets.
-`state.IsConfigured(Slot.One)` throws below firmware 2.1.0; the one-shot `device.GetConfigStateAsync()`
-extension opens and disposes its own session.
+The one-shot `device.GetConfigStateAsync()` extension opens and disposes its own session.
 
 `GetConfigState()` reads a cached snapshot from session creation or the last successful write, not fresh device
 I/O. Its firmware is the raw OTP-status version and can differ from the session's effective version. Trigger
@@ -138,10 +123,7 @@ finally
 }
 ```
 
-Clearing `AllowUpdate` can prevent later updates. Legacy Manual 3.3 also describes dormant activation as
-one-way within updates: once cleared, setting it again requires replacement. The SDK rejects access-code
-changes on firmware 4.3.2–4.3.5, treating omission and six zero bytes as the same unprotected value.
-Do not treat legacy flag rules as universal 5.x behavior.
+Clearing `AllowUpdate` can prevent later updates.
 
 ### Program a slot for HMAC-SHA1 challenge-response
 
@@ -263,7 +245,9 @@ Verify actual output under the intended host layout and input state.
 
 The string overload is convenient but cannot erase the immutable password string. For deterministic cleanup
 of your source, supply a mutable buffer of **translated scan codes** to the raw overload and clear it yourself.
-The configuration copies either input and clears its own fields on disposal.
+The configuration copies either input and clears its own fields on disposal. A password is at most 38
+characters, one scan code each; `StaticPasswordSlotConfiguration` throws `ArgumentException` for an empty or
+longer password before any device I/O.
 
 ### Swap or erase slot configurations
 
@@ -278,16 +262,16 @@ Both are destructive: `SwapSlotsAsync` exchanges slot 1 and slot 2, and `DeleteS
 ```
 
 These calls assume unprotected slots. Supply `currentAccessCode` for a protected deletion. Swap has no
-access-code parameter; the device enforces permissions (the legacy vendor contract requires both slots
-to allow updates). `ProtectSlot2` is a separate protection flag, not an access code.
+access-code parameter; the device enforces its own permissions. `ProtectSlot2` is a separate protection flag,
+not an access code.
 
 ### Configure NFC output
 
 Call `SetNdefConfigurationAsync` for an existing compatible slot on an NFC-capable key. URI mode chooses
 the longest case-insensitive ordinal prefix in the NFC URI table and allows **53 UTF-8 bytes after that
 prefix**. Text mode allows **51 UTF-8 text bytes**, with a fixed English (`en`) UTF-8 header. These are byte
-limits, not character counts. The 56-byte programming payload is not a complete on-tap NDEF message;
-legacy YubiKey documentation describes a URI prefix followed by a generated OTP.
+limits, not character counts. The 56-byte programming payload holds the URI or text prefix; it is not the
+complete on-tap NDEF message.
 
 Only `NdefType.Uri` and `NdefType.Text` are accepted; the SDK does not validate URI syntax.
 `DisableNdefAsync` sends a separate all-zero disable request. `SetNdefConfigurationAsync` rejects `null`;
@@ -349,13 +333,13 @@ classified OTP HID touch-wait timeout resolves as `TimedOut`; other timeouts are
 - `PutConfigurationAsync`, `UpdateConfigurationAsync`, `SwapSlotsAsync`, `DeleteSlotAsync`, `SetScanMapAsync`, and
   `SetNdefConfigurationAsync` and `DisableNdefAsync` overwrite device state irreversibly. Access codes are exactly 6 bytes.
 - Firmware-gated operations throw `NotSupportedException`; `ConfigState` accessors throw `InvalidOperationException`.
-- Nonzero HOTP `imf` presets require firmware 2.2 or later. Wire encoding is tested; keyboard output
-  and counter synchronization at those presets still require device qualification.
-- `SetScanMapAsync` takes all 45 entries on firmware 3.0.0+. `ResetScanMapAsync` requests the default map.
+- Wire encoding of nonzero HOTP `imf` presets is tested; keyboard output and counter synchronization at those
+  presets still require device qualification.
+- `SetScanMapAsync` takes all 45 entries. `ResetScanMapAsync` requests the default map.
   Both affect keyboard output across slots. Verify output on the intended hardware and host layout.
 - Keyboard pacing flags select 10 ms and 20 ms (30 ms combined). Mode-specific aliases share flag bits;
-  the update mask's pacing bits do not grant permission to change challenge touch/short mode. Legacy
-  delay, fast-trigger, numeric-keypad, and serial-visibility flags have firmware-specific applicability.
+  the update mask's pacing bits do not grant permission to change challenge touch/short mode. Delay,
+  fast-trigger, numeric-keypad and serial-visibility flags have firmware-specific applicability.
   Serial visibility merges across slots: clearing one slot's flag need not hide the device serial globally.
 - SmartCard accepts a sequence increment (including wraparound). A reset to zero from a positive sequence
   is also accepted when status is empty or effective firmware is in [5.0.0, 5.4.3). The 5.4.3 boundary is
@@ -417,7 +401,6 @@ an expert tier, not a relocated typed implementation; see [raw access tiers](../
 - [../../docs/usage/user-interaction.md](../../docs/usage/user-interaction.md) - user-presence notifications.
 - [../../docs/usage/device-discovery.md](../../docs/usage/device-discovery.md) - finding and watching YubiKeys.
 - [Yubico OTP documentation](https://developers.yubico.com/OTP/) - protocol and slot reference.
-- [The YubiKey Manual 3.3 (2014)](https://downloads.yubico.com/support/yubico_YubiKey-Technical-Manual-v3.3_2014.pdf) - legacy device behavior, especially §§5.5–5.7; not universal 5.x rules.
 - [Personalization v1.20.0 manual](https://github.com/Yubico/yubikey-personalization/blob/v1.20.0/ykpersonalize.1.adoc) - tagged vendor flag, IMF and 45-entry scan-map reference.
 - [Manager 5.8.0 YubiOTP implementation](https://github.com/Yubico/yubikey-manager/blob/5.8.0/yubikit/yubiotp.py) - tagged padding, status and access-code-update behavior; not a protocol standard.
 - [Developer guide](../../docs/DEV-GUIDE.md): building, testing, and contributing.

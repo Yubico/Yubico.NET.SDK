@@ -258,6 +258,10 @@ never an invented count of three. PIN-only candidate rejection is specifically `
 do not initiate restoration traffic. Initialization and reset share management-key-type discovery using
 detected firmware, independent of compatibility overrides.
 
+Pre-5.0 gates remain in code: `Features.P384`/`UsagePolicy` (4.0.0), `TouchCached`/`Attestation` (4.3.0),
+`Features.SupportsRsaGeneration` refusing on-card RSA generation on `[4.2.0, 4.3.5)` (ROCA, YSA-2017-01), and
+`EnsureFipsKeyPolicySupported` rejecting RSA1024 and PIN policy `Never` on 4.4.x (YubiKey 4 FIPS).
+
 ## Known Gotchas
 
 1. **Management key first**: key generation/import and some metadata changes require management-key authentication.

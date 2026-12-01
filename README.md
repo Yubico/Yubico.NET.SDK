@@ -16,8 +16,8 @@ This is v2, developed on the `yubikit` branch (and `yubikit-*` branches). v1 liv
 ## Requirements
 
 - .NET 10 on Windows, macOS, or Linux. Linux also needs PC/SC and udev rules ([Linux setup](docs/linux-setup.md)).
-- A YubiKey 4 series, YubiKey 5 series, or Security Key series device. Firmware floors and transports vary
-  by application; each package lists its own.
+- A YubiKey or Security Key with firmware 5.0 or later. Some applications and features need later firmware,
+  and transports vary by application; each package lists its own.
 
 ## Installation
 

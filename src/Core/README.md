@@ -32,7 +32,7 @@ an end-to-end erasure guarantee.
 ## Requirements
 
 - .NET 10 on Windows, macOS, or Linux; Linux also needs PC/SC and udev rules ([Linux setup](../../docs/linux-setup.md)).
-- A YubiKey 4 series, YubiKey 5 series, or Security Key series device.
+- A YubiKey or Security Key with firmware 5.0 or later.
 - SmartCard (USB CCID or NFC), HID FIDO, and HID OTP transports. Which of these a given application uses is
   documented in that application's README.
 

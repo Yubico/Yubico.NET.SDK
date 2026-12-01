@@ -17,7 +17,7 @@ the transport name.
 ## Requirements
 
 - .NET 10. On Linux, install PC/SC and the udev rules described in [linux-setup.md](../../docs/linux-setup.md).
-- YubiKey 5 series, Security Key series, or YubiKey Bio series with firmware 5.0.0 or later. This module adds no
+- A YubiKey or Security Key with firmware 5.0 or later, including the YubiKey Bio series. This module adds no
   firmware gates of its own; [../Ctap2/README.md](../Ctap2/README.md) lists SDK firmware thresholds, not
   a qualified per-model support matrix. Revision/extension advertisement, configured state and permission
   requirements still apply independently of firmware metadata.

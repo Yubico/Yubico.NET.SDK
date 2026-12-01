@@ -12,7 +12,7 @@ are enabled on each transport. Configuration cannot add applications the hardwar
 ## Requirements
 
 - .NET 10. On Linux, install PC/SC and the udev rules described in [linux-setup.md](../../docs/linux-setup.md).
-- Device-information reads support firmware 4.1.0 or later; writing configuration needs 5.0.0 or later.
+- A YubiKey or Security Key with firmware 5.0 or later.
 - Transports: SmartCard (CCID, USB or NFC), HID FIDO, or HID OTP - the only module that runs over all three.
 
 SCP is available only over SmartCard. Supplying `SessionCreationOptions.ScpKeyParameters` with a HID connection
@@ -24,12 +24,10 @@ rejected without sending a reset command.
 
 | Feature | Minimum firmware | Transport |
 |---------|------------------|-----------|
-| Read device information | 4.1.0 | SmartCard, HID FIDO, HID OTP |
 | Write device configuration | 5.0.0 | SmartCard, HID FIDO, HID OTP |
 | Bio Multi-protocol Edition combined reset (`ResetDeviceAsync`) | 5.6.0 SDK gate | SmartCard (CCID) only |
 
-Public reads check the 4.1 firmware minimum before sending a command; the factory's best-effort metadata
-probe does not use this gate. Reads, writes and reset check the effective session firmware;
+Reads, writes and reset check the effective session firmware before sending a command;
 the device extension uses cached device information first, then the applet's firmware read or transport
 version. Unknown and prerelease firmware admit the gates optimistically. SmartCard framing still uses the
 known numeric version (including for prereleases), so a numeric 5.7 beta respects `ForceShortApdus`.

@@ -10,15 +10,12 @@ signing, decryption, ECDH key agreement, and attestation, on top of `Yubico.Yubi
 ## Requirements
 
 - .NET 10 on Windows, macOS, or Linux; Linux also needs PC/SC and udev rules ([Linux setup](../../docs/linux-setup.md)).
-- A YubiKey with PIV enabled and SmartCard access (USB CCID or NFC). Current operations target YubiKey 4/5 families;
-  older NEO devices have a limited subset. Firmware gates describe SDK compatibility checks; product profiles,
-  transport restrictions and device configuration still govern each command. Bio, NFC and operating-system
-  combinations need their own qualification.
+- A YubiKey with firmware 5.0 or later and PIV enabled, over SmartCard (USB CCID or NFC). Firmware gates
+  describe SDK compatibility checks; product profiles, transport restrictions and device configuration still
+  govern each command. Bio, NFC and operating-system combinations need their own qualification.
 
 | Feature | SDK firmware gate |
 | --- | --- |
-| P-384 curve, PIN and touch policies | 4.0.0 |
-| Cached touch policy, key attestation | 4.3.0 |
 | Metadata (PIN, PUK, management key, slot) | 5.3.0 |
 | AES management key | 5.4.0 |
 | Move and delete key, Curve25519, RSA 3072 and 4096 | 5.7.0 |
@@ -472,9 +469,7 @@ never cast from Core `KeyType` or infer PIV support from catalog representation/
   `SetPinAttemptsAsync` resets the PIN to `123456` and the PUK to `12345678` every time it runs, even with
   unchanged limits; follow it with `ChangePinAsync` and `ChangePukAsync`.
 - Operations enforce firmware gates themselves and throw `NotSupportedException` before transmitting an
-  unsupported key or policy request. The SDK conservatively excludes on-card RSA generation on firmware
-  from 4.2.0 inclusive to 4.3.5 exclusive. This gate does not change import or use of independently
-  generated keys. YubiKey 4 FIPS (4.4.x) rejects RSA1024 and PIN policy `Never`.
+  unsupported key or policy request.
 
 ## Preview API migration
 
@@ -500,12 +495,9 @@ Shared Core support for secp256k1 or Brainpool does not add PIV generation, impo
 - `EnsureSupports` is protected session implementation machinery, no longer a public interface member.
   Derived sessions retain it; consumers should call operations directly or use `IsSupported` for UI hints.
 
-Feature availability by firmware: P-384 and PIN/touch policies from 4.0; cached touch and attestation from
-4.3; serial numbers from 5.0.0; slot metadata from 5.3; AES management keys from 5.4; move/delete, Curve25519
-and RSA-3072/4096 from 5.7. On-card RSA generation is refused on firmware from 4.2.0 up to, but not including,
-4.3.5: [YSA-2017-01](https://www.yubico.com/support/security-advisories/ysa-2017-01/) identifies 4.2.6–4.3.4,
-and the wider interval is a precaution, not confirmation that 4.2.0–4.2.5 are affected. Major-zero development
-firmware keeps Core's permissive compatibility handling.
+Feature availability by firmware: serial numbers from 5.0.0; slot metadata from 5.3; AES management keys from
+5.4; move/delete, Curve25519 and RSA-3072/4096 from 5.7. Major-zero development firmware keeps Core's permissive
+compatibility handling.
 
 ## Security notes
 

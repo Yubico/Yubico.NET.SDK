@@ -239,7 +239,8 @@ The override controls framing/feature policy; detected firmware drives the manag
 takes precedence. Major-zero acceptance supplies no physical 5.8 minimum. Confirmed reset replaces the protocol,
 reselects PIV, probes FD and reestablishes configured SCP with the borrowed parameters before management metadata refresh.
 
-`Features` is a public standalone PIV catalog; `IsSupported` stays public and `EnsureSupports` is protected.
+Firmware gates live in the nested `PivSession.Features` class (consumers write `PivSession.Features.Metadata`);
+keep it in `PivSession.cs`. `IsSupported` stays public and `EnsureSupports` is protected.
 `Slot` replaces `PivSlot`; shared Core `KeyType` replaces `PivAlgorithm`. Only internal `KeyTypeEncoding`
 maps Core key types to protocol bytes. Never cast `KeyType` to byte. Metadata preserves unknown algorithm
 identifiers through `RawAlgorithmId`, nullable `KeyType`, and complete `RawData`; malformed required fields
@@ -253,10 +254,10 @@ never an invented count of three. PIN-only candidate rejection is specifically `
 do not initiate restoration traffic. Initialization and reset share management-key-type discovery using
 detected firmware, independent of compatibility overrides.
 
-Pre-5.0 gates remain in code: `Features.P384`/`UsagePolicy` (4.0.0), `TouchCached`/`Attestation` (4.3.0),
-`Features.SupportsRsaGeneration` refusing on-card RSA generation on `[4.2.0, 4.3.5)` (ROCA, YSA-2017-01), and
+Pre-5.0 gates remain in code: `PivSession.Features.P384`/`UsagePolicy` (4.0.0), `TouchCached`/`Attestation` (4.3.0),
+`PivSession.Features.SupportsRsaGeneration` refusing on-card RSA generation on `[4.2.0, 4.3.5)` (ROCA, YSA-2017-01), and
 `EnsureFipsKeyPolicySupported` rejecting RSA1024 and PIN policy `Never` on 4.4.x (YubiKey 4 FIPS).
-`Features.Serial` (5.0.0) gates `GetSerialNumberAsync`; every supported key passes it.
+`PivSession.Features.Serial` (5.0.0) gates `GetSerialNumberAsync`; every supported key passes it.
 
 ## Known Gotchas
 

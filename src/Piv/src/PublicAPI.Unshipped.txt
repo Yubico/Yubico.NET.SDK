@@ -107,7 +107,7 @@ Yubico.YubiKit.Piv.CertificateCompression
 Yubico.YubiKit.Piv.CertificateCompression.Always = 1 -> Yubico.YubiKit.Piv.CertificateCompression
 Yubico.YubiKit.Piv.CertificateCompression.Automatic = 0 -> Yubico.YubiKit.Piv.CertificateCompression
 Yubico.YubiKit.Piv.DataObject
-Yubico.YubiKit.Piv.Features
+Yubico.YubiKit.Piv.PivSession.Features
 Yubico.YubiKit.Piv.KeyCreationOptions
 Yubico.YubiKit.Piv.KeyCreationOptions.PinPolicy.get -> Yubico.YubiKit.Piv.PinPolicy
 Yubico.YubiKit.Piv.KeyCreationOptions.PinPolicy.init -> void
@@ -330,17 +330,17 @@ static Yubico.YubiKit.Piv.DataObjects.KeyHistory.operator ==(Yubico.YubiKit.Piv.
 static Yubico.YubiKit.Piv.IYubiKeyExtensions.CreatePivSessionAsync(this Yubico.YubiKit.Core.Abstractions.IYubiKey! yubiKey, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Piv.PivSession!>!
 static Yubico.YubiKit.Piv.BioMetadata.operator !=(Yubico.YubiKit.Piv.BioMetadata left, Yubico.YubiKit.Piv.BioMetadata right) -> bool
 static Yubico.YubiKit.Piv.BioMetadata.operator ==(Yubico.YubiKit.Piv.BioMetadata left, Yubico.YubiKit.Piv.BioMetadata right) -> bool
-static Yubico.YubiKit.Piv.Features.AesKey.get -> Yubico.YubiKit.Core.Devices.Feature
-static Yubico.YubiKit.Piv.Features.Attestation.get -> Yubico.YubiKit.Core.Devices.Feature
-static Yubico.YubiKit.Piv.Features.Cv25519.get -> Yubico.YubiKit.Core.Devices.Feature
-static Yubico.YubiKit.Piv.Features.Metadata.get -> Yubico.YubiKit.Core.Devices.Feature
-static Yubico.YubiKit.Piv.Features.MoveKey.get -> Yubico.YubiKit.Core.Devices.Feature
-static Yubico.YubiKit.Piv.Features.P384.get -> Yubico.YubiKit.Core.Devices.Feature
-static Yubico.YubiKit.Piv.Features.Rsa3072Rsa4096.get -> Yubico.YubiKit.Core.Devices.Feature
-static Yubico.YubiKit.Piv.Features.Serial.get -> Yubico.YubiKit.Core.Devices.Feature
-static Yubico.YubiKit.Piv.Features.SupportsRsaGeneration(Yubico.YubiKit.Core.Devices.FirmwareVersion! version) -> bool
-static Yubico.YubiKit.Piv.Features.TouchCached.get -> Yubico.YubiKit.Core.Devices.Feature
-static Yubico.YubiKit.Piv.Features.UsagePolicy.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Piv.PivSession.Features.AesKey.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Piv.PivSession.Features.Attestation.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Piv.PivSession.Features.Cv25519.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Piv.PivSession.Features.Metadata.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Piv.PivSession.Features.MoveKey.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Piv.PivSession.Features.P384.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Piv.PivSession.Features.Rsa3072Rsa4096.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Piv.PivSession.Features.Serial.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Piv.PivSession.Features.SupportsRsaGeneration(Yubico.YubiKit.Core.Devices.FirmwareVersion! version) -> bool
+static Yubico.YubiKit.Piv.PivSession.Features.TouchCached.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Piv.PivSession.Features.UsagePolicy.get -> Yubico.YubiKit.Core.Devices.Feature
 static Yubico.YubiKit.Piv.ManagementKeyMetadata.operator !=(Yubico.YubiKit.Piv.ManagementKeyMetadata left, Yubico.YubiKit.Piv.ManagementKeyMetadata right) -> bool
 static Yubico.YubiKit.Piv.ManagementKeyMetadata.operator ==(Yubico.YubiKit.Piv.ManagementKeyMetadata left, Yubico.YubiKit.Piv.ManagementKeyMetadata right) -> bool
 static Yubico.YubiKit.Piv.PinMetadata.operator !=(Yubico.YubiKit.Piv.PinMetadata left, Yubico.YubiKit.Piv.PinMetadata right) -> bool

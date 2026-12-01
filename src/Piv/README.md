@@ -474,7 +474,7 @@ never cast from Core `KeyType` or infer PIV support from catalog representation/
 ## Preview API migration
 
 - `PivSlot` → `Slot` (the numeric key references are unchanged; F9 is Yubico's attestation extension).
-- `PivFeatures` → standalone public `Features`. `session.IsSupported(Features.Metadata)` is optional;
+- `PivFeatures` → `PivSession.Features`. `session.IsSupported(PivSession.Features.Metadata)` is optional;
   operations enforce their own prerequisites. Queries evaluate known firmware compatibility, not authorization
   or a guarantee that a command will succeed. Compatibility overrides affect these gates, not the physical
   factory-default management-key algorithm used after reset.

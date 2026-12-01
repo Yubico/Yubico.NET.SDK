@@ -48,6 +48,7 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 - `workflow-tdd` — test-driven implementation
 - `review-request`, `review-receive` — requesting a code review, and acting on review feedback
 - `domain-pinvoke-porting` — porting platform P/Invoke code
+- `domain-sibling-sdks` — comparing with or porting from another YubiKit SDK
 - `domain-secure-credential-prompt` — handling PIN, PUK, password or other secret input
 - `workflow-security-audit` — auditing sensitive-data handling and memory safety
 - `tool-jira-create`, `tool-jira-search`, `tool-jira-update`, `tool-jira-delete` — Jira issues
@@ -109,6 +110,8 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 - ❌ NEVER implement based on conceptual understanding alone
 - ❌ NEVER skip verifying exact encoding details (TLV structure, byte order, flags)
 
+> Deep dive: `.claude/skills/domain-sibling-sdks/SKILL.md` (load when comparing behavior or bytes with another YubiKit SDK, or porting from one, including the v1 SDK on `develop`).
+
 **Crypto APIs:**
 - ✅ USE: `SHA256.HashData(data, outputSpan)` (Span-based)
 - ❌ AVOID: `SHA256.Create().ComputeHash(data)` (allocates array)
@@ -135,7 +138,7 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 
 **Use the `domain-build` and `domain-test` skills.** They wrap `dotnet toolchain.cs` (Bullseye-based) with the right flags for xUnit v2/v3 detection, smoke filtering, and per-module scoping. NEVER call `dotnet build` or `dotnet test` directly.
 
-Common patterns (skill files have full reference):
+Common patterns (the skills and [`TOOLCHAIN.md`](TOOLCHAIN.md) have the full reference):
 
 ```bash
 dotnet toolchain.cs build

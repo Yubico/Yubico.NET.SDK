@@ -1,57 +1,80 @@
 ---
 name: tool-jira-search
-description: Use when finding issues by filters or discovering project status names
+description: Use when finding Jira issues by filters or discovering a project's status names
 ---
 
 # Jira Issue Search
 
+## Overview
+
+Searches Jira issues with JQL built from the options you pass, and lists a project's status names, with
+the scripts beside this skill.
+
+**Core principle:** Filter narrowly, and use the exact status names the project defines.
+
 ## Use when
 
-- Searching for issues by project, status, assignee, or text
-- Discovering valid status names for a project
+**Use this skill when:**
+- Searching for issues by project, key, type, status, assignee, or text
+- Finding the valid status names for a project
 - Finding active work items
-- Verifying issue existence before operations
+- Checking that an issue exists before changing or deleting it
 
-A strict search tool that builds valid JQL from your inputs.
+**Don't use when:**
+- Creating or changing an issue (use `tool-jira-create` or `tool-jira-update`)
 
 ## Prerequisites
-- `JIRA_DOMAIN`
-- `JIRA_EMAIL`
-- `JIRA_TOKEN`
+
+The scripts read `JIRA_DOMAIN`, `JIRA_EMAIL` and `JIRA_TOKEN` from the environment. Bun also loads them
+from a `.env` file in the working directory; copy [`.env.example`](../../../.env.example) to `.env` at the
+repository root and run the scripts from there. If a command fails with an authentication error, ask
+the user to check these values.
 
 ## Usage
 
 ```bash
-bun run .claude/skills/jira-issue-search/jira-issue-search.ts \
+bun run .claude/skills/tool-jira-search/tool-jira-issue-search.ts \
   [--project <KEY>] \
   [--key <ISSUE_KEY[,ISSUE_KEY...]>] \
-  [--status "<STATUS>"] \
-  [--exclude-status "<STATUS>"] \
-  [--assignee "<USER>"] \
+  [--type "<ISSUE_TYPE>"] \
+  [--status "<STATUS[,STATUS...]>"] \
+  [--exclude-status "<STATUS[,STATUS...]>"] \
+  [--assignee "<me|unassigned|ACCOUNT_ID>"] \
   [--text "<KEYWORDS>"] \
   [--limit <NUM>] \
   [--token <NEXT_PAGE_TOKEN>]
-
 ```
 
-## Output & Interpretation
-The output is a JSON object with two top-level keys: meta and issues.
+Pass at least one of `--project`, `--key`, `--status`, `--exclude-status`, `--assignee` or `--text`; the
+script refuses an unfiltered search. Filters are combined with AND, newest-updated first, 10 results per
+page unless you pass `--limit`. The generated JQL is printed to stderr.
 
-### Example Response:
+```bash
+# Open work in a project
+bun run .claude/skills/tool-jira-search/tool-jira-issue-search.ts --project YESDK --exclude-status "Closed"
 
+# One issue by key
+bun run .claude/skills/tool-jira-search/tool-jira-issue-search.ts --key YESDK-101
+```
+
+## Output
+
+The output is a JSON object with two top-level keys, `meta` and `issues`:
 
 ```json
-
 {
   "meta": {
     "count": 10,
-    "next_token": "CnZw..." 
+    "next_token": "CnZw..."
   },
   "issues": [
     {
       "key": "YESDK-101",
-      "summary": "Crash on startup",
+      "type": "Bug",
       "status": "Review",
+      "priority": "Medium",
+      "summary": "Crash on startup",
+      "assignee": "Unassigned",
       "description": "...",
       "comments": [...]
     }
@@ -59,12 +82,14 @@ The output is a JSON object with two top-level keys: meta and issues.
 }
 ```
 
-### Agent Logic
-- Pagination: Check meta.next_token. If it is not null, there are more results. Ask the user if they want to see the next page. If yes, run the exact same command again, adding --token "CnZw...".
+When nothing matches, the output is `{ "message": "No issues found", "issues": [] }`.
 
-- Context Loading: The description and comments are already flattened to plain text. Read these to understand the task before generating code.
-
-- Status Check: Verify the status field of the returned issues. If you expected "In Progress" but see "Review", adjust your mental model of the ticket's state.
+- **Pagination:** If `meta.next_token` is not null, there are more results. Ask the user whether they want
+  the next page; if so, run the same command again with `--token "<next_token>"`.
+- **Context:** `description` and the last three `comments` are already flattened to plain text. Read them
+  to understand the task before writing code.
+- **Status:** Check each issue's `status`. If you expected "In Progress" but see "Review", the ticket is
+  further along than you assumed.
 
 ## Project statuses
 
@@ -93,3 +118,13 @@ Use `category` to decide what a status means: for open or active work, take the 
 `In Progress`; for finished work, `Done`. Pass the exact `name` to `--status` or `--exclude-status` here
 (several names separated by commas, for example `--status "Todo, Review"`) and to `--status` in
 `tool-jira-update`.
+
+## Verification
+
+- [ ] The command printed JSON, not a `Jira API Error`
+- [ ] Every status name you filtered on came from the project statuses command
+
+## Related Skills
+
+- `tool-jira-update` - change, transition or comment on the issues you found
+- `tool-jira-create` - create an issue when none exists

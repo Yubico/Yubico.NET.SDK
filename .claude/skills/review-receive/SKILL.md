@@ -5,18 +5,18 @@ description: Use when receiving feedback - requires verification before implemen
 
 # Code Review Reception
 
+## Overview
+
+Code review requires technical evaluation, not emotional performance.
+
+**Core principle:** Verify before implementing. Ask before assuming. Technical correctness over social comfort.
+
 ## Use when
 
 - Receiving code review feedback from any source
 - Feedback seems unclear or technically questionable
 - About to implement suggested changes
 - Need to evaluate if feedback applies to this codebase
-
-## Overview
-
-Code review requires technical evaluation, not emotional performance.
-
-**Core principle:** Verify before implementing. Ask before assuming. Technical correctness over social comfort.
 
 ## The Response Pattern
 
@@ -56,7 +56,7 @@ WHY: Items may be related. Partial understanding = wrong implementation.
 
 **Example:**
 ```
-your human partner: "Fix 1-6"
+User: "Fix 1-6"
 You understand 1,2,3,6. Unclear on 4,5.
 
 ❌ WRONG: Implement 1,2,3,6 now, ask about 4,5 later
@@ -65,7 +65,7 @@ You understand 1,2,3,6. Unclear on 4,5.
 
 ## Source-Specific Handling
 
-### From your human partner
+### From the user
 - **Trusted** - implement after understanding
 - **Still ask** if scope unclear
 - **No performative agreement**
@@ -86,8 +86,8 @@ IF suggestion seems wrong:
 IF can't easily verify:
   Say so: "I can't verify this without [X]. Should I [investigate/ask/proceed]?"
 
-IF conflicts with your human partner's prior decisions:
-  Stop and discuss with your human partner first
+IF conflicts with the user's prior decisions:
+  Stop and discuss with the user first
 ```
 
 ## YAGNI Check for "Professional" Features
@@ -96,9 +96,11 @@ IF conflicts with your human partner's prior decisions:
 IF reviewer suggests "implementing properly":
   grep codebase for actual usage
 
-  IF unused: "This endpoint isn't called. Remove it (YAGNI)?"
+  IF unused: "This method isn't called. Remove it (YAGNI)?"
   IF used: Then implement properly
 ```
+
+A public member of a shipping package counts as used: callers outside this repository depend on it.
 
 ## Implementation Order
 
@@ -109,7 +111,7 @@ FOR multi-item feedback:
      - Blocking issues (breaks, security)
      - Simple fixes (typos, imports)
      - Complex fixes (refactoring, logic)
-  3. Test each fix individually
+  3. Test each fix individually (domain-test skill)
   4. Verify no regressions
 ```
 
@@ -173,6 +175,12 @@ State the correction factually and move on.
 ## GitHub Thread Replies
 
 When replying to inline review comments on GitHub, reply in the comment thread, not as a top-level PR comment.
+
+## Verification
+
+- [ ] Every item was understood, or clarified, before any was implemented
+- [ ] Each change was checked against the code and tested
+- [ ] Each pushback states its technical reason
 
 ## The Bottom Line
 

@@ -20,7 +20,8 @@ Commit changes following project commit guidelines. Ensures only your files are 
 
 **Don't use when:**
 - No files have been modified
-- Changes belong to someone else (leave staged files alone)
+- The only changes are ones you didn't make, such as files someone else staged; leave them staged and
+  uncommitted
 
 ## Process
 

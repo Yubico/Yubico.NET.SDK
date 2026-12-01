@@ -8,8 +8,8 @@ description: "Use when auditing the YubiKit codebase for sensitive data handling
 ## Overview
 
 Detects sensitive-data-handling violations across the YubiKit codebase using a two-phase strategy:
-- **Phase 1 (Mechanical):** Run `scripts/security-audit.sh` — 9 taxonomy checks via ripgrep. Fast, CI-compatible.
-- **Phase 2 (Semantic):** Dispatch an agent for T5 (early return before ZeroMemory) and T7 (missing IDisposable on key-holding classes) — patterns that require control-flow or class-hierarchy analysis.
+- **Phase 1 (Mechanical):** Run `scripts/security-audit.sh` — 8 ripgrep checks covering T1–T4, T6, T8 and T9. Fast, CI-compatible.
+- **Phase 2 (Semantic):** Run a read-only agent pass for T5, T7, T10, T11 and T12 — patterns that require control-flow, data-flow or class-hierarchy analysis.
 
 **Core principle:** Grep finds the obvious; the agent finds the subtle. Both are required for a complete audit.
 
@@ -22,7 +22,8 @@ Detects sensitive-data-handling violations across the YubiKit codebase using a t
 - You want a CI-enforced security gate
 
 **Don't use when:**
-- General code quality scan (use global `/CodeAudit`)
+- Writing new credential-handling code (use `domain-secure-credential-prompt`)
+- General code review (use `review-request`)
 
 ---
 
@@ -49,7 +50,7 @@ Detects sensitive-data-handling violations across the YubiKit codebase using a t
 
 **T12 distinction:** All other entries are about *failing* to zero. T12 is zeroing memory you don't own — a correctness and ownership bug that can corrupt caller-held data.
 
-**Known API limitation (T1 subtype):** `ApduCommand` internally does `Data = data?.ToArray()`, creating an untracked clone that callers cannot zero. This is a framework-level issue; flag only at the `ApduCommand` API design layer, not at individual call sites.
+**`ApduCommand` borrows its data:** `ApduCommand` stores the caller's `ReadOnlyMemory<byte>` without copying it, so the caller zeroes the source buffer after the exchange completes. A call site that passes a secret and never zeroes the source is a finding.
 
 Run `scripts/security-audit.sh --help` for taxonomy descriptions and false-positive guidance.
 
@@ -72,13 +73,13 @@ Run `scripts/security-audit.sh --help` for taxonomy descriptions and false-posit
 
 **Known acceptable findings (do not fix):**
 - T3: `PcscProtocol.cs` — AID selection is public data, not sensitive
-- T1a: `ScpProcessor.cs` lines 82/114 — requires `ApduCommand` API change (tracked separately)
+- T1a: `ScpProcessor.TransmitAsync` (`scpCommandData` and `finalCommandData`) — both copies are zeroed in the method's `finally`
 
 ---
 
 ## Phase 2: Semantic Agent Analysis (T5, T7, T10, T11, T12)
 
-Dispatch a `general-purpose` subagent with this prompt:
+Run this prompt in a fresh agent or session:
 
 ```
 You are performing a YubiKit security audit for taxonomy items that require semantic analysis.
@@ -153,7 +154,7 @@ T10 = the class IS IDisposable, but callers don't call Dispose() on failure path
 3. A `finally` block either doesn't exist or doesn't dispose `x`
 
 **Key classes to focus on:** `ScpProcessor`, `ScpState`, `SessionKeys`, any class
-implementing `IDisposable` in `src/Core/src/SmartCard/Scp/`
+implementing `IDisposable` in `src/Core/src/Protocols/SmartCard/Scp/`
 
 **Example — BAD:**
 ```csharp
@@ -301,7 +302,7 @@ For each finding:
    - T5: Move `ZeroMemory` into the `finally` block
    - T6: Change `string` parameter to `ReadOnlyMemory<byte>`
    - T7: Implement `IDisposable`; call `ZeroMemory` on each sensitive field
-   - T8: Remove `Console.Write`; use `ILogger`
+   - T8: Remove `Console.Write`; log through `YubiKitLogging` as described in [`docs/LOGGING.md`](../../../docs/LOGGING.md)
    - T9: Wrap with `using var mac = new AesCmac(...)`
 
 4. **Re-run** `scripts/security-audit.sh` after fixes to confirm exit code 0
@@ -310,7 +311,7 @@ For each finding:
 
 ## CI Integration
 
-Add to your CI pipeline:
+The script is not part of CI. To add it as a gate:
 
 ```yaml
 - name: Security Taxonomy Audit
@@ -318,17 +319,16 @@ Add to your CI pipeline:
   # Exit code equals number of findings; non-zero fails the build
 ```
 
-T5 and T7 (semantic checks) are agent-only and cannot be automated in CI.
+T5, T7, T10, T11 and T12 need the Phase 2 agent pass and cannot be automated in CI.
 
 ---
 
 ## Verification
 
 - [ ] `scripts/security-audit.sh` exits 0 (or all remaining findings are documented exceptions)
-- [ ] T5 agent pass completed with no new findings
-- [ ] T7 agent pass completed with no new findings
+- [ ] Phase 2 agent pass completed for T5, T7, T10, T11 and T12 with no new findings
 - [ ] Any exceptions are documented in this file under "Known acceptable findings"
-- [ ] Fixes committed and pushed
+- [ ] Fixes committed (`git-commit` skill)
 
 ## Related Skills
 

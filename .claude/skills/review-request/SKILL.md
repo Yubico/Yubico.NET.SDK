@@ -5,28 +5,23 @@ description: Use when a feature is complete or before merging - reviews the diff
 
 # Requesting Code Review
 
-## Use when
+## Overview
 
-- Finishing a major feature implementation
-- Before merging into the base branch (`yubikit` for v2)
-- When stuck and need fresh perspective
-- Before major refactoring (baseline check)
-- After fixing complex bugs
-
-Run the reviewer prompt below to catch issues before they cascade.
+Review a diff with a fresh agent or session, using the reviewer prompt below, before the problems in it
+spread into later work.
 
 **Core principle:** Review early, review often.
 
-## When to Request Review
+## Use when
 
-**Mandatory:**
-- After completing major feature
-- Before merging into the base branch
+**Always:**
+- After completing a feature
+- Before merging into the base branch (`yubikit`, or the `yubikit-*` branch the work was cut from, for v2)
 
-**Optional but valuable:**
-- When stuck (fresh perspective)
-- Before refactoring (baseline check)
-- After fixing complex bug
+**Also useful:**
+- When stuck and you need a fresh perspective
+- Before a large refactoring, as a baseline
+- After fixing a complex bug
 
 ## How to Request
 
@@ -45,13 +40,12 @@ Fill in the [Code Reviewer Prompt Template](#code-reviewer-prompt-template) and 
 - `{PLAN_OR_REQUIREMENTS}` - What it should do
 - `{BASE_SHA}` - Starting commit
 - `{HEAD_SHA}` - Ending commit
-- `{DESCRIPTION}` - Brief summary
 
-**3. Act on feedback:**
+**3. Act on feedback** with the `review-receive` skill:
 - Fix Critical issues immediately
 - Fix Important issues before proceeding
-- Note Minor issues for later
-- Push back if reviewer is wrong (with reasoning)
+- Note Suggestions for later
+- Push back if the reviewer is wrong, with reasoning
 
 ## Code Reviewer Prompt Template
 
@@ -78,7 +72,7 @@ Review using: git diff {BASE_SHA}..{HEAD_SHA}
    - Verify all planned functionality implemented
 
 2. **Code Quality Assessment**:
-   - Adherence to established patterns
+   - Adherence to the root `CLAUDE.md` and the `CLAUDE.md` of each module the diff touches
    - Error handling, type safety, defensive programming
    - Code organization, naming, maintainability
    - Test coverage and quality
@@ -109,31 +103,22 @@ Review using: git diff {BASE_SHA}..{HEAD_SHA}
 ## Example
 
 ```
-[Just completed Task 2: Add verification function]
+[Finished adding PIN retry reporting to the PIV session, in two commits on the branch]
 
-You: Let me request code review before proceeding.
-
-BASE_SHA=$(git log --oneline | grep "Task 1" | head -1 | awk '{print $1}')
+BASE_SHA=$(git merge-base HEAD origin/yubikit)
 HEAD_SHA=$(git rev-parse HEAD)
 
-[Run the template in a fresh agent or session]
+[Run the filled-in template in a fresh agent or session]
 
-[Agent returns]:
-  Strengths: Clean architecture, real tests
+[Reviewer returns]:
+  Strengths: Behavior tests for each retry count
   Issues:
-    Important: Missing progress indicators
-    Minor: Magic number (100) for reporting interval
-  Assessment: Ready to proceed
+    Important: PIN buffer not cleared when VerifyPinAsync throws
+    Suggestions: Magic number 3 for the default retry count
+  Assessment: Needs fixes first
 
-You: [Fix progress indicators]
-[Continue to Task 3]
+[Fix the Important issue, re-run the tests, then continue]
 ```
-
-## Integration with Workflows
-
-**Ad-Hoc Development:**
-- Review before merge
-- Review when stuck
 
 ## Red Flags
 
@@ -147,3 +132,8 @@ You: [Fix progress indicators]
 - Push back with technical reasoning
 - Show code/tests that prove it works
 - Request clarification
+
+## Verification
+
+- [ ] The reviewer read the whole diff from `BASE_SHA` to `HEAD_SHA`
+- [ ] Every Critical and Important issue is fixed, or answered with technical reasoning

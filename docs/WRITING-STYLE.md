@@ -279,7 +279,10 @@ use them for rules, commands, and mappings. A module `CLAUDE.md` holds internal 
 gotchas, and maintainer and test guidance. Skills are workflows: they link to the rules in this guide and the
 other canonical documents rather than restating them. A `CLAUDE.md` may carry a one-line mandate, with a link
 to the document that holds the rule. Link to sections of this guide by their `##` anchors only. File formats
-are in [`docs/AI-DOCS-GUIDE.md`](AI-DOCS-GUIDE.md).
+are in [`docs/AI-DOCS-GUIDE.md`](AI-DOCS-GUIDE.md). The one deliberate copy is
+`.github/commit-guidelines-copilot-autogenerate.md`: VS Code reads it as a single file, so it repeats the
+message rules of [`docs/COMMIT_GUIDELINES.md`](COMMIT_GUIDELINES.md#5-commit-message-format) and names that
+section as its source.
 
 **Check:** Can an agent find the rule it needs, and does each rule appear once? Is every statement true of the
 current code, with no residue of design history?

@@ -88,12 +88,12 @@ gh stack add
 
 # Name it explicitly
 gh stack add <layer-2-branch>
-
-# Stage + commit + auto-name in one step
-gh stack add -Am "Add API layer"
 ```
 
-Commit your changes on the new branch before adding the next layer.
+Commit your changes on the new branch before adding the next layer, staging each file by path with the
+`git-commit` skill. Don't pass `-A` or `-u` to `gh stack add`: `-A` stages every change in the working
+tree, including untracked files, and `-u` every change to tracked files, so either can commit files that
+aren't yours. `gh stack add -m "<message>"` commits only what is already staged.
 
 ### 4. View the stack
 

@@ -80,10 +80,10 @@ Clear name, tests real behavior, one thing.
 **MANDATORY. Never skip.**
 
 ```bash
-dotnet test --filter "FullyQualifiedName~RetryOperation"
+dotnet toolchain.cs -- test --project <Module> --filter "FullyQualifiedName~RetryOperation"
 ```
 
-Confirm:
+Use the `domain-test` skill for the options. Confirm:
 - Test fails (not errors)
 - Failure message is expected
 - Fails because feature missing (not typos)
@@ -112,10 +112,10 @@ Just enough to pass. Don't add features, refactor other code, or "improve" beyon
 **MANDATORY.**
 
 ```bash
-dotnet test --filter "FullyQualifiedName~RetryOperation"
+dotnet toolchain.cs -- test --project <Module> --filter "FullyQualifiedName~RetryOperation"
 ```
 
-Confirm:
+Then run the module's whole test project (`dotnet toolchain.cs -- test --project <Module>`). Confirm:
 - Test passes
 - Other tests still pass
 - Output pristine (no errors, warnings)
@@ -166,8 +166,11 @@ public void SubmitForm_RejectsEmptyEmail()
 
 **Verify RED**
 ```bash
-$ dotnet test
-FAIL: expected 'Email required', got null
+$ dotnet toolchain.cs -- test --project <Module> --filter "FullyQualifiedName~SubmitForm_RejectsEmptyEmail"
+...
+RESULT: FAILED  (dotnet toolchain.cs -- test --project <Module> --filter "FullyQualifiedName~SubmitForm_RejectsEmptyEmail")
+...
+      - <Namespace>.<Class>.SubmitForm_RejectsEmptyEmail: Assert.Equal() Failure: ...
 ```
 
 **GREEN**
@@ -182,8 +185,9 @@ public FormResult SubmitForm(FormData data)
 
 **Verify GREEN**
 ```bash
-$ dotnet test
-PASS
+$ dotnet toolchain.cs -- test --project <Module> --filter "FullyQualifiedName~SubmitForm_RejectsEmptyEmail"
+...
+RESULT: PASSED  (dotnet toolchain.cs -- test --project <Module> --filter "FullyQualifiedName~SubmitForm_RejectsEmptyEmail")
 ```
 
 ## Verification Checklist

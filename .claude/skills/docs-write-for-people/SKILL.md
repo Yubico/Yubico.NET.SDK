@@ -51,11 +51,11 @@ In order:
 
 Mention outstanding work only if it changes that decision. Don't add asides about checks you skipped or tests that "wouldn't add much". Those raise doubts and don't help the reader decide.
 
-**Say what is, never what isn't.** The human section describes what the work does and what the reader should do. It never describes what the work doesn't do, doesn't include, doesn't show or deliberately leaves out: "does not generate a Preview designation", "no extra reads were added", "this doesn't change X". Each one is something extra the reader has to read and reason about. If a reviewer or agent genuinely needs that fact, put it in the agent notes.
+**Say what is, never what isn't.** The human section describes what the work does and what the reader should do. It never describes what the work doesn't do, doesn't include, doesn't show or deliberately leaves out: "does not generate a Preview designation", "no extra reads were added", "this doesn't change X". Each one is something extra the reader has to read and reason about. If a reviewer or agent genuinely needs that fact, put it in the agent notes. The positive sentence must still be true on its own: don't drop an exception in a way that makes the claim broader than the work.
 
 | ❌ Human section | ✅ Human section |
 |---|---|
-| "Use Rust's rules, but do not generate a Preview designation." | "Use Rust's product-name rules." |
+| "Use Rust's rules, but do not generate a Preview designation." | "Use Rust's product-name rules as the reference." |
 | "No API signatures change." | (leave it out) |
 
 If you ask the reader to act on another PR, ticket or document, link it right there.

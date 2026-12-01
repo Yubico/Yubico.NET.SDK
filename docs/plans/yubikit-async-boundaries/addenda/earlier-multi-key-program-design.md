@@ -10,7 +10,7 @@ the safety requirements that still apply to one key. The body below is retained;
 do not dispatch it as the current single-key implementation plan.
 Source base: `a7f2cae8c32ad6e0ada55e404f85442f6a266f6c`.
 
-The [master plan](../../../../2026-09-21-yubikit-async-boundaries-ISA.md) retains acceptance
+The [master plan](../2026-09-21-yubikit-async-boundaries-ISA.md) retains acceptance
 and evidence authority. This document preserves the earlier proposed contracts and file ownership,
 not an additional acceptance registry. Declaration blocks are signature inventories,
 not compilable implementations. Native contracts remain conditional on a verified

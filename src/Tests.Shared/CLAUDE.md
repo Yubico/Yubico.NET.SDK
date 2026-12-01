@@ -2,6 +2,7 @@
 
 This file provides AI agent guidance for working with the YubiKit Integration Test Infrastructure.
 **Read [README.md](README.md) first** for comprehensive user documentation.
+For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
 ## Module Context
 

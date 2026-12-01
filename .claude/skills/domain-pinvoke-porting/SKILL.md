@@ -203,7 +203,7 @@ internal sealed class LinuxHidInterface : IHidInterface
 3. **Preserve safety patterns** - Keep GCHandle, delegates, timeouts
 4. **Apply modernization** - File-scoped namespace, `is null`, switch expressions
 5. **Add platform attributes** - `[SupportedOSPlatform(...)]`
-6. **Verify build** - `dotnet toolchain.cs build` must pass
+6. **Verify build** - `dotnet toolchain.cs -- build` must pass
 7. **Commit carefully** - Only YOUR modified files
 
 ### Verification
@@ -211,7 +211,7 @@ internal sealed class LinuxHidInterface : IHidInterface
 After porting:
 
 ```bash
-dotnet toolchain.cs build
+dotnet toolchain.cs -- build
 ```
 
 The RESULT block must show `RESULT: PASSED` and `Warnings: 0`; see the `domain-build` skill. Platform code

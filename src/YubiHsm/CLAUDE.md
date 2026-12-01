@@ -2,14 +2,6 @@
 
 This file provides Claude-specific guidance for working with the YubiHSM Auth module. For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
-## Documentation Maintenance
-
-> **Important:** This documentation is subject to change. When working on this module:
-> - **Notable changes** to APIs, patterns, or behavior should be documented in both CLAUDE.md and README.md
-> - **New features** should include usage examples
-> - **Breaking changes** require updates with migration guidance
-> - **Test infrastructure changes** should be reflected in the test pattern sections below
-
 ## Module Context
 
 The YubiHSM Auth module manages the **YubiHSM Auth applet** on a YubiKey. It enrolls credentials and
@@ -174,8 +166,6 @@ Located in `tests/Yubico.YubiKit.YubiHsm.UnitTests/`. Pure helpers and recording
 - `HsmAuthSessionByteLevelTests` — Headers, selected TLV bytes/order, context guards and reset override policy
 - `HsmAuthRetryExceptionTests` — Typed retry translation for nine operation paths, excluding GET_CHALLENGE
 - `TouchNotificationTests` — Recording-prompt policy mapping, request/resolution lifecycle, and no-hardware CALCULATE ordering
-
-**Run tests:** `dotnet toolchain.cs test` (never `dotnet test` directly)
 
 ### Integration Tests
 Located in `tests/Yubico.YubiKit.YubiHsm.IntegrationTests/`. Require a physical YubiKey with firmware 5.4.3+.

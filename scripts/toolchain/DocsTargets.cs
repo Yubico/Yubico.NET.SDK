@@ -15,12 +15,14 @@ static class DocsTargets
             failures.AddRange(ValidatePackageReadmes(ctx, ctx.PackableProjects));
 
             failures.AddRange(ValidateShippingSourceComments(ctx, ctx.ShippingSourceFiles));
+            failures.AddRange(ValidateAgentGuidance(ctx));
 
             Gates.FailIfAny(failures, "Documentation validation");
 
             PrintInfo($"Validated {ctx.ActiveDocumentationFiles.Length} active documentation file(s)");
             PrintInfo($"Validated {ctx.PackableProjects.Length} package readme(s)");
             PrintInfo($"Validated comments in {ctx.ShippingSourceFiles.Length} shipping source file(s)");
+            PrintInfo($"Validated {ctx.AgentGuidanceFiles.Length} agent guidance file(s) and {ctx.SkillIds.Length} skill(s)");
         });
 
         TargetRegistry.Define("docs-inventory", "Generate the report-only active documentation inventory (requires Bash)", () =>
@@ -64,6 +66,119 @@ static class DocsTargets
         }
 
         return failures;
+    }
+
+    // Agent guidance outside the active set (.claude/, .github/ and .agent/) gets the fence and local link
+    // checks here; the active set already had them. Every agent guidance file and active doc gets the
+    // skill reference checks, and every skill gets the frontmatter check.
+    static List<string> ValidateAgentGuidance(ToolchainContext ctx)
+    {
+        var failures = new List<string>();
+        var activeDocs = new HashSet<string>(ctx.ActiveDocumentationFiles, StringComparer.OrdinalIgnoreCase);
+
+        // A backticked `docs-qa` names a toolchain target, and `domain-build` a skill.
+        var knownNames = new HashSet<string>(ctx.SkillIds.Concat(TargetRegistry.All.Select(t => t.Name)), StringComparer.Ordinal);
+
+        foreach (var relativePath in ctx.ActiveDocumentationFiles.Union(ctx.AgentGuidanceFiles, StringComparer.OrdinalIgnoreCase))
+        {
+            var fullPath = Path.Combine(ctx.RepoRoot, relativePath);
+            var lines = File.ReadAllLines(fullPath);
+
+            if (!activeDocs.Contains(relativePath))
+            {
+                ValidateCodeFences(relativePath, lines, failures);
+                ValidateLocalMarkdownLinks(relativePath, fullPath, lines, failures);
+            }
+
+            ValidateSkillReferences(ctx.RepoRoot, relativePath, lines, knownNames, failures);
+        }
+
+        foreach (var skillId in ctx.SkillIds)
+        {
+            var relativePath = $".claude/skills/{skillId}/SKILL.md";
+            ValidateSkillFrontmatter(relativePath, skillId, File.ReadAllLines(Path.Combine(ctx.RepoRoot, relativePath)), failures);
+        }
+
+        return failures;
+    }
+
+    static void ValidateSkillFrontmatter(string relativePath, string skillId, string[] lines, List<string> failures)
+    {
+        var fields = ReadFrontmatter(lines);
+
+        if (!fields.TryGetValue("name", out var name))
+            failures.Add($"{relativePath}:1: skill frontmatter has no name; add 'name: {skillId}' (see docs/AI-DOCS-GUIDE.md)");
+        else if (!string.Equals(name.Value, skillId, StringComparison.Ordinal))
+            failures.Add($"{relativePath}:{name.Line}: skill name '{name.Value}' differs from its folder '{skillId}'; make them match and update references to the old name");
+
+        if (!fields.TryGetValue("description", out var description))
+            failures.Add($"{relativePath}:1: skill frontmatter has no description; add one that starts with \"Use when\" (see docs/AI-DOCS-GUIDE.md)");
+        else if (!description.Value.StartsWith("Use when", StringComparison.Ordinal))
+            failures.Add($"{relativePath}:{description.Line}: skill description must start with \"Use when\"; state when an agent should load the skill");
+    }
+
+    // The single-line `key: value` fields of a leading --- block, with their 1-based line numbers.
+    // Surrounding quotes are removed; an empty dictionary means the file has no frontmatter.
+    static Dictionary<string, (int Line, string Value)> ReadFrontmatter(string[] lines)
+    {
+        var fields = new Dictionary<string, (int Line, string Value)>(StringComparer.Ordinal);
+        if (lines.Length == 0 || lines[0].Trim() != "---")
+            return fields;
+
+        for (var i = 1; i < lines.Length && lines[i].Trim() != "---"; i++)
+        {
+            var match = Regex.Match(lines[i], @"^(?<key>[A-Za-z][\w-]*):\s*(?<value>.*)$");
+            if (match.Success)
+                fields[match.Groups["key"].Value] = (i + 1, match.Groups["value"].Value.Trim().Trim('"', '\''));
+        }
+
+        return fields;
+    }
+
+    // Outside fenced code, so a template can show a made-up name.
+    static void ValidateSkillReferences(
+        string repoRoot,
+        string relativePath,
+        string[] lines,
+        HashSet<string> knownNames,
+        List<string> failures)
+    {
+        string? openFence = null;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (IsInCodeFence(lines[i], ref openFence))
+                continue;
+
+            ValidateSkillAndAgentPaths(repoRoot, relativePath, i + 1, lines[i], failures);
+            ValidateSkillNames(relativePath, i + 1, lines[i], knownNames, failures);
+        }
+    }
+
+    // A .claude/skills/, .claude/agents/ or .github/agents/ path, bare or inside a relative link, must exist.
+    // Placeholders such as .claude/skills/<id>/SKILL.md and globs are skipped.
+    static void ValidateSkillAndAgentPaths(string repoRoot, string relativePath, int lineNumber, string text, List<string> failures)
+    {
+        foreach (Match match in Regex.Matches(text, @"(?<![\w.-])(?<!~/)\.(?:claude/skills|claude/agents|github/agents)/[^\s`'""()\[\]]+"))
+        {
+            var token = match.Value.TrimEnd('.', ',', ';', ':');
+            if (token.IndexOfAny(['<', '*']) >= 0)
+                continue;
+
+            var path = Path.Combine(repoRoot, token.Split('#', 2)[0]);
+            if (!File.Exists(path) && !Directory.Exists(path))
+                failures.Add($"{relativePath}:{lineNumber}: '{token}' does not exist; point at an existing skill or agent file, or remove the reference");
+        }
+    }
+
+    // A backticked name in skill form, such as `domain-build`, must be a skill folder or a toolchain target.
+    static void ValidateSkillNames(string relativePath, int lineNumber, string text, HashSet<string> knownNames, List<string> failures)
+    {
+        foreach (Match match in Regex.Matches(text, @"`(?<name>(?:domain|workflow|tool|docs|git|review|agent)-[a-z0-9-]+)`"))
+        {
+            var name = match.Groups["name"].Value;
+            if (!knownNames.Contains(name))
+                failures.Add($"{relativePath}:{lineNumber}: '{name}' is neither a skill folder in .claude/skills/ nor a toolchain target; use an existing skill's folder name, or remove the reference");
+        }
     }
 
     static List<string> ValidatePackageReadmes(ToolchainContext ctx, string[] packableProjectPaths)

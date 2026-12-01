@@ -8,7 +8,7 @@ release or retained claim, and no early borrowed-input release. The shipped
 connection owner implements those rules; subsequent built-in async begin
 (ISC-51) and macOS routes are recorded in [current status](00-status.md).
 This file defines **how to finish** a bounded increment, not another acceptance
-registry. The [master](../../../2026-09-21-yubikit-async-boundaries-ISA.md#criteria)
+registry. The [master](2026-09-21-yubikit-async-boundaries-ISA.md#criteria)
 retains all 72 IDs and historical D1–D31 decisions. The
 [earlier program design](addenda/earlier-multi-key-program-design.md) retains
 the deferred cross-key reservation proposal, not current implementation scope.
@@ -353,7 +353,7 @@ before disposing gates, without an established production defect. The public
 SELECT application-ID hex log remains.
 Earlier Core 1,508/3, 1,492/3 and secure filter 159/2 are historical
 results, not current runs. The final-source Core 1,515/3 skipped and six other
-module/resilience counts are in the local D4 row and [master evidence](../../../2026-09-21-yubikit-async-boundaries-ISA.md#local-close-out-evidence-2026-09-25-d1d5-only).
+module/resilience counts are in the local D4 row and [master evidence](2026-09-21-yubikit-async-boundaries-ISA.md#verification).
 Historically, collected in the working tree before the implementation commits, the published
 `.8` Native AOT `--probe` and `--otp-info` discovered one PID 0407
 key using fallback identity and selected serial 31683481 (firmware 5.7.4).

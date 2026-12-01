@@ -3,14 +3,6 @@
 This file provides module-specific guidance for working in **Yubico.YubiKit.Core**.
 For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
-## Documentation Maintenance
-
-> **Important:** This documentation is subject to change. When working on this module:
-> - **Notable changes** to APIs, patterns, or behavior should be documented in both CLAUDE.md and README.md
-> - **New features** (e.g., new protocol handlers, connection types) should include usage examples
-> - **Breaking changes** require updates to both files with migration guidance
-> - **Test infrastructure changes** should be reflected in the test pattern sections below
-
 ## Module Context
 
 Core is the **foundational library** for the entire SDK. It provides:

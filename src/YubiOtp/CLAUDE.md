@@ -1,6 +1,7 @@
 # CLAUDE.md - YubiOTP Module
 
 This file provides Claude-specific guidance for working with the YubiOTP module.
+For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
 ## Module Context
 

@@ -123,7 +123,7 @@ This table routes each place that holds prose to the section that governs it.
 | `AGENTS.md`, every `CLAUDE.md`, `.claude/skills/`, `.github/prompts/`, `.github/copilot-instructions.md`, `.github/commit-guidelines-copilot-autogenerate.md`, and `.agent/rules/` | [Agent guidance](#agent-guidance) |
 | Test methods, test classes, and comments in tests | [Test names and comments](#test-names-and-comments) |
 | PR descriptions, GitHub issues, commit messages, Jira tickets and comments, and status comments | [Change notes](#change-notes) |
-| `docs/research/`, `docs/plans/`, dated plan files at the repository root, `verification/`, and `docs/docs-inventory-report.md` | [Historical records](#historical-records) |
+| `docs/research/`, `docs/plans/`, `verification/`, and `docs/docs-inventory-report.md` | [Historical records](#historical-records) |
 
 ## Package README
 

@@ -8,7 +8,7 @@ not broad generated rewrites.
 
 | Lane | Scope | Source of truth | Automation | Failure mode |
 | --- | --- | --- | --- | --- |
-| Docs hygiene | Active docs only | `DiscoverActiveDocumentationFiles()` in `toolchain.cs` | `dotnet toolchain.cs -- docs-qa` | Broken links, unbalanced fences, known stale examples |
+| Docs hygiene | Active docs and agent guidance | `DiscoverActiveDocumentationFiles()` and `DiscoverAgentGuidanceFiles()` in `scripts/toolchain/Discovery.cs` | `dotnet toolchain.cs -- docs-qa` | The checks in [Documentation QA](../TOOLCHAIN.md#documentation-qa) |
 | Architecture diagrams | `docs/architecture/**` | `sdk-architecture-map.yml` + Mermaid source blocks | `dotnet toolchain.cs -- docs-architecture` and architecture-docs workflows | Evidence drift, stale rendered images, unmapped diagram boxes |
 | Migration docs | `docs/migration/**` | v1 `develop` vs v2 `yubikit` context | migration-docs workflows | v1-to-v2 API guidance drift |
 | Inventory | Active docs report | `dotnet toolchain.cs -- docs-list-active` | `dotnet toolchain.cs -- docs-inventory` | Review signals only; never auto-rewrite |

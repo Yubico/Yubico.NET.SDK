@@ -8,7 +8,7 @@ The repository should move toward one test framework and one test platform:
 
 - Framework: xUnit v3
 - Platform: Microsoft Testing Platform (MTP)
-- Command path: `dotnet toolchain.cs test` until the migration is complete
+- Command path: `dotnet toolchain.cs -- test` until the migration is complete
 
 Do not migrate the repository to MSTest just to solve the runner confusion. MSTest is a valid MTP-native framework, but switching frameworks would be a larger rewrite than completing the existing xUnit v3 migration.
 
@@ -108,7 +108,7 @@ Reasons:
 
 Until the migration is complete:
 
-- Always run tests through `dotnet toolchain.cs test`.
+- Always run tests through `dotnet toolchain.cs -- test`.
 - Do not run `dotnet test` directly.
 - Do not assume a test project is MSTest because it uses Microsoft Testing Platform.
 - Treat MTP as the runner platform, not the test framework.

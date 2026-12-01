@@ -9,7 +9,7 @@ remain deferred in the [multi-key addendum](multi-key-capacity.md).
 Source base: `a7f2cae8c32ad6e0ada55e404f85442f6a266f6c`, freshly matched to `origin/yubikit`.
 
 This is the architecture review view of the
-[master acceptance plan](../../../../2026-09-21-yubikit-async-boundaries-ISA.md).
+[master acceptance plan](../2026-09-21-yubikit-async-boundaries-ISA.md).
 Its criteria and evidence remain authoritative. The architecture choices below record
 the earlier approval; they are not blanket requirements for the reduced iteration.
 The public tiers, macOS direction and native lifetime findings remain inputs to revalidation;

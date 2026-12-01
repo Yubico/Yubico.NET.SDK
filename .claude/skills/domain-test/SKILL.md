@@ -47,7 +47,7 @@ Put `--` before the target whenever you pass a script option; see
 
 ```bash
 # All unit tests
-dotnet toolchain.cs test
+dotnet toolchain.cs -- test
 
 # One module's unit tests
 dotnet toolchain.cs -- test --project Piv

@@ -11,9 +11,9 @@
 Before pushing to GitHub or creating/updating a PR, run the root [`CLAUDE.md` Pre-Commit Checklist](../CLAUDE.md#pre-commit-checklist) against the final changes:
 
 1. Format only edited C# files with `dotnet format Yubico.YubiKit.sln --include <space-separated file paths>`.
-2. Run `dotnet toolchain.cs build` for the **full solution**, including test projects. Require **0 warnings and 0 errors**, not merely exit code 0. Use `dotnet toolchain.cs -- build --clean` when fresh compilation is needed.
-3. Run `dotnet toolchain.cs test` for unit tests and the affected integration checks allowed by [`docs/TESTING.md`](TESTING.md#hardware-authorization). Record unavailable or human-coordinated hardware checks honestly; compilation does not prove integration tests passed.
-4. Run `dotnet toolchain.cs complexity` and review the final diff and staged file list.
+2. Run `dotnet toolchain.cs -- build` for the **full solution**, including test projects. Require **0 warnings and 0 errors**, not merely exit code 0. Use `dotnet toolchain.cs -- build --clean` when fresh compilation is needed.
+3. Run `dotnet toolchain.cs -- test` for unit tests and the affected integration checks allowed by [`docs/TESTING.md`](TESTING.md#hardware-authorization). Record unavailable or human-coordinated hardware checks honestly; compilation does not prove integration tests passed.
+4. Run `dotnet toolchain.cs -- complexity` and review the final diff and staged file list.
 
 Tests inherit `TreatWarningsAsErrors=true`. Fix nullable and xUnit analyzer diagnostics at their source; do not override that property, disable analyzers, or introduce blanket suppressions to bypass this gate. Async, cancellation, and justified bounded-cleanup patterns are in [Testing Guidelines](TESTING.md#warning-free-test-code).
 
@@ -96,6 +96,6 @@ Agent notes:
 Trailers go at the end of the message, after a blank line.
 
 * `Complexity-Justification: <Type.Method>: <reason>` keeps a method that the complexity check marks new or
-  worse. `dotnet toolchain.cs complexity` prints the line to copy; see
+  worse. `dotnet toolchain.cs -- complexity` prints the line to copy; see
   [Complexity check](../TOOLCHAIN.md#complexity-check).
 * `BREAKING CHANGE: <what callers must change>`, with `!` after the scope in the subject (Conventional Commits).

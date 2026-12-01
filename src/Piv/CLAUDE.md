@@ -2,19 +2,6 @@
 
 This file provides Claude-specific guidance for working with the PIV module. **Read [README.md](README.md) first** for user-facing module documentation and the repository root [CLAUDE.md](../../CLAUDE.md) for project-wide rules.
 
-## Documentation Maintenance
-
-Core's `CryptographicDefinitions.Keys` provides immutable `KeyInfo` on key objects. Keep the explicit
-internal `KeyTypeEncoding` mappings and independent protocol values; catalog representation or algorithm applicability
-never implies PIV operation support or broadens its supported curves. See
-[Core catalog](../Core/README.md#cryptographic-metadata).
-
-When working on this module:
-
-- Update both `CLAUDE.md` and `README.md` for notable API, behavior, test, or security-pattern changes.
-- Keep examples async and source-backed.
-- Do not add examples that require User Presence, reset, PIN/PUK changes, or persistent-state mutation unless clearly marked as human-coordinated.
-
 ## Module Context
 
 PivTool's menu selector and argument-driven `Cli/Commands/DeviceHelper.GetDeviceAsync` both delegate to
@@ -23,6 +10,14 @@ disables interaction and routes diagnostics to stderr; it must not regain its ow
 The tiny menu result adapter retains PIV's transport-free banner. Unified `PivInfoCommand` uses selection
 metadata only for firmware/identity display, taking serial from the selection's latched-identity-first value.
 See [CLI selection policies](../../docs/usage/device-discovery.md#selection-in-the-cli-examples).
+
+Core's `CryptographicDefinitions.Keys` provides immutable `KeyInfo` on key objects. Keep the explicit
+internal `KeyTypeEncoding` mappings and independent protocol values; catalog representation or algorithm applicability
+never implies PIV operation support or broadens its supported curves. See
+[Core catalog](../Core/README.md#cryptographic-metadata).
+
+Mark any README example that requires User Presence, reset, PIN/PUK changes, or persistent-state mutation as
+human-coordinated.
 
 The PIV module implements YubiKey PIV smart-card operations through a single public `PivSession` facade and the `IPivSession` contract.
 

@@ -58,7 +58,7 @@ The build options you need most:
 
 ```bash
 # Build everything
-dotnet toolchain.cs build
+dotnet toolchain.cs -- build
 
 # Build one project (partial, case-insensitive match)
 dotnet toolchain.cs -- build --project Piv
@@ -67,7 +67,7 @@ dotnet toolchain.cs -- build --project Piv
 dotnet toolchain.cs -- build --clean
 
 # Create packages
-dotnet toolchain.cs pack
+dotnet toolchain.cs -- pack
 dotnet toolchain.cs -- pack --include-docs
 
 # Publish to the local feed, with a custom version or as a dry run
@@ -75,7 +75,7 @@ dotnet toolchain.cs -- publish --package-version 1.0.0-preview.1
 dotnet toolchain.cs -- publish --dry-run
 
 # Empty artifacts/ (keeps run logs), then build
-dotnet toolchain.cs clean build
+dotnet toolchain.cs -- clean build
 ```
 
 If `--project` matches nothing, the target fails and lists the valid project names. Only projects whose path

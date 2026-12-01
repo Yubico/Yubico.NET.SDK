@@ -98,7 +98,7 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 - ✅ ALWAYS follow `.editorconfig` (see Pre-Commit Checklist for the formatting workflow)
 - ✅ ALWAYS handle `CancellationToken` in async methods
 - ✅ ALWAYS use `readonly` on fields that don't change
-- ✅ Keep methods simple: cyclomatic complexity ≤ 10 and cognitive complexity ≤ 20, checked by `dotnet toolchain.cs complexity` (see Pre-Commit Checklist). Prefer the repo's existing conventions over clever code.
+- ✅ Keep methods simple: cyclomatic complexity ≤ 10 and cognitive complexity ≤ 20, checked by `dotnet toolchain.cs -- complexity` (see Pre-Commit Checklist). Prefer the repo's existing conventions over clever code.
 - ❌ NEVER use `#region` (split large classes instead)
 - ❌ NEVER use exceptions for control flow
 
@@ -125,7 +125,7 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 > Deep dive: `docs/LOGGING.md` (load when adding logging, choosing log level, or configuring providers).
 
 **Testing:**
-- ✅ ALWAYS use `dotnet toolchain.cs test` (handles xUnit v2/v3 runner differences)
+- ✅ ALWAYS use `dotnet toolchain.cs -- test` (handles xUnit v2/v3 runner differences)
 - ✅ xUnit v3: pass `TestContext.Current.CancellationToken` to cancellable operations and waits; use a linked token source when testing cancellation (`xUnit1051`).
 - ✅ Await tasks in tests; never use `.Result`, `.Wait()`, or `.GetAwaiter().GetResult()` (`xUnit1031`), even after checking completion.
 - ✅ Keep compiler and analyzer warnings as errors in test projects too; fix nullable flow with explicit guards or typed assertions, not unjustified `!` or suppression.
@@ -141,7 +141,7 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 Common patterns (the skills and [`TOOLCHAIN.md`](TOOLCHAIN.md) have the full reference):
 
 ```bash
-dotnet toolchain.cs build
+dotnet toolchain.cs -- build
 dotnet toolchain.cs -- test --project WebAuthn --smoke
 dotnet toolchain.cs -- test --project Piv --filter "FullyQualifiedName~Sign"
 dotnet toolchain.cs -- pack --include-docs
@@ -640,8 +640,8 @@ Full rules: `docs/COMMIT_GUIDELINES.md`. Skill: `.claude/skills/git-commit/SKILL
 ## Pre-Commit Checklist
 
 1. ✅ `git status` — only your files staged
-2. ✅ Build warning-free: `dotnet toolchain.cs build` (full solution, including unit and integration test compilation; **0 warnings, 0 errors**). Tests inherit `TreatWarningsAsErrors=true` from `Directory.Build.props`; do not override it. Use `dotnet toolchain.cs -- build --clean` (cleans, then rebuilds with `--no-incremental`) when a fresh compilation is needed to rule out stale/incremental diagnostics. The RESULT block must show `Warnings: 0`.
-3. ✅ Tests pass: `dotnet toolchain.cs test`
+2. ✅ Build warning-free: `dotnet toolchain.cs -- build` (full solution, including unit and integration test compilation; **0 warnings, 0 errors**). Tests inherit `TreatWarningsAsErrors=true` from `Directory.Build.props`; do not override it. Use `dotnet toolchain.cs -- build --clean` (cleans, then rebuilds with `--no-incremental`) when a fresh compilation is needed to rule out stale/incremental diagnostics. The RESULT block must show `Warnings: 0`.
+3. ✅ Tests pass: `dotnet toolchain.cs -- test`
 4. ✅ Formatted — use `dotnet format` freely to apply style, whitespace, and analyzer fixes. Always scope it with `--include` to only your edited files; never format the whole solution:
     ```
     dotnet format Yubico.YubiKit.sln --include $(git diff --name-only HEAD -- '*.cs')
@@ -651,7 +651,7 @@ Full rules: `docs/COMMIT_GUIDELINES.md`. Skill: `.claude/skills/git-commit/SKILL
     Caveat: `dotnet format` only visits documents that belong to a project in the solution. Scoping it to a file-based app script such as `toolchain.cs` or its `scripts/toolchain/*.cs` includes, or to a Markdown/props file, matches zero documents and exits `0` — that is "skipped", not "verified clean". Do not report it as a passing gate.
 
     Caveat: `--include` takes a **space-separated** list, which is why the command above leaves `$(...)` unquoted and lets the shell word-split it. Passing several paths as one quoted string joined by `;` or `,` matches **zero** documents and exits `0`, indistinguishable from a clean run. Ensure the paths passed to `--include` are the files you edited.
-5. ✅ Complexity checked: `dotnet toolchain.cs complexity`. It reports the methods you changed that exceed cyclomatic 10 or cognitive 20, marked new, worse, unchanged, or improved compared with `HEAD`. For each method marked **new** or **worse**, simplify it, or keep it and add the `Complexity-Justification:` line the report prints to your commit message with a real reason. Unchanged and improved methods are existing debt; simplifying them is welcome but optional. Coverage is not part of this check. The same check runs on every pull request and appears in its report comment; before opening one, check the whole branch with `dotnet toolchain.cs -- complexity --complexity-args "--base $(git merge-base HEAD origin/yubikit)"`. Details: `TOOLCHAIN.md` § Complexity check.
+5. ✅ Complexity checked: `dotnet toolchain.cs -- complexity`. It reports the methods you changed that exceed cyclomatic 10 or cognitive 20, marked new, worse, unchanged, or improved compared with `HEAD`. For each method marked **new** or **worse**, simplify it, or keep it and add the `Complexity-Justification:` line the report prints to your commit message with a real reason. Unchanged and improved methods are existing debt; simplifying them is welcome but optional. Coverage is not part of this check. The same check runs on every pull request and appears in its report comment; before opening one, check the whole branch with `dotnet toolchain.cs -- complexity --complexity-args "--base $(git merge-base HEAD origin/yubikit)"`. Details: `TOOLCHAIN.md` § Complexity check.
 6. ✅ No compiler or analyzer warnings (including nullable diagnostics, `xUnit1031`, and `xUnit1051`); see `docs/TESTING.md` for cancellation and cleanup exceptions.
 7. ✅ Sensitive data zeroed (`ZeroMemory` / `Dispose`)
 8. ✅ No unnecessary allocations in hot paths

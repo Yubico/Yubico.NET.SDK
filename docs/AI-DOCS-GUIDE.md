@@ -8,7 +8,7 @@ This document standardizes how to write AI helper files for this repository. It 
 |-----------|----------|---------|
 | Skills | `.claude/skills/<name>/SKILL.md` | Reusable workflows invoked via `/skillname` |
 | Root CLAUDE.md | `./CLAUDE.md` | Primary codebase context for all tools |
-| Submodule CLAUDE.md | `<module>/CLAUDE.md` | Module-specific context |
+| Submodule CLAUDE.md | `src/<Module>/CLAUDE.md` | Module-specific context |
 | Copilot Instructions | `.github/copilot-instructions.md` | GitHub Copilot entry point |
 
 ## Dependency Direction
@@ -20,7 +20,7 @@ docs/*                  ← Canonical documentation (humans + AI)
     ↓
 CLAUDE.md (root)        ← Primary AI context, references docs/*
     ↓
-<module>/CLAUDE.md      ← Module-specific AI context, references root
+src/<Module>/CLAUDE.md  ← Module-specific AI context, references root
     ↓
 .github/copilot-instructions.md     ← Entry point for Copilot
 .agent/rules/default-instruction.md ← Entry point for Antigravity
@@ -123,7 +123,7 @@ How to confirm the skill completed successfully:
 - YAML frontmatter with `name` (the skill directory name) and `description` (starts with "Use when")
 - `## Overview` section with **Core principle**
 - `## Use when` section (lowercase "when" - Claude uses this to decide when to invoke)
-- `## Verification` section with checklist or success criteria
+- `## Verification` section with a checklist or success criteria when the skill has an outcome an agent can check (most do)
 - Wording and layout follow [Agent guidance](WRITING-STYLE.md#agent-guidance)
 
 ### 2. Root CLAUDE.md (`./CLAUDE.md`)
@@ -175,7 +175,7 @@ The primary context file for all AI tools. This is the single source of truth fo
 - "DO" and "DON'T" examples side by side
 - Module reference note if submodules exist
 
-### 3. Submodule CLAUDE.md (`<module>/CLAUDE.md`)
+### 3. Submodule CLAUDE.md (`src/<Module>/CLAUDE.md`)
 
 Module-specific context that extends the root CLAUDE.md.
 
@@ -185,11 +185,7 @@ Module-specific context that extends the root CLAUDE.md.
 # CLAUDE.md - Module Name
 
 This file provides module-specific guidance for working in **Module.Name**.
-For overall repo conventions, see the repository root [CLAUDE.md](../CLAUDE.md).
-
-## Documentation Maintenance
-
-[Note about keeping docs updated with changes]
+For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
 ## Module Context
 
@@ -279,7 +275,7 @@ When creating or updating AI documentation:
 - [ ] **Skills** have YAML frontmatter with `name` (the skill directory name) and `description` (starts with "Use when")
 - [ ] **Skills** have `## Overview` with **Core principle**
 - [ ] **Skills** have `## Use when` section (lowercase)
-- [ ] **Skills** have `## Verification` section
+- [ ] **Skills** with a checkable outcome have a `## Verification` section
 - [ ] **Submodule CLAUDE.md** links to root CLAUDE.md at top
 - [ ] **No circular references** between documentation files
 - [ ] **Dependency direction** is correct (docs → CLAUDE.md → tool files)
@@ -352,6 +348,7 @@ After green only: remove duplication, improve names.
 
 This file provides Claude-specific guidance for the Security Domain module.
 **Read the module README first** for general documentation.
+For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
 ## Module Context
 

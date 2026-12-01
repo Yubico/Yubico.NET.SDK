@@ -22,7 +22,7 @@ does not establish native verification. Actual Windows AOT publication failed wi
 **Platform linker not found** before any native scenario executed. The user explicitly
 paused native/AOT and hardware acceptance; cross-platform C1/C2 reshaping remains
 gated. Draft PR/code-review progress does not close those obligations. Retain the
-authoritative **19/72** acceptance count; see [status](docs/plans/yubikit-async-boundaries/00-status.md)
+authoritative **19/72** acceptance count; see [status](00-status.md)
 for source-bound results and remaining work.
 
 **Windows implementation checkpoint (2026-11-11, `a0b133f97`):** separate FIDO/OTP native
@@ -39,12 +39,12 @@ hardware and PC/SC acceptance remain pending; READY: no (M4 owner) gates further
 C1/C2 consistency awaits functional native/integration acceptance. Verifier integration/certification
 and inventory refresh remain pending. This checkpoint supersedes older Windows implementation-status
 text below without changing historical evidence or the authoritative **19/72** acceptance count.
-See [architecture](docs/plans/yubikit-async-boundaries/02-architecture.md) and
-[current status](docs/plans/yubikit-async-boundaries/00-status.md).
+See [architecture](02-architecture.md) and
+[current status](00-status.md).
 
 **Linux execution resumed (2026-11-11):** the user approved L0–L6 and the
 orchestrator/fresh-GPT-6.1-Sol workflow on `yubikit-linux-async`, based on fetched
-`yubikit` revision `3de42bb54`. See the [current Linux checkpoint](docs/plans/yubikit-async-boundaries/00-status.md#current-checkpoint--linux-execution-resumed-2026-11-11).
+`yubikit` revision `3de42bb54`. See the [current Linux checkpoint](00-status.md#current-checkpoint--linux-execution-resumed-2026-11-11).
 Linux is no longer user-deferred. Typed/direct HID owners, readiness input and
 factory/discovery integration are implemented and reviewed in the worktree;
 managed public journeys and JIT/AOT native-descriptor checks passed. After HID was
@@ -65,7 +65,7 @@ profile; ISC-33 covers observed macOS listener teardown, not every host.
 ISC-4/37/53/56/62 remain open. After replug the selected-key smart-card
 probe passes; pre-open sharing contention is historical, not a current blocker.
 Windows native/hardware remains deferred; Linux work is active as noted above. See [current evidence](#verification)
-and [remaining work](docs/plans/yubikit-async-boundaries/00-status.md).
+and [remaining work](00-status.md).
 
 **Final local public-contract increment, 2026-09-25:** implemented idle borrowed
 FIDO connection reuse, composed public cancellation/recovery and smart-card
@@ -73,7 +73,7 @@ boundary proof, native context/error compatibility checks, and truthful
 exchange-level concurrency/ownership documentation. Current inventory is **206
 classified/outstanding sites / 25 blocking waits**, adding the reviewed explicit
 synchronous FIDO disposal drain. Final matrix and residual blockers are in the
-[program design](docs/plans/yubikit-async-boundaries/03-program-design.md#final-local-acceptance-matrix--2026-09-25)
+[program design](03-program-design.md#final-local-acceptance-matrix--2026-09-25)
 and latest status checkpoint. Working-tree implementation is not a new global
 acceptance claim; no new criterion is checked, commit/push or hosted green is claimed.
 
@@ -82,7 +82,7 @@ is closed (D1–D5)** at shipping source `21498d241f74d64055b10e5b0fb36a47d68acc
 The finite diagnostics/synchronous increment (`8d13fd1e`, `8ebcd026`) and
 public pending-read completion fix (`21498d24`) are implemented. This is not
 production epic closure or a new criterion checkmark. The
-[current lane board](docs/plans/yubikit-async-boundaries/00-status.md#current-lane-board-and-epic-slices)
+[current lane board](00-status.md#current-lane-board-and-epic-slices)
 separates completed selected-key local proof, verified `.8` packaging,
 deferred Windows/Linux work and unstarted backend exploration. Global inventory,
 diagnostics, full public sync closure and ISC-62 instrumentation/budget work
@@ -117,7 +117,7 @@ hosted delivery verification while independent local acceptance work proceeds.
 The user requires learning one applet to establish reliable expectations for
 equivalent public creation, concurrency, asynchronous return, cancellation,
 recovery, presence and disposal in the others, with justified transport/domain
-differences explicit. The [program design](docs/plans/yubikit-async-boundaries/03-program-design.md#public-journey-and-cross-applet-consistency)
+differences explicit. The [program design](03-program-design.md#public-journey-and-cross-applet-consistency)
 records comparison dimensions and the first bounded probe. Existing criteria
 49, 53–56 and 61–64 carry this work; planning does not increase acceptance. Fresh-checkout
 documentation validation passes locally; repository-owned workflow credentials
@@ -125,7 +125,7 @@ are committed locally, but none of the failed remote checks above is green at
 the new head; GitHub's automatic Dependency Submission workflow has separate,
 unresolved authentication. Do not promote cached local build success into hosted
 restore proof. Under the existing user authorization, Engineers can pursue the
-four bounded steps in the [program design](docs/plans/yubikit-async-boundaries/03-program-design.md#next-bounded-milestone-portable-acceptance-and-build-reproducibility)
+four bounded steps in the [program design](03-program-design.md#next-bounded-milestone-portable-acceptance-and-build-reproducibility)
 without another approval or operator action. This does **not** reopen local
 Mac/smart-card acceptance absent a demonstrated regression or waive deferred
 Windows/Linux, fresh-host permissions or original global acceptance.
@@ -138,7 +138,7 @@ retained, not replaced by a clean-checkout raw-data reproducibility claim.
 
 **Current implementation and limits:** The pinned `.8` package and macOS
 typed/direct facades, portable smart-card async begin, and vendor-filtered
-listener have the bounded evidence indexed in [status](docs/plans/yubikit-async-boundaries/00-status.md).
+listener have the bounded evidence indexed in [status](00-status.md).
 Smart-card continuation/secure-failure refusal is committed at `cc13b518`;
 the expanded operation registry and selected smart-card verifier at `29ec80f6`.
 The latest selected-key `.8` Native AOT run at source `21498d24` passed all
@@ -181,7 +181,7 @@ driver recovery. Current `.8` typed and direct OTP evidence is below.
 
 **Reading guide:** Requirements and acceptance criteria precede design and delivery details. Features contains contracts, platform direction, the single-orchestrator workflow, the 11-slice graph, ownership, and dispatch/result packet rules. Decisions distinguishes adopted direction from choices that must be settled before affected slices. Verification separates current intake evidence from historical handoff claims. This document is the one master acceptance plan; the generated boundary manifest/coverage report is its executable evidence input, not a competing source of acceptance truth. Do not create parallel agent specification or report systems.
 
-**Current workflow:** [Status](docs/plans/yubikit-async-boundaries/00-status.md) is the finite active dispatch list; the [program design](docs/plans/yubikit-async-boundaries/03-program-design.md) records the slice finish rules. The orchestrator owns acceptance/classification and Engineers own disjoint implementation and probes. D30 supersedes D14/D25's earlier micro-walkthrough requirement for coherent in-scope internal work; escalate material scope changes, destructive operations and unresolvable blockers. The [earlier architecture](docs/plans/yubikit-async-boundaries/addenda/earlier-multi-key-architecture.md), [earlier program design](docs/plans/yubikit-async-boundaries/addenda/earlier-multi-key-program-design.md) and [multi-key addendum](docs/plans/yubikit-async-boundaries/addenda/multi-key-capacity.md) retain deferred research, not the active checklist.
+**Current workflow:** [Status](00-status.md) is the finite active dispatch list; the [program design](03-program-design.md) records the slice finish rules. The orchestrator owns acceptance/classification and Engineers own disjoint implementation and probes. D30 supersedes D14/D25's earlier micro-walkthrough requirement for coherent in-scope internal work; escalate material scope changes, destructive operations and unresolvable blockers. The [earlier architecture](addenda/earlier-multi-key-architecture.md), [earlier program design](addenda/earlier-multi-key-program-design.md) and [multi-key addendum](addenda/multi-key-capacity.md) retain deferred research, not the active checklist.
 
 ## Problem
 
@@ -1114,9 +1114,9 @@ and 1,492 Core results and 83 resilience counts predate the reported Core
 1,508 passed/3 skipped and resilience-fast 88 checkpoint. That full Core run
 predates the SELECT hex-log restoration; later focused tests are recorded below.
 The finite current evidence index
-is [status](docs/plans/yubikit-async-boundaries/00-status.md).
+is [status](00-status.md).
 
-Owner: orchestrator for acceptance; Native/Route Engineers for source and probes. The earlier feature-report checkpoint was `db378ffc`; listener-generation cleanup was subsequently committed at `69946394`. `.8` native producer source is `71a23cd0269c968c1d9420eddb2e2fec71e0cc29`. Later unpushed native commits `541cfb09` (export checker) and `760d0416` (persistent-registration contract comment and test) do not change the `.8` runtime/package and are not producer revisions. No full cross-platform acceptance is claimed. The later `.8` selected-key listener-removal callback and late-drain evidence supports ISC-33 at the stated macOS teardown grade below; the earlier `.8` FIDO input-owner physical-unplug claim remains `.6`-only. [Status](docs/plans/yubikit-async-boundaries/00-status.md) has the newer bounded measurement; the older `.7` table below is historical.
+Owner: orchestrator for acceptance; Native/Route Engineers for source and probes. The earlier feature-report checkpoint was `db378ffc`; listener-generation cleanup was subsequently committed at `69946394`. `.8` native producer source is `71a23cd0269c968c1d9420eddb2e2fec71e0cc29`. Later unpushed native commits `541cfb09` (export checker) and `760d0416` (persistent-registration contract comment and test) do not change the `.8` runtime/package and are not producer revisions. No full cross-platform acceptance is claimed. The later `.8` selected-key listener-removal callback and late-drain evidence supports ISC-33 at the stated macOS teardown grade below; the earlier `.8` FIDO input-owner physical-unplug claim remains `.6`-only. [Status](00-status.md) has the newer bounded measurement; the older `.7` table below is historical.
 
 | Criterion | Audited evidence | Grade / limit |
 |---|---|---|
@@ -1145,7 +1145,7 @@ above, and no current checkmark is pending for this teardown route.
 
 **Earlier matching-probe verification before removal acceptance:** Core 1,460 passed/3 skipped; BoundaryInventory 32 passed; listener lifetime six passed; resilience-fast 83 passed. The later accepted ISC-33 row records the subsequent Core 1,465/3 skipped and resilience-fast 88 results.
 
-ISC-53: [retained synchronous paths](docs/architecture/raw-access-tiers.md#retained-synchronous-compatibility-paths) maps public entry points to owners, tests or gaps. A separate 16-entry `PublicSyncBoundaryRegistry` pins public type/method, internal owner/method and test link or explicit gap: eight macOS direct input/feature open/get/set/dispose, four portable smart-card begin/end/dispose and external default async begin, two listener start/stop, manager shutdown and HID scan dispatch. Its five negative cases reject missing/duplicate/wrong symbol or owner and arbitrary bare/stale evidence. The HID scan row now links three controlled `FindHidInterfaces` tests through a narrow internal enumeration delegate: pre-cancel submits nothing, a held enumeration returns a pending task without blocking the caller, late cancellation waits for resource completion, and enumeration failure preserves the original exception without replay. The held-scan test cleanup now releases the gate and awaits the actual scan before disposing its gates; the targeted three tests passed after that fix. This is **not** actual native platform enumeration. Manager Shutdown remains an explicit gap: bounded monitor stop can abandon native work, not prove global native drain. Links are not executed tests or universal drain proof. Controlled synchronous PC/SC tests use a `LongRunning` caller, a caller-returned event, native holds, disposal snapshots and a finite 200 ms observation before release; they do not prove every scheduling race. The external `ISmartCardConnection.BeginTransactionAsync` default invokes synchronous begin before returning its task and **may block**; the built-in async path's ISC-51 proof does not generalize to custom implementations. Windows/Linux and other public escapes remain open. ISC-56: current bounded real-logger sentinel coverage spans FIDO callback/failed cancel, OTP failed reset, PC/SC connection and APDU protocol. FIDO/OTP failure logs use only `ExceptionType` (`FullName`) metadata, excluding externally supplied exception messages; caller-visible original exceptions are preserved. Twelve diagnostics tests include positive controls for formatted text, structured state and exception text; the first real sentinel exposed an opaque exception payload and was fixed. PC/SC commands log explicit structured headers and length, not a raw command object; SELECT retains its public application identifier in hex, not response/token/raw payload. This is three protocols' logging, **not** all Core, applets or external mappings. Both universal criteria remain unchecked.
+ISC-53: [retained synchronous paths](../../architecture/raw-access-tiers.md#retained-synchronous-compatibility-paths) maps public entry points to owners, tests or gaps. A separate 16-entry `PublicSyncBoundaryRegistry` pins public type/method, internal owner/method and test link or explicit gap: eight macOS direct input/feature open/get/set/dispose, four portable smart-card begin/end/dispose and external default async begin, two listener start/stop, manager shutdown and HID scan dispatch. Its five negative cases reject missing/duplicate/wrong symbol or owner and arbitrary bare/stale evidence. The HID scan row now links three controlled `FindHidInterfaces` tests through a narrow internal enumeration delegate: pre-cancel submits nothing, a held enumeration returns a pending task without blocking the caller, late cancellation waits for resource completion, and enumeration failure preserves the original exception without replay. The held-scan test cleanup now releases the gate and awaits the actual scan before disposing its gates; the targeted three tests passed after that fix. This is **not** actual native platform enumeration. Manager Shutdown remains an explicit gap: bounded monitor stop can abandon native work, not prove global native drain. Links are not executed tests or universal drain proof. Controlled synchronous PC/SC tests use a `LongRunning` caller, a caller-returned event, native holds, disposal snapshots and a finite 200 ms observation before release; they do not prove every scheduling race. The external `ISmartCardConnection.BeginTransactionAsync` default invokes synchronous begin before returning its task and **may block**; the built-in async path's ISC-51 proof does not generalize to custom implementations. Windows/Linux and other public escapes remain open. ISC-56: current bounded real-logger sentinel coverage spans FIDO callback/failed cancel, OTP failed reset, PC/SC connection and APDU protocol. FIDO/OTP failure logs use only `ExceptionType` (`FullName`) metadata, excluding externally supplied exception messages; caller-visible original exceptions are preserved. Twelve diagnostics tests include positive controls for formatted text, structured state and exception text; the first real sentinel exposed an opaque exception payload and was fixed. PC/SC commands log explicit structured headers and length, not a raw command object; SELECT retains its public application identifier in hex, not response/token/raw payload. This is three protocols' logging, **not** all Core, applets or external mappings. Both universal criteria remain unchecked.
 
 ISC-62: the frozen 2 warmup/10 normal/1 idle fresh-child `.8` LOCAL-only current dataset `artifacts/measurements/current-profile-20260924T112625843Z.json`, SHA-256 `95af4be6d2d5b553db709b228d0ce8a4761a7bfe66e1f0368e5572730676ccee`, completed 2/10/1 on serial 31683481, macOS 15.7.7 arm64, .NET 10.0.12, package SHA-256 `c85c56f7a41c6999b48b1a5fdcd82c56fbfb3e5ee6ff18ccc64a41144f760403`. The dataset captures source SHA plus shipping diff/core binary hash; source-to-binary proof is not independent. It measures typed FIDO read-only GetInfo, close/reopen and 1-second idle: normal medians caller return 4.82655 ms, operation complete 25.5306 ms, disposal 2.78275 ms, process allocations 60,880 bytes; idle CPU 2.011 ms, zero allocations/zero thread delta over 1,001.2176 ms. Sample reopen/close CPU/allocations/thread counts are retained. Firmware is not read by this runner (historical selected-key firmware 5.7.4), loaded native library path not observed; native-only duration and owner pending count are explicitly null, not derived from caller time. This is not comparable to the `.3` historical pair or earlier pre-facade `.8` cohort; no approved numerical budget or performance improvement is claimed. ISC-62 stays open.
 
@@ -1645,12 +1645,12 @@ Append accepted evidence to this master acceptance document under the stable ISC
 | ISC-16–18, ISC-31–33, ISC-59 | On macOS 15.7.7 arm64, key 31683481 (firmware 5.7.4), `.3` active `DeviceWaiting` cancellation resolved presence once, recovered same session and reopened on the successful second touch attempt; first attempt timed out due to missed operator window (`/var/folders/gn/mh64zz5969j89_f5dffnvnb80000kt/T/opencode/yubikit-touch.log`). `.3`, `.4`, `.5` actual unplug/dispose failed close with `BadArg`; `.6` actual unplug → terminal → dispose → replug → getInfo passed (`/var/folders/gn/mh64zz5969j89_f5dffnvnb80000kt/T/opencode/yubikit-removal-async6.log`). `.6` distinguishes Apple removal `service_terminated` plus cancellation acknowledgment/drain before interpreting removal-only `BadArg`, not ordinary close errors; native Release and AddressSanitizer tests passed 23 each, review PASS WITH NOTES. `.7` retained that logic, is silent by default, and passed five normal native-AOT scenarios and active cancellation; it was **not** operator-unplugged. OTP failed-reset latch in `OtpHidProtocol.ResetStateAsync` rejects later exchanges, status reads and Configure on that protocol instance while preserving the primary cancellation/timeout; 28 focused tests and one real-protocol scripted recovery test pass. Physical mid-frame failure is unverified and another session borrowing the same raw connection can bypass the per-protocol latch; `RawOtpHidSession` recommends reopening. No all-device/platform claim. Current SDK host runs used .NET 10.0.12 after another agent updated global .NET SDK 10.0.401; the separate paired `.3` comparison used .NET 10.0.0. |
 | ISC-37, ISC-51, ISC-58 | Selected smart-card async transaction/read/reopen passed once after previous sharing contention; not the PC/SC platform/reader matrix. `.7` also passed three read-only OTP info queries (feature SET/GET and dispose/reopen), not a write or native mid-frame abort. Native-AOT execution on one macOS fixture does not close the required cross-platform ISC-58 rows. |
 | ISC-41–48 | `Directory.Packages.props` pins local unsigned/unpublished `1.18.1-async.7`, SHA-256 `68c3ca219a5581fdce7c11f98c0bc7b83d38a0f0f191278480ae48d49fc41b83`; native fix is now **locally committed** at `71a23cd0`, not pushed. This package was built before that commit: its producer metadata remains `f8c974` plus dirty changes, so `71a23cd0` is a same-behavior source checkpoint, **not** a rebuilt package producer identity. Fresh private restore and publication remain pending. Published `.3` and its workflow remain separate historical evidence. |
-| ISC-62 | Historical [`.3` comparison datasets](docs/plans/yubikit-async-boundaries/00-status.md#measured-comparison-not-a-performance-acceptance-claim) and the reproducibility commands below give 10 completed fresh-child lifecycle samples per side on the same host/key and `.3` package, BEFORE source `65964966`, AFTER `89420aa6`. Invocation medians 47.881 → 28.538 ms, task terminal 48.467 → 47.953 ms, lifecycle 78.456 → 80.144 ms; AFTER max lifecycle ~151 vs ~100 ms. These medians are not a performance pass: they are not comparable to current `.8`, and lack an approved budget, native durations, allocation or idle activity. No-input samples did not complete both lifecycle phases; the earlier BEFORE block had 8/10 completed, one failed and one unattempted, and is not counted in the paired dataset. Descriptive only; ISC-62 remains open. |
+| ISC-62 | Historical [`.3` comparison datasets](00-status.md#measured-comparison-not-a-performance-acceptance-claim) and the reproducibility commands below give 10 completed fresh-child lifecycle samples per side on the same host/key and `.3` package, BEFORE source `65964966`, AFTER `89420aa6`. Invocation medians 47.881 → 28.538 ms, task terminal 48.467 → 47.953 ms, lifecycle 78.456 → 80.144 ms; AFTER max lifecycle ~151 vs ~100 ms. These medians are not a performance pass: they are not comparable to current `.8`, and lack an approved budget, native durations, allocation or idle activity. No-input samples did not complete both lifecycle phases; the earlier BEFORE block had 8/10 completed, one failed and one unattempted, and is not counted in the paired dataset. Descriptive only; ISC-62 remains open. |
 
 **Reproduce the `.3` comparison, not `.7`:** runner `verification/MacOSHidBoundaryComparison/Program.cs` freezes two fresh-child warmups, ten fresh-child lifecycle samples and one no-input child per checkout with a 10-second per-child watchdog. The older pair is `comparison-before-20260923T212640783Z.json` (SHA-256 `36852b85c6d0a2f7170da3b62c7625ecaffc02e0fcd7fbbbba1c586963b2fd01`) under `/Users/Dennis.Dyall/Code/y/worktrees/yubikit-async-baseline-65964966-async3/artifacts/measurements/` and `artifacts/measurements/comparison-after-20260923T212725515Z.json` (SHA-256 `218016c00bac31fb1e364f5ec4b88a0e9754c7cb8b510043d7711a7f1d3fdb21`) in this worktree. Those are **version-1 datasets**; the newer runner emits `comparison-v2-*` and enforces a fixed `.3` package SHA, so do not claim it generated the old pair. Its exact hardware-free validation entry points, from the worktree containing the runner, are `dotnet run --project verification/MacOSHidBoundaryComparison/MacOSHidBoundaryComparison.csproj -- --self-test` and `dotnet run --project verification/MacOSHidBoundaryComparison/MacOSHidBoundaryComparison.csproj -- --compare <before.json> <after.json>`. To collect **new** v2 data, build each pinned checkout with `.3` via an explicit local feed and its own `RestoreConfigFile`, set `YUBIKIT_BOUNDARY_SOURCE_ROOT` to that checkout and `YUBIKIT_BOUNDARY_RUNNER_ROOT` to this worktree, run `dotnet run --project verification/MacOSHidBoundaryComparison/MacOSHidBoundaryComparison.csproj -- --check` before hardware, then `--measure before`/`--measure after` on the respective checkouts. With the current `.7` pin or untracked source this runner deliberately rejects measurement; preserve/reconcile the checkout first. The datasets record package/native asset and source/runner hashes at measurement time; the before binary was later rebuilt with a different hash, not interchangeable proof. Performance acceptance remains pending due to tails and missing metrics; no arbitrary 15–30% target is adopted.
 
 **Current runner, historical replay only:** The `.3` commands above are historical, not instructions
-for the current [comparison runner](verification/MacOSHidBoundaryComparison/MacOSHidBoundaryComparison.csproj).
+for the current [comparison runner](../../../verification/MacOSHidBoundaryComparison/MacOSHidBoundaryComparison.csproj).
 A default restore uses public NativeShims `1.18.1`; `--self-test`, `--check`, and `--measure` still
 require the exact `1.18.1-async.8` preview. NuGet.org does not carry it. To replay, supply your own
 external NuGet configuration with a source that has the archived preview and sources for the other

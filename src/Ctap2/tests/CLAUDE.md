@@ -1,10 +1,11 @@
 # CLAUDE.md - Ctap2 Tests
 
 This file provides guidance for the CTAP2 module test infrastructure.
+For overall repo conventions, see the repository root [CLAUDE.md](../../../CLAUDE.md).
 
 ## Required Reading
 
-**CRITICAL:** Read [`docs/TESTING.md`](../../../docs/TESTING.md) for test runner requirements. Key rule: **ALWAYS use `dotnet toolchain.cs test` - NEVER use `dotnet test` directly.**
+Read [`docs/TESTING.md`](../../../docs/TESTING.md) for test runner requirements.
 
 For CTAP2-specific test patterns, CBOR encoding, and backend abstractions, see the **Key Patterns** and **Architecture Overview** sections in [`../CLAUDE.md`](../CLAUDE.md).
 

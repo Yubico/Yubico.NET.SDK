@@ -1,10 +1,11 @@
 # CLAUDE.md - Security Domain Tests
 
 This file provides Claude-specific guidance for the Security Domain test infrastructure.
+For overall repo conventions, see the repository root [CLAUDE.md](../../../CLAUDE.md).
 
 ## Required Reading
 
-**CRITICAL:** Read [`docs/TESTING.md`](../../../docs/TESTING.md) for test runner requirements. Key rule: **ALWAYS use `dotnet toolchain.cs test` - NEVER use `dotnet test` directly.**
+Read [`docs/TESTING.md`](../../../docs/TESTING.md) for test runner requirements.
 
 ## Test Extension Methods
 

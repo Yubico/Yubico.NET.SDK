@@ -2,7 +2,7 @@
 
 ## Current status
 
-All nine applet PRs were merged into `yubikit-pass2-base` at [`4d217833`](https://github.com/Yubico/Yubico.NET.SDK/commit/4d217833964f35120ed54bb47e2d60fcf5328673), and [PR #788](https://github.com/Yubico/Yubico.NET.SDK/pull/788) merged that base into `yubikit` at [`0cf033db0`](https://github.com/Yubico/Yubico.NET.SDK/commit/0cf033db0092bd0e551c103e1ffe72b7129dda5e). See [differences from the sibling SDKs](pass-2-applet-state-and-divergences.md) for what landed and how it compares with the Python, Rust, Android and Swift SDKs.
+All nine applet PRs were merged into `yubikit-pass2-base` at [`4d217833`](https://github.com/Yubico/Yubico.NET.SDK/commit/4d217833964f35120ed54bb47e2d60fcf5328673), and [PR #788](https://github.com/Yubico/Yubico.NET.SDK/pull/788) merged that base into `yubikit` at [`0cf033db0`](https://github.com/Yubico/Yubico.NET.SDK/commit/0cf033db0092bd0e551c103e1ffe72b7129dda5e). See [differences from the sibling SDKs](../sibling-sdk-differences.md) for what landed and how it compares with the Python, Rust, Android and Swift SDKs.
 
 The 179 ledger rows comprise 157 dispositions covered by merged changes or retained policy, two explicit deferrals, one S1 drop, one fold, and 18 qualification-only rows. Nineteen qualification items remain open or partial, including Q10, which is not a separate ledger row.
 

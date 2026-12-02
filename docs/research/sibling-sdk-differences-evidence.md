@@ -1208,6 +1208,10 @@ the link when the lines were unchanged; references that still point at an earlie
 that changed, and this table gives the current evidence for those cells. "Unchanged" means the cell's
 meaning still holds at the latest commit.
 
+The Python rows here describe the yubikey-manager 6 Python bindings. The main page's Python 5.9.2 column
+keeps the first check: its references in the sections above link to `4ca60f70`, the 5.9.2 release plus a
+version bump. Where yubikey-manager 6 differs from 5.9.2, the main page lists the evidence for both.
+
 | Row | Cell | Result | Evidence at the latest commit |
 | --- | --- | --- | --- |
 | OA1 | .NET | Unchanged | [`OathSession.cs:724`](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Oath/src/OathSession.cs#L724), [`OathSession.cs:807`](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Oath/src/OathSession.cs#L807), [`OathConstants.cs:22`](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Oath/src/OathConstants.cs#L22) |

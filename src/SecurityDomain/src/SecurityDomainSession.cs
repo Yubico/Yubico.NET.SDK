@@ -752,6 +752,8 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
             throw new ArgumentException(
                 "An allowlist must contain at least one serial. Use ClearAllowListAsync to remove an allowlist.",
                 nameof(serials));
+        if (!_admitUnverifiedFirmware)
+            EnsureSupports(Features.AllowList);
 
         _logger.LogDebug("Storing allow list (KeyReference: {KeyReference})", keyReference);
 
@@ -791,6 +793,8 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     public async Task ClearAllowListAsync(KeyReference keyReference, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
+        if (!_admitUnverifiedFirmware)
+            EnsureSupports(Features.AllowList);
 
         _logger.LogDebug("Clearing allow list (KeyReference: {KeyReference})", keyReference);
 

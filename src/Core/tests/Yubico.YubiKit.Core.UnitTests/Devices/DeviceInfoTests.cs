@@ -1,5 +1,6 @@
 using System.Text;
 using Yubico.YubiKit.Core.Devices;
+using Yubico.YubiKit.Core.Devices.Naming;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Core.UnitTests.Devices;
@@ -9,9 +10,9 @@ public class DeviceInfoTests
     [Fact]
     public void Equals_SameQualifierVersionButDifferentReportedFirmware_AreNotEqual()
     {
-        using var modernFields = DeviceNameTests.ParsedFields([5, 7, 0], [5, 8, 0], 0,
+        using var modernFields = DeviceInfoFixtures.ParsedFields([5, 7, 0], [5, 8, 0], 0,
             form: FormFactor.UsbABiometricKeychain, usb: 0x202, nfc: false);
-        using var correctedFields = DeviceNameTests.ParsedFields([4, 2, 4], [5, 8, 0], 0,
+        using var correctedFields = DeviceInfoFixtures.ParsedFields([4, 2, 4], [5, 8, 0], 0,
             form: FormFactor.UsbABiometricKeychain, usb: 0x202, nfc: false);
         var modern = DeviceInfo.CreateFromTlvs(modernFields, null);
         var corrected = DeviceInfo.CreateFromTlvs(correctedFields, null);
@@ -28,8 +29,8 @@ public class DeviceInfoTests
     [Fact]
     public void Equals_NfcSupport_ComparesWhetherNfcIsSupportedNotHowItWasDecoded()
     {
-        using var absentFields = DeviceNameTests.ParsedFields([5, 7, 0], nfc: false);
-        using var zeroFields = DeviceNameTests.ParsedFields([5, 7, 0]);
+        using var absentFields = DeviceInfoFixtures.ParsedFields([5, 7, 0], nfc: false);
+        using var zeroFields = DeviceInfoFixtures.ParsedFields([5, 7, 0]);
         var absent = DeviceInfo.CreateFromTlvs(absentFields, null);
         var presentZero = DeviceInfo.CreateFromTlvs(zeroFields, null);
 
@@ -47,9 +48,9 @@ public class DeviceInfoTests
     [Fact]
     public void Equals_ParsedAndInitializedValuesWithSameFields_AreEqual()
     {
-        using var fields = DeviceNameTests.ParsedFields([5, 7, 0], nfc: false);
+        using var fields = DeviceInfoFixtures.ParsedFields([5, 7, 0], nfc: false);
         var parsed = DeviceInfo.CreateFromTlvs(fields, null);
-        var manual = DeviceNameTests.Create("5.7.0", FormFactor.UsbCKeychain) with { RawFormFactor = 3 };
+        var manual = DeviceInfoFixtures.Create("5.7.0", FormFactor.UsbCKeychain) with { RawFormFactor = 3 };
 
         Assert.Equal(parsed, manual);
         Assert.Equal(parsed.GetHashCode(), manual.GetHashCode());

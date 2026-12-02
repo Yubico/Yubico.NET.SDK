@@ -1,5 +1,6 @@
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
+using Yubico.YubiKit.Core.Devices.Naming;
 using Yubico.YubiKit.Core.Protocols.Fido.Hid;
 using Yubico.YubiKit.Core.Protocols.Otp.Hid;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
@@ -17,7 +18,7 @@ public class DeviceInfoReaderTests
     [InlineData(true, true)]
     public async Task ProtocolDeviceInfo_ReadAsync_NamesReportedFirmwareWithFinalOrUnknownQualifier(bool unknownQualifier, bool usbC)
     {
-        using var fields = DeviceNameTests.ParsedFields([5, 7, 0], [5, 2, 2], unknownQualifier ? 3 : 2, usbC, nfc: usbC);
+        using var fields = DeviceInfoFixtures.ParsedFields([5, 7, 0], [5, 2, 2], unknownQualifier ? 3 : 2, usbC, nfc: usbC);
         using var connection = new FakeSmartCardConnection();
         connection.EnqueueResponse(new byte[] { 0x90, 0x00 });
         var encoded = TlvHelper.EncodeList([.. fields]);

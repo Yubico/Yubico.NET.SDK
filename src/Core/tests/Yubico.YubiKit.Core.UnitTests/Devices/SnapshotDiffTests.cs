@@ -129,7 +129,7 @@ public class SnapshotDiffTests
     [InlineData(false, "YubiKey 5")]
     public void Apply_MetadataDiffersOnlyInNamingInput_EmitsUpdateAndChangesName(bool nfcTag, string expected)
     {
-        var metadata = DeviceNameTests.Create("5.7.0", FormFactor.UsbCKeychain) with { SerialNumber = 103 };
+        var metadata = DeviceInfoFixtures.Create("5.7.0", FormFactor.UsbCKeychain) with { SerialNumber = 103 };
         var first = Published("first", "a", metadata);
         var current = SnapshotDiff.Apply([], [first], 1).Next;
         Assert.Equal("YubiKey 5C", first.Name);

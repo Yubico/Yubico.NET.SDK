@@ -678,7 +678,7 @@ reported text, non-SKY 5.0.x is `YubiKey 5`. Names for pre-5.0 firmware do not c
 Equality and hashing include ordinal `Name`, `HasNfcSupportedTransport`, and
 `NamingBaseFirmwareVersion ?? FirmwareVersion`; with `VersionQualifier` and the other compared fields, equal
 values give equal names, so a change that affects only the name still emits `DeviceUpdated`.
-Tests: `DeviceNameTests`, `DeviceInfoTests`, `YubiKeyDeviceTests`, `SnapshotDiffTests`, the PublicApi
+Tests: `Devices/Naming/*Tests`, `DeviceInfoTests`, `YubiKeyDeviceTests`, `SnapshotDiffTests`, the PublicApi
 `DeviceInfoNamingContractTests`, and Management's
 `ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo` case.
 

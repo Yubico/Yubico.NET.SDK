@@ -29,7 +29,7 @@ public class YubiKeyDeviceTests
     [InlineData(true)]
     public void Name_ReadingName_PerformsNoIo(bool metadataAvailable)
     {
-        var info = DeviceNameTests.Create("5.7.0") with { Name = "Reported Name" };
+        var info = DeviceInfoFixtures.Create("5.7.0") with { Name = "Reported Name" };
         var device = FullKey(out var smartCard, out var fido, out var otp, metadataAvailable ? info : null);
         IYubiKey key = device;
 
@@ -44,7 +44,7 @@ public class YubiKeyDeviceTests
         var device = FullKey(out _, out _, out _);
         Assert.Null(device.Name);
 
-        var info = DeviceNameTests.Create("5.7.0") with { IsSky = true, SerialNumber = 111 };
+        var info = DeviceInfoFixtures.Create("5.7.0") with { IsSky = true, SerialNumber = 111 };
         device.DeviceInfo = info;
         Assert.Equal("Security Key A - Enterprise Edition", device.Name);
 

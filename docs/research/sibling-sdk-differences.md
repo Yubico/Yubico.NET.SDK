@@ -21,17 +21,16 @@ by row ID (for example `OA4`), to the source lines behind it.
 | --- | --- | --- | --- |
 | .NET | [Yubico.NET.SDK][net-repo], branch `yubikit` | [`831e5fc22`][net-pin] (2026-12-01) | |
 | Rust | [yubikey-manager][ykman-repo] `main`: `crates/yubikit/` (library) and `crates/ykman-cli/` (the `ykman` CLI) | [`09fc4b72d`][ykman-pin] (2026-11-25) | yubikey-manager 6, in beta |
-| Python 5.9.2 | [yubikey-manager][ykman-repo] 5.9.2: `yubikit/` (library) and `ykman/` (CLI) | [`4ca60f70`][py5-pin] (2026-06-30) | The last pure-Python release, and the predecessor of Rust 6; non-FIDO applets |
-| python-fido2 | [python-fido2][fido2-repo] `main`: `fido2/` | [`9d5991d67`][fido2-pin] (2026-10-20) | The Python column in the CTAP2 and WebAuthn tables |
+| Python | [yubikey-manager][ykman-repo] 5.9.2: `yubikit/` (library) and `ykman/` (CLI); [python-fido2][fido2-repo] `main`: `fido2/` | [`4ca60f70`][py5-pin] (2026-06-30); [`9d5991d67`][fido2-pin] (2026-10-20) | yubikey-manager 5.9.2 for the smart-card applets and the CLI, python-fido2 for CTAP2 and WebAuthn |
 | Android | [yubikit-android][android-repo] `main` | [`606a9b0e3`][android-pin] (2026-11-27) | |
 | Swift | [yubikit-swift][swift-repo] `main` | [`03fe66d15b6`][swift-pin] (2026-11-20) | No YubiHSM Auth or OpenPGP |
 
-yubikey-manager 6 is a rewrite in Rust, and its `ykman` CLI is the Rust CLI. Version 5.9.2 is the last
-pure-Python release; it is still the latest stable release, so many users run it today. The tables keep it
-as the Python 5.9.2 column, so you can see where the rewrite behaves differently from its predecessor;
-[yubikey-manager 6 compared with 5.9.2](#yubikey-manager-6-compared-with-592) lists those rows. The Kind
-of a row compares .NET with the current SDKs only, not with Python 5.9.2. In the CTAP2 and WebAuthn
-tables, python-fido2 (which yubikey-manager 5 used for FIDO) is compared at its latest commit.
+yubikey-manager 6 is a rewrite in Rust, and its `ykman` CLI is the Rust CLI. The Python column groups the
+Python implementations that came before it: yubikey-manager 5.9.2, the last pure-Python release, and
+python-fido2, the FIDO library it used, at its latest commit. yubikey-manager 5.9.2 is still the latest stable
+release, so many users run it today. The column shows where the rewrite behaves differently from its
+predecessors; [yubikey-manager 6 compared with Python](#yubikey-manager-6-compared-with-python) lists
+those rows. The Kind of a row compares .NET with the current SDKs only.
 
 yubikey-manager 6 also ships Python bindings (`packages/yubikit/`) whose sessions call the Rust crate, so
 they behave as the Rust column except where Python code still decides:
@@ -131,7 +130,7 @@ flowchart LR
     D -. fails .-> F
 ```
 
-| Applet | .NET | Python 5.9.2 | Rust | Android | Swift |
+| Applet | .NET | Python | Rust | Android | Swift |
 | --- | --- | --- | --- | --- | --- |
 | OATH ([OA9](#oa9-after-reset-rust-ends-the-session-and-swift-keeps-stale-state)) | Reselects; re-establishes SCP | ✓ same | Ends the session; the caller opens a new one | ✓ same | No reselect; the session must be discarded |
 | Management ([MG14](#management)) | Reselects; rereads DeviceInfo; re-establishes SCP | No refresh | No refresh | No refresh | No refresh |
@@ -153,7 +152,7 @@ the worked example, or to the table when there is none.
 The bindings call the Rust crate, so the Rust items below apply to them too. These come from Python code
 in the bindings:
 
-- **Management ([MG16](#mg16-rust-and-python-592-send-legacy-set_mode-to-development-firmware)).** `set_mode` sends the legacy SET_MODE command for any version below
+- **Management ([MG16](#mg16-rust-and-python-send-legacy-set_mode-to-development-firmware)).** `set_mode` sends the legacy SET_MODE command for any version below
   5.0.0. Only the exact development version 0.0.1 is resolved from DeviceInfo, so any other `0.x` version
   takes the legacy path.
 - **OpenPGP ([PG2](#pg2-bit-7-of-the-c4-max-length-bytes-is-read-as-part-of-the-length), [PG11](#pg4-and-pg11-pin-width-checks-and-an-unknown-signature-pin-policy-byte), [PG12](#pg12-pg13-and-pg14-an-unknown-algorithm-attribute-value-stops-session-start), [PG13](#pg12-pg13-and-pg14-an-unknown-algorithm-attribute-value-stops-session-start), [PG15](#openpgp)).**
@@ -162,9 +161,9 @@ in the bindings:
   and needs RSA attributes of exactly 5 bytes, which Rust does not. It maps an unknown signature
   PIN-policy byte to Once, while `get_pin_status()`, which takes the Rust value, reports Always.
 
-### python-fido2
+### Python (python-fido2)
 
-- **PIN length ([CT3](#ct3-python-fido2-and-rust-accept-a-new-pin-up-to-240-padded-bytes)).** The length check runs after padding to a multiple of 16, so padded PINs
+- **PIN length ([CT3](#ct3-python-and-rust-accept-a-new-pin-up-to-240-padded-bytes)).** The length check runs after padding to a multiple of 16, so padded PINs
   up to 240 bytes are accepted. CTAP 2.1 §6.5.1 fixes the padded PIN at 64 bytes, so `newPinEnc` can be
   longer than a conforming authenticator expects.
 - **Large-blob key without `rk` ([WA12](#wa12-and-wa13-the-siblings-request-largeblobkey-for-a-non-discoverable-credential)).** `largeBlob: required` with resident key discouraged
@@ -172,16 +171,16 @@ in the bindings:
 - **Unbounded inflation and counts ([CT35](#ct34-and-ct35-large-blob-reads-and-inflation-have-no-local-bound), [WA11](#wa11-the-device-reported-assertion-count-is-not-bounded-and-swift-traps-below-1)).** Large-blob inflation has no
   local cap. `get_assertions` loops on whatever count the device reports. The large-blob read loop is
   under [Several SDKs](#several-sdks).
-- **Bio feedback ([CT24](#ct24-python-fido2-raises-and-swift-traps-on-an-unlisted-fingerprint-feedback-code)).** `FEEDBACK(...)` raises `ValueError` for an unlisted status, so
+- **Bio feedback ([CT24](#ct24-python-raises-and-swift-traps-on-an-unlisted-fingerprint-feedback-code)).** `FEEDBACK(...)` raises `ValueError` for an unlisted status, so
   low-level capture fails on newer feedback codes.
-- **previewSign ([CT38](#ct38-ct39-and-sp24-python-fido2-raises-on-malformed-previewsign-output), [CT39](#ct38-ct39-and-sp24-python-fido2-raises-on-malformed-previewsign-output), [SP24](#ct38-ct39-and-sp24-python-fido2-raises-on-malformed-previewsign-output)).** A missing inner credential is
+- **previewSign ([CT38](#ct38-ct39-and-sp24-python-raises-on-malformed-previewsign-output), [CT39](#ct38-ct39-and-sp24-python-raises-on-malformed-previewsign-output), [SP24](#ct38-ct39-and-sp24-python-raises-on-malformed-previewsign-output)).** A missing inner credential is
   checked with `assert`; under `python -O` it fails later with an attribute error instead. A previewSign
   assertion output without a signature raises `KeyError`, where .NET, Rust and Android omit it. An empty
   `additionalArgs` is dropped, where Rust, Android and Swift send an empty byte string.
 
 ### Rust (yubikey-manager `crates/yubikit` and `ykman-cli`)
 
-- **OATH IMF for TOTP ([OA6](#oa4-and-oa6-android-and-python-592-drop-a-negative-counter-rust-and-python-592-send-a-counter-for-totp)).** `build_put_data` writes the IMF counter whenever it is above
+- **OATH IMF for TOTP ([OA6](#oa4-and-oa6-android-and-python-drop-a-negative-counter-rust-and-python-send-a-counter-for-totp)).** `build_put_data` writes the IMF counter whenever it is above
   zero, for TOTP credentials too, although the IMF is the HOTP starting counter. Neither
   `ykman oath accounts add` nor `oath accounts uri` rejects a counter for TOTP.
 - **Device-reported counts ([CT20](#ct20-rust-reserves-memory-for-whatever-total-the-device-reports), [WA11](#wa11-the-device-reported-assertion-count-is-not-bounded-and-swift-traps-below-1)).** The credential-management total is an
@@ -195,10 +194,10 @@ in the bindings:
   `unreachable!()`.
 - **Omitted credential ID ([WA9](#wa9-an-assertion-that-omits-its-credential-id-gets-a-different-id-in-each-sdk)).** It becomes an empty ID through `unwrap_or_default` and is
   returned as a valid response.
-- **YubiOTP ([OT6](#ot6-and-ot7-rust-accepts-a-short-write-status-and-stores-it-before-the-check), [OT7](#ot6-and-ot7-rust-accepts-a-short-write-status-and-stores-it-before-the-check), [OT20](#ot20-a-challenge-over-64-bytes-is-truncated-in-rust-and-android-sent-whole-by-python-592-and-rejected-in-net-and-swift)).** A write status missing byte 3 or 4 is
+- **YubiOTP ([OT6](#ot6-and-ot7-rust-accepts-a-short-write-status-and-stores-it-before-the-check), [OT7](#ot6-and-ot7-rust-accepts-a-short-write-status-and-stores-it-before-the-check), [OT20](#ot20-a-challenge-over-64-bytes-is-truncated-in-rust-and-android-sent-whole-by-python-and-rejected-in-net-and-swift)).** A write status missing byte 3 or 4 is
   read as 0 or accepted, and one shorter than 3 bytes can panic. The sequence and status are stored before
   the check. A challenge over 64 bytes is silently truncated, which changes the HMAC input.
-- **YubiHSM Auth ([HS2](#hs2-an-unknown-touch-policy-byte-reads-as-touch-required-in-rust-and-python-592), [HS3](#hs3-and-hs6-rust-accepts-an-empty-list-label-and-keeps-the-calculate-reply-unzeroed), [HS6](#hs3-and-hs6-rust-accepts-an-empty-list-label-and-keeps-the-calculate-reply-unzeroed)).** LIST accepts a 3-byte record with an
+- **YubiHSM Auth ([HS2](#hs2-an-unknown-touch-policy-byte-reads-as-touch-required-in-rust-and-python), [HS3](#hs3-and-hs6-rust-accepts-an-empty-list-label-and-keeps-the-calculate-reply-unzeroed), [HS6](#hs3-and-hs6-rust-accepts-an-empty-list-label-and-keeps-the-calculate-reply-unzeroed)).** LIST accepts a 3-byte record with an
   empty label and has no 64-byte ceiling, and a touch byte other than 0 or 1 reads as "required". The
   CALCULATE reply `Vec` is dropped without zeroing.
 - **PIV pivman ([PV14](#pv14-and-pv19-rusts-pivman_set_mgm_key-keeps-the-legacy-salt-and-continues-past-an-unreadable-printed), [PV19](#pv14-and-pv19-rusts-pivman_set_mgm_key-keeps-the-legacy-salt-and-continues-past-an-unreadable-printed)).** `pivman_set_mgm_key` keeps the legacy salt (tag
@@ -207,7 +206,7 @@ in the bindings:
 - **OpenPGP ([PG4](#pg4-and-pg11-pin-width-checks-and-an-unknown-signature-pin-policy-byte), [PG6](#pg6-errors-while-blocking-pins-at-reset-are-ignored-so-terminate-follows-an-unconfirmed-block), [PG11](#pg4-and-pg11-pin-width-checks-and-an-unknown-signature-pin-policy-byte)).** PIN width is checked only when no KDF is
   set. Reset ignores every error while blocking PINs, including transport errors, so TERMINATE can follow
   an unconfirmed block. An unknown PIN-policy byte maps to Always, where Android (and the Python bindings'
-  application-data parser, as in Python 5.9.2) map it to Once.
+  application-data parser, as in Python) map it to Once.
 - **CLI ([TL3](#tl3-ykman-6-takes-hsm-auth-enc-and-mac-keys-only-on-the-command-line), [TL8](#tl8-ykman-6-otp-programming-commands-send---access-code-only-as-the-new-code)).** YubiHSM Auth ENC and MAC keys can only be given as
   command-line hex (or generated), which can expose key material in process listings and shell history.
   OTP programming commands use `--access-code` as the new code only, while `settings` uses it as both the
@@ -216,11 +215,11 @@ in the bindings:
 ### Android (`yubikit-android`)
 
 - **SET_MODE timeout byte order ([MG15](#mg15-android-writes-the-legacy-set_mode-auto-eject-timeout-big-endian)).** Android writes the auto-eject timeout big-endian;
-  Rust and Python 5.9.2 write it little-endian.
+  Rust and Python write it little-endian.
 - **ROCA range ([SP10](#sp10-and-sp11-the-roca-guard-starts-at-426-in-android-and-swift-at-420-elsewhere), [SP11](#sp10-and-sp11-the-roca-guard-starts-at-426-in-android-and-swift-at-420-elsewhere)).** The RSA generation guard covers [4.2.6, 4.3.5).
-  Rust, Python 5.9.2 and .NET cover [4.2.0, 4.3.5).
+  Rust, Python and .NET cover [4.2.0, 4.3.5).
 - **OATH issuer ([OA2](#oa2-android-and-swift-take-the-issuer-from-the-label-not-the-query)).** The label issuer wins over the query issuer, so the same URI gives a
-  different credential ID than in Rust, Python 5.9.2 and .NET.
+  different credential ID than in Rust, Python and .NET.
 - **PIV ([PV7](#pv7-android-masks-piv-object-ids-to-24-bits-so-two-ids-reach-the-same-object), [PV10](#pv10-and-pv11-certinfo-values-other-than-0-and-1-and-the-size-of-a-decompressed-certificate)).** `ObjectId.getBytes` masks object IDs to 24 bits, so two IDs
   can reach the same wire ID. Any nonzero CertInfo is treated as compressed.
 - **Large blobs ([CT37](#ct36-and-ct37-a-short-or-corrupt-large-blob-array-is-handled-three-ways)).** A valid hash over malformed CBOR reads as empty, and so does an array
@@ -239,8 +238,8 @@ in the bindings:
 
 - **OATH HOTP counter byte order ([OA7](#oa7-swift-writes-the-hotp-counter-in-host-byte-order)).** The IMF counter is built with
   `Data(bytes: &int, count: MemoryLayout<UInt32>.size)`, which copies host byte order. On Apple CPUs a counter of 1 goes out as
-  `01 00 00 00`; Rust, Python 5.9.2, Android and .NET write big-endian. The IMF tag is also sent for a counter of
-  0 ([OA6](#oa4-and-oa6-android-and-python-592-drop-a-negative-counter-rust-and-python-592-send-a-counter-for-totp)).
+  `01 00 00 00`; Rust, Python, Android and .NET write big-endian. The IMF tag is also sent for a counter of
+  0 ([OA6](#oa4-and-oa6-android-and-python-drop-a-negative-counter-rust-and-python-send-a-counter-for-totp)).
 - **OATH reset ([OA9](#oa9-after-reset-rust-ends-the-session-and-swift-keeps-stale-state)).** RESET is sent without reselecting, so the cached salt and device ID are
   stale afterwards. The API documents that the session must be discarded.
 - **ROCA range ([SP10](#sp10-and-sp11-the-roca-guard-starts-at-426-in-android-and-swift-at-420-elsewhere)).** The PIV RSA generation guard covers [4.2.6, 4.3.5), as in Android.
@@ -257,7 +256,7 @@ in the bindings:
   failure.
 - **Current PIN normalization ([CT5](#ct1-and-ct5-a-pin-with-a-decomposed-character-reaches-the-device-as-different-bytes-per-sdk)).** The current PIN is NFC-normalized before hashing, so a
   PIN whose bytes change under NFC, set by a client that does not normalize, hashes differently.
-- **Traps on device or caller input ([MG5](#mg5-and-mg7-a-capability-mask-wider-than-16-bits), [SD5](#sd5-an-odd-number-of-tlvs-in-the-ca-identifier-listing), [WA11](#wa11-the-device-reported-assertion-count-is-not-bounded-and-swift-traps-below-1), [CT24](#ct24-python-fido2-raises-and-swift-traps-on-an-unlisted-fingerprint-feedback-code),
+- **Traps on device or caller input ([MG5](#mg5-and-mg7-a-capability-mask-wider-than-16-bits), [SD5](#sd5-an-odd-number-of-tlvs-in-the-ca-identifier-listing), [WA11](#wa11-the-device-reported-assertion-count-is-not-bounded-and-swift-traps-below-1), [CT24](#ct24-python-raises-and-swift-traps-on-an-unlisted-fingerprint-feedback-code),
   [CT35](#ct34-and-ct35-large-blob-reads-and-inflation-have-no-local-bound)).** Integer conversions trap instead of throwing: `UInt16(...)` on `DeviceConfig`
   capability masks, `UInt8(statusRaw)` in bio enrollment, and `UInt64(originalSize)` on a negative
   large-blob size. Indexing and ranges trap too: `tlvs[i + 1]` on an odd CA listing, and `1..<total` on an
@@ -268,26 +267,26 @@ in the bindings:
 - **Security Domain reset ([SD1](#sd1-and-sd3-security-domain-reset-can-return-without-a-key-having-blocked), [SD3](#sd1-and-sd3-security-domain-reset-can-return-without-a-key-having-blocked)).** All four end the blocking loop without an
   error when the attempts run out (other errors still abort), and none refreshes the session after the
   reset.
-- **Large-blob read loop ([CT34](#ct34-and-ct35-large-blob-reads-and-inflation-have-no-local-bound)).** python-fido2, Rust, Android and Swift read fragments of
+- **Large-blob read loop ([CT34](#ct34-and-ct35-large-blob-reads-and-inflation-have-no-local-bound)).** Python, Rust, Android and Swift read fragments of
   `maxMsgSize - 64` bytes and stop on a shorter one. If GetInfo reports a `maxMsgSize` of 64, the fragment
   length is 0 and the loop does not end while the device keeps answering. Android stops at the advertised
   array size, so only empty replies keep its loop going. In Swift a smaller `maxMsgSize` traps instead.
 - **NDEF prefixes ([OT19](#ot19-the-siblings-never-use-the-urnepc-and-urnnfc-ndef-prefixes)).** A first-match search puts `urn:` before `urn:epc:*` and `urn:nfc:`,
   so those longer prefixes are never used.
 - **PIV private-operation output ([PV5](#piv)).** No other SDK checks raw sign or ECDH results against
-  the requested key (RSA width, ECDSA DER structure, ECDH width) before returning them. Python 5.9.2, the
+  the requested key (RSA width, ECDSA DER structure, ECDH width) before returning them. Python, the
   yubikey-manager 6 bindings and Swift do check RSA decrypt results: they unpad when a padding mode is
   selected, and Swift also checks for a supported RSA width.
-- **OATH and Management after reset ([OA9](#oa9-after-reset-rust-ends-the-session-and-swift-keeps-stale-state), [MG14](#management)).** Only Android and Python 5.9.2
+- **OATH and Management after reset ([OA9](#oa9-after-reset-rust-ends-the-session-and-swift-keeps-stale-state), [MG14](#management)).** Only Android and Python
   re-establish SCP on the same session after an OATH reset; Rust ends the session and returns the
   connection, and Swift asks the caller to discard it. No other SDK refreshes after a Management combined reset. See
   [After a reset](#after-a-reset).
 
-## yubikey-manager 6 compared with 5.9.2
+## yubikey-manager 6 compared with Python
 
 This section is for the yubikey-manager team. It lists the rows on this page where yubikey-manager 6
-(Rust) behaves differently from its predecessor: yubikey-manager 5.9.2 for the smart-card applets and the
-CLI, and python-fido2 for CTAP2 and WebAuthn. It covers only the rows on this page, so it is not a full
+(Rust) behaves differently from the Python column: yubikey-manager 5.9.2 for the smart-card applets and
+the CLI, and python-fido2 for CTAP2 and WebAuthn. It covers only the rows on this page, so it is not a full
 comparison of the two versions. A difference counts as documented only when `doc/Migration_5-6.adoc`,
 `NEWS` or a code comment says it is deliberate.
 
@@ -295,97 +294,97 @@ comparison of the two versions. A difference counts as documented only when `doc
 
 | Row | Difference | Source |
 | --- | --- | --- |
-| [OA1](#oa1-python-592-and-swift-accept-an-access-key-of-any-length) | `set_key` and `validate` in 5.9.2 accept an access key of any length. In Rust 6, `OathAccessKey::new` rejects anything other than 16 bytes, so a device given a non-16-byte key through the 5.9.2 library cannot be unlocked with the Rust API. The CLI always derives 16 bytes. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L333-L376), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/oath.rs#L122-L133) |
-| [CT2](#ctap2) | python-fido2 rejects a new PIN shorter than 4 characters (code points). Rust's `Ctap2Pin::new` counts UTF-8 bytes, so a 2- or 3-character non-ASCII PIN such as "äöü" (6 bytes) passes the local check and is sent to the key, which can then refuse it with a PIN policy error. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L52-L60), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/client_pin.rs#L44-L58) |
-| [CT6](#ctap2) | python-fido2 hashes the current PIN as given, with no length check. Rust takes the current PIN as the same `Ctap2Pin` type as a new PIN, so a current PIN under 4 bytes or over 240 bytes is refused locally instead of being sent to the key (where a wrong PIN uses up a retry). | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L429), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/client_pin.rs#L312-L320) |
-| [CT9](#ctap2) | python-fido2 reads only the x and y coordinates (labels -2 and -3) of the key's key-agreement COSE key. Rust also requires kty 2, alg -25 and crv 1, and fails the PIN operation if any is missing or different. YubiKeys send all three, so only non-conforming authenticators are affected. The Rust doc comment states the requirement, but not that it is a change. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L123-L125), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/pin_protocol.rs#L59-L76) |
-| [CT10](#ctap2) | python-fido2 converts each peer coordinate with `bytes2int`, so a coordinate shorter than 32 bytes (leading zeros dropped) still works if the point is valid. Rust requires exactly 32 bytes per coordinate and fails key agreement otherwise. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L123-L125), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/pin_protocol.rs#L77-L82) |
-| [CT11](#ctap2) | python-fido2 returns pinRetries exactly as decoded (any integer, including negative). Rust casts the decoded `i64` with `as u32`, so a negative value wraps (-1 becomes 4,294,967,295) and values above 2^32 are truncated; the power-cycle state gets the same cast. Only a malformed reply is affected. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L368-L381), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/client_pin.rs#L240-L263) |
-| [CT14](#ctap2) | python-fido2 requires the GetInfo `versions` field; a reply without it fails to parse. Rust treats a missing field as an empty list and continues. Both accept an explicitly empty list. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/base.py#L87), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/mod.rs#L487-L496) |
-| [CT15](#ctap2) | Both use the all-zero AAGUID when GetInfo has none. For an AAGUID that is not 16 bytes, python-fido2 raises `ValueError`, while Rust silently uses the all-zero AAGUID. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/webauthn.py#L64-L67), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/mod.rs#L526-L529) |
-| [CT18](#ct18-rust-narrows-a-64-bit-vendor-command-id) | python-fido2 keeps vendor prototype config command IDs as Python integers of any size. Rust casts each ID with `as u32`, so IDs above 2^32-1 are truncated and non-integer entries are dropped. An ID above 2^63-1 makes the whole GetInfo decode fail with a CBOR integer overflow. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/base.py#L107), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/mod.rs#L503-L513) |
-| [CT20](#ct20-rust-reserves-memory-for-whatever-total-the-device-reports) | python-fido2 raises if the RP total is missing, returns an empty RP list for 0, and for credentials treats a missing total as 1, still returning the first credential when the total is 0 or negative. Rust treats a missing or 0 total as an empty result, which discards the entry it already received. It also reserves memory for `total` entries up front, so a negative total panics (capacity overflow). Neither caps the total. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/credman.py#L166-L220), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/credential_management.rs#L194-L240) |
-| [CT24](#ct24-python-fido2-raises-and-swift-traps-on-an-unlisted-fingerprint-feedback-code) | python-fido2's `enroll_begin` and `enroll_capture_next` return the sample status as a `FEEDBACK` enum, so a status code that is not listed raises `ValueError`. Its `FPEnrollmentContext.capture()` raises `CaptureError` for any non-good status. Rust returns every status as a raw `u32` and has no higher-level capture helper. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/bio.py#L132-L144), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/types.rs#L309-L340) |
-| [CT25](#ctap2) | python-fido2 returns an empty list when the key answers enumerateEnrollments with INVALID_OPTION (no enrollments). Rust's `enumerate_enrollments` returns the error. The Rust CLI catches it, so `ykman fido fingerprints list` still prints "No fingerprints registered.", but library callers must handle the error themselves. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/bio.py#L309-L326), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/bio_enrollment.rs#L240-L262), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/fido.rs#L1508-L1512) |
-| [CT29](#ct29-and-ct31-setminpinlength-sends-different-maps-for-the-same-call) | python-fido2 always puts forceChangePin (key 0x03) in the setMinPINLength parameters, including when it is false. Rust adds it only when true. A conforming key treats an absent value as false, so the outcome should be the same, but the request bytes and the authenticated message differ. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/config.py#L128), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/config.rs#L157-L178) |
-| [CT31](#ct29-and-ct31-setminpinlength-sends-different-maps-for-the-same-call) | Because python-fido2 always sends forceChangePin, every setMinPINLength call carries a parameter map ({3: false} when nothing else is set). Rust omits subCommandParams entirely when no field is set, so the key receives setMinPINLength with no parameters. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/config.py#L128-L139), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/config.rs#L174-L178) |
-| [CT36](#ct36-and-ct37-a-short-or-corrupt-large-blob-array-is-handled-three-ways) | When the large-blob array is shorter than 16 bytes or its hash does not match, python-fido2 returns an empty array, which CTAP 2.1 says to treat as the initial array. Rust's `read_blob_array` returns an error. Because `get_blob`, `put_blob` and `delete_blob` read the array first, a corrupt array cannot be read or overwritten through them. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/blob.py#L131-L134), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/large_blobs.rs#L123-L138) |
-| [CT38](#ct38-ct39-and-sp24-python-fido2-raises-on-malformed-previewsign-output) | When a previewSign registration output is malformed (for example the unsigned att-obj is missing or does not decode), python-fido2 raises out of `make_credential` after the credential is created. The error can be a `KeyError` or `TypeError`, which is not wrapped as `ClientError`. Rust logs a warning and returns the registration without the previewSign output. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L744-L770), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/sign.rs#L426-L438) |
-| [CT39](#ct38-ct39-and-sp24-python-fido2-raises-on-malformed-previewsign-output) | python-fido2 raises when a previewSign assertion output has no signature (key 6). Rust logs a warning and omits the output, and the assertion succeeds. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L805-L809), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/sign.rs#L462-L478) |
-| [CT40](#ctap2) | When the signed previewSign output is present but its unsigned counterpart is missing, python-fido2 raises from `make_credential`, while Rust logs a warning and omits the output. Both ignore an unsigned-only output. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L744-L752), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/sign.rs#L214-L239) |
-| [CT41](#ctap2) | python-fido2 ships an experimental ARKG-P256 implementation (`fido2/arkg.py`, and a COSE key type with the placeholder alg -65700) that callers can use with previewSign. The Rust library has no ARKG code outside its device tests, so library users cannot derive ARKG keys with it. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/cose.py#L393-L439), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/tests/device_tests/arkg_p256.rs) |
-| [WA9](#wa9-an-assertion-that-omits-its-credential-id-gets-a-different-id-in-each-sdk) | CTAP lets the authenticator omit the credential ID when the allow list has one entry, and both clients send a one-entry list. python-fido2 requires the field, so such a response fails to parse with a `TypeError`. Rust does not fail, but it returns the assertion with an empty credential ID instead of the ID it sent. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/base.py#L181), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L576-L581) |
-| [WA13](#wa12-and-wa13-the-siblings-request-largeblobkey-for-a-non-discoverable-credential) | For `largeBlob: preferred`, python-fido2 sends `largeBlobKey` even when the authenticator does not list the extension, and reports `supported: false` when no key comes back. Rust sends it only if the extension is listed. Otherwise it sends nothing and returns no largeBlob output, where WebAuthn L3 expects `supported: false`. Neither checks whether the credential will be discoverable. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L409-L431), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/large_blob.rs#L128-L149) |
-| [WA14](#wa14-and-wa17-rust-checks-large-blob-support-from-the-extension-alone-and-panics-on-a-tokenless-write) | python-fido2 treats large blobs as supported only if the authenticator lists both the `largeBlobKey` extension and the `largeBlobs` option. Rust checks only the extension, so `required` passes on an authenticator without the option. If such an authenticator then returns a key during authentication, `LargeBlobs::new` fails and the client reaches `unreachable!`, which panics. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L404-L407), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/large_blob.rs#L141-L148), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L878-L883) |
-| [WA16](#webauthn) | python-fido2 reads or writes the large blob when the caller picks a response (`get_response(index)`), using that assertion's key. Rust does it immediately with the first assertion's key and attaches the result only to the first response. In a multi-account assertion (empty allow list), the other accounts get no large-blob result. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/client/__init__.py#L526-L536), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L589-L613) |
-| [WA17](#wa14-and-wa17-rust-checks-large-blob-support-from-the-extension-alone-and-panics-on-a-tokenless-write) | When no PIN/UV token is obtained (for example, no PIN is set and UV is discouraged), python-fido2 sends the large-blob write without pinUvAuthParam. Rust uses an empty token. Under PIN protocol 2, which it defaults to when none was chosen, `authenticate` slices `token[..32]` and the process panics. Under protocol 1 it signs with an empty HMAC key, and the key rejects the write. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/blob.py#L153-L164), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L872-L877), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/pin_protocol.rs#L177-L178) |
-| [WA20](#webauthn) | When the authenticator does not support large blobs, python-fido2 raises `ValueError` while setting up the assertion, before it contacts the device. Rust skips the extension and returns no largeBlob output; WebAuthn L3 would report `written: false`. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L438-L442), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/large_blob.rs#L164-L166) |
-| [WA21](#webauthn) | If an optional registration extension output fails to decode, python-fido2 raises from `make_credential` after the credential already exists on the key (`ValueError` is wrapped as `ClientError`; other errors pass through). Rust extension output processors cannot return errors: the failure is logged, that output is dropped, and the registration succeeds. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/client/__init__.py#L905-L913), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/mod.rs#L136) |
-| [WA22](#wa22-and-wa23-swift-writes-https-in-clientdatajson) | python-fido2 builds clientDataJSON with `json.dumps`, which escapes non-ASCII characters as \uXXXX, while L3 expects raw UTF-8. Rust inserts the origin into a `format!` template without escaping. Non-ASCII characters stay raw UTF-8, but a `"`, `\` or control character in the origin produces invalid JSON or injected fields. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/webauthn.py#L405-L416), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/types.rs#L519-L527) |
-| [WA24](#webauthn) | python-fido2 starts a timer from `options.timeout` that cancels the ceremony when it expires (no upper cap). Rust parses `timeout` but never uses it, so the ceremony runs until the device answers or the caller's cancel callback returns true. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/client/__init__.py#L1118-L1124), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/types.rs#L421-L423) |
-| [MG1](#management) | On firmware below 5.7, `ykman config nfc --restrict` in 5.9.2 stops with "NFC restriction requires YubiKey 5.7 or later." The Rust 6 CLI checks only for NFC support and sends the write to 5.0–5.6 devices. Both libraries gate only at 5.0. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/config.py#L502-L519), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/config.rs#L494-L533) |
-| [MG16](#mg16-rust-and-python-592-send-legacy-set_mode-to-development-firmware) | In 5.9.2, `ManagementSession.set_mode` turns the mode into a DeviceConfig write on firmware 5.0 and later, so `ykman config mode` works on a YubiKey 5. In Rust 6, `set_mode` always sends the legacy SET_MODE command. The Rust CLI refuses `config mode` on YubiKey 5 unless `--force` is given, and then sends legacy SET_MODE to it. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/management.py#L695-L754), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/management.rs#L1163-L1175), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/config.rs#L635-L649) |
-| [SD5](#sd5-an-odd-number-of-tlvs-in-the-ca-identifier-listing) | 5.9.2 pairs the CA-identifier TLVs by position. An odd count raises IndexError and a key reference that is not 2 bytes raises ValueError. Rust 6 silently drops the incomplete pair or bad entry and returns the rest. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/securitydomain.py#L162-L165), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/securitydomain.rs#L560-L569) |
-| [SD10](#security-domain) | When the SCP handshake fails, 5.9.2 maps 6E00 to NotSupportedError ("This YubiKey does not support secure messaging") and maps 6A88 or a bad response to ValueError ("Incorrect SCP parameters"). Rust 6 returns the raw status or InvalidData/InvalidState error, so users see a status word instead of those messages. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/core/smartcard/__init__.py#L471-L492), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/smartcard.rs#L1321-L1355) |
-| [OT6](#ot6-and-ot7-rust-accepts-a-short-write-status-and-stores-it-before-the-check) | 5.9.2 indexes `status[3]` and, on the reset path, `status[4]`, so a status shorter than 4 or 5 bytes raises IndexError. Rust 6 reads a missing byte 3 as sequence 0 and treats a missing byte 4 as 'no slots configured'. On the reset path it can therefore accept a truncated status as success, and it panics when the status is under 3 bytes. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L685-L699), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1398-L1427) |
-| [OT7](#ot6-and-ot7-rust-accepts-a-short-write-status-and-stores-it-before-the-check) | Both store the new sequence number before the check. 5.9.2 keeps the session's cached status unchanged when the write is rejected. Rust 6 also stores the rejected reply as the cached status, so `get_config_state()` reflects it after the error. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L783-L789), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1410-L1412), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1195-L1198) |
-| [OT10](#yubiotp) | Over NFC, 5.9.2 selects Management and uses its version ("more reliable over NFC"), taking the higher of the two on a NEO. Rust 6 always uses the version from the OTP SELECT status, so NFC sessions can gate features on a different version. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L723-L745), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1356-L1396) |
-| [OT20](#ot20-a-challenge-over-64-bytes-is-truncated-in-rust-and-android-sent-whole-by-python-592-and-rejected-in-net-and-swift) | 5.9.2 only pads a challenge, so one over 64 bytes is sent whole over SmartCard and raises ValueError ("Payload too large") over HID. Rust 6 silently truncates it to 64 bytes, so the response is computed over a different challenge with no error. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L918-L921), [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/core/otp.py#L175-L177), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1485-L1492), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1582-L1589) |
-| [HS8](#yubihsm-auth) | 5.9.2 decodes the GET PUBLIC KEY reply with `from_encoded_point`, which only accepts SEC1 encodings, so 64 bytes of bare coordinates raise ValueError. Rust 6 also accepts 64 bytes and adds the 0x04 prefix. A YubiKey returns a 65-byte point, so real devices behave the same. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L440-L452), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L941-L959) |
-| [HS9](#yubihsm-auth) | In asymmetric CALCULATE, 5.9.2 tests `if card_crypto:`, so an empty card cryptogram leaves out the response TLV. Rust 6 always sends it, so an empty cryptogram goes out as an empty TLV and the device receives a different command. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L604-L614), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L906-L912) |
-| [HS10](#yubihsm-auth) | In symmetric CALCULATE, 5.9.2 leaves out the card cryptogram both when it is `None` and when it is empty. Rust 6 leaves it out only for `None` and sends an empty TLV for `Some(&[])`. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L609-L610), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L848-L850) |
-| [PV2](#piv) | During PIV reset, 5.9.2 treats only 6A88 and 6D00 from the Bio metadata read as 'no Bio'; any other error stops the reset. Rust 6 ignores every error from `get_bio_metadata` and goes ahead with blocking PIN and PUK and resetting. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L736-L750), [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L1111-L1133), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L1574-L1584) |
-| [PV3](#piv) | Duplicate tags behave the same: the last one wins in both. Malformed Bio metadata (bad TLV or missing retries) raises in 5.9.2 and stops the reset. Rust 6 ignores that error and resets anyway. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L1119-L1133), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L1574-L1584), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L2093-L2105) |
-| [PV4](#piv) | 5.9.2's `Tlv.unpack` requires the TLV to fill the whole buffer, so trailing bytes after the 7C or 82 TLV in a sign, decrypt or ECDH response raise ValueError. Rust 6's `tlv_unpack` ignores the trailing bytes and returns the value. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L1476-L1505), [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/core/__init__.py#L341-L344), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/__internal/tlv.rs#L147-L161) |
-| [PV5](#piv) | 5.9.2 `decrypt` removes the RSA padding with the caller's padding scheme, which also rejects a malformed block. Rust 6 `decrypt` returns the raw block without unpadding or checking it. Sign and ECDH results are raw in both. The 6.x Python wrapper still unpads, so the difference affects Rust crate callers. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L1162-L1183), [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L570-L576), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L2189-L2202) |
-| [PV6](#piv) | The CHUID parser and generator match. The CCC written by `ykman piv objects generate CCC` does not. 5.9.2's `generate_ccc` writes a card identifier with the fixed prefix A0 00 00 01 16 FF 02 plus 14 random bytes and includes empty F7, FA, FB, FC and FD tags. The Rust 6 CLI writes 21 fully random bytes and omits those five tags. Rust also has no library CCC generator; 5.9.2 had one in `ykman.piv`. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L501-L533), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/piv.rs#L2217-L2245), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv_util.rs#L25-L56) |
-| [PG4](#pg4-and-pg11-pin-width-checks-and-an-unknown-signature-pin-policy-byte) | 5.9.2 checks the length of the bytes sent to the card, including KDF output. Rust 6 checks the raw PIN only when no KDF is set and skips the check with a KDF. The difference shows only when a card reports a maximum PIN length below the KDF digest size (32 or 64 bytes). | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/openpgp.py#L1194-L1203), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L1895-L1912) |
-| [PG6](#pg6-errors-while-blocking-pins-at-reset-are-ignored-so-terminate-follows-an-unconfirmed-block) | While blocking PINs before TERMINATE, 5.9.2 ignores only ApduError, so a transport error stops the reset. Rust 6 discards every error (`let _ =`), so after a transport failure it still goes on to TERMINATE and ACTIVATE. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/openpgp.py#L1118-L1131), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L2121-L2141) |
-| [PG11](#pg4-and-pg11-pin-width-checks-and-an-unknown-signature-pin-policy-byte) | 5.9.2 maps an unknown signature PIN-policy byte to ONCE. Rust 6 maps it to Always, so the same card shows a different policy. The Rust doc comment states the Always fallback but does not mention 5.x. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/openpgp.py#L343-L349), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L217-L225) |
-| [PG15](#openpgp) | 5.9.2 parses RSA attributes with `struct.unpack(">HHB")`, so any length other than 5 bytes raises and the application data (and session start) fails. Rust 6 fails only on short input and ignores extra bytes. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/openpgp.py#L476-L479), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L679-L692) |
-| [SP6](#shared-sdk-policy) | Both patch 0.0.1 the same way: Management reads the qualifier version, and other sessions use a global override when one is set. Two details differ. The Rust library sets that override itself whenever it reads device info from non-final firmware during device discovery; 5.9.2 set it only from the CLI and diagnostics. Rust Management also fails if the qualifier still reports 0.0.1, where 5.9.2 kept that value. Only development firmware is affected. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/core/__init__.py#L238-L251), [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/__main__.py#L415), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/device.rs#L664-L674), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/management.rs#L992-L1006) |
-| [SP21](#shared-sdk-policy) | Compared with python-fido2, the FIDO library 5.9.2 used. python-fido2 marks previewSign as DRAFT in its docstring and leaves it out of the default extension list, so callers must opt in. Rust has no draft or experimental marking and includes previewSign in `default_extensions()`, so a request carrying previewSign input is processed by default. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L703-L712), [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L814-L821), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/mod.rs#L172-L182) |
-| [SP24](#ct38-ct39-and-sp24-python-fido2-raises-on-malformed-previewsign-output) | Compared with python-fido2: python-fido2 omits additionalArgs (key 7) when the value is empty. Rust sends an empty byte string whenever the field is present. Neither checks that the value is a CBOR map. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L800-L801), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/sign.rs#L186-L188) |
-| [TL3](#tl3-ykman-6-takes-hsm-auth-enc-and-mac-keys-only-on-the-command-line) | In 5.9.2, `ykman hsmauth credentials symmetric` prompts for the ENC and MAC keys (a visible prompt, or a line from piped stdin) when `--enc-key`/`--mac-key` are not given. Rust 6 has no prompt and fails with "--enc-key is required (or use --generate)", so the keys must be given on the command line. Rust also asks to confirm the credential password, which 5.9.2 did not do for this command. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/hsmauth.py#L532-L551), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/hsmauth.rs#L523-L544), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/hsmauth.rs#L358-L371) |
-| [TL6](#tools-and-examples) | Both try SmartCard, then OTP, then FIDO for `ykman config`. 5.9.2 moves on to the next transport if opening the Management session fails, for example when the applet select fails. Rust moves on only if the connection itself cannot be opened, and otherwise returns the session error. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/config.py#L91-L103), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/config.rs#L214-L236) |
-| [TL7](#tools-and-examples) | 5.9.2 prompts for the current lock code with hidden input, and reads it from piped stdin when stdin is not a terminal. Rust echoes `*` for each character of the current lock code (a new code is still hidden and confirmed). It reads the prompt through rpassword, which reads from the terminal, so piping the lock code no longer works. Neither keeps the code in clearable memory. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/config.py#L212), [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/util.py#L253-L269), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/config.rs#L308-L319), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/util.rs#L92-L100) |
-| [TL8](#tl8-ykman-6-otp-programming-commands-send---access-code-only-as-the-new-code) | In 5.9.2, the `otp --access-code` value is passed to the programming commands (yubiotp, static, chalresp, hotp) as both the current and the new access code, so a protected slot can be reprogrammed and stays protected. Rust passes it only as the new code (current = None), so reprogramming a slot that already has an access code fails. `otp settings` passes it as both in both versions. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/otp.py#L582-L588), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/otp.rs#L1066-L1073) |
-| [TL9](#tools-and-examples) | 5.9.2's `otp calculate` uses only OTP HID over USB and only SmartCard over NFC, and refuses `--scp` over USB. Rust uses SmartCard over NFC or whenever SCP is requested, and falls back to SmartCard over USB when OTP HID cannot be opened. The 5.9.2 code notes that calculate over USB works only over OTP HID. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/otp.py#L706-L711), [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/otp.py#L217-L222), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/otp.rs#L517-L538) |
-| [TL11](#tools-and-examples) | 5.9.2's `openpgp keys attest` asks for confirmation before it overwrites an existing certificate in the key's certificate slot. Rust writes the attestation without asking, and its help text does not mention the overwrite. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/openpgp.py#L546-L556), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/openpgp.rs#L954-L975) |
-| [TL14](#tools-and-examples) | Both ask the user to reinsert the key and accept a key with the same serial and firmware version. For a key whose serial cannot be read, 5.9.2 also compares the CTAP2 GetInfo data before and after and stops if they differ. Rust has no such check, so a different serial-less key with the same firmware version would be reset. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/fido.py#L308-L314), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/platform/device.rs#L394-L420) |
+| [OA1](#oa1-python-and-swift-accept-an-access-key-of-any-length) | `set_key` and `validate` in 5.9.2 accept an access key of any length. In Rust 6, `OathAccessKey::new` rejects anything other than 16 bytes, so a device given a non-16-byte key through the 5.9.2 library cannot be unlocked with the Rust API. The CLI always derives 16 bytes. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L333-L376), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/oath.rs#L122-L133) |
+| [CT2](#ctap2) | Python rejects a new PIN shorter than 4 characters (code points). Rust's `Ctap2Pin::new` counts UTF-8 bytes, so a 2- or 3-character non-ASCII PIN such as "äöü" (6 bytes) passes the local check and is sent to the key, which can then refuse it with a PIN policy error. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L52-L60), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/client_pin.rs#L44-L58) |
+| [CT6](#ctap2) | Python hashes the current PIN as given, with no length check. Rust takes the current PIN as the same `Ctap2Pin` type as a new PIN, so a current PIN under 4 bytes or over 240 bytes is refused locally instead of being sent to the key (where a wrong PIN uses up a retry). | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L429), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/client_pin.rs#L312-L320) |
+| [CT9](#ctap2) | Python reads only the x and y coordinates (labels -2 and -3) of the key's key-agreement COSE key. Rust also requires kty 2, alg -25 and crv 1, and fails the PIN operation if any is missing or different. YubiKeys send all three, so only non-conforming authenticators are affected. The Rust doc comment states the requirement, but not that it is a change. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L123-L125), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/pin_protocol.rs#L59-L76) |
+| [CT10](#ctap2) | Python converts each peer coordinate with `bytes2int`, so a coordinate shorter than 32 bytes (leading zeros dropped) still works if the point is valid. Rust requires exactly 32 bytes per coordinate and fails key agreement otherwise. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L123-L125), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/pin_protocol.rs#L77-L82) |
+| [CT11](#ctap2) | Python returns pinRetries exactly as decoded (any integer, including negative). Rust casts the decoded `i64` with `as u32`, so a negative value wraps (-1 becomes 4,294,967,295) and values above 2^32 are truncated; the power-cycle state gets the same cast. Only a malformed reply is affected. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L368-L381), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/client_pin.rs#L240-L263) |
+| [CT14](#ctap2) | Python requires the GetInfo `versions` field; a reply without it fails to parse. Rust treats a missing field as an empty list and continues. Both accept an explicitly empty list. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/base.py#L87), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/mod.rs#L487-L496) |
+| [CT15](#ctap2) | Both use the all-zero AAGUID when GetInfo has none. For an AAGUID that is not 16 bytes, Python raises `ValueError`, while Rust silently uses the all-zero AAGUID. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/webauthn.py#L64-L67), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/mod.rs#L526-L529) |
+| [CT18](#ct18-rust-narrows-a-64-bit-vendor-command-id) | Python keeps vendor prototype config command IDs as Python integers of any size. Rust casts each ID with `as u32`, so IDs above 2^32-1 are truncated and non-integer entries are dropped. An ID above 2^63-1 makes the whole GetInfo decode fail with a CBOR integer overflow. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/base.py#L107), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/mod.rs#L503-L513) |
+| [CT20](#ct20-rust-reserves-memory-for-whatever-total-the-device-reports) | Python raises if the RP total is missing, returns an empty RP list for 0, and for credentials treats a missing total as 1, still returning the first credential when the total is 0 or negative. Rust treats a missing or 0 total as an empty result, which discards the entry it already received. It also reserves memory for `total` entries up front, so a negative total panics (capacity overflow). Neither caps the total. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/credman.py#L166-L220), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/credential_management.rs#L194-L240) |
+| [CT24](#ct24-python-raises-and-swift-traps-on-an-unlisted-fingerprint-feedback-code) | Python's `enroll_begin` and `enroll_capture_next` return the sample status as a `FEEDBACK` enum, so a status code that is not listed raises `ValueError`. Its `FPEnrollmentContext.capture()` raises `CaptureError` for any non-good status. Rust returns every status as a raw `u32` and has no higher-level capture helper. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/bio.py#L132-L144), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/types.rs#L309-L340) |
+| [CT25](#ctap2) | Python returns an empty list when the key answers enumerateEnrollments with INVALID_OPTION (no enrollments). Rust's `enumerate_enrollments` returns the error. The Rust CLI catches it, so `ykman fido fingerprints list` still prints "No fingerprints registered.", but library callers must handle the error themselves. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/bio.py#L309-L326), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/bio_enrollment.rs#L240-L262), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/fido.rs#L1508-L1512) |
+| [CT29](#ct29-and-ct31-setminpinlength-sends-different-maps-for-the-same-call) | Python always puts forceChangePin (key 0x03) in the setMinPINLength parameters, including when it is false. Rust adds it only when true. A conforming key treats an absent value as false, so the outcome should be the same, but the request bytes and the authenticated message differ. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/config.py#L128), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/config.rs#L157-L178) |
+| [CT31](#ct29-and-ct31-setminpinlength-sends-different-maps-for-the-same-call) | Because Python always sends forceChangePin, every setMinPINLength call carries a parameter map ({3: false} when nothing else is set). Rust omits subCommandParams entirely when no field is set, so the key receives setMinPINLength with no parameters. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/config.py#L128-L139), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/config.rs#L174-L178) |
+| [CT36](#ct36-and-ct37-a-short-or-corrupt-large-blob-array-is-handled-three-ways) | When the large-blob array is shorter than 16 bytes or its hash does not match, Python returns an empty array, which CTAP 2.1 says to treat as the initial array. Rust's `read_blob_array` returns an error. Because `get_blob`, `put_blob` and `delete_blob` read the array first, a corrupt array cannot be read or overwritten through them. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/blob.py#L131-L134), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/large_blobs.rs#L123-L138) |
+| [CT38](#ct38-ct39-and-sp24-python-raises-on-malformed-previewsign-output) | When a previewSign registration output is malformed (for example the unsigned att-obj is missing or does not decode), Python raises out of `make_credential` after the credential is created. The error can be a `KeyError` or `TypeError`, which is not wrapped as `ClientError`. Rust logs a warning and returns the registration without the previewSign output. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L744-L770), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/sign.rs#L426-L438) |
+| [CT39](#ct38-ct39-and-sp24-python-raises-on-malformed-previewsign-output) | Python raises when a previewSign assertion output has no signature (key 6). Rust logs a warning and omits the output, and the assertion succeeds. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L805-L809), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/sign.rs#L462-L478) |
+| [CT40](#ctap2) | When the signed previewSign output is present but its unsigned counterpart is missing, Python raises from `make_credential`, while Rust logs a warning and omits the output. Both ignore an unsigned-only output. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L744-L752), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/sign.rs#L214-L239) |
+| [CT41](#ctap2) | Python ships an experimental ARKG-P256 implementation (`fido2/arkg.py`, and a COSE key type with the placeholder alg -65700) that callers can use with previewSign. The Rust library has no ARKG code outside its device tests, so library users cannot derive ARKG keys with it. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/cose.py#L393-L439), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/tests/device_tests/arkg_p256.rs) |
+| [WA9](#wa9-an-assertion-that-omits-its-credential-id-gets-a-different-id-in-each-sdk) | CTAP lets the authenticator omit the credential ID when the allow list has one entry, and both clients send a one-entry list. Python requires the field, so such a response fails to parse with a `TypeError`. Rust does not fail, but it returns the assertion with an empty credential ID instead of the ID it sent. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/base.py#L181), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L576-L581) |
+| [WA13](#wa12-and-wa13-the-siblings-request-largeblobkey-for-a-non-discoverable-credential) | For `largeBlob: preferred`, Python sends `largeBlobKey` even when the authenticator does not list the extension, and reports `supported: false` when no key comes back. Rust sends it only if the extension is listed. Otherwise it sends nothing and returns no largeBlob output, where WebAuthn L3 expects `supported: false`. Neither checks whether the credential will be discoverable. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L409-L431), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/large_blob.rs#L128-L149) |
+| [WA14](#wa14-and-wa17-rust-checks-large-blob-support-from-the-extension-alone-and-panics-on-a-tokenless-write) | Python treats large blobs as supported only if the authenticator lists both the `largeBlobKey` extension and the `largeBlobs` option. Rust checks only the extension, so `required` passes on an authenticator without the option. If such an authenticator then returns a key during authentication, `LargeBlobs::new` fails and the client reaches `unreachable!`, which panics. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L404-L407), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/large_blob.rs#L141-L148), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L878-L883) |
+| [WA16](#webauthn) | Python reads or writes the large blob when the caller picks a response (`get_response(index)`), using that assertion's key. Rust does it immediately with the first assertion's key and attaches the result only to the first response. In a multi-account assertion (empty allow list), the other accounts get no large-blob result. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/client/__init__.py#L526-L536), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L589-L613) |
+| [WA17](#wa14-and-wa17-rust-checks-large-blob-support-from-the-extension-alone-and-panics-on-a-tokenless-write) | When no PIN/UV token is obtained (for example, no PIN is set and UV is discouraged), Python sends the large-blob write without pinUvAuthParam. Rust uses an empty token. Under PIN protocol 2, which it defaults to when none was chosen, `authenticate` slices `token[..32]` and the process panics. Under protocol 1 it signs with an empty HMAC key, and the key rejects the write. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/blob.py#L153-L164), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L872-L877), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/pin_protocol.rs#L177-L178) |
+| [WA20](#webauthn) | When the authenticator does not support large blobs, Python raises `ValueError` while setting up the assertion, before it contacts the device. Rust skips the extension and returns no largeBlob output; WebAuthn L3 would report `written: false`. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L438-L442), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/large_blob.rs#L164-L166) |
+| [WA21](#webauthn) | If an optional registration extension output fails to decode, Python raises from `make_credential` after the credential already exists on the key (`ValueError` is wrapped as `ClientError`; other errors pass through). Rust extension output processors cannot return errors: the failure is logged, that output is dropped, and the registration succeeds. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/client/__init__.py#L905-L913), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/mod.rs#L136) |
+| [WA22](#wa22-and-wa23-swift-writes-https-in-clientdatajson) | Python builds clientDataJSON with `json.dumps`, which escapes non-ASCII characters as \uXXXX, while L3 expects raw UTF-8. Rust inserts the origin into a `format!` template without escaping. Non-ASCII characters stay raw UTF-8, but a `"`, `\` or control character in the origin produces invalid JSON or injected fields. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/webauthn.py#L405-L416), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/types.rs#L519-L527) |
+| [WA24](#webauthn) | Python starts a timer from `options.timeout` that cancels the ceremony when it expires (no upper cap). Rust parses `timeout` but never uses it, so the ceremony runs until the device answers or the caller's cancel callback returns true. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/client/__init__.py#L1118-L1124), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/types.rs#L421-L423) |
+| [MG1](#management) | On firmware below 5.7, `ykman config nfc --restrict` in 5.9.2 stops with "NFC restriction requires YubiKey 5.7 or later." The Rust 6 CLI checks only for NFC support and sends the write to 5.0–5.6 devices. Both libraries gate only at 5.0. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/config.py#L502-L519), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/config.rs#L494-L533) |
+| [MG16](#mg16-rust-and-python-send-legacy-set_mode-to-development-firmware) | In 5.9.2, `ManagementSession.set_mode` turns the mode into a DeviceConfig write on firmware 5.0 and later, so `ykman config mode` works on a YubiKey 5. In Rust 6, `set_mode` always sends the legacy SET_MODE command. The Rust CLI refuses `config mode` on YubiKey 5 unless `--force` is given, and then sends legacy SET_MODE to it. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/management.py#L695-L754), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/management.rs#L1163-L1175), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/config.rs#L635-L649) |
+| [SD5](#sd5-an-odd-number-of-tlvs-in-the-ca-identifier-listing) | 5.9.2 pairs the CA-identifier TLVs by position. An odd count raises IndexError and a key reference that is not 2 bytes raises ValueError. Rust 6 silently drops the incomplete pair or bad entry and returns the rest. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/securitydomain.py#L162-L165), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/securitydomain.rs#L560-L569) |
+| [SD10](#security-domain) | When the SCP handshake fails, 5.9.2 maps 6E00 to NotSupportedError ("This YubiKey does not support secure messaging") and maps 6A88 or a bad response to ValueError ("Incorrect SCP parameters"). Rust 6 returns the raw status or InvalidData/InvalidState error, so users see a status word instead of those messages. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/core/smartcard/__init__.py#L471-L492), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/smartcard.rs#L1321-L1355) |
+| [OT6](#ot6-and-ot7-rust-accepts-a-short-write-status-and-stores-it-before-the-check) | 5.9.2 indexes `status[3]` and, on the reset path, `status[4]`, so a status shorter than 4 or 5 bytes raises IndexError. Rust 6 reads a missing byte 3 as sequence 0 and treats a missing byte 4 as 'no slots configured'. On the reset path it can therefore accept a truncated status as success, and it panics when the status is under 3 bytes. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L685-L699), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1398-L1427) |
+| [OT7](#ot6-and-ot7-rust-accepts-a-short-write-status-and-stores-it-before-the-check) | Both store the new sequence number before the check. 5.9.2 keeps the session's cached status unchanged when the write is rejected. Rust 6 also stores the rejected reply as the cached status, so `get_config_state()` reflects it after the error. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L783-L789), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1410-L1412), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1195-L1198) |
+| [OT10](#yubiotp) | Over NFC, 5.9.2 selects Management and uses its version ("more reliable over NFC"), taking the higher of the two on a NEO. Rust 6 always uses the version from the OTP SELECT status, so NFC sessions can gate features on a different version. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L723-L745), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1356-L1396) |
+| [OT20](#ot20-a-challenge-over-64-bytes-is-truncated-in-rust-and-android-sent-whole-by-python-and-rejected-in-net-and-swift) | 5.9.2 only pads a challenge, so one over 64 bytes is sent whole over SmartCard and raises ValueError ("Payload too large") over HID. Rust 6 silently truncates it to 64 bytes, so the response is computed over a different challenge with no error. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L918-L921), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/core/otp.py#L175-L177), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1485-L1492), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1582-L1589) |
+| [HS8](#yubihsm-auth) | 5.9.2 decodes the GET PUBLIC KEY reply with `from_encoded_point`, which only accepts SEC1 encodings, so 64 bytes of bare coordinates raise ValueError. Rust 6 also accepts 64 bytes and adds the 0x04 prefix. A YubiKey returns a 65-byte point, so real devices behave the same. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L440-L452), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L941-L959) |
+| [HS9](#yubihsm-auth) | In asymmetric CALCULATE, 5.9.2 tests `if card_crypto:`, so an empty card cryptogram leaves out the response TLV. Rust 6 always sends it, so an empty cryptogram goes out as an empty TLV and the device receives a different command. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L604-L614), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L906-L912) |
+| [HS10](#yubihsm-auth) | In symmetric CALCULATE, 5.9.2 leaves out the card cryptogram both when it is `None` and when it is empty. Rust 6 leaves it out only for `None` and sends an empty TLV for `Some(&[])`. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L609-L610), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L848-L850) |
+| [PV2](#piv) | During PIV reset, 5.9.2 treats only 6A88 and 6D00 from the Bio metadata read as 'no Bio'; any other error stops the reset. Rust 6 ignores every error from `get_bio_metadata` and goes ahead with blocking PIN and PUK and resetting. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L736-L750), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L1111-L1133), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L1574-L1584) |
+| [PV3](#piv) | Duplicate tags behave the same: the last one wins in both. Malformed Bio metadata (bad TLV or missing retries) raises in 5.9.2 and stops the reset. Rust 6 ignores that error and resets anyway. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L1119-L1133), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L1574-L1584), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L2093-L2105) |
+| [PV4](#piv) | 5.9.2's `Tlv.unpack` requires the TLV to fill the whole buffer, so trailing bytes after the 7C or 82 TLV in a sign, decrypt or ECDH response raise ValueError. Rust 6's `tlv_unpack` ignores the trailing bytes and returns the value. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L1476-L1505), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/core/__init__.py#L341-L344), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/__internal/tlv.rs#L147-L161) |
+| [PV5](#piv) | 5.9.2 `decrypt` removes the RSA padding with the caller's padding scheme, which also rejects a malformed block. Rust 6 `decrypt` returns the raw block without unpadding or checking it. Sign and ECDH results are raw in both. The 6.x Python wrapper still unpads, so the difference affects Rust crate callers. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L1162-L1183), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/piv.py#L570-L576), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L2189-L2202) |
+| [PV6](#piv) | The CHUID parser and generator match. The CCC written by `ykman piv objects generate CCC` does not. 5.9.2's `generate_ccc` writes a card identifier with the fixed prefix A0 00 00 01 16 FF 02 plus 14 random bytes and includes empty F7, FA, FB, FC and FD tags. The Rust 6 CLI writes 21 fully random bytes and omits those five tags. Rust also has no library CCC generator; 5.9.2 had one in `ykman.piv`. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L501-L533), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/piv.rs#L2217-L2245), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv_util.rs#L25-L56) |
+| [PG4](#pg4-and-pg11-pin-width-checks-and-an-unknown-signature-pin-policy-byte) | 5.9.2 checks the length of the bytes sent to the card, including KDF output. Rust 6 checks the raw PIN only when no KDF is set and skips the check with a KDF. The difference shows only when a card reports a maximum PIN length below the KDF digest size (32 or 64 bytes). | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/openpgp.py#L1194-L1203), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L1895-L1912) |
+| [PG6](#pg6-errors-while-blocking-pins-at-reset-are-ignored-so-terminate-follows-an-unconfirmed-block) | While blocking PINs before TERMINATE, 5.9.2 ignores only ApduError, so a transport error stops the reset. Rust 6 discards every error (`let _ =`), so after a transport failure it still goes on to TERMINATE and ACTIVATE. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/openpgp.py#L1118-L1131), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L2121-L2141) |
+| [PG11](#pg4-and-pg11-pin-width-checks-and-an-unknown-signature-pin-policy-byte) | 5.9.2 maps an unknown signature PIN-policy byte to ONCE. Rust 6 maps it to Always, so the same card shows a different policy. The Rust doc comment states the Always fallback but does not mention 5.x. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/openpgp.py#L343-L349), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L217-L225) |
+| [PG15](#openpgp) | 5.9.2 parses RSA attributes with `struct.unpack(">HHB")`, so any length other than 5 bytes raises and the application data (and session start) fails. Rust 6 fails only on short input and ignores extra bytes. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/openpgp.py#L476-L479), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L679-L692) |
+| [SP6](#shared-sdk-policy) | Both patch 0.0.1 the same way: Management reads the qualifier version, and other sessions use a global override when one is set. Two details differ. The Rust library sets that override itself whenever it reads device info from non-final firmware during device discovery; 5.9.2 set it only from the CLI and diagnostics. Rust Management also fails if the qualifier still reports 0.0.1, where 5.9.2 kept that value. Only development firmware is affected. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/core/__init__.py#L238-L251), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/__main__.py#L415), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/device.rs#L664-L674), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/management.rs#L992-L1006) |
+| [SP21](#shared-sdk-policy) | Python marks previewSign as DRAFT in its docstring and leaves it out of the default extension list, so callers must opt in. Rust has no draft or experimental marking and includes previewSign in `default_extensions()`, so a request carrying previewSign input is processed by default. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L703-L712), [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L814-L821), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/mod.rs#L172-L182) |
+| [SP24](#ct38-ct39-and-sp24-python-raises-on-malformed-previewsign-output) | Python omits additionalArgs (key 7) when the value is empty. Rust sends an empty byte string whenever the field is present. Neither checks that the value is a CBOR map. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L800-L801), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/sign.rs#L186-L188) |
+| [TL3](#tl3-ykman-6-takes-hsm-auth-enc-and-mac-keys-only-on-the-command-line) | In 5.9.2, `ykman hsmauth credentials symmetric` prompts for the ENC and MAC keys (a visible prompt, or a line from piped stdin) when `--enc-key`/`--mac-key` are not given. Rust 6 has no prompt and fails with "--enc-key is required (or use --generate)", so the keys must be given on the command line. Rust also asks to confirm the credential password, which 5.9.2 did not do for this command. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/hsmauth.py#L532-L551), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/hsmauth.rs#L523-L544), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/hsmauth.rs#L358-L371) |
+| [TL6](#tools-and-examples) | Both try SmartCard, then OTP, then FIDO for `ykman config`. 5.9.2 moves on to the next transport if opening the Management session fails, for example when the applet select fails. Rust moves on only if the connection itself cannot be opened, and otherwise returns the session error. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/config.py#L91-L103), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/config.rs#L214-L236) |
+| [TL7](#tools-and-examples) | 5.9.2 prompts for the current lock code with hidden input, and reads it from piped stdin when stdin is not a terminal. Rust echoes `*` for each character of the current lock code (a new code is still hidden and confirmed). It reads the prompt through rpassword, which reads from the terminal, so piping the lock code no longer works. Neither keeps the code in clearable memory. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/config.py#L212), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/util.py#L253-L269), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/config.rs#L308-L319), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/util.rs#L92-L100) |
+| [TL8](#tl8-ykman-6-otp-programming-commands-send---access-code-only-as-the-new-code) | In 5.9.2, the `otp --access-code` value is passed to the programming commands (yubiotp, static, chalresp, hotp) as both the current and the new access code, so a protected slot can be reprogrammed and stays protected. Rust passes it only as the new code (current = None), so reprogramming a slot that already has an access code fails. `otp settings` passes it as both in both versions. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/otp.py#L582-L588), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/otp.rs#L1066-L1073) |
+| [TL9](#tools-and-examples) | 5.9.2's `otp calculate` uses only OTP HID over USB and only SmartCard over NFC, and refuses `--scp` over USB. Rust uses SmartCard over NFC or whenever SCP is requested, and falls back to SmartCard over USB when OTP HID cannot be opened. The 5.9.2 code notes that calculate over USB works only over OTP HID. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/otp.py#L706-L711), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/otp.py#L217-L222), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/otp.rs#L517-L538) |
+| [TL11](#tools-and-examples) | 5.9.2's `openpgp keys attest` asks for confirmation before it overwrites an existing certificate in the key's certificate slot. Rust writes the attestation without asking, and its help text does not mention the overwrite. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/openpgp.py#L546-L556), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/openpgp.rs#L954-L975) |
+| [TL14](#tools-and-examples) | Both ask the user to reinsert the key and accept a key with the same serial and firmware version. For a key whose serial cannot be read, 5.9.2 also compares the CTAP2 GetInfo data before and after and stops if they differ. Rust has no such check, so a different serial-less key with the same firmware version would be reset. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/fido.py#L308-L314), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/platform/device.rs#L394-L420) |
 
 ### Fixes a problem in the predecessor
 
 | Row | Difference | Source |
 | --- | --- | --- |
-| [OA4](#oa4-and-oa6-android-and-python-592-drop-a-negative-counter-rust-and-python-592-send-a-counter-for-totp) | 5.9.2 accepts any integer counter from `--counter` or a URI. A negative value is silently not sent, so the account starts at 0, and a value above 2^32−1 crashes with struct.error at PUT. Rust 6 parses the counter as `u32` and rejects both cases before connecting. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L407-L408), [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/oath.py#L463-L469), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/oath.rs#L158-L160), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/oath.rs#L1255-L1259) |
-| [CT26](#ctap2) | python-fido2 reads the template name with a plain index, so a fingerprint enrolled without a friendly name (allowed by CTAP 2.1) makes `enumerate_enrollments` raise `KeyError`, which also breaks `ykman fido fingerprints list` in 5.9.2. Rust treats the name as optional and lists the template. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/bio.py#L316-L320), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/types.rs#L343-L362) |
-| [WA18](#webauthn) | If reading the large-blob array fails, python-fido2 lets the error escape from `get_response`, so the caller loses the assertion. Rust returns a largeBlob output without `blob`, as WebAuthn L3 §10.1.5 describes. Both omit the output when the authenticator returns no largeBlobKey. The 5.9.2-era defect: a failed read failed an assertion that had already succeeded, against L3. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L445-L456), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L885-L896) |
-| [WA19](#wa15-wa17-and-wa19-swift-fails-the-whole-ceremony-when-a-large-blob-write-fails) | If the large-blob write fails, python-fido2 raises from `get_response`. Rust reports `written: false`, as WebAuthn L3 §10.1.5 specifies ("Set written to true if successful and false otherwise"). The tokenless case still panics in Rust (see WA17). Both omit the output when no largeBlobKey is returned. | [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L457-L464), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L897-L908) |
-| [MG7](#mg5-and-mg7-a-capability-mask-wider-than-16-bits) | `ykman config usb/mode --autoeject-timeout/--chalresp-timeout` take any integer in 5.9.2. Values that are too large go out as an over-wide TLV (for example a 2-byte challenge-response timeout), and negative values crash with an uncaught OverflowError. Rust 6 parses them as `u16` and `u8` and rejects out-of-range values before connecting. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/config.py#L359-L376), [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/management.py#L264-L267), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/config.rs#L38-L43), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/management.rs#L597-L604) |
-| [OT5](#yubiotp) | In 5.9.2, a write that moves the programming sequence from 255 to 0 fails the `prev + 1` check (256 ≠ 0). It is then accepted only if no slot is configured or the firmware is 5.0–5.4.2; otherwise a successful write raises CommandRejectedError("Not updated"). Rust 6 uses a wrapping add and accepts it. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L685-L699), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1398-L1427) |
-| [HS4](#yubihsm-auth) | 5.9.2 slices the CALCULATE reply into three 16-byte keys without checking its length, so a reply under 48 bytes silently returns short or empty session keys. Rust 6 rejects a reply under 48 bytes with InvalidData. | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L210-L220), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L287-L298) |
-| [HS7](#yubihsm-auth) | The public `SessionKeys.parse` in 5.9.2 accepts any length and returns truncated keys for input under 48 bytes. Rust 6 returns an error below 48 bytes (both ignore bytes after 48). | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L210-L220), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L287-L298) |
+| [OA4](#oa4-and-oa6-android-and-python-drop-a-negative-counter-rust-and-python-send-a-counter-for-totp) | 5.9.2 accepts any integer counter from `--counter` or a URI. A negative value is silently not sent, so the account starts at 0, and a value above 2^32−1 crashes with struct.error at PUT. Rust 6 parses the counter as `u32` and rejects both cases before connecting. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L407-L408), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/oath.py#L463-L469), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/oath.rs#L158-L160), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/oath.rs#L1255-L1259) |
+| [CT26](#ctap2) | Python reads the template name with a plain index, so a fingerprint enrolled without a friendly name (allowed by CTAP 2.1) makes `enumerate_enrollments` raise `KeyError`, which also breaks `ykman fido fingerprints list` in 5.9.2. Rust treats the name as optional and lists the template. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/bio.py#L316-L320), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/types.rs#L343-L362) |
+| [WA18](#webauthn) | If reading the large-blob array fails, Python lets the error escape from `get_response`, so the caller loses the assertion. Rust returns a largeBlob output without `blob`, as WebAuthn L3 §10.1.5 describes. Both omit the output when the authenticator returns no largeBlobKey. The 5.9.2-era defect: a failed read failed an assertion that had already succeeded, against L3. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L445-L456), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L885-L896) |
+| [WA19](#wa15-wa17-and-wa19-swift-fails-the-whole-ceremony-when-a-large-blob-write-fails) | If the large-blob write fails, Python raises from `get_response`. Rust reports `written: false`, as WebAuthn L3 §10.1.5 specifies ("Set written to true if successful and false otherwise"). The tokenless case still panics in Rust (see WA17). Both omit the output when no largeBlobKey is returned. | [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L457-L464), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/client.rs#L897-L908) |
+| [MG7](#mg5-and-mg7-a-capability-mask-wider-than-16-bits) | `ykman config usb/mode --autoeject-timeout/--chalresp-timeout` take any integer in 5.9.2. Values that are too large go out as an over-wide TLV (for example a 2-byte challenge-response timeout), and negative values crash with an uncaught OverflowError. Rust 6 parses them as `u16` and `u8` and rejects out-of-range values before connecting. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/config.py#L359-L376), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/management.py#L264-L267), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/config.rs#L38-L43), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/management.rs#L597-L604) |
+| [OT5](#yubiotp) | In 5.9.2, a write that moves the programming sequence from 255 to 0 fails the `prev + 1` check (256 ≠ 0). It is then accepted only if no slot is configured or the firmware is 5.0–5.4.2; otherwise a successful write raises CommandRejectedError("Not updated"). Rust 6 uses a wrapping add and accepts it. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L685-L699), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1398-L1427) |
+| [HS4](#yubihsm-auth) | 5.9.2 slices the CALCULATE reply into three 16-byte keys without checking its length, so a reply under 48 bytes silently returns short or empty session keys. Rust 6 rejects a reply under 48 bytes with InvalidData. | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L210-L220), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L287-L298) |
+| [HS7](#yubihsm-auth) | The public `SessionKeys.parse` in 5.9.2 accepts any length and returns truncated keys for input under 48 bytes. Rust 6 returns an error below 48 bytes (both ignore bytes after 48). | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L210-L220), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L287-L298) |
 
 ### Documented, or marked deliberate in the code
 
 | Row | Difference | Documented in | Source |
 | --- | --- | --- | --- |
-| [OA9](#oa9-after-reset-rust-ends-the-session-and-swift-keeps-stale-state) | After RESET, 5.9.2 reselects OATH and re-establishes SCP on the same session. Rust 6 consumes the session even if RESET fails, does not reselect, and returns the connection, so the caller must open a new session. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L408-L426) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L316-L324), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/oath.rs#L678-L703) |
-| [OA10](#oath) | If the reselect after RESET fails, 5.9.2 raises and leaves the session object in place, holding pre-reset state. Rust 6 does no refresh, because the session is always consumed. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L408-L426) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L316-L324), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/oath.rs#L678-L703) |
-| [SD7](#security-domain) | 5.9.2 `generate_ec_key` and `put_key` accept all six `Curve` values (NIST P-256/384/521 and Brainpool). Rust 6 rejects every curve except P-256 before sending. | [code comment](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/securitydomain.rs#L160-L189) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/securitydomain.py#L60-L81), [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/securitydomain.py#L306-L325), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/securitydomain.rs#L780-L790) |
-| [PV8](#piv) | 5.9.2 `PivmanData` decodes tag 83 with `struct.unpack(">I")`. That fails on non-4-byte values and stores a tuple, so writing the object back raises. Rust 6 does not interpret tag 83 and preserves it byte for byte. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L317-L322) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L209-L261), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv_util.rs#L58-L98) |
-| [PV12](#piv) | 5.9.2 `ykman.piv` had `pivman_change_pin`, `pivman_set_pin_attempts` and `derive_management_key` as well as the readers and `pivman_set_mgm_key`. Rust 6 `piv_util` keeps only the readers, `has_stored_key` and `pivman_set_mgm_key`. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L311-L336) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L276-L414), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv_util.rs#L58-L236) |
-| [PV13](#piv) | On rewrite, 5.9.2 re-serializes only the fields it models (81, 82 and 83 in ADMIN; 89 in PRINTED) and drops any other tags. Rust 6 edits the parsed TLV list in place and keeps unrelated fields. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L333-L336) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L253-L273), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv_util.rs#L151-L156) |
-| [PV14](#pv14-and-pv19-rusts-pivman_set_mgm_key-keeps-the-legacy-salt-and-continues-past-an-unreadable-printed) | When rotating the management key, 5.9.2 clears a legacy salt (tag 82). Rust 6 leaves it in place, so a 5.x tool reading the object afterwards still sees a PIN-derived key. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L313-L322) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L345-L348), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv_util.rs#L194-L213) |
-| [PV15](#piv) | With a legacy PIN-derived key, 5.9.2 `pivman_change_pin` re-derives the management key from the new PIN with a fresh salt. Rust 6 only calls `change_pin`, so the derived key stops matching the PIN. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L328-L331) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L378-L398), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L1900-L1905) |
-| [PV16](#piv) | When both a stored key and a salt are present, 5.9.2 still re-derives and overwrites the management key on PIN change. Rust 6 changes only the PIN. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L328-L331) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L378-L398), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L1900-L1905) |
-| [PV17](#piv) | Neither refuses when a legacy salt is present. 5.9.2 `pivman_set_pin_attempts` also clears the pivman PUK-blocked flag afterwards; Rust 6 makes only the raw call. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L319-L331) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L401-L414), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L1946-L1960) |
-| [PG10](#openpgp) | On a NEO (firmware below 4), 5.9.2 deletes a key by importing a freshly generated RSA-2048 key over it. Rust 6 returns NotSupported. | [code comment](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L2425-L2431) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/openpgp.py#L1608-L1627), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L2420-L2431) |
-| [SP1](#shared-sdk-policy) | 5.9.2 sessions have no guard, so two threads sharing a session can interleave APDUs on one connection. Rust session methods take `&mut self`, so code that overlaps calls on one session does not compile. Callers that use a session from one thread at a time see no change. | Deliberate in the Rust API design (`&mut self` session methods) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L463), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/oath.rs#L836-L840) |
-| [SP17](#shared-sdk-policy) | 5.9.2 returns the HSM Auth session keys as a NamedTuple of plain `bytes`, which stay in memory until garbage-collected. Rust's `SessionKeys` overwrites the three keys with zeros when the value is dropped (an explicit `Drop` impl). Callers receive the same keys. | Deliberate in the code (an explicit `Drop` that zeroes the keys) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L203-L220), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L256-L273) |
-| [TL4](#tools-and-examples) | 5.9.2 has no command for signing with a PIV key. Rust 6 adds `ykman piv keys sign`, which signs a message or, with `--prehashed`, a digest the caller made. | [NEWS](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/NEWS#L44) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/piv.py#L649-L943), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/piv.rs#L226-L240) |
-| [TL5](#tools-and-examples) | 5.9.2 signs with an RSA PIV key only when generating certificates and CSRs, always with PKCS#1 v1.5. Rust's new `piv keys sign` command defaults to PKCS#1 v1.5 and offers PSS with `--padding pss`. | [NEWS](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/NEWS#L44) | [5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L474), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/piv.rs#L226-L240) |
+| [OA9](#oa9-after-reset-rust-ends-the-session-and-swift-keeps-stale-state) | After RESET, 5.9.2 reselects OATH and re-establishes SCP on the same session. Rust 6 consumes the session even if RESET fails, does not reselect, and returns the connection, so the caller must open a new session. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L408-L426) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L316-L324), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/oath.rs#L678-L703) |
+| [OA10](#oath) | If the reselect after RESET fails, 5.9.2 raises and leaves the session object in place, holding pre-reset state. Rust 6 does no refresh, because the session is always consumed. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L408-L426) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L316-L324), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/oath.rs#L678-L703) |
+| [SD7](#security-domain) | 5.9.2 `generate_ec_key` and `put_key` accept all six `Curve` values (NIST P-256/384/521 and Brainpool). Rust 6 rejects every curve except P-256 before sending. | [code comment](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/securitydomain.rs#L160-L189) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/securitydomain.py#L60-L81), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/securitydomain.py#L306-L325), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/securitydomain.rs#L780-L790) |
+| [PV8](#piv) | 5.9.2 `PivmanData` decodes tag 83 with `struct.unpack(">I")`. That fails on non-4-byte values and stores a tuple, so writing the object back raises. Rust 6 does not interpret tag 83 and preserves it byte for byte. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L317-L322) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L209-L261), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv_util.rs#L58-L98) |
+| [PV12](#piv) | 5.9.2 `ykman.piv` had `pivman_change_pin`, `pivman_set_pin_attempts` and `derive_management_key` as well as the readers and `pivman_set_mgm_key`. Rust 6 `piv_util` keeps only the readers, `has_stored_key` and `pivman_set_mgm_key`. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L311-L336) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L276-L414), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv_util.rs#L58-L236) |
+| [PV13](#piv) | On rewrite, 5.9.2 re-serializes only the fields it models (81, 82 and 83 in ADMIN; 89 in PRINTED) and drops any other tags. Rust 6 edits the parsed TLV list in place and keeps unrelated fields. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L333-L336) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L253-L273), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv_util.rs#L151-L156) |
+| [PV14](#pv14-and-pv19-rusts-pivman_set_mgm_key-keeps-the-legacy-salt-and-continues-past-an-unreadable-printed) | When rotating the management key, 5.9.2 clears a legacy salt (tag 82). Rust 6 leaves it in place, so a 5.x tool reading the object afterwards still sees a PIN-derived key. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L313-L322) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L345-L348), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv_util.rs#L194-L213) |
+| [PV15](#piv) | With a legacy PIN-derived key, 5.9.2 `pivman_change_pin` re-derives the management key from the new PIN with a fresh salt. Rust 6 only calls `change_pin`, so the derived key stops matching the PIN. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L328-L331) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L378-L398), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L1900-L1905) |
+| [PV16](#piv) | When both a stored key and a salt are present, 5.9.2 still re-derives and overwrites the management key on PIN change. Rust 6 changes only the PIN. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L328-L331) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L378-L398), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L1900-L1905) |
+| [PV17](#piv) | Neither refuses when a legacy salt is present. 5.9.2 `pivman_set_pin_attempts` also clears the pivman PUK-blocked flag afterwards; Rust 6 makes only the raw call. | [migration guide](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/doc/Migration_5-6.adoc#L319-L331) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L401-L414), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/piv.rs#L1946-L1960) |
+| [PG10](#openpgp) | On a NEO (firmware below 4), 5.9.2 deletes a key by importing a freshly generated RSA-2048 key over it. Rust 6 returns NotSupported. | [code comment](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L2425-L2431) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/openpgp.py#L1608-L1627), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/openpgp.rs#L2420-L2431) |
+| [SP1](#shared-sdk-policy) | 5.9.2 sessions have no guard, so two threads sharing a session can interleave APDUs on one connection. Rust session methods take `&mut self`, so code that overlaps calls on one session does not compile. Callers that use a session from one thread at a time see no change. | Deliberate in the Rust API design (`&mut self` session methods) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L463), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/oath.rs#L836-L840) |
+| [SP17](#shared-sdk-policy) | 5.9.2 returns the HSM Auth session keys as a NamedTuple of plain `bytes`, which stay in memory until garbage-collected. Rust's `SessionKeys` overwrites the three keys with zeros when the value is dropped (an explicit `Drop` impl). Callers receive the same keys. | Deliberate in the code (an explicit `Drop` that zeroes the keys) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L203-L220), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L256-L273) |
+| [TL4](#tools-and-examples) | 5.9.2 has no command for signing with a PIV key. Rust 6 adds `ykman piv keys sign`, which signs a message or, with `--prehashed`, a digest the caller made. | [NEWS](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/NEWS#L44) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/_cli/piv.py#L649-L943), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/piv.rs#L226-L240) |
+| [TL5](#tools-and-examples) | 5.9.2 signs with an RSA PIV key only when generating certificates and CSRs, always with PKCS#1 v1.5. Rust's new `piv keys sign` command defaults to PKCS#1 v1.5 and offers PSS with `--padding pss`. | [NEWS](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/NEWS#L44) | [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/ykman/piv.py#L474), [6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/ykman-cli/src/piv.rs#L226-L240) |
 
 ## Applet tables
 
@@ -395,12 +394,12 @@ In the CTAP2 and WebAuthn tables, the Python column is python-fido2.
 
 Delivered in [#789][oath].
 
-| ID | Kind | Behavior | .NET | Python 5.9.2 | Rust | Android | Swift | Reason |
+| ID | Kind | Behavior | .NET | Python | Rust | Android | Swift | Reason |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [OA2](#oa2-android-and-swift-take-the-issuer-from-the-label-not-the-query) | Wire | `otpauth` issuer when label and query both carry one | Query issuer wins | ✓ same | ✓ same (CLI) | Label issuer wins | Label issuer wins | Same as Python and Rust |
-| [OA6](#oa4-and-oa6-android-and-python-592-drop-a-negative-counter-rust-and-python-592-send-a-counter-for-totp) | Wire | When the IMF (counter) TLV is sent in PUT | HOTP and counter > 0 | Any type, counter > 0 | Any type, counter > 0 | ✓ same | HOTP always, including 0 | Counter only applies to HOTP |
-| [OA1](#oa1-python-592-and-swift-accept-an-access-key-of-any-length) | Stricter | Access-key width (SET CODE, VALIDATE) | Rejects non-16-byte key before I/O | No width check | `OathAccessKey` rejects non-16 bytes | `setAccessKey` rejects; `unlock(AccessKey)` unchecked | No width check | YKOATH key is 16-byte PBKDF2 output |
-| [OA4](#oa4-and-oa6-android-and-python-592-drop-a-negative-counter-rust-and-python-592-send-a-counter-for-totp) | Stricter | HOTP counter range | 0 to `Int32.MaxValue`; negative or overflow rejected | Unsigned 32-bit; value ≤ 0 silently not sent | `u32` | Signed int; value ≤ 0 silently not sent | `UInt32` | The API uses `Int32`; wider counters are not supported yet |
+| [OA6](#oa4-and-oa6-android-and-python-drop-a-negative-counter-rust-and-python-send-a-counter-for-totp) | Wire | When the IMF (counter) TLV is sent in PUT | HOTP and counter > 0 | Any type, counter > 0 | Any type, counter > 0 | ✓ same | HOTP always, including 0 | Counter only applies to HOTP |
+| [OA1](#oa1-python-and-swift-accept-an-access-key-of-any-length) | Stricter | Access-key width (SET CODE, VALIDATE) | Rejects non-16-byte key before I/O | No width check | `OathAccessKey` rejects non-16 bytes | `setAccessKey` rejects; `unlock(AccessKey)` unchecked | No width check | YKOATH key is 16-byte PBKDF2 output |
+| [OA4](#oa4-and-oa6-android-and-python-drop-a-negative-counter-rust-and-python-send-a-counter-for-totp) | Stricter | HOTP counter range | 0 to `Int32.MaxValue`; negative or overflow rejected | Unsigned 32-bit; value ≤ 0 silently not sent | `u32` | Signed int; value ≤ 0 silently not sent | `UInt32` | The API uses `Int32`; wider counters are not supported yet |
 | OA5 | Stricter | Digits | 6–8, checked at URI parse and PUT | No library check (CLI: 6/7/8) | No library check; CLI `--digits` 6/7/8, URI parse unchecked | 6–8, URI parse only | 6–8, URI parse only | Same rule for URIs and direct PUT |
 | [OA9](#oa9-after-reset-rust-ends-the-session-and-swift-keeps-stale-state) | Lifecycle | After confirmed RESET | Reselects and re-establishes SCP on the same session | ✓ same | Consumes the session, even if RESET fails; no reselect; returns the connection | ✓ same | No reselect; discard the session | Keep the session usable after reset |
 | OA10 | Lifecycle | Refresh fails after confirmed RESET | Ends session; error says reset succeeded | Propagates error; session kept | n/a (session consumed; no refresh) | Throws; session kept | n/a (no refresh) | Never reuse a session that did not refresh |
@@ -419,11 +418,11 @@ also sends the tag for a counter of 0, which the other SDKs leave out.
 
 ```text
 PUT, HOTP credential, counter = 1
-.NET, Rust, Python 5.9.2, Android   7A 04 00 00 00 01
+.NET, Rust, Python, Android         7A 04 00 00 00 01
 Swift on Apple CPUs                 7A 04 01 00 00 00
 
 PUT, HOTP credential, counter = 0
-.NET, Rust, Python 5.9.2, Android   (no 7A tag)
+.NET, Rust, Python, Android         (no 7A tag)
 Swift                               7A 04 00 00 00 00
 ```
 
@@ -453,13 +452,13 @@ Source: [yubikit-swift PUT](https://github.com/Yubico/yubikit-swift/blob/03fe66d
 
 When an `otpauth` URI has an issuer in both the label (`issuer:account`) and the `issuer=` query
 parameter, Android and Swift keep the label issuer, while .NET, Rust (its CLI, and `parse_uri` in its Python
-bindings) and Python 5.9.2 use the query issuer. The credential ID, which is the name the device stores and
+bindings) and Python use the query issuer. The credential ID, which is the name the device stores and
 looks credentials up by, then differs, so the same QR code produces two different credentials depending on
 the SDK that added it.
 
 ```text
 otpauth://totp/ACME:alice?secret=JBSWY3DPEHPK3PXP&issuer=Acme
-.NET, Rust CLI, Python 5.9.2   name TLV  71 0A "Acme:alice"
+.NET, Rust CLI, Python         name TLV  71 0A "Acme:alice"
 Android, Swift                 name TLV  71 0A "ACME:alice"
 ```
 
@@ -497,9 +496,9 @@ if (queryIssuer is not null)
 
 Source: [yubikit-android](https://github.com/Yubico/yubikit-android/blob/606a9b0e3d6b0e684053c5502f5deb3d32622b4d/oath/src/main/java/com/yubico/yubikit/oath/CredentialData.java#L306-L312), [yubikit-swift](https://github.com/Yubico/yubikit-swift/blob/03fe66d15b6e863e87a44c7a263b7bffedda9d79/YubiKit/YubiKit/OATH/OATHSession+Extensions.swift#L314-L320), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Oath/src/CredentialData.cs#L182-L187), [yubikey-manager 5.9.2 `parse_uri`](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L132-L145).
 
-#### OA1: Python 5.9.2 and Swift accept an access key of any length
+#### OA1: Python and Swift accept an access key of any length
 
-YKOATH defines the access key as 16 bytes, the PBKDF2 output every SDK derives from a password. Python 5.9.2
+YKOATH defines the access key as 16 bytes, the PBKDF2 output every SDK derives from a password. Python
 and Swift put a raw key of any length into SET CODE and use it as the HMAC key in VALIDATE. Android checks
 the width in `setAccessKey`, but `unlock(AccessKey)` takes a callback and does not check what key it uses.
 .NET and Rust reject any other width before sending; Rust's `OathAccessKey` accepts only 16 bytes, and its
@@ -508,7 +507,7 @@ Python bindings convert `set_key` and `validate` arguments to that type.
 ```text
 Raw access key of 20 bytes
                         SET CODE                         VALIDATE
-Python 5.9.2, Swift     sent as 73 15 21 <20-byte key>   HMAC computed with the 20-byte key
+Python, Swift           sent as 73 15 21 <20-byte key>   HMAC computed with the 20-byte key
 Android                 rejected before I/O              unlock(AccessKey): no width check
 .NET, Rust              rejected before I/O              rejected before I/O
 ```
@@ -539,24 +538,24 @@ if (key.Length != OathConstants.AccessKeyLength)
 
 Source: [yubikey-manager 5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/oath.py#L353-L368), [yubikit-swift](https://github.com/Yubico/yubikit-swift/blob/03fe66d15b6e863e87a44c7a263b7bffedda9d79/YubiKit/YubiKit/OATH/OATHSession.swift#L493-L497), [yubikey-manager 6 `OathAccessKey::new`](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/oath.rs#L128-L131), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Oath/src/OathSession.cs#L806-L807).
 
-#### OA4 and OA6: Android and Python 5.9.2 drop a negative counter; Rust and Python 5.9.2 send a counter for TOTP
+#### OA4 and OA6: Android and Python drop a negative counter; Rust and Python send a counter for TOTP
 
-Android and Python 5.9.2 send the IMF (initial counter) only when the counter is above zero, so a negative
+Android and Python send the IMF (initial counter) only when the counter is above zero, so a negative
 counter, for example from an `otpauth` URI with `counter=-5`, quietly becomes 0 with no error. Rust types
 the counter as `u32`; its Python bindings accept `counter=-5` in `parse_uri`, but `put_credential` raises
-`OverflowError` before anything is sent. Rust and Python 5.9.2 send the IMF for a TOTP credential whose
-counter is above zero, although the IMF is the HOTP starting counter. The Python 5.9.2 CLI rejects that
+`OverflowError` before anything is sent. Rust and Python send the IMF for a TOTP credential whose
+counter is above zero, although the IMF is the HOTP starting counter. The Python CLI rejects that
 case; we found no such check in the Rust CLI.
 
 ```text
 PUT, HOTP, counter = -5
-Android, Python 5.9.2   no 7A tag (same as counter 0), no error
+Android, Python         no 7A tag (same as counter 0), no error
 Rust                    not expressible (u32); Python bindings raise OverflowError before I/O
 .NET                    ArgumentOutOfRangeException before I/O
 Swift                   not expressible (UInt32)
 
 PUT, TOTP, counter = 5
-Rust, Python 5.9.2      7A 04 00 00 00 05
+Rust, Python            7A 04 00 00 00 05
 .NET, Android, Swift    no 7A tag
 ```
 
@@ -589,7 +588,7 @@ Source: [yubikey-manager 5.9.2](https://github.com/Yubico/yubikey-manager/blob/4
 
 #### OA9: after RESET, Rust ends the session and Swift keeps stale state
 
-OATH RESET generates a new salt and device ID. .NET, Android and Python 5.9.2 reselect the applet and set up
+OATH RESET generates a new salt and device ID. .NET, Android and Python reselect the applet and set up
 SCP again on the same session. Rust's `reset` consumes the session and returns the connection without
 sending SELECT; its Python bindings close the session, even when RESET fails, and hand the connection back.
 The caller then opens a new session and passes the SCP parameters again. Swift sends RESET and nothing else:
@@ -598,7 +597,7 @@ the session stays open with the old salt and device ID cached, and its documenta
 ```text
 OATH session opened with SCP, then reset(), then another command
 .NET                    reselects and re-establishes SCP; the command uses the secure channel
-Android, Python 5.9.2   reselect and re-run SCP setup; the command uses the secure channel
+Android, Python         reselect and re-run SCP setup; the command uses the secure channel
 Rust                    session consumed; the command does not compile
                         (Python bindings: session closed; the command raises "Session is closed")
 Swift                   no reselect; cached salt and device ID are stale; documented as "should be discarded"
@@ -636,16 +635,16 @@ Source: [yubikey-manager 6 oath.rs](https://github.com/Yubico/yubikey-manager/bl
 
 Delivered in [#790][ctap]; 64-bit vendor command IDs and the large-blob size fields followed in [#798][wa].
 
-| ID | Kind | Behavior | .NET | python-fido2 | Rust | Android | Swift | Reason |
+| ID | Kind | Behavior | .NET | Python | Rust | Android | Swift | Reason |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [CT1](#ct1-and-ct5-a-pin-with-a-decomposed-character-reaches-the-device-as-different-bytes-per-sdk) | Wire | New-PIN Unicode normalization | NFC; needs .NET globalization support for non-ASCII | None | None | None | NFC | CTAP 2.1 §6.5.1 requires NFC |
 | [CT5](#ct1-and-ct5-a-pin-with-a-decomposed-character-reaches-the-device-as-different-bytes-per-sdk) | Wire | Current-PIN normalization before hashing | None; hashed as supplied | ✓ same | ✓ same | ✓ same | NFC | Existing PINs must hash as originally set |
-| [CT18](#ct18-rust-narrows-a-64-bit-vendor-command-id) | Wire | Vendor prototype command ID width | `ulong` | Unbounded int | `u32` via `as u32`; non-ints dropped | ✓ same | `UInt` (64-bit) | Holds any ID that python-fido2 accepts |
+| [CT18](#ct18-rust-narrows-a-64-bit-vendor-command-id) | Wire | Vendor prototype command ID width | `ulong` | Unbounded int | `u32` via `as u32`; non-ints dropped | ✓ same | `UInt` (64-bit) | Holds any ID that Python accepts |
 | CT23 | Wire | Prototype bio command (0x40) | Explicit opt-in; prototype request layout (subcommand + 1, timeout key 6) | Chosen automatically; standard layout | ← same | ← same | ← same | Keeps the earlier .NET prototype layout; it is not a fallback |
 | [CT29](#ct29-and-ct31-setminpinlength-sends-different-maps-for-the-same-call) | Wire | `forceChangePin = false` on SetMinPinLength | Sent when set; omitted when null | Always sent | Omitted; only true sent | ✓ same | Omitted; only true sent | Omission differs from explicit false |
 | [CT31](#ct29-and-ct31-setminpinlength-sends-different-maps-for-the-same-call) | Wire | SetMinPinLength with every parameter omitted | Sends an empty map | n/a (always sends `forceChangePin`) | Map omitted | Map omitted | Map omitted | Side effect of the optional-field builder |
 | CT2 | Stricter | New-PIN minimum length unit | ≥ 4 code points after NFC | ≥ 4 code points | ≥ 4 bytes | ≥ 4 UTF-16 units | ≥ 4 Unicode scalars after NFC | Spec counts code points |
-| [CT3](#ct3-python-fido2-and-rust-accept-a-new-pin-up-to-240-padded-bytes) | Stricter | New-PIN maximum length | ≤ 63 UTF-8 bytes | ≤ 240 padded bytes | ≤ 240 padded bytes | ✓ same | ✓ same | Spec uses a 64-byte padded block |
+| [CT3](#ct3-python-and-rust-accept-a-new-pin-up-to-240-padded-bytes) | Stricter | New-PIN maximum length | ≤ 63 UTF-8 bytes | ≤ 240 padded bytes | ≤ 240 padded bytes | ✓ same | ✓ same | Spec uses a 64-byte padded block |
 | CT4 | Stricter | New-PIN trailing NUL | Rejected | No check | No check | No check | No check | NUL is the padding byte |
 | CT9 | Stricter | Peer COSE key labels | Requires kty 2, alg −25, crv 1 | Reads only −2/−3 | ✓ same | Reads only −2/−3 | Requires EC2 and crv 1; alg present | §6.5.4: peer key must match the expected shape |
 | CT10 | Stricter | Peer key coordinate width | Each exactly 32 bytes | No check | ✓ same | No check | No per-coordinate check | Reject malformed keys before ECDH |
@@ -665,10 +664,10 @@ Delivered in [#790][ctap]; 64-bit vendor command IDs and the large-blob size fie
 | CT16 | Lenient | Unknown GetInfo keys | Kept in raw data | Dropped | Dropped | Dropped | Dropped | Forward compatibility |
 | CT26 | Lenient | Enrollment template name | Optional | Required | ✓ same | ✓ same | ✓ same | §6.7: name is optional |
 | [CT36](#ct36-and-ct37-a-short-or-corrupt-large-blob-array-is-handled-three-ways) | Lenient | Short or hash-corrupt array | Treated as empty | Empty | Error | ✓ same | Error | CTAP 2.1 §6.10.2: act as the initial array |
-| [CT38](#ct38-ct39-and-sp24-python-fido2-raises-on-malformed-previewsign-output) | Lenient | Malformed previewSign registration output | Warns and omits | Throws | ✓ same | Omits; logs at debug level | Nil if not a map; throws on unusable fields | Experimental draft; a `Try` method must not throw |
-| [CT39](#ct38-ct39-and-sp24-python-fido2-raises-on-malformed-previewsign-output) | Lenient | Malformed previewSign assertion output (`ExtensionOutput.TryGetPreviewSign`) | Warns and omits | Throws | ✓ same | Omits; logs at debug level | Returns nil if the signature is missing | Experimental draft; a `Try` method must not throw |
+| [CT38](#ct38-ct39-and-sp24-python-raises-on-malformed-previewsign-output) | Lenient | Malformed previewSign registration output | Warns and omits | Throws | ✓ same | Omits; logs at debug level | Nil if not a map; throws on unusable fields | Experimental draft; a `Try` method must not throw |
+| [CT39](#ct38-ct39-and-sp24-python-raises-on-malformed-previewsign-output) | Lenient | Malformed previewSign assertion output (`ExtensionOutput.TryGetPreviewSign`) | Warns and omits | Throws | ✓ same | Omits; logs at debug level | Returns nil if the signature is missing | Experimental draft; a `Try` method must not throw |
 | CT12 | API only | Absent power-cycle state | `null` (unknown) | `None` | `None` | `null` | `false` | Absence is not "no power cycle needed" |
-| [CT24](#ct24-python-fido2-raises-and-swift-traps-on-an-unlisted-fingerprint-feedback-code) | API only | Non-Good capture feedback (low level) | Returned as status | Returned; high-level `capture()` raises | Raw `u32` returned | Returned; high-level `capture()` throws | Status in sample stream | Caller interprets feedback |
+| [CT24](#ct24-python-raises-and-swift-traps-on-an-unlisted-fingerprint-feedback-code) | API only | Non-Good capture feedback (low level) | Returned as status | Returned; high-level `capture()` raises | Raw `u32` returned | Returned; high-level `capture()` throws | Status in sample stream | Caller interprets feedback |
 | CT28 | API only | alwaysUv setter | `SetAlwaysUvAsync(bool)` reads GetInfo, toggles only if needed | `toggle_always_uv()` | `toggle_always_uv()` | `toggleAlwaysUv()` | `toggleAlwaysUV()` | A retry states the desired value |
 | CT41 | API only | ARKG-P256 support | Experimental seed key and derivation helpers | `arkg.py` with placeholder alg −65700 | Derivation in device tests only | n/a (no ARKG) | Test support only | The seed carrier is an SDK profile, not a standard wire shape |
 | CT7 | Aligned | Choosing `getPinUvAuthTokenUsingPinWithPermissions` (0x09) | GetInfo `pinUvAuthToken` option | Option set and permissions given | ← same | ✓ same | ✓ same | Not chosen by PIN protocol version |
@@ -677,7 +676,7 @@ Delivered in [#790][ctap]; 64-bit vendor command IDs and the large-blob size fie
 | CT19 | Aligned | Credential-inventory continuation | Subcommand only | ✓ same | ✓ same | ✓ same | ✓ same |  |
 | CT22 | Aligned | Standard bio enrollment wire | Standard §6.7 format | ✓ same | ✓ same | ✓ same | ✓ same |  |
 | CT25 | Aligned | Enrollment list when device returns InvalidOption | Empty list | ✓ same | Error | ✓ same | ✓ same | InvalidOption means no enrollments |
-| CT27 | Aligned | Sample status `0x0C` | `DatabaseFull` | `FP_DATABASE_FULL` | Unnamed `u32` | Unnamed | `.other(0x0C)` | Same name as python-fido2 |
+| CT27 | Aligned | Sample status `0x0C` | `DatabaseFull` | `FP_DATABASE_FULL` | Unnamed `u32` | Unnamed | `.other(0x0C)` | Same name as Python |
 | CT30 | Aligned | Empty `rpIds` list | Sent as empty array; null omits | ✓ same | ✓ same | ✓ same | ✓ same | Omission differs from empty |
 | CT42 | Aligned | previewSign signing algorithm at registration | Taken from the signed output | ✓ same | ✓ same | ✓ same | ✓ same |  |
 
@@ -687,16 +686,16 @@ Delivered in [#790][ctap]; 64-bit vendor command IDs and the large-blob size fie
 
 A user who sets a PIN through one SDK and types it into another can get `PIN_INVALID`, which also uses up a
 PIN retry. CTAP 2.1 §6.5.1 asks the platform to NFC-normalize (compose) a new PIN. .NET and Swift do this;
-python-fido2, Rust and Android send the bytes as supplied. Only Swift also normalizes the current PIN before
+Python, Rust and Android send the bytes as supplied. Only Swift also normalizes the current PIN before
 hashing, so a PIN that another client set without normalizing hashes differently in Swift. (.NET needs
 globalization support for this and rejects a non-ASCII new PIN in invariant mode.)
 
 ```text
 PIN "cafe\u0301" (é typed as e + U+0301)   bytes sent or hashed
 New PIN       .NET, Swift                         63 61 66 C3 A9 00 …  (padded to 64)
-              python-fido2, Rust, Android         63 61 66 65 CC 81 00 …  (padded to 64)
+              Python, Rust, Android         63 61 66 65 CC 81 00 …  (padded to 64)
 Current PIN   Swift                               LEFT(SHA-256(63 61 66 C3 A9), 16)    = 85 0F 7D C4 …
-              .NET, python-fido2, Rust, Android   LEFT(SHA-256(63 61 66 65 CC 81), 16) = 81 EF 06 0B …
+              .NET, Python, Rust, Android   LEFT(SHA-256(63 61 66 65 CC 81), 16) = 81 EF 06 0B …
 ```
 
 ```swift
@@ -724,17 +723,17 @@ byte[] newPinBytes = NormalizeAndPadNewPin(newPin.Span, nameof(newPin)); // NFC 
 currentPinHash = ComputePinHash(currentPin.Span); // current PIN hashed as supplied
 ```
 
-Source: [yubikit-swift](https://github.com/Yubico/yubikit-swift/blob/03fe66d15b6e863e87a44c7a263b7bffedda9d79/YubiKit/YubiKit/FIDO/Session/CTAPSession+ClientPIN.swift#L329-L334), [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L429-L431), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/Pin/ClientPin.cs#L241-L255).
+Source: [yubikit-swift](https://github.com/Yubico/yubikit-swift/blob/03fe66d15b6e863e87a44c7a263b7bffedda9d79/YubiKit/YubiKit/FIDO/Session/CTAPSession+ClientPIN.swift#L329-L334), [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L429-L431), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/Pin/ClientPin.cs#L241-L255).
 
-#### CT3: python-fido2 and Rust accept a new PIN up to 240 padded bytes
+#### CT3: Python and Rust accept a new PIN up to 240 padded bytes
 
-CTAP 2.1 §6.5.1 limits a PIN to 63 UTF-8 bytes and fixes the padded PIN block at 64 bytes. python-fido2 and
+CTAP 2.1 §6.5.1 limits a PIN to 63 UTF-8 bytes and fixes the padded PIN block at 64 bytes. Python and
 Rust check the length only after padding to a multiple of 16, so a long PIN goes out as a longer block and
 `newPinEnc` is longer than a conforming authenticator expects.
 
 ```text
 New PIN of 100 ASCII characters, PIN/UV protocol 2
-python-fido2, Rust      padded to 112 bytes; newPinEnc = 16-byte IV + 112 = 128 bytes
+Python, Rust            padded to 112 bytes; newPinEnc = 16-byte IV + 112 = 128 bytes
 .NET, Android, Swift    rejected before any command is sent (more than 63 UTF-8 bytes)
 63-character PIN, all   padded to 64 bytes; newPinEnc = 16 + 64 = 80 bytes
 ```
@@ -760,7 +759,7 @@ if padded_len > 255 {
 if (codePoints < PinMinLength || bytes > PinMaxLength || endsInNull) // PinMaxLength = 63
 ```
 
-Source: [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L56-L59), [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/client_pin.rs#L52-L55), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/Pin/ClientPin.cs#L645).
+Source: [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/pin.py#L56-L59), [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/client_pin.rs#L52-L55), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/Pin/ClientPin.cs#L645).
 
 #### CT18: Rust narrows a 64-bit vendor command ID
 
@@ -771,7 +770,7 @@ deprecated `int` getter throws for an ID above 2³¹ − 1.
 
 ```text
 GetInfo 0x15 = [4294967301]   (2^32 + 5)
-.NET, python-fido2, Android, Swift   [4294967301]
+.NET, Python, Android, Swift         [4294967301]
 Rust                                 [5]
 ```
 
@@ -813,7 +812,7 @@ other siblings have no cap but only loop on the device's replies; .NET accepts 1
 ```text
 enumerateCredentialsBegin reply, totalCredentials (key 9) = -1
 Rust                     -1 as usize = 18446744073709551615; Vec::with_capacity panics (capacity overflow)
-python-fido2, Android    return the first credential only
+Python, Android          return the first credential only
 Swift                    returns no credentials (a negative value reads as missing)
 .NET                     InvalidOperationException; no further commands are sent
 ```
@@ -838,18 +837,18 @@ private static int ValidateBeginTotal(int? reportedTotal) =>
 
 Source: [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/credential_management.rs#L223-L232), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/CredentialManagement/CredentialManagement.cs#L227-L230).
 
-#### CT24: python-fido2 raises and Swift traps on an unlisted fingerprint feedback code
+#### CT24: Python raises and Swift traps on an unlisted fingerprint feedback code
 
 During fingerprint enrollment the device reports a sample status (`lastEnrollSampleStatus`, for example
-"too fast" or "poor quality"). python-fido2 converts it with `FEEDBACK(...)`, which raises `ValueError`
+"too fast" or "poor quality"). Python converts it with `FEEDBACK(...)`, which raises `ValueError`
 for a code the enum does not list, so the low-level capture call fails and the caller does not get the
 remaining-sample count (or, on the first sample, the template ID). Swift converts with `UInt8(statusRaw)`,
 which stops the process for a value above 255. .NET returns the status as received.
 
 ```text
 Capture reply, lastEnrollSampleStatus (key 5)
-0x0F    python-fido2: ValueError    Swift: .other(0x0F)     .NET, Rust, Android: 0x0F returned
-0x100   python-fido2: ValueError    Swift: trap (UInt8)     .NET, Rust, Android: 0x100 returned
+0x0F    Python: ValueError    Swift: .other(0x0F)     .NET, Rust, Android: 0x0F returned
+0x100   Python: ValueError    Swift: trap (UInt8)     .NET, Rust, Android: 0x100 returned
 ```
 
 ```python
@@ -876,18 +875,18 @@ if (reader.BytesRemaining != 0 || status is null or < 0 || remaining is null or 
     throw new CborContentException("Incomplete or invalid fingerprint capture response.");
 ```
 
-Source: [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/bio.py#L292-L295), [yubikit-swift](https://github.com/Yubico/yubikit-swift/blob/03fe66d15b6e863e87a44c7a263b7bffedda9d79/YubiKit/YubiKit/FIDO/CTAP/BioEnrollment/BioEnrollmentTypes+CBOR.swift#L78-L81), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/BioEnrollment/BioEnrollmentModels.cs#L250-L256).
+Source: [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/bio.py#L292-L295), [yubikit-swift](https://github.com/Yubico/yubikit-swift/blob/03fe66d15b6e863e87a44c7a263b7bffedda9d79/YubiKit/YubiKit/FIDO/CTAP/BioEnrollment/BioEnrollmentTypes+CBOR.swift#L78-L81), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/BioEnrollment/BioEnrollmentModels.cs#L250-L256).
 
 #### CT29 and CT31: SetMinPinLength sends different maps for the same call
 
 The `subCommandParams` map (key `0x02` of `authenticatorConfig`) differs for the same call, so traces and
 the `pinUvAuthParam` input differ even where the device ends in the same state (`forceChangePin = false`
-does not clear a flag that is already set). python-fido2 always sends `forceChangePin`; Android sends it
+does not clear a flag that is already set). Python always sends `forceChangePin`; Android sends it
 when non-null; Rust and Swift send it only when true. .NET sends it when set, and with every parameter
 omitted it still sends an empty map, where Rust, Android and Swift leave key `0x02` out.
 
 ```text
-Call                                 .NET              python-fido2      Android           Rust, Swift
+Call                                 .NET              Python      Android           Rust, Swift
 minPinLength 6, forceChangePin=false A2 01 06 03 F4    A2 01 06 03 F4    A2 01 06 03 F4    A1 01 06
 minPinLength 6, force not given      A1 01 06          A2 01 06 03 F4    A1 01 06          A1 01 06
 nothing given                        A0                A1 03 F4          (key 2 absent)    (key 2 absent)
@@ -919,13 +918,13 @@ if (forceChangePin.HasValue) paramsCount++;
 paramsWriter.WriteStartMap(paramsCount); // 0 entries still encodes A0
 ```
 
-Source: [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/config.py#L128), [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/config.rs#L171-L178), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/Config/AuthenticatorConfig.cs#L269-L273).
+Source: [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/config.py#L128), [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/config.rs#L171-L178), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/Config/AuthenticatorConfig.cs#L269-L273).
 
 #### CT34 and CT35: large-blob reads and inflation have no local bound
 
 The large-blob read loop asks for `maxMsgSize - 64` bytes at a time and stops on a shorter fragment. When
 GetInfo reports `maxMsgSize` of 64, that length is 0, no fragment is ever shorter, and the loop repeats while
-the device keeps answering. python-fido2 has this, and the Rust, Android and Swift loops have the same
+the device keeps answering. Python has this, and the Rust, Android and Swift loops have the same
 condition. Android now rejects a fragment longer than it asked for and stops at the advertised array size
 (at least 1,024 bytes), so only a run of empty replies keeps its loop going. A stored entry is also
 inflated in full before its size is compared with `origSize`. .NET bounds reads by fragment count, the
@@ -934,10 +933,10 @@ byte past `origSize`.
 
 ```text
 GetInfo maxMsgSize = 64
-python-fido2, Rust, Android, Swift   largeBlobs(get=0, offset=0), repeated after every empty reply
+Python, Rust, Android, Swift         largeBlobs(get=0, offset=0), repeated after every empty reply
 .NET                                 InvalidOperationException before the first largeBlobs command
 Entry that inflates to 1 GiB
-python-fido2, Rust, Android, Swift   inflate all of it, then compare with origSize
+Python, Rust, Android, Swift         inflate all of it, then compare with origSize
 .NET                                 skipped when origSize > 1 MiB; otherwise stops at origSize + 1 bytes
 ```
 
@@ -970,20 +969,20 @@ int byteCapacity = Math.Min(_maxSerializedLargeBlobArray ?? MaxSerializedSize, M
 return (int)Math.Min(byteCapacity, fragmentCapacity);
 ```
 
-Source: [python-fido2 read](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/blob.py#L110-L129), [python-fido2 inflate](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/blob.py#L49-L51), [yubikit-android read](https://github.com/Yubico/yubikit-android/blob/606a9b0e3d6b0e684053c5502f5deb3d32622b4d/fido/src/main/java/com/yubico/yubikit/fido/client/extensions/LargeBlobs.java#L94-L120), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/LargeBlobs/LargeBlobStorage.cs#L383-L389).
+Source: [Python read](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/blob.py#L110-L129), [Python inflate](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/blob.py#L49-L51), [yubikit-android read](https://github.com/Yubico/yubikit-android/blob/606a9b0e3d6b0e684053c5502f5deb3d32622b4d/fido/src/main/java/com/yubico/yubikit/fido/client/extensions/LargeBlobs.java#L94-L120), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/LargeBlobs/LargeBlobStorage.cs#L383-L389).
 
 #### CT36 and CT37: a short or corrupt large-blob array is handled three ways
 
 CTAP 2.1 §6.10.2 says a platform that reads an array whose trailing 16-byte hash does not match must treat
 it as the initial (empty) array. Rust and Swift return an error instead, so neither can read or store any
 large blob until another client rewrites the array. Android treats a short or hash-corrupt array as empty,
-as .NET and python-fido2 do, but it also reads a valid hash over malformed CBOR as empty, so its next
+as .NET and Python do, but it also reads a valid hash over malformed CBOR as empty, so its next
 `putBlob` writes an array holding only its own entry. Rust also panics in `Nonce::from_slice` when a stored
 entry's nonce is not 12 bytes ([line](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/large_blobs.rs#L346)),
 which `get_blob` and `put_blob` reach for every entry they try.
 
 ```text
-Stored array                 .NET, python-fido2   Android       Rust, Swift
+Stored array                 .NET, Python   Android       Rust, Swift
 10 bytes                     empty array          empty array   error
 hash does not match          empty array          empty array   error
 valid hash, malformed CBOR   error                empty array   error
@@ -1030,24 +1029,24 @@ return LargeBlobArray.Deserialize(data); // malformed CBOR behind a valid hash t
 
 Source: [yubikit-android read](https://github.com/Yubico/yubikit-android/blob/606a9b0e3d6b0e684053c5502f5deb3d32622b4d/fido/src/main/java/com/yubico/yubikit/fido/client/extensions/LargeBlobs.java#L121-L134), [yubikit-android decode](https://github.com/Yubico/yubikit-android/blob/606a9b0e3d6b0e684053c5502f5deb3d32622b4d/fido/src/main/java/com/yubico/yubikit/fido/client/extensions/LargeBlobs.java#L263-L282), [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/ctap2/large_blobs.rs#L129-L135), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/LargeBlobs/LargeBlobStorage.cs#L154-L159).
 
-#### CT38, CT39 and SP24: python-fido2 raises on malformed previewSign output
+#### CT38, CT39 and SP24: Python raises on malformed previewSign output
 
 previewSign is the experimental signing extension: registration returns a generated key inside an inner
-attestation object, and an assertion returns a signature. python-fido2 checks for the inner credential data
+attestation object, and an assertion returns a signature. Python checks for the inner credential data
 with `assert`, so under `python -O` the check disappears and the code fails later with `AttributeError`. It
 also reads the assertion signature with `data[6]`, which raises `KeyError` when the previewSign output is
 a non-empty map without it (an empty or absent output is skipped). .NET, Rust and Android omit malformed
-output in both places instead; .NET and Rust log a warning, and Android logs at debug level. An empty `additionalArgs` is dropped by python-fido2 ([code](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L800-L801))
+output in both places instead; .NET and Rust log a warning, and Android logs at debug level. An empty `additionalArgs` is dropped by Python ([code](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L800-L801))
 but sent as an empty byte string by Rust, Android and Swift; .NET requires one complete CBOR map
 ([code](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/Extensions/PreviewSign/PreviewSignSigningParams.cs#L118-L135)).
 
 ```text
 Registration output without inner credential data
-  python-fido2: AssertionError (python -O: AttributeError)   .NET, Rust, Android: output omitted
+  Python: AssertionError (python -O: AttributeError)   .NET, Rust, Android: output omitted
 Assertion output "previewSign": {2: h'01'} (a map without the signature, key 6)
-  python-fido2: KeyError    .NET: TryGetPreviewSign returns false    Rust, Android: output omitted
+  Python: KeyError    .NET: TryGetPreviewSign returns false    Rust, Android: output omitted
 additionalArgs = empty byte string
-  python-fido2: key 7 omitted   Rust, Android, Swift: 07 40   .NET: ArgumentException before I/O
+  Python: key 7 omitted   Rust, Android, Swift: 07 40   .NET: ArgumentException before I/O
 ```
 
 ```python
@@ -1076,13 +1075,13 @@ catch (Exception ex) when (ex is CborContentException or InvalidOperationExcepti
 }
 ```
 
-Source: [python-fido2 registration](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L758-L764), [python-fido2 assertion](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L805-L809), [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/sign.rs#L462-L478), [yubikit-android](https://github.com/Yubico/yubikit-android/blob/606a9b0e3d6b0e684053c5502f5deb3d32622b4d/fido/src/main/java/com/yubico/yubikit/fido/client/extensions/SignExtension.java#L400-L429), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/Extensions/Shared/ExtensionOutput.cs#L238-L256).
+Source: [Python registration](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L758-L764), [Python assertion](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L805-L809), [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/extensions/sign.rs#L462-L478), [yubikit-android](https://github.com/Yubico/yubikit-android/blob/606a9b0e3d6b0e684053c5502f5deb3d32622b4d/fido/src/main/java/com/yubico/yubikit/fido/client/extensions/SignExtension.java#L400-L429), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Ctap2/src/Extensions/Shared/ExtensionOutput.cs#L238-L256).
 
 ### WebAuthn
 
 Delivered in [#798][wa]; see also the [UV review disposition][wa-review].
 
-| ID | Kind | Behavior | .NET | python-fido2 | Rust | Android | Swift | Reason |
+| ID | Kind | Behavior | .NET | Python | Rust | Android | Swift | Reason |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WA3 | Wire | Re-probe with a configured PIN after a silent PRF miss | Only if every eligible candidate has PRF input | Miss is final | Miss is final | Miss is final | Miss is final | Finds a UV-protected credential the silent probe cannot see |
 | WA4 | Wire | Silent miss when built-in UV is already needed and there is no token | Rechecks with real UV+UP assertions over the eligible list | Silent `up: false` probe; miss is final | ← same | ← same | ← same | An unverified miss can hide credProtect level 3 credentials |
@@ -1099,7 +1098,7 @@ Delivered in [#798][wa]; see also the [UV review disposition][wa-review].
 | WA10 | Stricter | Several assertions for a nonempty allow list | Rejected | All read | All read | All read; flags more available | All read | CTAP selects one credential for a nonempty list |
 | [WA11](#wa11-the-device-reported-assertion-count-is-not-bounded-and-swift-traps-below-1) | Stricter | Reported assertion count ceiling | Above 1,024 fails before GetNext | No bound | No bound | No bound | No bound; traps if count < 1 | .NET resource limit, not a CTAP rule |
 | [WA12](#wa12-and-wa13-the-siblings-request-largeblobkey-for-a-non-discoverable-credential) | Stricter | `largeBlob: required` with resident key discouraged | NotSupported before any device traffic | Sends `largeBlobKey` without `rk` | ← same | ← same | ← same | The key is only valid for discoverable credentials |
-| [WA15](#wa15-wa17-and-wa19-swift-fails-the-whole-ceremony-when-a-large-blob-write-fails) | Stricter | Allow list for a large-blob write | Nonempty; several entries accepted | Any, including empty | Any, including empty | Exactly one entry | Exactly one entry | Departs from L3 §10.1.5's exactly-one rule, as python-fido2 and Rust do |
+| [WA15](#wa15-wa17-and-wa19-swift-fails-the-whole-ceremony-when-a-large-blob-write-fails) | Stricter | Allow list for a large-blob write | Nonempty; several entries accepted | Any, including empty | Any, including empty | Exactly one entry | Exactly one entry | Departs from L3 §10.1.5's exactly-one rule, as Python and Rust do |
 | [WA17](#wa14-and-wa17-rust-checks-large-blob-support-from-the-extension-alone-and-panics-on-a-tokenless-write) | Stricter | Large-blob write without a PIN/UV token | No storage write; `written: false` (see note) | Attempts a tokenless write | Empty token: panics under PIN protocol 2, the default; signs with an empty key under protocol 1 | Attempts a tokenless write | Throws; ceremony fails | The CTAP 2.2 tokenless route is not implemented |
 | WA24 | Stricter | Ceremony timeout | Explicit value above 600 s shortened; none means no timer | Timer; no cap | No client timeout | Ignored | Hard timeout error; no cap | L3 §15.1 range |
 | WA18 | Lenient | Large-blob read unavailable | Result present without a blob | Fails or propagates | Present on storage error; omitted without key | Empty result when no entry matches; omitted without key, on a device error, or without the `largeBlobs` option | Present on failure; omitted without key | "No blob" differs from an empty blob |
@@ -1118,7 +1117,7 @@ Delivered in [#798][wa]; see also the [UV review disposition][wa-review].
   required storage, when discoverability depends on the device, .NET may read GetInfo but still rejects
   before MakeCredential. Preferred storage proceeds without the key request.
 - WA17: .NET reads the large-blob array before it checks for a token, so a failed read is reported as in
-  WA19 instead. A pinless flow that a device accepts through python-fido2 or Android cannot write through
+  WA19 instead. A pinless flow that a device accepts through Python or Android cannot write through
   .NET.
 - WA19: .NET reports `written: false` when the write fails with a `CtapException` or an
   `InvalidOperationException`, omits the output on a `CborContentException`, and lets other failures
@@ -1135,12 +1134,12 @@ comment says `crossOrigin` is omitted when nil, but the code always writes it.
 
 ```text
 type webauthn.get, challenge 01 02 03 04, origin https://example.com, not cross-origin
-.NET, python-fido2, Rust  {"type":"webauthn.get","challenge":"AQIDBA","origin":"https://example.com","crossOrigin":false}
+.NET, Python, Rust        {"type":"webauthn.get","challenge":"AQIDBA","origin":"https://example.com","crossOrigin":false}
 Swift                     {"type":"webauthn.get","challenge":"AQIDBA","origin":"https:\/\/example.com","crossOrigin":false}
 Android                   the JSON (or only the hash) that the app passes in
 ```
 
-python-fido2 and Rust match .NET for this input but diverge on other strings: python-fido2 keeps the
+Python and Rust match .NET for this input but diverge on other strings: Python keeps the
 `json.dumps` default `ensure_ascii`, so `ü` becomes `\u00fc`, and Rust inserts strings into a
 [`format!` template](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/webauthn/types.rs#L522-L525)
 without escaping `"` or `\`. .NET appends `topOrigin` after `crossOrigin` for cross-origin calls; no
@@ -1179,7 +1178,7 @@ if (c is '"' or '\\')
 else if (c <= '\u001f')
 ```
 
-Source: [yubikit-swift](https://github.com/Yubico/yubikit-swift/blob/03fe66d15b6e863e87a44c7a263b7bffedda9d79/YubiKit/YubiKit/FIDO/WebAuthn/Client/ClientData.swift#L55-L113), [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/webauthn.py#L406-L415), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/WebAuthn/src/Client/WebAuthnClientData.cs#L132-L166).
+Source: [yubikit-swift](https://github.com/Yubico/yubikit-swift/blob/03fe66d15b6e863e87a44c7a263b7bffedda9d79/YubiKit/YubiKit/FIDO/WebAuthn/Client/ClientData.swift#L55-L113), [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/webauthn.py#L406-L415), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/WebAuthn/src/Client/WebAuthnClientData.cs#L132-L166).
 
 #### WA9: an assertion that omits its credential ID gets a different ID in each SDK
 
@@ -1192,14 +1191,14 @@ as if it were valid, so the relying party cannot look up the credential.
 allow list [A, B]; the probe matches A; GetAssertion is sent with [A]; the reply omits the credential
 .NET, Swift    credential ID A
 Android        RuntimeException (the original list has two entries)
-python-fido2   TypeError while parsing the reply (credential is a required field)
+Python         TypeError while parsing the reply (credential is a required field)
 Rust           credential ID empty (0 bytes), returned as a valid assertion
 ```
 
 When the probe matches nothing, every SDK sends a dummy ID instead. Swift would then report its dummy `00`
 as the
 [credential ID](https://github.com/Yubico/yubikit-swift/blob/03fe66d15b6e863e87a44c7a263b7bffedda9d79/YubiKit/YubiKit/FIDO/WebAuthn/Client/Backends/CTAP2Backend+GetAssertions.swift#L173),
-and .NET throws because it never fills the ID from its dummy. python-fido2 declares `credential` without a
+and .NET throws because it never fills the ID from its dummy. Python declares `credential` without a
 [default](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/base.py#L181).
 
 ```rust
@@ -1231,7 +1230,7 @@ Source: [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a
 #### WA11: the device-reported assertion count is not bounded, and Swift traps below 1
 
 The first GetAssertion reply carries `numberOfCredentials`, and the client then calls GetNextAssertion for
-the rest. No sibling bounds that count: python-fido2
+the rest. No sibling bounds that count: Python
 [loops on it](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/base.py#L487-L492),
 Rust also sizes a `Vec` from it, and Swift crashes the app when it is below 1. .NET stops above 1,024, a
 resource limit of its own, not a CTAP rule.
@@ -1239,10 +1238,10 @@ resource limit of its own, not a CTAP rule.
 ```text
 numberOfCredentials = 100000
 .NET                          error before the first GetNextAssertion
-python-fido2, Android, Swift  GetNextAssertion until 99,999 replies or the first device error
+Python, Android, Swift        GetNextAssertion until 99,999 replies or the first device error
 Rust                          Vec::with_capacity(100000), then the same loop
 numberOfCredentials = 0
-.NET, python-fido2, Rust, Android  one assertion
+.NET, Python, Rust, Android        one assertion
 Swift                         trap on 1..<0
 ```
 
@@ -1286,11 +1285,11 @@ the registration can fail on such a device. .NET rejects `required` before any d
 MakeCredential, residentKey: discouraged, device has the largeBlobKey extension and largeBlobs option
                                 largeBlob: required            largeBlob: preferred
 .NET                            NotSupported; nothing sent     no largeBlobKey; supported: false
-python-fido2, Rust, Android,    largeBlobKey: true, rk not     largeBlobKey: true, rk not true
+Python, Rust, Android,          largeBlobKey: true, rk not     largeBlobKey: true, rk not true
 Swift                           true
 ```
 
-For `preferred`, python-fido2 and Android send the key even when the device does not advertise support;
+For `preferred`, Python and Android send the key even when the device does not advertise support;
 Rust sends it when the extension is advertised, and Swift when the extension and the option are.
 
 ```python
@@ -1320,7 +1319,7 @@ return new LargeBlobProcessor(input, context, requestKey: supported && requireRe
 outputs.LargeBlob = new LargeBlobRegistrationOutput(Supported: _requestKey && response.LargeBlobKey is not null);
 ```
 
-Source: [python-fido2](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L417-L422), [.NET registration](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/WebAuthn/src/Client/WebAuthnClient.Registration.cs#L79-L84), [.NET processor](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/WebAuthn/src/Extensions/Processing/Processors/LargeBlobProcessor.cs#L81-L136).
+Source: [Python](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/ctap2/extensions.py#L417-L422), [.NET registration](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/WebAuthn/src/Client/WebAuthnClient.Registration.cs#L79-L84), [.NET processor](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/WebAuthn/src/Extensions/Processing/Processors/LargeBlobProcessor.cs#L81-L136).
 
 #### WA14 and WA17: Rust checks large-blob support from the extension alone and panics on a tokenless write
 
@@ -1335,7 +1334,7 @@ attempt a write without a token and reports `written: false`.
 
 ```text
 device has the largeBlobKey extension, no largeBlobs option
-  MakeCredential, largeBlob: required    .NET, python-fido2, Android, Swift: error before MakeCredential
+  MakeCredential, largeBlob: required    .NET, Python, Android, Swift: error before MakeCredential
                                          Rust: sent with largeBlobKey: true
   GetAssertion, largeBlob: {read: true}  .NET: key not requested; no blob
                                          Rust: panic when the reply carries largeBlobKey
@@ -1426,9 +1425,9 @@ Source: [yubikit-swift allow list](https://github.com/Yubico/yubikit-swift/blob/
 
 Delivered in [#791][mgmt].
 
-| ID | Kind | Behavior | .NET | Python 5.9.2 | Rust | Android | Swift | Reason |
+| ID | Kind | Behavior | .NET | Python | Rust | Android | Swift | Reason |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [MG2](#mg2-net-and-android-send-an-nfc-restriction-of-false-rust-python-592-and-swift-leave-it-out) | Wire | `NfcRestricted = false` on the wire | Sent as `17 01 00` | Omitted | Omitted | ✓ same | Omitted | Sends what the caller set; restoring NFC this way is not yet tested on hardware |
+| [MG2](#mg2-net-and-android-send-an-nfc-restriction-of-false-rust-python-and-swift-leave-it-out) | Wire | `NfcRestricted = false` on the wire | Sent as `17 01 00` | Omitted | Omitted | ✓ same | Omitted | Sends what the caller set; restoring NFC this way is not yet tested on hardware |
 | [MG15](#mg15-android-writes-the-legacy-set_mode-auto-eject-timeout-big-endian) | Wire | Legacy SET_MODE timeout byte order | Little-endian | ✓ same | ✓ same | Big-endian | n/a (no SET_MODE) | Follows Python and Rust |
 | MG1 | Stricter | Firmware gate for `NfcRestricted = true` | 5.7 before sending | Library: 5.0 write gate; CLI adds 5.7 and an NFC check | 5.0 write gate | 5.0 config gate | 5.0 config gate | Cheap, deterministic check; NFC hardware left to the device |
 | [MG5](#mg5-and-mg7-a-capability-mask-wider-than-16-bits) | Stricter | Mask or flag value wider than its wire field | Throws before encoding | Widens the TLV | Not expressible (`u16`/`u8`) | Narrows silently | Capability masks trap on conversion; flags are already `UInt8` | No silent narrowing |
@@ -1438,7 +1437,7 @@ Delivered in [#791][mgmt].
 | MG11 | Lenient | Unnamed form-factor value | Kept; full raw byte exposed | `UNKNOWN` | `Unknown` | `UNKNOWN` | `.unknown` | Keep what the device reports |
 | MG4 | Lifecycle | DeviceInfo read during session creation | Always tried; falls back to transport version | Only for development firmware 0.0.1 | ← same | Only for development version | ← same | Best-effort probe feeds feature gates and SCP eligibility |
 | MG14 | Lifecycle | Session after confirmed combined reset | Reselects, rereads DeviceInfo, re-establishes SCP; ends if that fails | No refresh | No refresh | No refresh | No refresh | Keep the session usable after reset |
-| [MG16](#mg16-rust-and-python-592-send-legacy-set_mode-to-development-firmware) | API only | Legacy SET_MODE exposure | No public API; internal encoder only | Public; any version below 5.0.0 (including `0.x`) uses it | Public raw `set_mode`; no version routing | Public; [3.0.0, 5.0.0) only | n/a (no SET_MODE) | Any future routing must exclude prerelease and unknown firmware |
+| [MG16](#mg16-rust-and-python-send-legacy-set_mode-to-development-firmware) | API only | Legacy SET_MODE exposure | No public API; internal encoder only | Public; any version below 5.0.0 (including `0.x`) uses it | Public raw `set_mode`; no version routing | Public; [3.0.0, 5.0.0) only | n/a (no SET_MODE) | Any future routing must exclude prerelease and unknown firmware |
 | MG3 | Aligned | Public device-info read floor | 4.1 | ✓ same | ✓ same | ✓ same | ✓ same |  |
 | MG6 | Aligned | Unknown bits inside the wire width | Preserved | ✓ same | ✓ same | ✓ same | ✓ same | Forward compatibility |
 | MG9 | Aligned | FIPS bit to capability mapping | FIDO2, PIV, OpenPGP, OATH, HSM Auth | ✓ same | ✓ same | ✓ same | ✓ same |  |
@@ -1452,13 +1451,13 @@ Delivered in [#791][mgmt].
 #### MG15: Android writes the legacy SET_MODE auto-eject timeout big-endian
 
 SET_MODE is the pre-5.0 command that sets the USB mode and its timeouts in 4 bytes. Android writes the
-2-byte auto-eject timeout big-endian; Rust, Python 5.9.2 and the internal .NET encoder write it
-little-endian, low byte first (Python 5.9.2's source notes "This is little endian!"). Read little-endian,
+2-byte auto-eject timeout big-endian; Rust, Python and the internal .NET encoder write it
+little-endian, low byte first (Python's source notes "This is little endian!"). Read little-endian,
 Android's 300 arrives as 11,265. Swift has no SET_MODE.
 
 ```text
 SET_MODE data, challenge-response timeout = 15, auto-eject timeout = 300 (0x012C)
-Rust, Python 5.9.2, .NET   <mode> 0F 2C 01
+Rust, Python, .NET         <mode> 0F 2C 01
 Android                    <mode> 0F 01 2C
 ```
 
@@ -1490,16 +1489,16 @@ BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(2), autoEjectTimeout);
 
 Source: [yubikit-android](https://github.com/Yubico/yubikit-android/blob/606a9b0e3d6b0e684053c5502f5deb3d32622b4d/management/src/main/java/com/yubico/yubikit/management/ManagementSession.java#L519-L524), [yubikey-manager 6](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/management.rs#L1376-L1381), [yubikey-manager 5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/management.py#L750-L753), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Management/src/Backend/SmartCardBackend.cs#L67-L68).
 
-#### MG2: .NET and Android send an NFC restriction of false; Rust, Python 5.9.2 and Swift leave it out
+#### MG2: .NET and Android send an NFC restriction of false; Rust, Python and Swift leave it out
 
 When the caller sets the NFC restriction to false in a device configuration write, .NET and Android encode
-it as tag `17` with value `00`. Rust, Python 5.9.2 and Swift encode the tag only for true, so the device
+it as tag `17` with value `00`. Rust, Python and Swift encode the tag only for true, so the device
 receives no NFC-restriction field at all.
 
 ```text
 WRITE CONFIG, NFC restricted = false
 .NET, Android                ... 17 01 00
-Rust, Python 5.9.2, Swift    (no tag 17)
+Rust, Python, Swift          (no tag 17)
 ```
 
 ```rust
@@ -1527,15 +1526,15 @@ Source: [yubikey-manager 6](https://github.com/Yubico/yubikey-manager/blob/09fc4
 #### MG5 and MG7: a capability mask wider than 16 bits
 
 The enabled-applications mask has a 2-byte wire field. For a value with bit 16 set, Android drops the high
-bits without an error, so the device receives a different mask than the caller asked for. Python 5.9.2
+bits without an error, so the device receives a different mask than the caller asked for. Python
 sends a wider TLV, Swift traps on the `UInt16` conversion (the app terminates), and .NET throws before
 encoding. Rust types the mask as `u16`, and its Python bindings raise `OverflowError` on the conversion,
-for timeouts too (`u16` and `u8`). Timeouts (MG7) follow the same pattern in Python 5.9.2 (widened) and
+for timeouts too (`u16` and `u8`). Timeouts (MG7) follow the same pattern in Python (widened) and
 Swift (trap); Android types them as `Short` and `Byte`, and .NET caps them at 3,600 s and 60 s.
 
 ```text
 USB enabled mask = 0x10201, WRITE CONFIG tag 03
-Python 5.9.2   03 03 01 02 01      TLV widened to 3 bytes
+Python         03 03 01 02 01      TLV widened to 3 bytes
 Android        03 02 02 01         bit 16 dropped, no error
 Swift          trap in UInt16(_:)
 Rust           not expressible (Capability is u16); Python bindings raise OverflowError, nothing sent
@@ -1564,19 +1563,19 @@ if (UsbEnabled is { } usb)
 
 Source: [yubikit-android](https://github.com/Yubico/yubikit-android/blob/606a9b0e3d6b0e684053c5502f5deb3d32622b4d/management/src/main/java/com/yubico/yubikit/management/DeviceConfig.java#L112-L114), [yubikit-swift](https://github.com/Yubico/yubikit-swift/blob/03fe66d15b6e863e87a44c7a263b7bffedda9d79/YubiKit/YubiKit/Management/DeviceConfig.swift#L166-L168), [yubikey-manager 5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/management.py#L258-L267), [yubikey-manager 6 Python bindings](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit-pyo3/src/py_management.rs#L185-L197), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/Management/src/DeviceConfig.cs#L168-L169).
 
-#### MG16: Rust and Python 5.9.2 send legacy SET_MODE to development firmware
+#### MG16: Rust and Python send legacy SET_MODE to development firmware
 
-Python 5.9.2's `set_mode` uses the DeviceConfig route only for version 5.0.0 and later and sends legacy
+Python's `set_mode` uses the DeviceConfig route only for version 5.0.0 and later and sends legacy
 SET_MODE for anything lower, including development firmware that reports a 0.x version. The `set_mode` in
 Rust's Python bindings has the same branch, and the Rust crate's own `set_mode` has no version routing. Only
 the exact version 0.0.1 is replaced with the version from DeviceInfo; Rust refuses to open the session if
-DeviceInfo also reports 0.0.1, while Python 5.9.2 keeps 0.0.1. Any other 0.x version stays below 5.0.0, so a
+DeviceInfo also reports 0.0.1, while Python keeps 0.0.1. Any other 0.x version stays below 5.0.0, so a
 development key running 5.x firmware receives the pre-5.0 command.
 
 ```text
 set_mode on a key whose session version is 0.x
-Python 5.9.2   sends legacy SET_MODE (0.x < 5.0.0)
-Rust           Python bindings: same as Python 5.9.2; crate set_mode: sends SET_MODE on any version
+Python         sends legacy SET_MODE (0.x < 5.0.0)
+Rust           Python bindings: same as Python; crate set_mode: sends SET_MODE on any version
 Android        does not send SET_MODE (its gate is [3.0.0, 5.0.0))
 .NET           no public API; the internal encoder treats 0.x as newest and refuses
 Swift          no SET_MODE
@@ -1606,7 +1605,7 @@ Source: [yubikey-manager 6 `set_mode`](https://github.com/Yubico/yubikey-manager
 
 Delivered in [#792][sd].
 
-| ID | Kind | Behavior | .NET | Python 5.9.2 | Rust | Android | Swift | Reason |
+| ID | Kind | Behavior | .NET | Python | Rust | Android | Swift | Reason |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [SD1](#sd1-and-sd3-security-domain-reset-can-return-without-a-key-having-blocked) | Stricter | Reset when 65 attempts never reach a blocking status | Throws | Returns normally | Returns normally | Returns normally | Returns normally | Silent success would claim a reset that may not have happened |
 | SD4 | Stricter | Malformed key-information listing | Rejects wrong tag, short entry or odd length | Wrong tag or short entry raises; odd tail dropped | Wrong tag or short entry rejected; odd tail dropped | Wrong tag raises; odd tail throws | Non-`C0` skipped; odd tail dropped; short entry rejected | Fail closed instead of dropping data |
@@ -1626,7 +1625,7 @@ Delivered in [#792][sd].
 #### SD1 and SD3: Security Domain reset can return without a key having blocked
 
 Security Domain reset works by sending failing authentication attempts to each key until the device answers
-with a blocking status (`6982` or `6983`), which removes the key. Rust, Python 5.9.2, Android and Swift stop
+with a blocking status (`6982` or `6983`), which removes the key. Rust, Python, Android and Swift stop
 after 65 attempts without an error even if no blocking status appeared, so a caller cannot tell a completed
 reset from an incomplete one. None of them refreshes the session after reset. .NET throws when no blocking
 status appears, and after a confirmed reset it reselects and opens SCP03 with the default keys on the same
@@ -1634,11 +1633,11 @@ session.
 
 ```text
 reset(); one key answers all 65 attempts with 6A80 (or 9000)
-Rust, Python 5.9.2, Android, Swift   return normally
+Rust, Python, Android, Swift         return normally
 .NET                                 tries the other keys, throws AggregateException, ends the session
 
 reset(); every key reaches 6982 or 6983
-Rust, Python 5.9.2, Android, Swift   return normally; session not refreshed
+Rust, Python, Android, Swift         return normally; session not refreshed
 .NET                                 reselects and opens default SCP03 on the same session
 ```
 
@@ -1670,14 +1669,14 @@ Source: [yubikey-manager 6](https://github.com/Yubico/yubikey-manager/blob/09fc4
 #### SD5: an odd number of TLVs in the CA-identifier listing
 
 The CA-identifier listing is a sequence of pairs: a subject key identifier (tag `42`) followed by its key
-reference (tag `83`). Android, Swift, Rust and Python 5.9.2 read the pairs by position. With an odd count,
-Python 5.9.2 raises `IndexError`, Android throws `IndexOutOfBoundsException`, Swift traps (the app
+reference (tag `83`). Android, Swift, Rust and Python read the pairs by position. With an odd count,
+Python raises `IndexError`, Android throws `IndexOutOfBoundsException`, Swift traps (the app
 terminates), and Rust returns the complete pairs and drops the rest without an error. .NET rejects the
 listing.
 
 ```text
 Listing: 42 14 <SKI-1>  83 02 10 03  42 14 <SKI-2>      (3 TLVs)
-Python 5.9.2   IndexError
+Python         IndexError
 Android        IndexOutOfBoundsException
 Swift          trap: index out of range
 Rust           { KID 10, KVN 03: SKI-1 }; SKI-2 dropped
@@ -1713,7 +1712,7 @@ Source: [yubikit-android](https://github.com/Yubico/yubikit-android/blob/606a9b0
 
 Delivered in [#793][otp].
 
-| ID | Kind | Behavior | .NET | Python 5.9.2 | Rust | Android | Swift | Reason |
+| ID | Kind | Behavior | .NET | Python | Rust | Android | Swift | Reason |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | OT10 | Wire | Management version probe | Every SmartCard connection without cached device info | NFC only | None | NFC only | NFC only | Covers USB CCID too; skipped with cached info |
 | [OT16](#ot16-net-sends-no-access-code-bytes-when-the-current-code-is-omitted) | Wire | SmartCard payload when the current code is omitted | Unextended | Six zero bytes appended (on every transport) | Six zero bytes appended | Six zero bytes appended | Six zero bytes appended | HID pads to 64 bytes separately, so HID bytes match |
@@ -1721,7 +1720,7 @@ Delivered in [#793][otp].
 | OT1 | Stricter | Scan-map write | Exactly 45 bytes; firmware 3.0 or later | Raw bytes; no gate | Raw bytes; no gate | n/a (no scan-map method) | n/a (no scan-map method) | 45-entry map; fail before sending |
 | [OT6](#ot6-and-ot7-rust-accepts-a-short-write-status-and-stores-it-before-the-check) | Stricter | Short or missing write status | Re-reads; rejects < 6 bytes | Re-reads only if empty; then indexes unchecked; can raise `IndexError` below 5 bytes | Missing bytes read as 0 or accepted; under 3 bytes panics | Throws if < 6 bytes | Re-reads only if empty; rejects < 6 | Reject before publishing state |
 | OT17 | Stricter | NDEF with null content | Rejected | Default URI | Default URI | Default URI | Default URL argument | Same as the v1 .NET SDK |
-| [OT20](#ot20-a-challenge-over-64-bytes-is-truncated-in-rust-and-android-sent-whole-by-python-592-and-rejected-in-net-and-swift) | Stricter | HMAC challenge over 64 bytes | Rejected before sending | Sent over SmartCard; rejected over HID | Truncated to 64 | Truncated to 64 | ✓ same |  |
+| [OT20](#ot20-a-challenge-over-64-bytes-is-truncated-in-rust-and-android-sent-whole-by-python-and-rejected-in-net-and-swift) | Stricter | HMAC challenge over 64 bytes | Rejected before sending | Sent over SmartCard; rejected over HID | Truncated to 64 | Truncated to 64 | ✓ same |  |
 | OT8 | Lenient | SmartCard serial and challenge-response length | At least the expected length; prefix kept | Exact | Exact | Exact | Exact |  |
 | OT14 | Lenient | Alpha or beta (`0.x`) firmware | Admits every gate | Numeric compare; only 0.0.1 patched | ← same | Slot configs admit major 0 | Same as Python | See [SP5](#shared-sdk-policy) |
 | OT15 | Lenient | Protection change on firmware 4.3.2–4.3.5 | Omitted and all-zero codes compare equal | Compared as supplied | Compared as supplied | Compared as supplied | All-zero code not representable | Restriction kept; equivalence only for this comparison ([review][otp-codes]) |
@@ -1744,22 +1743,22 @@ confirm the write by checking that the sequence advanced. Rust reads a missing b
 missing byte 4, so a 3-byte status counts as a successful reset to zero and is kept as the session status.
 It stores the new sequence and status before the check, so a rejected write still moves both. In its
 Python bindings the panic below surfaces as `PanicException` and the failed check as `ValueError`.
-Python 5.9.2 indexes the status directly, so a status under 4 bytes raises `IndexError`; it also stores
+Python indexes the status directly, so a status under 4 bytes raises `IndexError`; it also stores
 the sequence before the check, but not the status. .NET reads the status again when the write reply is
 short, rejects a status under 6 bytes, and stores the sequence only after the check passes.
 
 ```text
 Previous sequence 5; write reply 05 07 04 (3 bytes)
 Rust           accepted as a reset to 0; the 3-byte status is stored
-Python 5.9.2   IndexError; nothing stored
+Python         IndexError; nothing stored
 .NET           reads the status again; BadResponseException if it is still under 6 bytes
 Previous sequence 5; write reply 05 07 (2 bytes)
 Rust           panics slicing status[..3]
-Python 5.9.2   IndexError
+Python         IndexError
 .NET           reads the status again; BadResponseException if it is still under 6 bytes
 Previous sequence 5; status 05 07 04 09 03 00 (sequence 9)
 Rust           "Not updated"; stored sequence is now 9, and the status is stored
-Python 5.9.2   CommandRejectedError("Not updated"); stored sequence is now 9, status unchanged
+Python         CommandRejectedError("Not updated"); stored sequence is now 9, status unchanged
 .NET           InvalidOperationException; stored sequence stays 5
 ```
 
@@ -1796,22 +1795,22 @@ var expectedProgSeq = (byte)((_lastProgSeq + 1) & 0xFF);
 _lastProgSeq = newProgSeq; // only after the checks pass
 ```
 
-Source: [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1410-L1426), [Python 5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L685-L699), [.NET re-read](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiOtp/src/Backend/SmartCardBackend.cs#L117-L125), [.NET check](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiOtp/src/Backend/SmartCardBackend.cs#L220-L242).
+Source: [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1410-L1426), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L685-L699), [.NET re-read](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiOtp/src/Backend/SmartCardBackend.cs#L117-L125), [.NET check](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiOtp/src/Backend/SmartCardBackend.cs#L220-L242).
 
-#### OT20: a challenge over 64 bytes is truncated in Rust and Android, sent whole by Python 5.9.2, and rejected in .NET and Swift
+#### OT20: a challenge over 64 bytes is truncated in Rust and Android, sent whole by Python, and rejected in .NET and Swift
 
 The HMAC-SHA1 challenge-response slot takes a challenge of up to 64 bytes, and the SDK pads a shorter
 challenge to 64. Rust copies only the first 64 bytes of a longer challenge, over both SmartCard and HID, so
 the caller gets an HMAC over a different input with no error. Android now does the same; its comment says
-it uses at most 64 bytes, as the Rust crate does. Python 5.9.2 pads with `ljust`, which never shortens, so
+it uses at most 64 bytes, as the Rust crate does. Python pads with `ljust`, which never shortens, so
 over SmartCard it sends the whole challenge, and over HID the frame check rejects it. .NET and Swift reject
 the challenge before sending.
 
 ```text
 65-byte challenge 00 01 02 … 40
 Rust, Android                 send 00 01 … 3F; byte 40 is dropped
-Python 5.9.2 over SmartCard   sends all 65 bytes
-Python 5.9.2 over HID         ValueError("Payload too large for HID frame")
+Python over SmartCard         sends all 65 bytes
+Python over HID               ValueError("Payload too large for HID frame")
 Swift, .NET                   argument error before sending
 Empty challenge: every SDK sends 64 × 00
 ```
@@ -1838,18 +1837,18 @@ if (challenge.Length > YubiOtpConstants.HmacChallengeSize)
         $"Challenge must be at most {YubiOtpConstants.HmacChallengeSize} bytes, got {challenge.Length}.",
 ```
 
-Source: [Rust SmartCard](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1490-L1492), [Rust HID](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1587-L1589), [Python 5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L918-L921), [Python 5.9.2 HID](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/core/otp.py#L175-L177), [Android](https://github.com/Yubico/yubikit-android/blob/606a9b0e3d6b0e684053c5502f5deb3d32622b4d/yubiotp/src/main/java/com/yubico/yubikit/yubiotp/YubiOtpSession.java#L460-L466), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiOtp/src/YubiOtpSession.cs#L431-L436).
+Source: [Rust SmartCard](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1490-L1492), [Rust HID](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1587-L1589), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L918-L921), [Python HID](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/core/otp.py#L175-L177), [Android](https://github.com/Yubico/yubikit-android/blob/606a9b0e3d6b0e684053c5502f5deb3d32622b4d/yubiotp/src/main/java/com/yubico/yubikit/yubiotp/YubiOtpSession.java#L460-L466), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiOtp/src/YubiOtpSession.cs#L431-L436).
 
 #### OT16: .NET sends no access-code bytes when the current code is omitted
 
-When the caller gives no current access code, Rust, Python 5.9.2, Android and Swift append six zero bytes
+When the caller gives no current access code, Rust, Python, Android and Swift append six zero bytes
 (an all-zero code) to the configuration. .NET sends the configuration alone. A SmartCard trace or
 byte-level test fixture from one side does not match the other. Over HID every SDK pads the payload to 64
 bytes with zeros, so the HID frames are identical.
 
 ```text
 Slot 1 configuration (52 bytes) over SmartCard, no current access code
-Rust, Python 5.9.2, Android, Swift   00 01 01 00 3A <52-byte config> 00 00 00 00 00 00
+Rust, Python, Android, Swift         00 01 01 00 3A <52-byte config> 00 00 00 00 00 00
 .NET                                 00 01 01 00 34 <52-byte config>
 ```
 
@@ -1870,7 +1869,7 @@ if (currentAccessCode.IsEmpty)
 }
 ```
 
-Source: [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1445-L1449), [Python 5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L786-L788), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiOtp/src/YubiOtpSession.cs#L651-L654).
+Source: [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L1445-L1449), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L786-L788), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiOtp/src/YubiOtpSession.cs#L651-L654).
 
 #### OT16: Android zero-pads a short current access code and overflows on a long one
 
@@ -1915,7 +1914,7 @@ ignoring case. Both payloads decode to the same URI.
 
 ```text
 NDEF URI urn:nfc:sn:123 (56-byte payload; zero padding not shown)
-Rust, Python 5.9.2, Android, Swift   0B 55 13 6E 66 63 3A 73 6E 3A 31 32 33   (13 = "urn:", then "nfc:sn:123")
+Rust, Python, Android, Swift         0B 55 13 6E 66 63 3A 73 6E 3A 31 32 33   (13 = "urn:", then "nfc:sn:123")
 .NET                                 07 55 23 73 6E 3A 31 32 33               (23 = "urn:nfc:", then "sn:123")
 ```
 
@@ -1936,18 +1935,18 @@ for (int i = 1; i < NdefUriPrefixes.Length; i++)
     if (uri.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && prefix.Length > bestPrefixLength)
 ```
 
-Source: [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L650-L654), [Python 5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L278-L282), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiOtp/src/YubiOtpSession.cs#L554-L557).
+Source: [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/yubiotp.rs#L650-L654), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/yubiotp.py#L278-L282), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiOtp/src/YubiOtpSession.cs#L554-L557).
 
 ### YubiHSM Auth
 
 Delivered in [#794][hsm]. Android and Swift have no YubiHSM Auth session, so those columns are omitted.
 
-| ID | Kind | Behavior | .NET | Python 5.9.2 | Rust | Reason |
+| ID | Kind | Behavior | .NET | Python | Rust | Reason |
 | --- | --- | --- | --- | --- | --- | --- |
 | [HS3](#hs3-and-hs6-rust-accepts-an-empty-list-label-and-keeps-the-calculate-reply-unzeroed) | Stricter | LIST: label and record length | Record 4–67 bytes (label 1–64), else error | ≥ 3 bytes; no upper bound | ← same | Fail instead of slicing |
 | HS7 | Stricter | `SessionKeys.Parse` width | Exactly 48 bytes | No check | ≥ 48 bytes | Parses the trimmed 48-byte region |
 | HS1 | Lenient | LIST: unknown algorithm ID | Kept as a raw value | Rejected | Rejected | Unknown IDs stay visible |
-| [HS2](#hs2-an-unknown-touch-policy-byte-reads-as-touch-required-in-rust-and-python-592) | Lenient | LIST: touch policy byte | `bool?`: 0 false, 1 true, other null | Coerced to `bool` | Coerced to `bool` | Keeps unknown values |
+| [HS2](#hs2-an-unknown-touch-policy-byte-reads-as-touch-required-in-rust-and-python) | Lenient | LIST: touch policy byte | `bool?`: 0 false, 1 true, other null | Coerced to `bool` | Coerced to `bool` | Keeps unknown values |
 | [HS6](#hs3-and-hs6-rust-accepts-an-empty-list-label-and-keeps-the-calculate-reply-unzeroed) | Lifecycle | CALCULATE reply buffer after parsing | Whole reply cleared | Immutable `bytes` | Not cleared; keys zeroized on drop | Clear everything the SDK owns |
 | HS11 | Lifecycle | Reset | RESET, then reselect and re-authenticate | RESET only | RESET only | Keep the session usable after reset |
 | HS8 | API only | GET PUBLIC KEY result | Raw bytes after a P-256 point check | Typed key | Typed key; also accepts 64-byte raw | A valid point is not provenance |
@@ -1957,15 +1956,15 @@ Delivered in [#794][hsm]. Android and Swift have no YubiHSM Auth session, so tho
 | HS10 | Aligned | Symmetric CALCULATE: optional card cryptogram | Null omitted; empty sent | Null and empty omitted | ✓ same | Absent and empty stay distinct, as in Rust |
 | HS12 | Aligned | GET CHALLENGE errors | General APDU error | ✓ same | ✓ same | No inferred retry policy |
 
-#### HS2: an unknown touch-policy byte reads as "touch required" in Rust and Python 5.9.2
+#### HS2: an unknown touch-policy byte reads as "touch required" in Rust and Python
 
 Each LIST record carries a touch-policy byte, 0 (no touch) or 1 (touch required). Rust (and its Python
-bindings, which receive a `bool`) and Python 5.9.2 coerce any other value to `true`, so an application
+bindings, which receive a `bool`) and Python coerce any other value to `true`, so an application
 shows "touch required" for a value the SDK does not know. .NET reports it as `null`.
 
 ```text
 LIST record 72 07 26 02 6B 65 79 31 08 (AES-128, touch byte 02, label "key1", 8 retries)
-Rust, Python 5.9.2   touch_required = true
+Rust, Python         touch_required = true
 .NET                 TouchRequired = null
 ```
 
@@ -1984,21 +1983,21 @@ bool? touchRequired = touchByte switch
 };
 ```
 
-Source: [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L495), [Python 5.9.2](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L257), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiHsm/src/HsmAuthSession.cs#L266-L272).
+Source: [Rust](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L495), [Python](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L257), [.NET](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiHsm/src/HsmAuthSession.cs#L266-L272).
 
 #### HS3 and HS6: Rust accepts an empty LIST label and keeps the CALCULATE reply unzeroed
 
 A LIST record is algorithm, touch byte, label and retry counter, and labels are 1 to 64 bytes. Rust accepts
 any record of 3 bytes or more, so a record with no label becomes a credential with an empty label, and a
-label over 64 bytes is accepted. Python 5.9.2 does the same: it takes the label length as the record
+label over 64 bytes is accepted. Python does the same: it takes the label length as the record
 length minus 3, with no bounds. Separately, Rust zeroizes the `SessionKeys` arrays on drop, but the
 CALCULATE reply `Vec` that held the same 48 key bytes is dropped without zeroing, and its Python bindings
-copy the keys into immutable `bytes`. Python 5.9.2 keeps the reply and the keys as `bytes`, which cannot be
+copy the keys into immutable `bytes`. Python keeps the reply and the keys as `bytes`, which cannot be
 zeroed.
 
 ```text
 LIST record 72 03 26 00 08 (AES-128, no touch, no label, 8 retries)
-Rust, Python 5.9.2   credential with label ""
+Rust, Python         credential with label ""
 .NET                 BadResponseException (record must be 4-67 bytes)
 ```
 
@@ -2020,13 +2019,13 @@ if (value.Length is < (MinLabelLength + 3) or > (MaxLabelLength + 3))
 response.Clear(); // in a finally block after SessionKeys.Parse
 ```
 
-Source: [Rust LIST](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L487-L497), [Rust CALCULATE](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L874-L881), [Rust Python bindings](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit-pyo3/src/py_hsmauth.rs#L297-L314), [Python 5.9.2 LIST](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L254-L262), [.NET LIST](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiHsm/src/HsmAuthSession.cs#L262-L263), [.NET CALCULATE](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiHsm/src/HsmAuthSession.cs#L981-L984).
+Source: [Rust LIST](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L487-L497), [Rust CALCULATE](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit/src/hsmauth.rs#L874-L881), [Rust Python bindings](https://github.com/Yubico/yubikey-manager/blob/09fc4b72d4d4d82f8a5d55c55fcd656d2c1b0a78/crates/yubikit-pyo3/src/py_hsmauth.rs#L297-L314), [Python LIST](https://github.com/Yubico/yubikey-manager/blob/4ca60f706af930459138d8dc0f0f953480e1c7a4/yubikit/hsmauth.py#L254-L262), [.NET LIST](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiHsm/src/HsmAuthSession.cs#L262-L263), [.NET CALCULATE](https://github.com/Yubico/Yubico.NET.SDK/blob/831e5fc222e52e58627f9d60d389eb130e53f092/src/YubiHsm/src/HsmAuthSession.cs#L981-L984).
 
 ### PIV
 
 Delivered in [#795][piv].
 
-| ID | Kind | Behavior | .NET | Python 5.9.2 | Rust | Android | Swift | Reason |
+| ID | Kind | Behavior | .NET | Python | Rust | Android | Swift | Reason |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | PV8 | Wire | ADMIN DATA timestamp (tag `83`) | Trimmed little-endian Unix seconds | Parsed as 4-byte big-endian; writing it back raises | Not interpreted | n/a | n/a | Reads and writes what the v1 .NET SDK wrote; no byte-order detection |
 | [PV14](#pv14-and-pv19-rusts-pivman_set_mgm_key-keeps-the-legacy-salt-and-continues-past-an-unreadable-printed) | Wire | Legacy salt on management-key rotation | Cleared | ✓ same | Kept | n/a | n/a | The derived key is invalid after rotation |
@@ -2049,18 +2048,18 @@ Delivered in [#795][piv].
 | PV9 | Aligned | Net iD zlib certificates | Accepted | ✓ same | ✓ same | ✓ same | ✓ same |  |
 | PV13 | Aligned | Unrelated ADMIN and PRINTED fields on rewrite | Kept byte for byte | Dropped | Kept | n/a | n/a | Keep fields the SDK does not model |
 
-In PV12–PV20 the Python 5.9.2 column is `ykman/piv.py`, not the `yubikit` library.
+In PV12–PV20 the Python column is `ykman/piv.py`, not the `yubikit` library.
 
 #### PV7: Android masks PIV object IDs to 24 bits, so two IDs reach the same object
 
 `ObjectId.getBytes` keeps only the low three bytes of the `int`. An application that passes a wider ID
 reads or overwrites the object with the masked ID, without an error. .NET rejects IDs over 3 bytes before
-any I/O. Swift requires a 3-byte `Data` ID. Rust and Python 5.9.2 send every significant byte of the ID.
+any I/O. Swift requires a 3-byte `Data` ID. Rust and Python send every significant byte of the ID.
 
 ```text
 GET DATA / PUT DATA object-ID TLV       0x5FC105 (9A certificate)   0x015FC105
 Android                                 5C 03 5F C1 05              5C 03 5F C1 05
-Rust, Python 5.9.2                      5C 03 5F C1 05              5C 04 01 5F C1 05
+Rust, Python                            5C 03 5F C1 05              5C 04 01 5F C1 05
 .NET                                    5C 03 5F C1 05              ArgumentOutOfRangeException, nothing sent
 ```
 
@@ -2083,7 +2082,7 @@ Source: [yubikit-android](https://github.com/Yubico/yubikit-android/blob/606a9b0
 
 CertInfo (tag `71` in a PIV certificate object) says whether the certificate is compressed: `00` plain,
 `01` compressed. For any other value, Android decompresses, Swift parses the bytes as plain DER, and
-Rust, Python 5.9.2 and .NET refuse. Rust, Python 5.9.2 and Swift do not limit how large a decompressed
+Rust, Python and .NET refuse. Rust, Python and Swift do not limit how large a decompressed
 certificate can grow; they check the Net iD length field only after inflating everything. Android stops
 gzip output at 65,535 bytes and Net iD output at the length in its header. .NET stops at 64 KiB.
 
@@ -2091,9 +2090,9 @@ gzip output at 65,535 bytes and Net iD output at the length in its header. .NET 
 Certificate object with CertInfo 71 01 02
 Android                         decompresses the certificate
 Swift                           parses the stored bytes as DER
-Rust, Python 5.9.2, .NET        not-supported error, no certificate
+Rust, Python, .NET              not-supported error, no certificate
 Compressed certificate whose gzip stream inflates to 1 MiB
-Rust, Python 5.9.2, Swift       inflated in full before any further check
+Rust, Python, Swift             inflated in full before any further check
 Android                         IOException once the output passes 65,535 bytes
 .NET                            InvalidDataException once the output passes 64 KiB
 ```
@@ -2138,16 +2137,16 @@ one exception: when the call moves away from a stored key and PRINTED (the PIN-p
 holds the stored key) cannot be read, Rust logs the error and continues. It changes the management key
 and clears the stored-key flag in ADMIN DATA, and PRINTED keeps the old key. Rotation edits only the
 flags, so the old PIN-derivation salt (tag `82`) stays, and a tool that sees the salt derives a key that
-no longer matches. Python 5.9.2 handles read errors and an unreadable PRINTED the same way, but clears
+no longer matches. Python handles read errors and an unreadable PRINTED the same way, but clears
 the salt. .NET clears the salt, and stops before any write when a read fails (other than "not found").
 
 ```text
 Key derived from the PIN: ADMIN = 80 { 81 01 00, 82 10 <salt> }; rotate, do not store
 Rust           SET MANAGEMENT KEY; ADMIN not written, so the salt stays
-Python 5.9.2   SET MANAGEMENT KEY; PUT ADMIN with empty data (flags 0 and salt dropped)
+Python         SET MANAGEMENT KEY; PUT ADMIN with empty data (flags 0 and salt dropped)
 .NET           SET MANAGEMENT KEY; PUT ADMIN 80 { 81 01 00 }
 Key stored: ADMIN = 80 { 81 01 02 }; reading PRINTED answers 6982; rotate, do not store
-Rust, Python 5.9.2   SET MANAGEMENT KEY; PUT ADMIN with empty data; PRINTED still holds the old key
+Rust, Python         SET MANAGEMENT KEY; PUT ADMIN with empty data; PRINTED still holds the old key
 .NET                 InvalidOperationException "PIV read PRINTED failed. Acknowledged persistent writes: none. ..."; nothing written
 ```
 
@@ -2196,13 +2195,13 @@ Source: [yubikey-manager (Rust)](https://github.com/Yubico/yubikey-manager/blob/
 
 #### PV1: Swift's PIV reset blocks PIN and PUK without checking Bio
 
-To reset PIV, an SDK first uses up the PIN and PUK retries. Rust, Python 5.9.2, Android and .NET read the
+To reset PIV, an SDK first uses up the PIN and PUK retries. Rust, Python, Android and .NET read the
 Bio metadata first and refuse when biometrics are configured. Swift goes straight to blocking, so on a
 Bio-configured key the PIN and PUK end up blocked whatever the device then does with RESET.
 
 ```text
 PIV reset on a key whose Bio metadata reports "configured"
-.NET, Rust, Python 5.9.2, Android   refuse before any VERIFY; PIN and PUK keep their retries
+.NET, Rust, Python, Android         refuse before any VERIFY; PIN and PUK keep their retries
 Swift                               blocks PIN, blocks PUK, sends RESET
 ```
 
@@ -2227,7 +2226,7 @@ Source: [yubikit-swift](https://github.com/Yubico/yubikit-swift/blob/03fe66d15b6
 
 Delivered in [#796][pgp]. Swift has no OpenPGP, so that column is omitted.
 
-| ID | Kind | Behavior | .NET | Python 5.9.2 | Rust | Android | Reason |
+| ID | Kind | Behavior | .NET | Python | Rust | Android | Reason |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [PG2](#pg2-bit-7-of-the-c4-max-length-bytes-is-read-as-part-of-the-length) | Wire | C4 length-byte format bit (bit 7) | Masked off; exposed as block-2 flags | Used as length | Used as length | Used as length | Bit 7 is a format flag |
 | [PG5](#pg5-a-wrong-pin-on-pre-40-firmware-answers-63cx) | Wire | Wrong PIN on pre-4.0 VERIFY | Retries from the `63Cx` nibble; original status kept | Any `63xx` → C4 lookup | Any `63xx` → C4 lookup | No handling | Do not substitute a failed lookup |
@@ -2253,14 +2252,14 @@ Typed writes do not forward the unknown values in PG11–PG14.
 #### PG2: bit 7 of the C4 max-length bytes is read as part of the length
 
 In the PW status bytes (DO `C4`), bit 7 of the User and Admin max-length bytes is the
-PIN-block-format-2 flag; bits 0–6 are the length. Rust, Python 5.9.2 and Android use the whole byte, so
-a card that sets the flag reports a maximum of 128 or more. Rust (without KDF) and Python 5.9.2 then
+PIN-block-format-2 flag; bits 0–6 are the length. Rust, Python and Android use the whole byte, so
+a card that sets the flag reports a maximum of 128 or more. Rust (without KDF) and Python then
 accept PINs up to that length locally. .NET masks the bit and reports it as a separate flag.
 
 ```text
 C4 = 01 FF 7F FF 03 00 03 (format-2 flag set for User and Admin)
                                 max User   max Reset   max Admin   format 2
-Rust, Python 5.9.2, Android     255        127         255         not reported
+Rust, Python, Android           255        127         255         not reported
 .NET                            127        127         127         User and Admin
 ```
 
@@ -2287,14 +2286,14 @@ Source: [yubikey-manager (Rust)](https://github.com/Yubico/yubikey-manager/blob/
 #### PG6: errors while blocking PINs at reset are ignored, so TERMINATE follows an unconfirmed block
 
 OpenPGP reset sends wrong PINs until the User and Admin PINs are blocked, then TERMINATE and ACTIVATE.
-Android and Python 5.9.2 ignore every APDU error in that loop. Rust ignores every error, including
+Android and Python ignore every APDU error in that loop. Rust ignores every error, including
 transport errors. They send TERMINATE without checking that the PINs are blocked, so a failure shows up as
 a TERMINATE error instead of the original one. .NET accepts only wrong-PIN or blocked statuses, and
 otherwise reads C4 to confirm zero retries before it sends TERMINATE.
 
 ```text
 Reset; User PIN has 3 retries; the second VERIFY answers 6A80
-Android, Python 5.9.2   error ignored, loop continues, TERMINATE sent
+Android, Python         error ignored, loop continues, TERMINATE sent
 Rust                    same; a connection error is ignored too
 .NET                    ApduException 6A80; no TERMINATE
 ```
@@ -2331,13 +2330,13 @@ Source: [yubikit-android](https://github.com/Yubico/yubikit-android/blob/606a9b0
 #### PG12, PG13 and PG14: an unknown algorithm attribute value stops session start
 
 The session reads the algorithm attributes of every key slot (`C1`–`C3`, and `DA` when present) at
-start. Rust, Python 5.9.2 and Android raise on an algorithm ID or RSA import format they do not model, and
+start. Rust, Python and Android raise on an algorithm ID or RSA import format they do not model, and
 Android also raises on a curve OID it does not model. The Rust crate's Python bindings fail twice over: in
 the Rust session they call, and in their own parser of the same data. The session cannot be opened, even
 for operations that do not touch that slot. .NET keeps unknown values as unnamed attributes.
 
 ```text
-Attributes reported in C1                         .NET   Rust   Python 5.9.2   Android
+Attributes reported in C1                         .NET   Rust   Python   Android
 1B ... (algorithm ID no SDK models)               kept   fails  fails          fails
 01 08 00 00 11 04 (RSA 2048, import format 4)     kept   fails  fails          fails
 16 2B 65 71 (EdDSA, Ed448 OID)                    kept   kept   kept           fails
@@ -2376,17 +2375,17 @@ Source: [yubikey-manager (Rust)](https://github.com/Yubico/yubikey-manager/blob/
 #### PG4 and PG11: PIN width checks, and an unknown signature PIN-policy byte
 
 Rust checks the PIN width only when no KDF is set; with a KDF it sends whatever the KDF produces, where
-Python 5.9.2 and .NET check the KDF output. Android has no width check, so a short PIN goes to the card.
+Python and .NET check the KDF output. Android has no width check, so a short PIN goes to the card.
 For the signature PIN policy (C4 byte 0: `00` Always, `01` Once), an unknown value reads as Always in Rust
-and as Once in Python 5.9.2 and Android, so the same card reports opposite policies. The Rust crate's
+and as Once in Python and Android, so the same card reports opposite policies. The Rust crate's
 Python bindings report both: `get_pin_status()` takes the Rust value, and their own parser of the
-application data, the same `PwStatus.parse` as in Python 5.9.2, reads Once. .NET keeps the raw value.
+application data, the same `PwStatus.parse` as in Python, reads Once. .NET keeps the raw value.
 
 ```text
                   C4 byte 0 = 02                                     VERIFY User PIN "12345" (5 bytes, no KDF)
 .NET              PinPolicy 0x02 (unnamed)                           rejected locally
 Rust              Always                                             rejected locally
-Python 5.9.2      ONCE                                               rejected locally
+Python            ONCE                                               rejected locally
 Android           ONCE                                               sent to the card
 ```
 
@@ -2423,14 +2422,14 @@ Source: [yubikey-manager (Rust)](https://github.com/Yubico/yubikey-manager/blob/
 #### PG5: a wrong PIN on pre-4.0 firmware answers `63Cx`
 
 Pre-4.0 firmware answers a wrong PIN with `63Cx`, where `x` is the retries left. Android does not
-handle it, so the caller gets a generic APDU error instead of a wrong-PIN error. Rust and Python 5.9.2
+handle it, so the caller gets a generic APDU error instead of a wrong-PIN error. Rust and Python
 treat any `63xx` as a wrong PIN and read C4 for the count; if that read fails, its error replaces the
 wrong-PIN result. .NET takes the count from the nibble and keeps the original status word.
 
 ```text
 VERIFY with a wrong User PIN, pre-4.0 firmware, card answers 63 C2
 .NET                 OpenPgpInvalidPinException, 2 retries left, SW 63C2; no extra command
-Rust, Python 5.9.2   GET DATA C4, then InvalidPin with the C4 count (or the C4 read error)
+Rust, Python         GET DATA C4, then InvalidPin with the C4 count (or the C4 read error)
 Android              ApduException 63C2, not InvalidPinException
 ```
 
@@ -2471,30 +2470,30 @@ the device. A failed SCP handshake ends the session. After a confirmed reset, a 
 its refresh succeeds; see [After a reset](#after-a-reset). The full contract is in
 [connection ownership](../architecture/connection-ownership-and-contention.md#protocol-exchange-overlap).
 
-| ID | Kind | Behavior | .NET | Python 5.9.2 | python-fido2 | Rust | Android | Swift | Reason |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| SP20 | Stricter | Replaceable KVN range | `New` or `0x01`–`0xFE` | No check | n/a | No check | No check | No check | Reserved versions cannot be selected |
-| SP23 | Stricter | previewSign empty data to sign | Rejected | n/a | Sent | Sent | Sent | Sent | .NET restriction, not a draft rule |
-| [SP24](#ct38-ct39-and-sp24-python-fido2-raises-on-malformed-previewsign-output) | Stricter | previewSign empty or invalid `additionalArgs` | Must be one complete CBOR map | n/a | Empty omitted | Empty sent as a byte string | ← same | ← same | Wrong-shape arguments fail early |
-| SP5 | Lenient | Major-zero (`0.x`) firmware | Treated as newest: gates pass | Compares as old | n/a | Compares as old | Compares as old (except 0.0.1) | ← same | Alpha and beta firmware must not be locked out |
-| SP6 | Lenient | Development placeholder 0.0.1 | No special case | Patched to the qualifier version when overridden | n/a | Patched to the qualifier version (Management) or to the override, if set | Patched to the qualifier version when overridden | ← same | SP5 covers development firmware |
-| SP7 | Lenient | Non-final version qualifier | Session gates admit | Device info uses the qualifier version | n/a | Device info uses the qualifier version | ← same | ← same | Prerelease firmware does not prove support |
-| SP8 | Lenient | Legacy SET_MODE on unresolved `0.x` firmware | Refused | Uses legacy SET_MODE | n/a | No version gate | Refused (legacy route needs [3.0.0, 5.0.0)) | n/a | `0.x` counts as newest; legacy path is dormant |
-| SP9 | Lenient | OpenPGP GET VERSION returns `6985` | Version unknown; command still reaches the card | Maps to 1.0.0 | n/a | Maps to 1.0.0 | Error | n/a | A missing version does not gate |
-| SP1 | Lifecycle | Overlapping calls on one session | Overlapping exchange throws | No lock | n/a | Compiler prevents overlap (`&mut self`) | No lock | Actors plus a SmartCard command mutex | Only a per-exchange guard |
-| SP4 | Lifecycle | Firmware source for version gates | Where wired, cached device info first, then applet read (PIV uses its applet version) | Applet read | n/a | Applet read | Applet read | Applet read | One device version for every applet |
-| SP12 | API only | OATH Calculate result | Writable caller-owned memory | Immutable `bytes` | n/a | `Vec<u8>` | `byte[]` | `Data` | Caller can clear it |
-| SP13 | API only | OTP HMAC-SHA1 result | Writable caller-owned memory | Immutable `bytes` | n/a | `Vec<u8>` | `byte[]` | `Data` | Caller can clear it |
-| SP14 | API only | OpenPGP decipher result | Writable caller-owned memory | Immutable `bytes` | n/a | `Vec<u8>` | `byte[]` | n/a | Caller can clear it |
-| SP15 | API only | WebAuthn PRF result fields | Writable memory; record not disposable | n/a | Frozen `bytes` | `Vec<u8>` | `byte[]` | `Data` | Caller clears what it receives |
-| SP16 | API only | WebAuthn large-blob read result | Writable memory; record not disposable | n/a | Frozen `bytes` | `Vec<u8>` | `byte[]` | `Data` | Same as SP15 |
-| SP17 | API only | HSM `SessionKeys` | Disposable; zeroed on dispose | Plain `bytes` | n/a | Arrays zeroized on drop | n/a | n/a | The holder owns the key bytes |
-| SP19 | API only | Security Domain add vs replace | Required `KeyReplacement` on PUT KEY and GENERATE | Optional `replace_kvn=0` | n/a | Required `u8` | Required int | Required `UInt8` | Caller states intent |
-| SP21 | API only | Marking of experimental previewSign and ARKG | Compiler opt-in `YKEXP001` | n/a | Draft warning in docstring | None | None | Draft warning in doc comment | The draft format must be an explicit choice |
-| [SP10](#sp10-and-sp11-the-roca-guard-starts-at-426-in-android-and-swift-at-420-elsewhere) | Aligned | ROCA: PIV RSA generation refused | [4.2.0, 4.3.5) | ✓ same | n/a | ✓ same | [4.2.6, 4.3.5) | [4.2.6, 4.3.5) | Same as Python and Rust, wider than the advisory's 4.2.6–4.3.4; key imports are not affected |
-| [SP11](#sp10-and-sp11-the-roca-guard-starts-at-426-in-android-and-swift-at-420-elsewhere) | Aligned | ROCA: OpenPGP RSA generation refused | [4.2.0, 4.3.5), when the version is known | ✓ same | n/a | ✓ same | [4.2.6, 4.3.5) | n/a | Same interval as PIV |
-| SP18 | Aligned | HSM credential password input | UTF-8 padded to 16, longer rejected; raw exactly 16 | Text padded, bytes exactly 16; wrong length raises | n/a | ✓ same | n/a | n/a | Same credential bytes |
-| SP22 | Aligned | previewSign empty key handle | Sent as an empty byte string | n/a | Sent as given | Sent as given | Sent as given | Sent as given |  |
+| ID | Kind | Behavior | .NET | Python | Rust | Android | Swift | Reason |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SP20 | Stricter | Replaceable KVN range | `New` or `0x01`–`0xFE` | No check | No check | No check | No check | Reserved versions cannot be selected |
+| SP23 | Stricter | previewSign empty data to sign | Rejected | Sent | Sent | Sent | Sent | .NET restriction, not a draft rule |
+| [SP24](#ct38-ct39-and-sp24-python-raises-on-malformed-previewsign-output) | Stricter | previewSign empty or invalid `additionalArgs` | Must be one complete CBOR map | Empty omitted | Empty sent as a byte string | ← same | ← same | Wrong-shape arguments fail early |
+| SP5 | Lenient | Major-zero (`0.x`) firmware | Treated as newest: gates pass | Compares as old | Compares as old | Compares as old (except 0.0.1) | ← same | Alpha and beta firmware must not be locked out |
+| SP6 | Lenient | Development placeholder 0.0.1 | No special case | Patched to the qualifier version when overridden | Patched to the qualifier version (Management) or to the override, if set | Patched to the qualifier version when overridden | ← same | SP5 covers development firmware |
+| SP7 | Lenient | Non-final version qualifier | Session gates admit | Device info uses the qualifier version | ← same | ← same | ← same | Prerelease firmware does not prove support |
+| SP8 | Lenient | Legacy SET_MODE on unresolved `0.x` firmware | Refused | Uses legacy SET_MODE | No version gate | Refused (legacy route needs [3.0.0, 5.0.0)) | n/a | `0.x` counts as newest; legacy path is dormant |
+| SP9 | Lenient | OpenPGP GET VERSION returns `6985` | Version unknown; command still reaches the card | Maps to 1.0.0 | Maps to 1.0.0 | Error | n/a | A missing version does not gate |
+| SP1 | Lifecycle | Overlapping calls on one session | Overlapping exchange throws | No lock | Compiler prevents overlap (`&mut self`) | No lock | Actors plus a SmartCard command mutex | Only a per-exchange guard |
+| SP4 | Lifecycle | Firmware source for version gates | Where wired, cached device info first, then applet read (PIV uses its applet version) | Applet read | Applet read | Applet read | Applet read | One device version for every applet |
+| SP12 | API only | OATH Calculate result | Writable caller-owned memory | Immutable `bytes` | `Vec<u8>` | `byte[]` | `Data` | Caller can clear it |
+| SP13 | API only | OTP HMAC-SHA1 result | Writable caller-owned memory | Immutable `bytes` | `Vec<u8>` | `byte[]` | `Data` | Caller can clear it |
+| SP14 | API only | OpenPGP decipher result | Writable caller-owned memory | Immutable `bytes` | `Vec<u8>` | `byte[]` | n/a | Caller can clear it |
+| SP15 | API only | WebAuthn PRF result fields | Writable memory; record not disposable | Frozen `bytes` | `Vec<u8>` | `byte[]` | `Data` | Caller clears what it receives |
+| SP16 | API only | WebAuthn large-blob read result | Writable memory; record not disposable | Frozen `bytes` | `Vec<u8>` | `byte[]` | `Data` | Same as SP15 |
+| SP17 | API only | HSM `SessionKeys` | Disposable; zeroed on dispose | Plain `bytes` | Arrays zeroized on drop | n/a | n/a | The holder owns the key bytes |
+| SP19 | API only | Security Domain add vs replace | Required `KeyReplacement` on PUT KEY and GENERATE | Optional `replace_kvn=0` | Required `u8` | Required int | Required `UInt8` | Caller states intent |
+| SP21 | API only | Marking of experimental previewSign and ARKG | Compiler opt-in `YKEXP001` | Draft warning in docstring | None | None | Draft warning in doc comment | The draft format must be an explicit choice |
+| [SP10](#sp10-and-sp11-the-roca-guard-starts-at-426-in-android-and-swift-at-420-elsewhere) | Aligned | ROCA: PIV RSA generation refused | [4.2.0, 4.3.5) | ✓ same | ✓ same | [4.2.6, 4.3.5) | [4.2.6, 4.3.5) | Same as Python and Rust, wider than the advisory's 4.2.6–4.3.4; key imports are not affected |
+| [SP11](#sp10-and-sp11-the-roca-guard-starts-at-426-in-android-and-swift-at-420-elsewhere) | Aligned | ROCA: OpenPGP RSA generation refused | [4.2.0, 4.3.5), when the version is known | ✓ same | ✓ same | [4.2.6, 4.3.5) | n/a | Same interval as PIV |
+| SP18 | Aligned | HSM credential password input | UTF-8 padded to 16, longer rejected; raw exactly 16 | Text padded, bytes exactly 16; wrong length raises | ✓ same | n/a | n/a | Same credential bytes |
+| SP22 | Aligned | previewSign empty key handle | Sent as an empty byte string | Sent as given | Sent as given | Sent as given | Sent as given |  |
 
 - SP4–SP9: required exchanges, such as CTAP GetInfo or the YubiHSM Auth SELECT, must still succeed.
   Version numbers used for transport framing and legacy format choices are separate from feature gates.
@@ -2507,10 +2506,10 @@ its refresh succeeds; see [After a reset](#after-a-reset). The full contract is 
 ROCA is the RSA key-generation flaw in some YubiKey 4 firmware (advisory YSA-2017-01, which lists
 4.2.6–4.3.4). All SDKs refuse on-device RSA generation in their range; imported keys are not affected.
 Android (PIV and OpenPGP) and Swift (PIV) match the advisory, so they generate RSA keys on 4.2.0–4.2.5,
-where Rust, Python 5.9.2 and .NET refuse.
+where Rust, Python and .NET refuse.
 
 ```text
-Firmware        Android, Swift   Rust, Python 5.9.2, .NET
+Firmware        Android, Swift   Rust, Python, .NET
 4.2.0 – 4.2.5   generates        refuses
 4.2.6 – 4.3.4   refuses          refuses
 4.3.5 and up    generates        generates

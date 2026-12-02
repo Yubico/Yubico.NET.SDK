@@ -1208,9 +1208,10 @@ the link when the lines were unchanged; references that still point at an earlie
 that changed, and this table gives the current evidence for those cells. "Unchanged" means the cell's
 meaning still holds at the latest commit.
 
-The Python rows here describe the yubikey-manager 6 Python bindings. The main page's Python 5.9.2 column
-keeps the first check: its references in the sections above link to `4ca60f70`, the 5.9.2 release plus a
-version bump. Where yubikey-manager 6 differs from 5.9.2, the main page lists the evidence for both.
+The Python rows here describe the yubikey-manager 6 Python bindings. The main page's Python column is
+yubikey-manager 5.9.2 (and python-fido2 for FIDO rows): for 5.9.2 it keeps the first check, whose
+references in the sections above link to `4ca60f70`, the 5.9.2 release plus a version bump. Where
+yubikey-manager 6 differs from the Python column, the main page lists the evidence for both.
 
 | Row | Cell | Result | Evidence at the latest commit |
 | --- | --- | --- | --- |

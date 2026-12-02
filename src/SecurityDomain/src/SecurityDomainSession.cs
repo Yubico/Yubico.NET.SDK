@@ -52,13 +52,14 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         /// <summary>Describes SCP11, with minimum firmware 5.7.2.</summary>
         public static Feature Scp11 { get; } = ScpFeatures.Scp11;
 
-        /// <summary>Describes key attestation at firmware 5.7.0; this session exposes no attestation operation.</summary>
-        public static Feature KeyAttestation { get; } = new("Key Attestation", 5, 7, 0);
+        /// <summary>Describes key attestation, with minimum firmware 5.7.2; this session exposes no attestation operation.</summary>
+        public static Feature KeyAttestation { get; } = new("Key Attestation", 5, 7, 2);
 
         /// <summary>
-        ///     Describes allowlists at firmware 5.7.0; it does not check protocol or device applicability on its own.
+        ///     Describes allowlists for X.509-based SCP11 keys, with minimum firmware 5.7.2. It does not check
+        ///     protocol or device applicability on its own.
         /// </summary>
-        public static Feature AllowList { get; } = new("Allow List", 5, 7, 0);
+        public static Feature AllowList { get; } = new("Allow List", 5, 7, 2);
     }
 
     private const byte ClaGlobalPlatform = 0x80;

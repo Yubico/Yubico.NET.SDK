@@ -21,7 +21,7 @@ allowlists, and attempts a destructive Security Domain reset. Other modules cons
 | SCP11a, SCP11b, SCP11c | 5.7.2 |
 
 `SecurityDomainSession.Features.KeyAttestation` and `SecurityDomainSession.Features.AllowList` describe the
-5.7.0 firmware minimum for key attestation and allowlists. A passing check covers firmware only, not whether a
+5.7.2 firmware minimum for key attestation and allowlists. A passing check covers firmware only, not whether a
 device or SCP profile supports the feature; this module has no public key-attestation operation.
 
 Keys are addressed by a `KeyReference(byte Kid, byte Kvn)`. The KID (key identifier) selects the protocol —

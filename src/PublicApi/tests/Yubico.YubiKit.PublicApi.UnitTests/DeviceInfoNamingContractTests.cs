@@ -34,15 +34,14 @@ public class DeviceInfoNamingContractTests
         Assert.Equal("Custom Name", (info with { Name = "Custom Name" }).Name);
     }
 
+    // Only firmware 6 and later reports a name.
     [Theory]
-    [InlineData("5.7.0", "Custom Name")]
-    [InlineData("3.5.0", "Custom Legacy Name")]
-    [InlineData(null, "Custom Name")]
-    [InlineData(null, " [Ключ] 😀 ")]
-    [InlineData(null, "  ")]
-    public void YubiKeyName_DeviceReportsName_ReturnsThatName(string? version, string name)
+    [InlineData("6.0.0", "Custom Name")]
+    [InlineData("6.0.0", " [Ключ] 😀 ")]
+    [InlineData("7.0.0", "  ")]
+    public void YubiKeyName_DeviceReportsName_ReturnsThatName(string version, string name)
     {
-        var info = version is null ? default : CreateMetadata(FirmwareVersion.FromString(version)
+        var info = CreateMetadata(FirmwareVersion.FromString(version)
             ?? throw new ArgumentException("Fixture version is invalid.", nameof(version)));
         IYubiKey key = new MetadataOnlyKey { CachedDeviceInfo = info with { Name = name } };
 

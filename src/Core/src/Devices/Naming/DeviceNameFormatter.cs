@@ -14,24 +14,19 @@
 
 namespace Yubico.YubiKit.Core.Devices.Naming;
 
-// Keeps names compatible with the Rust yubikit crate's get_name, including the device-info parser corrections
-// and fixups it applies first, except that there is no preview designation. Corrections apply only to the
-// values used for naming: never change the reported DeviceInfo fields or FirmwareVersion, which feature checks use.
+// Picks the naming rules for the key's firmware era. Below firmware 6 the names match the Rust yubikit crate's
+// get_name, except that there is no preview designation. Naming corrections apply only to the values used for
+// naming: never change the reported DeviceInfo fields or FirmwareVersion, which feature checks use.
 internal static class DeviceNameFormatter
 {
-    internal static string? Format(DeviceInfo info)
-    {
-        if (!string.IsNullOrEmpty(info.Name))
-            return info.Name;
-
-        return GetNamingFirmwareVersion(info) switch
+    internal static string? Format(DeviceInfo info) =>
+        GetNamingFirmwareVersion(info) switch
         {
             null => null,
-            { Major: >= 6 } version => YubiKey5NameFormatter.Format(info, version),
+            { Major: >= 6 } version => YubiKey6AndLaterNameFormatter.Format(info, version),
             { Major: 5, Minor: >= 1 } version => YubiKey5NameFormatter.Format(info, version),
             { } version => LegacyNameFormatter.Format(info, version),
         };
-    }
 
     // Alpha and beta firmware reports its real version only in the qualifier; tag 0x05 can hold a placeholder.
     private static FirmwareVersion? GetNamingFirmwareVersion(DeviceInfo info) =>

@@ -663,22 +663,37 @@ serial independence) and `SnapshotDiffTests` (retention and replacement isolatio
 `IYubiKey.Name` is a default interface member that calls `DeviceNameFormatter.Format(CachedDeviceInfo)` on
 every read, and `YubiKeyDevice.Name` does the same from `DeviceInfo` (internal callers holding the concrete type
 cannot see the default member). There is no name cache or latch: the name follows the current snapshot and can
-change on `DeviceUpdated`. Getters perform no I/O. `DeviceInfo.Name` holds only the tag 0x1B text; the
-formatter returns it when nonempty. There is no public calculated-name helper; keep `DeviceNameFormatter`
-internal. Discovery assigns metadata only from a Management read that returned every announced page.
+change on `DeviceUpdated`. Getters perform no I/O. `DeviceInfo.Name` holds only the tag 0x1B text. There is no
+public calculated-name helper; keep the naming types internal. Discovery assigns metadata only from a Management
+read that returned every announced page.
 
-`DeviceNameFormatter` matches the Rust yubikit crate's parser corrections, fixups and `get_name`, without the
-preview designation. Naming firmware: the reported tag 0x05 version (the default version only when absent),
-replaced by the qualifier's version only for Alpha/Beta; unknown qualifier types name as Final. Compare
-versions numerically, not with the optimistic major-zero feature checks. The 4.2.4 USB correction uses the
-reported version, before the qualifier; FIPS/SKY/NFC fixups use the resolved naming version. Naming uses the
+Naming lives in `Devices/Naming/` (namespace `Yubico.YubiKit.Core.Devices.Naming`). `DeviceNameFormatter` is
+only a dispatcher: it resolves the naming firmware version and one `switch` picks one era class. Each era class
+is self-contained (no shared base, helper or registry) and never calls another era; small duplication between
+eras, such as `IsSecurityKey`, `IsFidoOnly` and the 4.2.4 correction, is deliberate.
+
+| Naming version | Class | Rules |
+| --- | --- | --- |
+| null | none | Returns null. |
+| 6.0 and later | `YubiKey6AndLaterNameFormatter` | Reported tag 0x1B text when nonempty, otherwise `"{YubiKey or Security Key} {major} (details)"` with connector, Nano, Bio, NFC and FIPS details and no edition names. |
+| 5.1 up to 6.0 | `YubiKey5NameFormatter` | YubiKey 5, Security Key and Bio catalog names, matching the Rust yubikit crate's `get_name`. |
+| below 5.1 | `LegacyNameFormatter` | Historical names (NEO, YubiKey 4, Edge, FIPS 4 Series, early Security Keys, `YubiKey 5` for 5.0.x). |
+
+Only firmware 6 and later reports a name, so only that era reads `DeviceInfo.Name`; firmware does not require
+the tag, which is why that era has a standard fallback. Rust and Android name such keys with YubiKey 5 rules.
+Naming version: the reported tag 0x05 version (the default version only when absent), replaced by the
+qualifier's version only for Alpha/Beta, because alpha and beta firmware can report a placeholder such as 0.0.1
+in tag 0x05; unknown qualifier types name as Final. Compare versions with property patterns, not the
+`FirmwareVersion` operators, which sort major-zero versions after every release. The 4.2.4 USB correction keys
+on the reported version, before the qualifier, so both the YubiKey 5 and legacy classes apply it. Naming uses the
 low 16 USB capability bits, including unnamed bits, and the presence of the NFC-supported tag (present with zero
-counts). Corrections stay local to naming; never rewrite reported flags, masks or feature gates. Without
-reported text, non-SKY 5.0.x is `YubiKey 5`. Names for pre-5.0 firmware do not change the 5.0 firmware floor.
+counts). Corrections stay local to naming; never rewrite reported flags, masks or feature gates. Names for
+pre-5.0 firmware do not change the 5.0 firmware floor.
 Equality and hashing include ordinal `Name`, `HasNfcSupportedTransport`, and
 `NamingBaseFirmwareVersion ?? FirmwareVersion`; with `VersionQualifier` and the other compared fields, equal
 values give equal names, so a change that affects only the name still emits `DeviceUpdated`.
-Tests: `Devices/Naming/*Tests`, `DeviceInfoTests`, `YubiKeyDeviceTests`, `SnapshotDiffTests`, the PublicApi
+Tests: `Devices/Naming/*Tests` (one per class; `DeviceNameFormatterTests` holds routing, qualifier and recorded
+payloads, including a YubiKey 6 beta), `DeviceInfoTests`, `YubiKeyDeviceTests`, `SnapshotDiffTests`, the PublicApi
 `DeviceInfoNamingContractTests`, and Management's
 `ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo` case.
 

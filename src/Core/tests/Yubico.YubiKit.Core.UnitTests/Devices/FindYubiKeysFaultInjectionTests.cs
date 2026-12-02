@@ -1075,7 +1075,8 @@ public class FindYubiKeysFaultInjectionTests
             {
                 var connection = new FakeSmartCardConnection();
                 connection.EnqueueResponse(new byte[] { 0x90, 0x00 });
-                var response = BuildDeviceInfoResponse(paged.Serial);
+                // Only firmware 6 and later reports a name.
+                var response = BuildDeviceInfoResponse(paged.Serial, firmware: [6, 0, 0]);
                 var extra = TlvHelper.EncodeAndDisposeList(new Tlv(0x1B, "Paged Key"u8), new Tlv(0x10, [3]));
                 byte[] firstPage = [(byte)(response[0] + extra.Length), .. response[1..^2], .. extra.Span, 0x90, 0x00];
                 connection.EnqueueResponse(firstPage);
@@ -1135,7 +1136,7 @@ public class FindYubiKeysFaultInjectionTests
             return connection;
         }
 
-        private static byte[] BuildDeviceInfoResponse(int serial)
+        private static byte[] BuildDeviceInfoResponse(int serial, byte[]? firmware = null)
         {
             var serialBytes = new byte[4];
             BinaryPrimitives.WriteInt32BigEndian(serialBytes, serial);
@@ -1155,7 +1156,7 @@ public class FindYubiKeysFaultInjectionTests
                 new Tlv(0x06, [0x00, 0x00]),
                 new Tlv(0x07, [0x2A]),
                 new Tlv(0x08, [0x00]),
-                new Tlv(0x05, [0x05, 0x07, 0x02]),
+                new Tlv(0x05, firmware ?? [0x05, 0x07, 0x02]),
                 new Tlv(0x02, serialBytes)
             ]);
 

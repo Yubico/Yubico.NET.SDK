@@ -29,7 +29,7 @@ public class YubiKeyDeviceTests
     [InlineData(true)]
     public void Name_ReadingName_PerformsNoIo(bool metadataAvailable)
     {
-        var info = DeviceInfoFixtures.Create("5.7.0") with { Name = "Reported Name" };
+        var info = DeviceInfoFixtures.Create("6.0.0") with { Name = "Reported Name" };
         var device = FullKey(out var smartCard, out var fido, out var otp, metadataAvailable ? info : null);
         IYubiKey key = device;
 
@@ -48,7 +48,8 @@ public class YubiKeyDeviceTests
         device.DeviceInfo = info;
         Assert.Equal("Security Key A - Enterprise Edition", device.Name);
 
-        device.DeviceInfo = info with { Name = "Reported Name" };
+        // Only firmware 6 and later reports a name.
+        device.DeviceInfo = DeviceInfoFixtures.Create("6.0.0") with { IsSky = true, SerialNumber = 111, Name = "Reported Name" };
         Assert.Equal("Reported Name", device.Name);
 
         // The latched serial does not feed the name; only the current metadata does.

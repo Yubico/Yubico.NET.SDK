@@ -159,11 +159,14 @@ public interface IYubiKey
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         When the device reports a name, this property returns <see cref="DeviceInfo.Name"/>. Otherwise it
-    ///         returns a name calculated from <see cref="CachedDeviceInfo"/>: the form factor, firmware version,
-    ///         applications supported over USB, NFC support, and the Security Key, FIPS, serial-number and
-    ///         PIN-complexity fields. The name describes the product, not its configuration: a YubiKey 5 NFC
-    ///         with NFC disabled is still named "YubiKey 5 NFC". A non-null name is never empty.
+    ///         Keys on firmware 6 and later can report a name; when one does, this property returns
+    ///         <see cref="DeviceInfo.Name"/>. Otherwise it returns a name calculated from <see cref="CachedDeviceInfo"/>.
+    ///         On firmware 6 and later that is a standard name such as "YubiKey 6 (USB-C, NFC)": the family, the
+    ///         major version, and the connector, Nano, Bio, NFC and FIPS details that apply. On earlier firmware it is
+    ///         the product name from the form factor, firmware version, applications supported over USB, NFC
+    ///         support, and the Security Key, FIPS, serial-number and PIN-complexity fields. The name describes the
+    ///         product, not its configuration: a YubiKey 5 NFC with NFC disabled is still named "YubiKey 5 NFC".
+    ///         A non-null name is never empty.
     ///     </para>
     ///     <para>
     ///         Reading this property performs no I/O. It is <see langword="null" /> until discovery has read the

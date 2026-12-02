@@ -84,10 +84,11 @@ public readonly record struct DeviceInfo
     public required string? PartNumber { get; init; }
     /// <summary>The product name the device reports (tag 0x1B), or null when absent, empty, or invalid UTF-8.</summary>
     /// <remarks>
-    ///     The rest of the device information is still decoded when this value is invalid. Valid
-    ///     text is kept as reported, without trimming or normalization. For a name to display whether or not the
-    ///     device reports one, use <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/>, which returns this
-    ///     value when it is nonempty. The device supplies this text, so escape it for the output medium.
+    ///     Keys on firmware 6 and later can report a name. The rest of the device information is still decoded
+    ///     when this value is invalid. Valid text is kept as reported, without trimming or normalization. For a
+    ///     name to display whether or not the device reports one, use
+    ///     <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/>, which returns this value on firmware 6 and
+    ///     later when it is nonempty. The device supplies this text, so escape it for the output medium.
     /// </remarks>
     public string? Name { get; init; }
     /// <summary>Whether the NFC-restriction field equals 1; false when absent.</summary>

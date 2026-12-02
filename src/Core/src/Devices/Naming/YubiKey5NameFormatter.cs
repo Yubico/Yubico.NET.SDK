@@ -14,7 +14,7 @@
 
 namespace Yubico.YubiKit.Core.Devices.Naming;
 
-/// <summary>Names keys on firmware 5.1 and later: the YubiKey 5, Security Key and Bio series.</summary>
+/// <summary>Names keys on firmware 5.1 up to 6.0: the YubiKey 5, Security Key and Bio series.</summary>
 internal static class YubiKey5NameFormatter
 {
     internal static string Format(DeviceInfo info, FirmwareVersion version)

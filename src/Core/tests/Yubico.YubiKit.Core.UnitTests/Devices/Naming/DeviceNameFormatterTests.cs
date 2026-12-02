@@ -22,14 +22,90 @@ public class DeviceNameFormatterTests
 {
     private const int F = DeviceInfoFixtures.FidoOnly;
 
-    [Theory]
-    [InlineData("6.0.0", FormFactor.UsbAKeychain, "YubiKey 5A")]
-    [InlineData("255.0.0", FormFactor.UsbCKeychain, "YubiKey 5C")]
-    public void Format_WhenFirmwareMajorIsAbove5_ReturnsExpectedName(string version, FormFactor form, string expected)
+    public static TheoryData<byte[], byte[]?, int, string, string> RoutingCases => new()
     {
-        var info = DeviceInfoFixtures.Create(version, form);
+        // Tag 0x05, qualifier version, qualifier type (0 alpha, 1 beta, 2 final), era, naming version.
+        { [0, 0, 1], null, 2, "Legacy", "0.0.1" },
+        { [3, 4, 1], null, 2, "Legacy", "3.4.1" },
+        { [4, 2, 4], null, 2, "Legacy", "4.2.4" },
+        { [4, 4, 5], null, 2, "Legacy", "4.4.5" },
+        { [5, 0, 2], null, 2, "Legacy", "5.0.2" },
+        { [5, 1, 0], null, 2, "YubiKey5", "5.1.0" },
+        { [5, 7, 4], null, 2, "YubiKey5", "5.7.4" },
+        { [5, 8, 0], [5, 8, 0], 0, "YubiKey5", "5.8.0" },
+        { [0, 0, 1], [6, 0, 0], 1, "YubiKey6AndLater", "6.0.0" },
+        { [7, 0, 0], null, 2, "YubiKey6AndLater", "7.0.0" },
+        { [255, 0, 0], null, 2, "YubiKey6AndLater", "255.0.0" }
+    };
+
+    [Theory]
+    [MemberData(nameof(RoutingCases))]
+    public void Format_WhenNamingVersionIsInAnEra_UsesOnlyThatEraFormatter(
+        byte[] reported, byte[]? qualifier, int type, string era, string namingVersion)
+    {
+        using var fields = DeviceInfoFixtures.ParsedFields(reported, qualifier, type);
+        var info = DeviceInfo.CreateFromTlvs(fields, null);
+        var version = FirmwareVersion.FromString(namingVersion) ?? throw new ArgumentException("Fixture version is invalid.");
+        var names = new Dictionary<string, string>
+        {
+            ["Legacy"] = LegacyNameFormatter.Format(info, version),
+            ["YubiKey5"] = YubiKey5NameFormatter.Format(info, version),
+            ["YubiKey6AndLater"] = YubiKey6AndLaterNameFormatter.Format(info, version)
+        };
+
+        var name = DeviceNameFormatter.Format(info);
+
+        Assert.Equal(names[era], name);
+        Assert.Single(names, entry => entry.Value == name);
+    }
+
+    [Fact]
+    public void Format_WhenFirmwareVersionIsKnown_NeverReturnsNullOrEmpty()
+    {
+        byte[] majors = [0, 1, 2, 3, 4, 5, 6, 7, 255];
+        byte[] minors = [0, 1, 2, 4, 255];
+        FormFactor[] forms = [.. Enum.GetValues<FormFactor>(), (FormFactor)15];
+        foreach (var major in majors)
+            foreach (var minor in minors)
+                foreach (var form in forms)
+                    foreach (var sky in new[] { false, true })
+                    {
+                        var info = DeviceInfoFixtures.Create($"{major}.{minor}.0", form) with
+                        {
+                            IsSky = sky,
+                            SerialNumber = null,
+                            UsbSupported = DeviceCapabilities.None
+                        };
+
+                        Assert.False(string.IsNullOrEmpty(DeviceNameFormatter.Format(info)), $"{major}.{minor}.0 {form} sky={sky}");
+                    }
+    }
+
+    // Device-information pages read from a YubiKey 6 beta (serial 41088025). Each page starts with its length.
+    private static readonly string[] YubiKey6BetaPages =
+    [
+        "340102133f0302133f02040272f419040103050300000107010f0801000d02033f0e02033f0a010020030000002103000000100103",
+        "37110400000000130d534c433338494d413830304138140200001502000016010017010018020000190e0103060000020101030400000000",
+        "0b2309010300020d0202000a",
+        "181b164265746120597562694b6579205051432043204e4643"
+    ];
+
+    [Theory]
+    [InlineData(true, "Beta YubiKey PQC C NFC")]
+    [InlineData(false, "YubiKey 6 (USB-C, NFC)")]
+    public void Format_WhenYubiKey6BetaPagesAreDecoded_UsesReportedNameOrStandardName(bool keepNameTag, string expected)
+    {
+        var bytes = YubiKey6BetaPages.SelectMany(page => Convert.FromHexString(page).Skip(1)).ToArray();
+        using var decoded = TlvHelper.DecodeList(bytes);
+        using var tlvs = new DisposableTlvList([.. decoded.Where(tlv => keepNameTag || tlv.Tag != 0x1B)
+            .Select(tlv => new Tlv(tlv.Tag, tlv.Value.Span))]);
+
+        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
 
         Assert.Equal(expected, DeviceNameFormatter.Format(info));
+        Assert.Equal(41088025, info.SerialNumber);
+        Assert.Equal(new FirmwareVersion(0, 0, 1), info.NamingBaseFirmwareVersion);
+        Assert.Equal(new VersionQualifier(new FirmwareVersion(6, 0, 0), VersionQualifierType.Beta, 0), info.VersionQualifier);
     }
 
     public static TheoryData<string, string> RawPayloads => new()
@@ -55,24 +131,23 @@ public class DeviceNameFormatterTests
         Assert.Equal(expected, DeviceNameFormatter.Format(info));
     }
 
+    // Only firmware 6 and later reports a name; the empty and invalid cases fall back to the calculated name.
     [Theory]
-    [InlineData("", "YubiKey 5C FIPS")]
-    [InlineData("C328", "YubiKey 5C FIPS")]
-    [InlineData("D09AD0BBD18ED18720F09F9880", "Ключ 😀")]
-    public void Format_WhenNameTagIsParsed_UsesValidTextOtherwiseCalculatesName(string hex, string expected)
+    [InlineData(5, "", "YubiKey 5C FIPS")]
+    [InlineData(5, "C328", "YubiKey 5C FIPS")]
+    [InlineData(6, "D09AD0BBD18ED18720F09F9880", "Ключ 😀")]
+    public void Format_WhenNameTagIsParsed_UsesValidTextOtherwiseCalculatesName(byte major, string hex, string expected)
     {
-        using var tlvs = new DisposableTlvList([new Tlv(0x05, [5, 7, 0]), new Tlv(0x04, [0x83]),
+        byte[] firmware = major == 5 ? [5, 7, 0] : [6, 0, 0];
+        using var tlvs = new DisposableTlvList([new Tlv(0x05, firmware), new Tlv(0x04, [0x83]),
             new Tlv(0x1B, Convert.FromHexString(hex))]);
 
         Assert.Equal(expected, DeviceNameFormatter.Format(DeviceInfo.CreateFromTlvs(tlvs, null)));
     }
 
     [Theory]
-    [InlineData("3.5.0", "Custom Legacy Name")]
-    [InlineData("5.0.1", "YubiKey Preview")]
     [InlineData("6.0.0", "A Custom Name")]
-    [InlineData("5.7.0", " [Ключ] e\u0301 😀 ")]
-    public void Format_WhenDeviceReportsName_ReturnsItForEveryFirmwareVersion(string version, string name)
+    public void Format_WhenFirmware6OrLaterReportsName_ReturnsIt(string version, string name)
     {
         var info = DeviceInfoFixtures.Create(version) with { Name = name };
 

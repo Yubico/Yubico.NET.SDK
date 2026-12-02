@@ -155,12 +155,21 @@ device's metadata, the name can change; the `DeviceUpdated` event is the point t
 | Property | What it gives you |
 |---|---|
 | `IYubiKey.Name` | The product name for a device: the name the device reports, or one calculated from `CachedDeviceInfo`. Null until discovery has read the device information. |
-| `DeviceInfo.Name` | The name the device reports about itself, or null when it reports none. |
+| `DeviceInfo.Name` | The name the device reports about itself, or null when it reports none. Keys on firmware 6 and later can report one. |
 
-When the device reports a name, `IYubiKey.Name` uses it unchanged. Otherwise the SDK calculates the name
-from the form factor, firmware version, supported applications, NFC support, and the Security Key, FIPS and
-edition fields. The name describes the product, not its configuration: a YubiKey 5 NFC with NFC disabled is
-still named "YubiKey 5 NFC". Metadata with few optional fields gives a less specific name, such as "YubiKey 5".
+How the SDK names a key depends on its firmware:
+
+- Firmware 6 and later: the name the device reports, unchanged. A key that reports none gets a standard
+  name: "YubiKey" or "Security Key", the major firmware version, and the connector, Nano, Bio, NFC and FIPS
+  details that apply, such as "YubiKey 6 (USB-C, NFC)", or just "YubiKey 6" when none apply.
+- Firmware 5.1 up to 6: the product name, calculated from the form factor, firmware version, supported
+  applications, NFC support, and the Security Key, FIPS and edition fields, such as
+  "YubiKey 5C NFC - Enhanced PIN". Metadata with few optional fields gives a less specific name, such as
+  "YubiKey 5".
+- Earlier firmware: the historical product names, such as "YubiKey 4".
+
+The name describes the product, not its configuration: a YubiKey 5 NFC with NFC disabled is still named
+"YubiKey 5 NFC".
 
 Use the name as a display label, and use `FormFactor.ToString()` when you want to show the shape. The device
 can supply the text, so escape it for the output medium. To identify a device, use `SerialNumber`; to check what

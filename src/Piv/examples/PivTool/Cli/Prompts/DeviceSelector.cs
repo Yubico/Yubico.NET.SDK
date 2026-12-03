@@ -18,7 +18,7 @@ public record DeviceSelection(IYubiKey Device, int? SerialNumber, FormFactor For
     ///     selection. It is the name captured when the device was selected and stays the same if the device's
     ///     metadata changes later.
     ///     A selection created with the constructor has a null name, and <see cref="DisplayName"/> then uses "YubiKey"
-    ///     in its place; set this property to show a name. The value is not escaped; escape it for the output medium.
+    ///     in its place; set this property to show a name.
     /// </remarks>
     public string? DeviceName { get; init; }
 

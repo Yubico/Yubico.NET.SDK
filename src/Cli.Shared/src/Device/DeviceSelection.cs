@@ -48,7 +48,6 @@ public record DeviceSelection(
     ///     The value stays the same if <see cref="Info"/> or the device's metadata changes later; select the device
     ///     again to pick up a name from newer metadata. A selection created with the constructor has a
     ///     null name, and <see cref="DisplayName"/> then uses "YubiKey" in its place; set this property to show a name.
-    ///     The value is not escaped; escape it for the output medium.
     /// </remarks>
     public string? DeviceName { get; init; }
 

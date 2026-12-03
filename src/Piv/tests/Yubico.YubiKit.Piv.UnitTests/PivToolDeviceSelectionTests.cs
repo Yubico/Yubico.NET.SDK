@@ -32,6 +32,15 @@ public class PivToolDeviceSelectionTests
     }
 
     [Fact]
+    public void Selection_NameWithControlCharacters_ShowsItOnOneLine()
+    {
+        var selection = new PivSelection(new CountingKey(), 222, FormFactor.UsbCKeychain, "5.7.0") { DeviceName = "Key\r\nName" };
+
+        Assert.Equal("Key\uFFFD\uFFFDName - S/N: 222", selection.DisplayName);
+        Assert.Equal("Key\r\nName", selection.DeviceName);
+    }
+
+    [Fact]
     public async Task SelectDeviceAsync_CopiesSharedSelectionName_WithoutReadingDeviceAgain()
     {
         var device = new CountingKey();

@@ -272,6 +272,25 @@ public sealed class DeviceSelectorTests
     }
 
     [Fact]
+    public async Task Select_InteractiveNameWithControlCharacters_KeepsNameAndSerialOnOneLine()
+    {
+        const string name = "Key\nInjected\u001b[31m";
+        var first = new FakeKey(ConnectionType.SmartCard, 111, Info(111)) { CurrentName = name };
+        var second = new FakeKey(ConnectionType.SmartCard, 222, Info(222)) { CurrentName = name };
+        using var flow = new SelectionFlow([first, second], interactive: true);
+        flow.Console.Input.PushKey(ConsoleKey.Enter);
+
+        var selection = await flow.SelectAsync();
+
+        Assert.NotNull(selection);
+        var lines = flow.Console.Output.Split('\n');
+        Assert.Contains(lines, line => line.Contains("Key\uFFFDInjected\uFFFD[31m - Serial: 111", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, line => line.TrimStart().StartsWith("Injected", StringComparison.Ordinal));
+        Assert.Equal(name, selection.DeviceName); // The captured name is unchanged; only display text is sanitized.
+        Assert.Equal("Key\uFFFDInjected\uFFFD[31m - S/N: 111 (SmartCard)", selection.DisplayName);
+    }
+
+    [Fact]
     public async Task Select_InteractiveCancel_ReturnsNone()
     {
         using var flow = new SelectionFlow([new FakeKey(ConnectionType.SmartCard, cached: Info(1)),

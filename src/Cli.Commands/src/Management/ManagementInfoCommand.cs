@@ -32,7 +32,7 @@ public sealed class ManagementInfoCommand : YkCommandBase<GlobalSettings>
 
         var deviceInfo = info.Value;
 
-        OutputHelpers.WriteKeyValue("Device Name", deviceContext.Selection.DeviceName ?? "YubiKey");
+        OutputHelpers.WriteKeyValue("Device Name", ConsoleText.Sanitize(deviceContext.Selection.DeviceName) ?? "YubiKey");
         OutputHelpers.WriteKeyValue("Part Number", deviceInfo.PartNumber ?? "Unknown");
         OutputHelpers.WriteKeyValue("Firmware Version", deviceInfo.VersionName);
         OutputHelpers.WriteKeyValue("Serial Number", deviceInfo.SerialNumber?.ToString() ?? "N/A");

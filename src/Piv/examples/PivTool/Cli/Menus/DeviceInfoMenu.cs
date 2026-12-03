@@ -7,6 +7,7 @@ using Yubico.YubiKit.Management;
 using Yubico.YubiKit.Piv.Examples.PivTool.Cli.Output;
 using Yubico.YubiKit.Piv.Examples.PivTool.Cli.Prompts;
 using Yubico.YubiKit.Piv.Examples.PivTool.PivExamples;
+using ConsoleText = Yubico.YubiKit.Cli.Shared.Output.ConsoleText;
 
 namespace Yubico.YubiKit.Piv.Examples.PivTool.Cli.Menus;
 
@@ -51,7 +52,7 @@ public static class DeviceInfoMenu
 
     private static void DisplayDeviceDetails(DeviceInfo info, string? deviceName)
     {
-        OutputHelpers.WriteKeyValue("Device Name", deviceName ?? "YubiKey");
+        OutputHelpers.WriteKeyValue("Device Name", ConsoleText.Sanitize(deviceName) ?? "YubiKey");
         OutputHelpers.WriteKeyValue("Serial Number", info.SerialNumber?.ToString());
         OutputHelpers.WriteKeyValue("Firmware Version", info.VersionName);
         OutputHelpers.WriteKeyValue("Form Factor", info.FormFactor.ToString());

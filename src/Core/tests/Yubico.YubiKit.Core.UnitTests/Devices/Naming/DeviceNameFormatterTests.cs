@@ -131,15 +131,14 @@ public class DeviceNameFormatterTests
         Assert.Equal(expected, DeviceNameFormatter.Format(info));
     }
 
-    // Only firmware 6 and later reports a name; the empty and invalid cases fall back to the calculated name.
+    // Only firmware 6 and later reports a name; empty and invalid text falls back to the standard name.
     [Theory]
-    [InlineData(5, "", "YubiKey 5C FIPS")]
-    [InlineData(5, "C328", "YubiKey 5C FIPS")]
-    [InlineData(6, "D09AD0BBD18ED18720F09F9880", "Ключ 😀")]
-    public void Format_WhenNameTagIsParsed_UsesValidTextOtherwiseCalculatesName(byte major, string hex, string expected)
+    [InlineData("", "YubiKey 6 (USB-C, FIPS)")]
+    [InlineData("C328", "YubiKey 6 (USB-C, FIPS)")]
+    [InlineData("D09AD0BBD18ED18720F09F9880", "Ключ 😀")]
+    public void Format_WhenNameTagIsParsed_UsesValidTextOtherwiseStandardName(string hex, string expected)
     {
-        byte[] firmware = major == 5 ? [5, 7, 0] : [6, 0, 0];
-        using var tlvs = new DisposableTlvList([new Tlv(0x05, firmware), new Tlv(0x04, [0x83]),
+        using var tlvs = new DisposableTlvList([new Tlv(0x05, [6, 0, 0]), new Tlv(0x04, [0x83]),
             new Tlv(0x1B, Convert.FromHexString(hex))]);
 
         Assert.Equal(expected, DeviceNameFormatter.Format(DeviceInfo.CreateFromTlvs(tlvs, null)));

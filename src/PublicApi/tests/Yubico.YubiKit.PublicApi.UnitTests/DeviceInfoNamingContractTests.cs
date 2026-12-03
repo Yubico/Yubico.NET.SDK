@@ -16,7 +16,7 @@ public class DeviceInfoNamingContractTests
     [InlineData("C328", null)]
     public void DeviceInfoName_CreatedFromTlvs_HoldsOnlyValidReportedText(string hex, string? expected)
     {
-        using var firmware = new Tlv(0x05, [5, 7, 0]);
+        using var firmware = new Tlv(0x05, [6, 0, 0]);
         using var name = new Tlv(0x1B, Convert.FromHexString(hex));
 
         var info = DeviceInfo.CreateFromTlvs([firmware, name], null);
@@ -57,8 +57,8 @@ public class DeviceInfoNamingContractTests
 
         custom.CachedDeviceInfo = CreateMetadata(new FirmwareVersion(5, 7, 0));
         Assert.Equal("YubiKey 5C", key.Name);
-        custom.CachedDeviceInfo = CreateMetadata(new FirmwareVersion(5, 7, 0)) with { Name = "" };
-        Assert.Equal("YubiKey 5C", key.Name);
+        custom.CachedDeviceInfo = CreateMetadata(new FirmwareVersion(6, 0, 0)) with { Name = "" };
+        Assert.Equal("YubiKey 6 (USB-C)", key.Name);
         custom.CachedDeviceInfo = CreateMetadata(new FirmwareVersion(5, 7, 0)) with { HasPinComplexity = true };
         Assert.Equal("YubiKey 5C - Enhanced PIN", key.Name);
         custom.CachedDeviceInfo = default(DeviceInfo);

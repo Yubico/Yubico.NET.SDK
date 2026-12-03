@@ -19,45 +19,19 @@ internal static class YubiKey5NameFormatter
 {
     internal static string Format(DeviceInfo info, FirmwareVersion version)
     {
-        var usbSupported = GetUsbCapabilities(info);
-        var securityKey = IsSecurityKey(info, version, usbSupported);
-        var bio = IsBio(info.FormFactor);
+        var securityKey = info.IsSecurityKey(version);
         string?[] parts =
         [
-            GetSeries(securityKey, bio),
+            GetSeries(info, securityKey),
             GetConnector(info.FormFactor),
-            GetForm(info.FormFactor, HasNfc(info, version), bio),
-            GetEdition(info, usbSupported, securityKey, bio)
+            GetForm(info, HasNfc(info, version)),
+            GetEdition(info, securityKey)
         ];
 
         return string.Join(' ', parts.OfType<string>())
             .Replace("5 C", "5C", StringComparison.Ordinal)
             .Replace("5 A", "5A", StringComparison.Ordinal);
     }
-
-    // The 4.2.4 correction keys on the reported (or default) version, so it also applies when an alpha or beta
-    // qualifier supplies a 5.x naming version.
-    private static DeviceCapabilities GetUsbCapabilities(DeviceInfo info) =>
-        (info.NamingBaseFirmwareVersion ?? info.FirmwareVersion) is { Major: 4, Minor: 2, Patch: 4 }
-            ? (DeviceCapabilities)0x003F
-            : (DeviceCapabilities)((int)info.UsbSupported & 0xFFFF);
-
-    // Serial-less FIDO-only keys before 5.2.8 are Security Keys even without the Security Key flag.
-    private static bool IsSecurityKey(DeviceInfo info, FirmwareVersion version, DeviceCapabilities usbSupported) =>
-        info.IsSky ||
-        (info.SerialNumber is null or 0 &&
-         version is ({ Major: 5, Minor: < 2 } or { Major: 5, Minor: 2, Patch: < 8 }) &&
-         IsFidoOnly(usbSupported));
-
-    private static bool IsFidoOnly(DeviceCapabilities supported)
-    {
-        const DeviceCapabilities nonFido = DeviceCapabilities.Otp | DeviceCapabilities.Oath | DeviceCapabilities.Piv |
-            DeviceCapabilities.OpenPgp | DeviceCapabilities.HsmAuth;
-        const DeviceCapabilities fido = DeviceCapabilities.U2f | DeviceCapabilities.Fido2;
-        return (supported & nonFido) == 0 && (supported & fido) != 0;
-    }
-
-    private static bool IsBio(FormFactor form) => form is FormFactor.UsbABiometricKeychain or FormFactor.UsbCBiometricKeychain;
 
     // Nano and Ci keys never carry "NFC" in their name, nor do USB-C keychains before 5.2.4.
     private static bool HasNfc(DeviceInfo info, FirmwareVersion version) =>
@@ -68,8 +42,8 @@ internal static class YubiKey5NameFormatter
             _ => true
         });
 
-    private static string GetSeries(bool securityKey, bool bio) =>
-        securityKey ? "Security Key" : bio ? "YubiKey" : "YubiKey 5";
+    private static string GetSeries(DeviceInfo info, bool securityKey) =>
+        securityKey ? "Security Key" : info.IsBio ? "YubiKey" : "YubiKey 5";
 
     private static string? GetConnector(FormFactor form) =>
         form switch
@@ -79,24 +53,24 @@ internal static class YubiKey5NameFormatter
             _ => null
         };
 
-    private static string? GetForm(FormFactor form, bool nfc, bool bio)
+    private static string? GetForm(DeviceInfo info, bool nfc)
     {
-        if (form is FormFactor.UsbANano or FormFactor.UsbCNano)
+        if (info.IsNano)
             return "Nano";
         if (nfc)
             return "NFC";
-        if (form == FormFactor.UsbAKeychain)
+        if (info.FormFactor == FormFactor.UsbAKeychain)
             return "A";
-        return bio ? "Bio" : null;
+        return info.IsBio ? "Bio" : null;
     }
 
-    private static string? GetEdition(DeviceInfo info, DeviceCapabilities usbSupported, bool securityKey, bool bio)
+    private static string? GetEdition(DeviceInfo info, bool securityKey)
     {
         if (info.IsFips)
             return "FIPS";
-        if (bio)
-            return IsFidoOnly(usbSupported) ? "- FIDO Edition"
-                : (usbSupported & DeviceCapabilities.Piv) != 0 ? "- Multi-protocol Edition" : null;
+        if (info.IsBio)
+            return info.IsFidoOnlyOverUsb ? "- FIDO Edition"
+                : (info.NamingUsbCapabilities & DeviceCapabilities.Piv) != 0 ? "- Multi-protocol Edition" : null;
         if (securityKey && info.SerialNumber is not null and not 0)
             return "- Enterprise Edition";
         return info.HasPinComplexity && !securityKey ? "- Enhanced PIN" : null;

@@ -44,9 +44,9 @@ internal static class YubiKey6AndLaterNameFormatter
         var details = new List<string>(5);
         if (GetConnector(info.FormFactor) is { } connector)
             details.Add(connector);
-        if (info.FormFactor is FormFactor.UsbANano or FormFactor.UsbCNano)
+        if (info.IsNano)
             details.Add("Nano");
-        if (info.FormFactor is FormFactor.UsbABiometricKeychain or FormFactor.UsbCBiometricKeychain)
+        if (info.IsBio)
             details.Add("Bio");
         if (info.HasNfcSupportedTransport)
             details.Add("NFC");

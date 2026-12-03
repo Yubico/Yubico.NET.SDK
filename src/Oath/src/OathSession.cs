@@ -62,7 +62,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
     private IOathBackend _backend = null!;
     private byte[] _salt = [];
     private byte[] _challenge = [];
-    private bool _endingAfterResetFailure;
+    private bool _isEndingAfterResetFailure;
 
     /// <inheritdoc />
     public string DeviceId { get; private set; } = string.Empty;
@@ -252,7 +252,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 name,
                 oathType,
                 period,
-                touchRequired: null));
+                isTouchRequired: null));
         }
 
         return credentials;
@@ -401,7 +401,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 newName,
                 credential.OathType,
                 credential.Period,
-                credential.TouchRequired);
+                credential.IsTouchRequired);
         }
         finally
         {
@@ -545,7 +545,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
 
     private UserPresenceContext? CreateUserPresenceContext(Credential credential, string operation)
     {
-        if (!IsUserPresenceNotificationEnabled || credential.TouchRequired is not true)
+        if (!IsUserPresenceNotificationEnabled || credential.IsTouchRequired is not true)
             return null;
 
         return new UserPresenceContext
@@ -633,8 +633,8 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 if (!TryParseCredentialId(credentialId, oathType, "CALCULATE ALL", out var issuer, out var name, out var period))
                     continue;
 
-                bool touchRequired = responseTlv.Tag == OathConstants.TagTouch;
-                var credential = new Credential(DeviceId, credentialId, issuer, name, oathType, period, touchRequired);
+                bool isTouchRequired = responseTlv.Tag == OathConstants.TagTouch;
+                var credential = new Credential(DeviceId, credentialId, issuer, name, oathType, period, isTouchRequired);
                 Code? code = null;
                 if (parsedCode is { } parsed)
                 {
@@ -714,7 +714,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
         }
         catch (Exception exception)
         {
-            _endingAfterResetFailure = true;
+            _isEndingAfterResetFailure = true;
             await DisposeAsync().ConfigureAwait(false);
             throw new InvalidOperationException("OATH reset succeeded, but reinitialization failed and the session ended.", exception);
         }
@@ -955,7 +955,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
         {
             await base.DisposeAsyncCore().ConfigureAwait(false);
         }
-        catch when (_endingAfterResetFailure)
+        catch when (_isEndingAfterResetFailure)
         {
             // ResetAsync already has a primary failure. Keep the disposal gate from replaying a
             // secondary failure when the caller's await using disposes the terminal session again.

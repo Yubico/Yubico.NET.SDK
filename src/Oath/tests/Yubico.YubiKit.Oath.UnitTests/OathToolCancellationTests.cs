@@ -195,7 +195,7 @@ public class OathToolCancellationTests
         }, new FakeReader(_ => null), (_, _) => ValueTask.FromResult(true));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            AccessCommand.ChangeAsync(clear: true, cancellationToken: cancellation.Token, services: services));
+            AccessCommand.ChangeAsync(clearPassword: true, cancellationToken: cancellation.Token, services: services));
 
         Assert.Equal(hasSession, session.Disposed);
         Assert.Equal(0, session.Operations);
@@ -258,7 +258,7 @@ public class OathToolCancellationTests
             (_, token) => command switch
             {
                 "set" => AccessCommand.ChangeAsync(newPasswordBytes: password, cancellationToken: token, services: services),
-                "clear" => AccessCommand.ChangeAsync(clear: true, cancellationToken: token, services: services),
+                "clear" => AccessCommand.ChangeAsync(clearPassword: true, cancellationToken: token, services: services),
                 _ => InvokeAsync(command, services, true, token)
             }, cancellation.Token);
 

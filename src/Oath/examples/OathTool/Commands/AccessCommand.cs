@@ -24,13 +24,13 @@ public static class AccessCommand
     /// <param name="newPasswordBytes">
     /// New password bytes to set (caller retains ownership). Null to prompt interactively.
     /// </param>
-    /// <param name="clear">If true, removes the password instead of setting a new one.</param>
+    /// <param name="clearPassword">If true, removes the password instead of setting a new one.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <param name="services">Application I/O dependencies; null uses the console and device selector.</param>
     public static async Task<int> ChangeAsync(
         IMemoryOwner<byte>? passwordBytes = null,
         IMemoryOwner<byte>? newPasswordBytes = null,
-        bool clear = false,
+        bool clearPassword = false,
         CancellationToken cancellationToken = default,
         OathToolServices? services = null)
     {
@@ -51,7 +51,7 @@ public static class AccessCommand
             }
         }
 
-        if (clear)
+        if (clearPassword)
         {
             try
             {

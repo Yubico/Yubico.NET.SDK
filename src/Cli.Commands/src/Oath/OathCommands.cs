@@ -418,7 +418,7 @@ public sealed class OathAccountsCodeCommand : YkCommandBase<OathAccountsCodeSett
             string codeValue = code switch
             {
                 not null => code.Value,
-                _ when credential.TouchRequired == true => "[Touch credential]",
+                _ when credential.IsTouchRequired == true => "[Touch credential]",
                 _ => "[HOTP credential]"
             };
             AnsiConsole.WriteLine($"{displayName}  {codeValue}");

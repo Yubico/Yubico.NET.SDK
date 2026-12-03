@@ -219,7 +219,7 @@ await session.DeleteCredentialAsync(credential);
 Touch is a per-credential policy fixed when the credential is stored (`CredentialData.RequireTouch`). There is no PIN
 or management key; the optional password is handled by `ValidateAsync`, which never needs touch. `CalculateAsync` and
 `CalculateCodeAsync` notify your `IUserPresencePrompt` implementation only when the
-credential's `TouchRequired` metadata is explicitly `true`; `false` and unknown (`null`) stay silent.
+credential's `IsTouchRequired` metadata is explicitly `true`; `false` and unknown (`null`) stay silent.
 
 ```csharp
 sealed class TouchPrompt : IUserPresencePrompt

@@ -26,7 +26,7 @@ public class CodeTests
             name: "user",
             oathType: OathType.Totp,
             period: 30,
-            touchRequired: false);
+            isTouchRequired: false);
 
         // Truncated response: [digits=6, then 4 bytes of truncated HMAC]
         // Code value: (0x00_04_93_e0 & 0x7FFFFFFF) % 10^6 = 300000
@@ -49,7 +49,7 @@ public class CodeTests
             name: "user",
             oathType: OathType.Totp,
             period: 30,
-            touchRequired: false);
+            isTouchRequired: false);
 
         byte[] truncated = [0x06, 0x00, 0x00, 0x00, 0x01];
         long timestamp = 1700000010L; // Exactly on a 30-second window boundary
@@ -73,7 +73,7 @@ public class CodeTests
             name: "user",
             oathType: OathType.Hotp,
             period: 0,
-            touchRequired: false);
+            isTouchRequired: false);
 
         byte[] truncated = [0x06, 0x00, 0x00, 0x00, 0x01];
         long timestamp = 1700000000L;
@@ -94,7 +94,7 @@ public class CodeTests
             name: "user",
             oathType: OathType.Totp,
             period: 30,
-            touchRequired: false);
+            isTouchRequired: false);
 
         // (0x00_00_00_01 & 0x7FFFFFFF) % 10^6 = 1 → "000001"
         byte[] truncated = [0x06, 0x00, 0x00, 0x00, 0x01];
@@ -114,7 +114,7 @@ public class CodeTests
             name: "user",
             oathType: OathType.Totp,
             period: 30,
-            touchRequired: false);
+            isTouchRequired: false);
 
         // (0x00_00_00_2A & 0x7FFFFFFF) % 10^8 = 42 → "00000042"
         byte[] truncated = [0x08, 0x00, 0x00, 0x00, 0x2A];
@@ -135,7 +135,7 @@ public class CodeTests
             name: "user",
             oathType: OathType.Totp,
             period: 30,
-            touchRequired: false);
+            isTouchRequired: false);
 
         byte[] truncated = [0x07, 0x00, 0x00, 0x00, 0x2A];
 
@@ -154,7 +154,7 @@ public class CodeTests
             name: "user",
             oathType: OathType.Totp,
             period: 30,
-            touchRequired: false);
+            isTouchRequired: false);
 
         // High bit set: 0x80_00_00_01 & 0x7FFFFFFF = 1 → "000001"
         byte[] truncated = [0x06, 0x80, 0x00, 0x00, 0x01];
@@ -174,7 +174,7 @@ public class CodeTests
             name: "user",
             oathType: OathType.Totp,
             period: 60,
-            touchRequired: false);
+            isTouchRequired: false);
 
         byte[] truncated = [0x06, 0x00, 0x00, 0x00, 0x01];
         long timestamp = 1700000010L;

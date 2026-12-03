@@ -17,6 +17,8 @@ namespace Yubico.YubiKit.Core.Devices.Naming;
 /// <summary>Names keys on firmware 6.0 and later.</summary>
 internal static class YubiKey6AndLaterNameFormatter
 {
+    // A reported name is returned as is ("Beta YubiKey PQC C NFC"). Otherwise a standard name such as
+    // "YubiKey 6 (USB-C, NFC)", "Security Key 6 (USB-C)", or plain "YubiKey 6" when no detail applies.
     internal static string Format(DeviceInfo info, FirmwareVersion version)
     {
         if (!string.IsNullOrEmpty(info.Name))
@@ -30,6 +32,7 @@ internal static class YubiKey6AndLaterNameFormatter
 
     private static string GetFamily(DeviceInfo info) => info.IsSky ? "Security Key" : "YubiKey";
 
+    // Null for unknown form factors, which then show no connector.
     private static string? GetConnector(FormFactor form) =>
         form switch
         {
@@ -39,6 +42,7 @@ internal static class YubiKey6AndLaterNameFormatter
             _ => null
         };
 
+    // Always in this order: connector, Nano, Bio, NFC, FIPS. For example "USB-C, Bio, FIPS".
     private static List<string> GetDetails(DeviceInfo info)
     {
         var details = new List<string>(5);

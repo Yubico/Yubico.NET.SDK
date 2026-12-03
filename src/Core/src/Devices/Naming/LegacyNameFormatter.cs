@@ -17,9 +17,11 @@ namespace Yubico.YubiKit.Core.Devices.Naming;
 /// <summary>Names keys on firmware below 5.1.</summary>
 internal static class LegacyNameFormatter
 {
+    // For example "YubiKey (0.3.2)", "YubiKey NEO", "YubiKey Edge", "YubiKey FIPS (4 Series)" or "YubiKey 4".
     internal static string Format(DeviceInfo info, FirmwareVersion version) =>
         info.IsSecurityKey(version) ? FormatSecurityKey(info) : FormatYubiKey(info, version);
 
+    // "FIDO U2F Security Key" without FIDO2 over USB, "Security Key by Yubico" with it.
     private static string FormatSecurityKey(DeviceInfo info) =>
         (info.NamingUsbCapabilities & DeviceCapabilities.Fido2) == 0 ? "FIDO U2F Security Key" : "Security Key by Yubico";
 

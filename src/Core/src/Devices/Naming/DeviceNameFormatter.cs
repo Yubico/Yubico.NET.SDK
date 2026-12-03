@@ -19,6 +19,8 @@ namespace Yubico.YubiKit.Core.Devices.Naming;
 // naming: never change the reported DeviceInfo fields or FirmwareVersion, which feature checks use.
 internal static class DeviceNameFormatter
 {
+    // Firmware 6 and later: "YubiKey 6 (USB-C, NFC)". Firmware 5.1 up to 6: "YubiKey 5C NFC - Enhanced PIN".
+    // Below 5.1: "YubiKey NEO". Null when there is no firmware version.
     internal static string? Format(DeviceInfo info) =>
         GetNamingFirmwareVersion(info) switch
         {
@@ -29,6 +31,7 @@ internal static class DeviceNameFormatter
         };
 
     // Alpha and beta firmware reports its real version only in the qualifier; tag 0x05 can hold a placeholder.
+    // A beta key whose qualifier says 6.0.0 is named as firmware 6, whatever tag 0x05 holds (0.0.1 on one beta).
     private static FirmwareVersion? GetNamingFirmwareVersion(DeviceInfo info) =>
         info.VersionQualifier is { Type: VersionQualifierType.Alpha or VersionQualifierType.Beta } qualifier
             ? qualifier.FirmwareVersion

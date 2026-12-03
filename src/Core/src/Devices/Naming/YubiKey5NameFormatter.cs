@@ -17,6 +17,10 @@ namespace Yubico.YubiKit.Core.Devices.Naming;
 /// <summary>Names keys on firmware 5.1 up to 6.0: the YubiKey 5, Security Key and Bio series.</summary>
 internal static class YubiKey5NameFormatter
 {
+    // Joins series, connector, form and edition with spaces, then closes up "5 C" and "5 A":
+    // "YubiKey 5" + "C" + "NFC" + "- Enhanced PIN" -> "YubiKey 5 C NFC - Enhanced PIN"
+    // -> "YubiKey 5C NFC - Enhanced PIN". Other examples: "Security Key C NFC - Enterprise Edition" and
+    // "YubiKey C Bio - FIDO Edition".
     internal static string Format(DeviceInfo info, FirmwareVersion version)
     {
         var securityKey = info.IsSecurityKey(version);
@@ -33,7 +37,8 @@ internal static class YubiKey5NameFormatter
             .Replace("5 A", "5A", StringComparison.Ordinal);
     }
 
-    // Nano and Ci keys never carry "NFC" in their name, nor do USB-C keychains before 5.2.4.
+    // Nano and Ci keys never carry "NFC" in their name, nor do USB-C keychains before 5.2.4: a 5C Nano with NFC
+    // support is "YubiKey 5C Nano", and a 5.2.3 USB-C keychain with NFC support is "YubiKey 5C".
     private static bool HasNfc(DeviceInfo info, FirmwareVersion version) =>
         info.HasNfcSupportedTransport && (info.FormFactor switch
         {
@@ -42,9 +47,11 @@ internal static class YubiKey5NameFormatter
             _ => true
         });
 
+    // Bio keys drop the "5": "YubiKey C Bio - FIDO Edition".
     private static string GetSeries(DeviceInfo info, bool securityKey) =>
         securityKey ? "Security Key" : info.IsBio ? "YubiKey" : "YubiKey 5";
 
+    // Null for USB-A and unknown form factors, which add no connector word.
     private static string? GetConnector(FormFactor form) =>
         form switch
         {
@@ -53,6 +60,7 @@ internal static class YubiKey5NameFormatter
             _ => null
         };
 
+    // "A" only for a USB-A keychain without NFC ("YubiKey 5A"); null for a USB-C keychain without NFC ("YubiKey 5C").
     private static string? GetForm(DeviceInfo info, bool nfc)
     {
         if (info.IsNano)
@@ -64,6 +72,8 @@ internal static class YubiKey5NameFormatter
         return info.IsBio ? "Bio" : null;
     }
 
+    // At most one edition. FIPS wins ("YubiKey 5A FIPS"). A Bio key with neither FIDO-only nor PIV support, and a key
+    // with none of these properties, gets none ("YubiKey Bio", "YubiKey 5C").
     private static string? GetEdition(DeviceInfo info, bool securityKey)
     {
         if (info.IsFips)

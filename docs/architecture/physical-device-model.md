@@ -36,11 +36,9 @@ See also: [device identity and physical-device correlation](./device-identity.md
   interface or that every combination is safe to use concurrently.
 - `int? SerialNumber` — discovery's independently latched durable hardware identity, when known; see
   [device identity](device-identity.md). It is not derived from the latest metadata snapshot.
-- `string? Name` — the product name to display, such as "YubiKey 5C NFC", available without I/O. It is the
-  name the device reports, or a name calculated from the current `CachedDeviceInfo`, so it is null until
-  discovery has read metadata and can change when that metadata is refreshed. The default interface
-  implementation calculates it from `CachedDeviceInfo`. Use `SerialNumber` for identity and
-  `CachedDeviceInfo` for capabilities.
+- `string? Name` — the product name to display, such as "YubiKey 5C NFC". It is null until discovery has read
+  metadata and can change when that metadata is refreshed. Use it only as a display label; use `SerialNumber`
+  for identity and `CachedDeviceInfo` for capabilities.
 - `DeviceInfo? CachedDeviceInfo` — last-known read-only metadata, available without I/O. It can be null or
   stale; changed metadata on a retained monitor object produces `DeviceUpdated`. The default interface
   implementation returns null for custom implementations.
@@ -193,10 +191,9 @@ can remain historical on retained objects after configuration changes or disconn
 object does not inherit its predecessor's snapshot. `SerialNumber` keeps its independent identity contract
 even if the latest snapshot has no serial. See [cached device metadata](../usage/device-discovery.md#cached-device-metadata).
 
-`IYubiKey.Name` returns `DeviceInfo.Name` when the device reports a name, and otherwise calculates one from
-the snapshot. Discovery assigns metadata only after reading and parsing every page the device announces; a
-read that fails partway assigns nothing. Metadata with few optional fields gives a less specific name, such
-as "YubiKey 5". See [product names](../usage/device-discovery.md#product-names).
+Discovery assigns metadata only after reading and parsing every page the device announces; a read that fails
+partway assigns nothing, and `IYubiKey.Name` stays null until a read succeeds. See
+[product names](../usage/device-discovery.md#product-names).
 
 A live read uses the Management extension, which opens a transient session:
 

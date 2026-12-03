@@ -158,31 +158,9 @@ public interface IYubiKey
     ///     <see langword="null" /> until device information is available.
     /// </summary>
     /// <remarks>
-    ///     <para>
-    ///         Keys on firmware 6 and later can report a name; when one does, this property returns
-    ///         <see cref="DeviceInfo.Name"/>. Otherwise it returns a name calculated from <see cref="CachedDeviceInfo"/>.
-    ///         On firmware 6 and later that is a standard name such as "YubiKey 6 (USB-C, NFC)": the family, the
-    ///         major version, and the connector, Nano, Bio, NFC and FIPS details that apply. On earlier firmware it is
-    ///         the product name from the form factor, firmware version, applications supported over USB, NFC
-    ///         support, and the Security Key, FIPS, serial-number and PIN-complexity fields. The name describes the
-    ///         product, not its configuration: a YubiKey 5 NFC with NFC disabled is still named "YubiKey 5 NFC".
-    ///         A non-null name is never empty.
-    ///     </para>
-    ///     <para>
-    ///         Reading this property performs no I/O. It is <see langword="null" /> until discovery has read the
-    ///         device information; show a placeholder such as "YubiKey" until then. Each read uses the current
-    ///         <see cref="CachedDeviceInfo"/>, so the name can change when a monitor refreshes that metadata.
-    ///     </para>
-    ///     <para>
-    ///         Use the name as a display label. The device can supply the text, so escape it for the output
-    ///         medium. To identify a device, use <see cref="SerialNumber"/>; to check what it supports or
-    ///         which applications are FIPS-approved, use <see cref="CachedDeviceInfo"/>.
-    ///     </para>
-    ///     <para>
-    ///         The default implementation calculates the name from <see cref="CachedDeviceInfo"/>, so a custom
-    ///         device that supplies metadata gets the same name as a discovered one. An override must not
-    ///         perform I/O.
-    ///     </para>
+    ///     Use the name only as a display label; it can change when <see cref="CachedDeviceInfo"/> is refreshed.
+    ///     To identify a device, use <see cref="SerialNumber"/>; to check what it supports, use
+    ///     <see cref="CachedDeviceInfo"/>.
     /// </remarks>
     string? Name => CachedDeviceInfo is { } info ? DeviceNameFormatter.Format(info) : null;
 

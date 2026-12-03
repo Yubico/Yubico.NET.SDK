@@ -139,50 +139,24 @@ their registry claim and worker admission until background teardown. Cancellatio
 
 ## Product names
 
-`device.Name` is the product name to show for a discovered YubiKey, such as "YubiKey 5C NFC". Reading it
-performs no I/O. Show a placeholder while it is null. The device can supply the text, so before printing it to
-a console, replace control characters, which could otherwise break the line or start a terminal sequence:
+`device.Name` is the product name to show for a discovered YubiKey, such as "YubiKey 5C NFC". It is null
+until discovery has read the device information, so show a placeholder such as "YubiKey" until then:
 
 ```csharp
-using System.Text.RegularExpressions;
-
 // Assumes a discovered `device`.
-string label = Regex.Replace(device.Name ?? "YubiKey", @"[\p{Cc}\u2028\u2029]", "\uFFFD");
-Console.WriteLine(label);
+Console.WriteLine(device.Name ?? "YubiKey");
 ```
 
-The name comes from the device's `CachedDeviceInfo`, so it is null until discovery has read the device
-information through the Management application, over SmartCard, FIDO HID, or OTP HID. The read must return
-every page the device announces; if it fails, times out, or is canceled, discovery assigns no metadata and
-`Name` stays null. A monitor retries on later scans, and when a read succeeds it updates the same device
-object and emits `DeviceUpdated`.
+Discovery reads the device information through the Management application. If that read fails, `Name` stays
+null; a monitor retries on later scans and emits `DeviceUpdated` when a read succeeds. The name follows the
+device's current `CachedDeviceInfo`, so it can change when a monitor refreshes that metadata. `DeviceUpdated`
+is the point to refresh a label you show.
 
-`Name` is worked out again from the current metadata each time you read it. When a monitor refreshes a
-device's metadata, the name can change; the `DeviceUpdated` event is the point to refresh a label you show.
+`DeviceInfo.Name` is the name a key reports about itself, or null when it reports none. Not every key reports a
+name; `IYubiKey.Name` gives a name to display for any key.
 
-| Property | What it gives you |
-|---|---|
-| `IYubiKey.Name` | The product name for a device: the name the device reports, or one calculated from `CachedDeviceInfo`. Null until discovery has read the device information. |
-| `DeviceInfo.Name` | The name the device reports about itself, or null when it reports none. Keys on firmware 6 and later can report one. |
-
-How the SDK names a key depends on its firmware:
-
-- Firmware 6 and later: the name the device reports, unchanged. A key that reports none gets a standard
-  name: "YubiKey" or "Security Key", the major firmware version, and the connector, Nano, Bio, NFC and FIPS
-  details that apply, such as "YubiKey 6 (USB-C, NFC)", or just "YubiKey 6" when none apply.
-- Firmware 5.1 up to 6: the product name, calculated from the form factor, firmware version, supported
-  applications, NFC support, and the Security Key, FIPS and edition fields, such as
-  "YubiKey 5C NFC - Enhanced PIN". Metadata with few optional fields gives a less specific name, such as
-  "YubiKey 5".
-- Earlier firmware: the historical product names, such as "YubiKey 4".
-
-The name describes the product, not its configuration: a YubiKey 5 NFC with NFC disabled is still named
-"YubiKey 5 NFC".
-
-Use the name as a display label, and use `FormFactor.ToString()` when you want to show the shape. The device
-can supply the text, so escape it for the output medium. To identify a device, use `SerialNumber`; to check what
-it supports, use `CachedDeviceInfo` or a live Management read. A custom `IYubiKey` implementation that
-supplies `CachedDeviceInfo` gets the same name from the default `Name` implementation.
+Use the name only as a display label. To identify a device, use `SerialNumber`; to check what it supports, use
+`CachedDeviceInfo` or a live Management read.
 
 ## Cached device metadata
 
@@ -276,9 +250,8 @@ missing device. These bounds describe selection enrichment, not discovery's own 
 Each selection captures the product name once, when the selector creates it: `DeviceSelection.DeviceName` is
 the device's `Name` or, when that is null, the name the device reports in the selection's metadata
 (`DeviceInfo.Name`). When discovery had no metadata and the selector read it live, a device that reports no
-name is shown as "YubiKey". Pickers, banners and Device Name rows show the name on one line, with control
-characters replaced by U+FFFD and markup escaped, and "YubiKey" in its place when it is null. The captured name
-stays the same if discovery sets or refreshes the device's metadata later; a new selection picks up the change.
+name is shown as "YubiKey". Pickers, banners and Device Name rows show the name, with "YubiKey" in its place
+when it is null. The captured name stays the same if discovery sets or refreshes the device's metadata later; a new selection picks up the change.
 A `DeviceSelection` you construct yourself, in the shared library or PivTool, starts with a null `DeviceName`;
 set it to show a name.
 

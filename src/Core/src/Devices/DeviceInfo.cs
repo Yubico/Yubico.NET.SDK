@@ -82,13 +82,10 @@ public readonly record struct DeviceInfo
     public required bool HasPinComplexity { get; init; }
     /// <summary>The UTF-8 part number, or null when absent, empty, or invalid UTF-8.</summary>
     public required string? PartNumber { get; init; }
-    /// <summary>The product name the device reports (tag 0x1B), or null when absent, empty, or invalid UTF-8.</summary>
+    /// <summary>The product name the device reports, or null when it reports none or the text is not valid UTF-8.</summary>
     /// <remarks>
-    ///     Keys on firmware 6 and later can report a name. The rest of the device information is still decoded
-    ///     when this value is invalid. Valid text is kept as reported, without trimming or normalization. For a
-    ///     name to display whether or not the device reports one, use
-    ///     <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/>, which returns this value on firmware 6 and
-    ///     later when it is nonempty. The device supplies this text, so escape it for the output medium.
+    ///     Not every key reports a name. To get a name to display for any key, use
+    ///     <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/>.
     /// </remarks>
     public string? Name { get; init; }
     /// <summary>Whether the NFC-restriction field equals 1; false when absent.</summary>
@@ -108,8 +105,6 @@ public readonly record struct DeviceInfo
     /// <summary>The effective firmware version used for compatibility checks.</summary>
     /// <remarks>
     ///     A non-final qualifier supplies this version; otherwise the supplied default or reported firmware is used.
-    ///     <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/> can be calculated for a different version;
-    ///     see <see cref="CreateFromTlvs"/>.
     /// </remarks>
     public required FirmwareVersion FirmwareVersion { get; init; }
     /// <summary>The decoded release qualifier, or a final qualifier with iteration zero for the effective default version.</summary>
@@ -206,11 +201,7 @@ public readonly record struct DeviceInfo
     ///     Absent optional fields use false, zero, null, or empty-memory defaults. A supplied firmware version takes precedence
     ///     over tag 0x05, but a present firmware field must still have a valid encoding.
     ///     A qualifier whose type differs from <see cref="VersionQualifierType.Final"/> supplies the effective
-    ///     firmware version, including an unnamed qualifier type. Unless the qualifier is alpha or beta, the
-    ///     product name in <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/> is calculated for the
-    ///     version in tag 0x05 when present: with tag 0x05 at 5.7.0 and a default version of 5.2.2,
-    ///     <see cref="FirmwareVersion"/> is 5.2.2 and the name is calculated for 5.7.0. For alpha and beta
-    ///     firmware, the name is calculated for the qualifier's version.
+    ///     firmware version, including an unnamed qualifier type.
     ///     The returned timeout memory borrows its input TLV storage; keep that storage alive and unchanged while using the result.
     /// </remarks>
     /// <param name="tlvs">Decoded device-information fields. Unknown tags are ignored; duplicate tags are rejected.</param>

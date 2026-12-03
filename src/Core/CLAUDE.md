@@ -669,8 +669,10 @@ read that returned every announced page.
 
 Naming lives in `Devices/Naming/` (namespace `Yubico.YubiKit.Core.Devices.Naming`). `DeviceNameFormatter` is
 only a dispatcher: it resolves the naming firmware version and one `switch` picks one era class. Each era class
-is self-contained (no shared base, helper or registry) and never calls another era; small duplication between
-eras, such as `IsSecurityKey`, `IsFidoOnly` and the 4.2.4 correction, is deliberate.
+has no shared base or registry and never calls another era. Device facts that several eras read live in the
+internal `DeviceInfoNamingExtensions` extension block (`NamingUsbCapabilities`, `IsFidoOnlyOverUsb`, `IsBio`,
+`IsNano`, `IsSecurityKey(namingVersion)`); the naming words (series, family, connector, form, edition) stay in
+each era class.
 
 | Naming version | Class | Rules |
 | --- | --- | --- |
@@ -684,15 +686,19 @@ the tag, which is why that era has a standard fallback. Rust and Android name su
 Naming version: the reported tag 0x05 version (the default version only when absent), replaced by the
 qualifier's version only for Alpha/Beta, because alpha and beta firmware can report a placeholder such as 0.0.1
 in tag 0x05; unknown qualifier types name as Final. Compare versions with property patterns, not the
-`FirmwareVersion` operators, which sort major-zero versions after every release. The 4.2.4 USB correction keys
-on the reported version, before the qualifier, so both the YubiKey 5 and legacy classes apply it. Naming uses the
+`FirmwareVersion` operators, which sort major-zero versions after every release. The 4.2.4 USB correction
+(`NamingUsbCapabilities`) keys on the reported version, before the qualifier, so it also applies when an alpha or
+beta qualifier gives a 5.x naming version; `IsFidoOnlyOverUsb` reads the corrected capabilities. Naming uses the
 low 16 USB capability bits, including unnamed bits, and the presence of the NFC-supported tag (present with zero
 counts). Corrections stay local to naming; never rewrite reported flags, masks or feature gates. Names for
-pre-5.0 firmware do not change the 5.0 firmware floor.
+pre-5.0 firmware do not change the 5.0 firmware floor. Names describe the product, not its configuration (a
+YubiKey 5 NFC with NFC disabled is still "YubiKey 5 NFC"), and a calculated name is never empty. The reported
+text is returned unchanged; Core does not sanitize it, and the CLI example tools print it as is, escaping Spectre
+markup where they use markup.
 Equality and hashing include ordinal `Name`, `HasNfcSupportedTransport`, and
 `NamingBaseFirmwareVersion ?? FirmwareVersion`; with `VersionQualifier` and the other compared fields, equal
 values give equal names, so a change that affects only the name still emits `DeviceUpdated`.
-Tests: `Devices/Naming/*Tests` (one per class; `DeviceNameFormatterTests` holds routing, qualifier and recorded
+Tests: `Devices/Naming/*Tests` (one per class, including `DeviceInfoNamingExtensionsTests`; `DeviceNameFormatterTests` holds routing, qualifier and recorded
 payloads, including a YubiKey 6 beta), `DeviceInfoTests`, `YubiKeyDeviceTests`, `SnapshotDiffTests`, the PublicApi
 `DeviceInfoNamingContractTests`, and Management's
 `ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo` case.

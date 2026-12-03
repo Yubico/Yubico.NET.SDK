@@ -158,20 +158,14 @@ metadata, identity, and lifetime bounds.
 ### Display a product name
 
 ```csharp
-using System.Text.RegularExpressions;
-
-// Assumes a discovered `device`. The device can supply the name, so replace control characters before printing.
-string label = Regex.Replace(device.Name ?? "YubiKey", @"[\p{Cc}\u2028\u2029]", "\uFFFD");
-Console.WriteLine(label);
+// Assumes a discovered `device`.
+Console.WriteLine(device.Name ?? "YubiKey");
 ```
 
-`Name` is the product name to show for a discovered device, such as "YubiKey 5C NFC". Reading it performs no
-I/O. It is the name the device reports (`DeviceInfo.Name`) or, when the device reports none, a name calculated
-from `CachedDeviceInfo`. It is null until discovery has read the device information, so show a placeholder,
-and it can change when a monitor refreshes the metadata.
-
-Use the name as a display label: the device can supply the text, so escape it for the output medium, and use
-`SerialNumber` to identify a device. See [product names](../../docs/usage/device-discovery.md#product-names).
+`Name` is the product name to show for a discovered device, such as "YubiKey 5C NFC". It is null until
+discovery has read the device information, so show a placeholder such as "YubiKey", and it can change when a
+monitor refreshes the metadata. Use the name only as a display label; use `SerialNumber` to identify a device.
+See [product names](../../docs/usage/device-discovery.md#product-names).
 
 ### Read last-known device metadata without I/O
 

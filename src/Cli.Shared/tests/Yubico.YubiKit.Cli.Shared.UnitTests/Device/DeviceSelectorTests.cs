@@ -23,7 +23,7 @@ public sealed class DeviceSelectorTests
 
         Assert.NotNull(selection);
         Assert.Equal(name, selection.DeviceName);
-        Assert.Equal($"{name} - S/N: 222 (SmartCard)", selection.DisplayName);
+        Assert.Equal($"{name} · S/N 222 · SmartCard", selection.DisplayName);
         Assert.Equal(selection.DisplayName, selection.DisplayName);
         var refreshed = selection with { Info = cached with { Name = "Different metadata" } };
         Assert.Equal(name, refreshed.DeviceName);
@@ -48,7 +48,7 @@ public sealed class DeviceSelectorTests
 
         Assert.NotNull(selection);
         Assert.Equal(hasMetadata ? "Invocation [local]" : null, selection.DeviceName);
-        Assert.Equal($"{(hasMetadata ? "Invocation [local]" : "YubiKey")} - S/N: 222 (SmartCard)", selection.DisplayName);
+        Assert.Equal($"{(hasMetadata ? "Invocation [local]" : "YubiKey")} · S/N 222 · SmartCard", selection.DisplayName);
         device.CachedDeviceInfo = Info(222) with { Name = "Later metadata" };
         var refreshed = selection with { Info = device.CachedDeviceInfo };
         Assert.Equal(selection.DisplayName, refreshed.DisplayName);
@@ -268,6 +268,24 @@ public sealed class DeviceSelectorTests
         Assert.DoesNotContain("[[blue]]", flow.Console.Output, StringComparison.Ordinal);
         Assert.Equal(1, first.NameReads);
         Assert.Equal(1, second.NameReads);
+        Assert.Empty(flow.Reads);
+    }
+
+    [Fact]
+    public async Task Select_InteractivePicker_LabelsShowNameSerialFirmwareAndConnectionsAndOmitMissingParts()
+    {
+        var named = new FakeKey(ConnectionType.SmartCard, 125, Info(125)) { CurrentName = "YubiKey 5 NFC - Enhanced PIN" };
+        var unnamed = new FakeKey(ConnectionType.SmartCard, cached: Info(null));
+        var standard = new FakeKey(ConnectionType.SmartCard, 41088025, Info(41088025)) { CurrentName = "YubiKey 6 (USB-C, NFC)" };
+        using var flow = new SelectionFlow([named, unnamed, standard], interactive: true);
+        flow.Console.Input.PushKey(ConsoleKey.Enter);
+
+        Assert.NotNull(await flow.SelectAsync());
+        var output = flow.Console.Output;
+        Assert.Contains("YubiKey 5 NFC - Enhanced PIN · S/N 125 · firmware 5.8.0 · SmartCard", output, StringComparison.Ordinal);
+        Assert.Contains("YubiKey · firmware 5.8.0 · SmartCard", output, StringComparison.Ordinal);
+        Assert.Contains("YubiKey 6 (USB-C, NFC) · S/N 41088025 · firmware 5.8.0 · SmartCard", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("N/A", output, StringComparison.Ordinal);
         Assert.Empty(flow.Reads);
     }
 

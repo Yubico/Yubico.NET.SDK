@@ -22,9 +22,12 @@ public record DeviceSelection(IYubiKey Device, int? SerialNumber, FormFactor For
     /// </remarks>
     public string? DeviceName { get; init; }
 
-    /// <summary>Gets the device display name.</summary>
-    public string DisplayName => SerialNumber.HasValue
-        ? $"{DeviceName ?? "YubiKey"} - S/N: {SerialNumber}"
+    /// <summary>
+    ///     Gets the device display name: the name and serial number separated by " · ", for example
+    ///     "YubiKey 5 NFC - Enhanced PIN · S/N 125", or only the name when the serial number is unknown.
+    /// </summary>
+    public string DisplayName => SerialNumber is { } serial
+        ? $"{DeviceName ?? "YubiKey"} · S/N {serial}"
         : DeviceName ?? "YubiKey";
 }
 

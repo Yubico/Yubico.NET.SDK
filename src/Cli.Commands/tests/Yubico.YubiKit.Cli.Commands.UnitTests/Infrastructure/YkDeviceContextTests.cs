@@ -22,7 +22,7 @@ public sealed class YkDeviceContextTests
         };
         var context = new YkDeviceContext { Device = device, Selection = selection, Info = info with { Name = "Newer observation" } };
 
-        Assert.Equal("Security Key [blue]Ключ[/] - S/N: 222 (SmartCard, FIDO HID)", context.DisplayBanner);
+        Assert.Equal("Security Key [blue]Ключ[/] · S/N 222 · SmartCard, FIDO HID", context.DisplayBanner);
         Assert.Equal(selection.DisplayName, context.DisplayBanner);
         Assert.DoesNotContain("cached-part", context.DisplayBanner, StringComparison.Ordinal);
     }
@@ -35,7 +35,7 @@ public sealed class YkDeviceContextTests
         var context = new YkDeviceContext { Device = device, Selection = selection,
             Info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)) with { PartNumber = "cached-part" } };
 
-        Assert.Equal("YubiKey (SmartCard)", context.DisplayBanner);
+        Assert.Equal("YubiKey · SmartCard", context.DisplayBanner);
     }
 
     [Fact]

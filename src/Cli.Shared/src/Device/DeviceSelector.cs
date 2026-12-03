@@ -237,8 +237,11 @@ public sealed class DeviceSelector
     }
 
     private static string FormatChoice(DeviceSelection selection) =>
-        $"{selection.DeviceName ?? "YubiKey"} - Serial: {selection.SerialNumber?.ToString() ?? "N/A"}, " +
-        $"Firmware: {selection.FirmwareVersion} ({ConnectionTypeFormatter.Format(selection.ConnectionType)})";
+        DeviceSelection.Join(
+            selection.DeviceName ?? "YubiKey",
+            selection.SerialNumber is { } serial ? $"S/N {serial}" : null,
+            selection.Info is null ? null : $"firmware {selection.FirmwareVersion}",
+            ConnectionTypeFormatter.Format(selection.ConnectionType));
 
     private sealed class Candidate(IYubiKey device)
     {

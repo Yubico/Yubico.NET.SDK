@@ -30,7 +30,7 @@ public class ConnectionTypeFormatterTests
         };
 
         Assert.Null(selection.DeviceName);
-        Assert.Equal("YubiKey (SmartCard)", selection.DisplayName);
+        Assert.Equal("YubiKey · SmartCard", selection.DisplayName);
         Assert.Equal(0, device.NameReads);
     }
 
@@ -52,7 +52,7 @@ public class ConnectionTypeFormatterTests
         };
 
         Assert.Same(name, changed.DeviceName);
-        Assert.Equal(serial.HasValue ? $"{name} - S/N: {serial} (SmartCard, FIDO HID)" : $"{name} (SmartCard, FIDO HID)", changed.DisplayName);
+        Assert.Equal(serial.HasValue ? $"{name} · S/N {serial} · SmartCard, FIDO HID" : $"{name} · SmartCard, FIDO HID", changed.DisplayName);
         Assert.Equal(selection.DisplayName, changed.DisplayName);
         Assert.Equal(0, device.NameReads);
     }
@@ -63,6 +63,20 @@ public class ConnectionTypeFormatterTests
         var value = ConnectionType.SmartCard | ConnectionType.HidFido | ConnectionType.HidOtp;
 
         Assert.Equal("SmartCard, FIDO HID, OTP HID", ConnectionTypeFormatter.Format(value));
+    }
+
+    [Theory]
+    [InlineData("YubiKey 5 NFC - Enhanced PIN", 125, "YubiKey 5 NFC - Enhanced PIN · S/N 125 · SmartCard, FIDO HID, OTP HID")]
+    [InlineData("YubiKey 5 NFC - Enhanced PIN", null, "YubiKey 5 NFC - Enhanced PIN · SmartCard, FIDO HID, OTP HID")]
+    [InlineData(null, 125, "YubiKey · S/N 125 · SmartCard, FIDO HID, OTP HID")]
+    [InlineData(null, null, "YubiKey · SmartCard, FIDO HID, OTP HID")]
+    [InlineData("YubiKey 6 (USB-C, NFC)", 41088025, "YubiKey 6 (USB-C, NFC) · S/N 41088025 · SmartCard, FIDO HID, OTP HID")]
+    public void DeviceSelection_DisplayName_JoinsPresentPartsWithMiddleDot(string? name, int? serial, string expected)
+    {
+        var selection = new DeviceSelection(new FakeYubiKey(), serial, FormFactor.UsbAKeychain, "5.8.0",
+            ConnectionType.SmartCard | ConnectionType.HidFido | ConnectionType.HidOtp) { DeviceName = name };
+
+        Assert.Equal(expected, selection.DisplayName);
     }
 
     [Fact]

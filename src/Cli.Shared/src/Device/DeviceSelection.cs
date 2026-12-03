@@ -53,10 +53,16 @@ public record DeviceSelection(
     public string? DeviceName { get; init; }
 
     /// <summary>
-    /// Gets a display string for this device (e.g., "YubiKey 5C - S/N: 12345678 (SmartCard)").
+    /// Gets a display string for this device, for example
+    /// "YubiKey 5 NFC - Enhanced PIN · S/N 125 · SmartCard, FIDO HID, OTP HID".
     /// </summary>
-    public string DisplayName =>
-        SerialNumber.HasValue
-            ? $"{DeviceName ?? "YubiKey"} - S/N: {SerialNumber} ({ConnectionTypeFormatter.Format(ConnectionType)})"
-            : $"{DeviceName ?? "YubiKey"} ({ConnectionTypeFormatter.Format(ConnectionType)})";
+    /// <remarks>The name, serial number and connections, separated by " · "; a missing serial number is left out.</remarks>
+    public string DisplayName => Join(
+        DeviceName ?? "YubiKey",
+        SerialNumber is { } serial ? $"S/N {serial}" : null,
+        ConnectionTypeFormatter.Format(ConnectionType));
+
+    // Joins the parts that are present with " · ", which stays readable next to names that contain " - ".
+    internal static string Join(params string?[] parts) =>
+        string.Join(" · ", parts.Where(part => !string.IsNullOrEmpty(part)));
 }

@@ -23,13 +23,25 @@ public class PivToolDeviceSelectionTests
         var selection = new PivSelection(device, serial, FormFactor.UsbCKeychain, "5.7.0");
 
         Assert.Null(selection.DeviceName);
-        Assert.Equal(serial.HasValue ? "YubiKey - S/N: 222" : "YubiKey", selection.DisplayName);
+        Assert.Equal(serial.HasValue ? "YubiKey · S/N 222" : "YubiKey", selection.DisplayName);
         var captured = selection with { DeviceName = "Captured [blue]Ключ 😀[/]" };
         var changed = captured with { FormFactor = FormFactor.UsbABiometricKeychain, FirmwareVersion = "5.8.0" };
         Assert.Equal(captured.DisplayName, changed.DisplayName);
-        Assert.Equal(serial.HasValue ? "Captured [blue]Ключ 😀[/] - S/N: 222" : "Captured [blue]Ключ 😀[/]", changed.DisplayName);
+        Assert.Equal(serial.HasValue ? "Captured [blue]Ключ 😀[/] · S/N 222" : "Captured [blue]Ключ 😀[/]", changed.DisplayName);
         Assert.DoesNotContain("SmartCard", changed.DisplayName, StringComparison.Ordinal);
         Assert.Equal(0, device.NameReads);
+    }
+
+    [Theory]
+    [InlineData("YubiKey 5 NFC - Enhanced PIN", 125, "YubiKey 5 NFC - Enhanced PIN · S/N 125")]
+    [InlineData("YubiKey 5 NFC - Enhanced PIN", null, "YubiKey 5 NFC - Enhanced PIN")]
+    [InlineData(null, 125, "YubiKey · S/N 125")]
+    [InlineData("YubiKey 6 (USB-C, NFC)", 41088025, "YubiKey 6 (USB-C, NFC) · S/N 41088025")]
+    public void Selection_DisplayName_JoinsNameAndSerialWithMiddleDot(string? name, int? serial, string expected)
+    {
+        var selection = new PivSelection(new CountingKey(), serial, FormFactor.UsbCKeychain, "5.8.0") { DeviceName = name };
+
+        Assert.Equal(expected, selection.DisplayName);
     }
 
     [Theory]
@@ -79,7 +91,7 @@ public class PivToolDeviceSelectionTests
             Assert.NotNull(selection);
             Assert.Same(device, selection.Device);
             Assert.Equal("Captured [blue]Ключ 😀[/]", selection.DeviceName);
-            Assert.Equal("Captured [blue]Ключ 😀[/] - S/N: 222", selection.DisplayName);
+            Assert.Equal("Captured [blue]Ключ 😀[/] · S/N 222", selection.DisplayName);
             Assert.Equal(selection.DisplayName, selection.DisplayName);
             Assert.Equal(1, device.NameReads);
             Assert.Equal(1, discoveries);

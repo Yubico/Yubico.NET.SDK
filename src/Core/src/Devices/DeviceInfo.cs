@@ -82,7 +82,7 @@ public readonly record struct DeviceInfo
     public required bool HasPinComplexity { get; init; }
     /// <summary>The UTF-8 part number, or null when absent, empty, or invalid UTF-8.</summary>
     public required string? PartNumber { get; init; }
-    /// <summary>The product name the device reports, or null when it reports none or the text is not valid UTF-8.</summary>
+    /// <summary>The product name the device reports, or null when it reports none.</summary>
     /// <remarks>
     ///     Not every key reports a name. To get a name to display for any key, use
     ///     <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/>.
@@ -102,9 +102,11 @@ public readonly record struct DeviceInfo
     public required ReadOnlyMemory<byte> ChallengeResponseTimeout { get; init; }
     /// <summary>The reported device-wide configuration flags, or <see cref="DeviceFlags.None"/> when absent.</summary>
     public required DeviceFlags DeviceFlags { get; init; }
-    /// <summary>The effective firmware version used for compatibility checks.</summary>
+    /// <summary>The firmware version the SDK uses to check which features the key supports.</summary>
     /// <remarks>
-    ///     A non-final qualifier supplies this version; otherwise the supplied default or reported firmware is used.
+    ///     On keys whose release qualifier is not final, such as alpha and beta keys, this is the version from the
+    ///     qualifier, because their regular version field can hold a placeholder. On other keys it is the version the
+    ///     key reports, unless a version was passed to <see cref="CreateFromTlvs"/>, in which case that version is used.
     /// </remarks>
     public required FirmwareVersion FirmwareVersion { get; init; }
     /// <summary>The decoded release qualifier, or a final qualifier with iteration zero for the effective default version.</summary>

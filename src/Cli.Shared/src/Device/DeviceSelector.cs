@@ -3,7 +3,6 @@
 
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
-using Yubico.YubiKit.Cli.Shared.Output;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
@@ -238,7 +237,7 @@ public sealed class DeviceSelector
     }
 
     private static string FormatChoice(DeviceSelection selection) =>
-        $"{ConsoleText.Sanitize(selection.DeviceName) ?? "YubiKey"} - Serial: {selection.SerialNumber?.ToString() ?? "N/A"}, " +
+        $"{selection.DeviceName ?? "YubiKey"} - Serial: {selection.SerialNumber?.ToString() ?? "N/A"}, " +
         $"Firmware: {selection.FirmwareVersion} ({ConnectionTypeFormatter.Format(selection.ConnectionType)})";
 
     private sealed class Candidate(IYubiKey device)

@@ -4,7 +4,6 @@
 using Yubico.YubiKit.Cli.Shared.Device;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
-using ConsoleText = Yubico.YubiKit.Cli.Shared.Output.ConsoleText;
 using SharedSelector = Yubico.YubiKit.Cli.Shared.Device.DeviceSelector;
 
 namespace Yubico.YubiKit.Piv.Examples.PivTool.Cli.Prompts;
@@ -25,10 +24,8 @@ public record DeviceSelection(IYubiKey Device, int? SerialNumber, FormFactor For
 
     /// <summary>Gets the device display name.</summary>
     public string DisplayName => SerialNumber.HasValue
-        ? $"{DisplayedName} - S/N: {SerialNumber}"
-        : DisplayedName;
-
-    private string DisplayedName => ConsoleText.Sanitize(DeviceName) ?? "YubiKey";
+        ? $"{DeviceName ?? "YubiKey"} - S/N: {SerialNumber}"
+        : DeviceName ?? "YubiKey";
 }
 
 /// <summary>SmartCard-only selection for the PIV menus.</summary>

@@ -35,19 +35,9 @@ public class PivToolDeviceSelectionTests
     [Theory]
     [InlineData(null, "Device Name:      YubiKey")]
     [InlineData("YubiKey 5 NFC - Enhanced PIN", "Device Name:      YubiKey 5 NFC - Enhanced PIN")]
-    [InlineData("Key\nSerial Number: 1\u001b[2J", "Device Name:      Key\uFFFDSerial Number: 1\uFFFD[2J")]
-    public void DeviceInfoCommand_DeviceNameLine_UsesPlaceholderAndKeepsNameOnOneLine(string? name, string expected)
+    public void DeviceInfoCommand_DeviceNameLine_UsesNameOrPlaceholder(string? name, string expected)
     {
         Assert.Equal(expected, CliRunner.FormatDeviceNameLine(name));
-    }
-
-    [Fact]
-    public void Selection_NameWithControlCharacters_ShowsItOnOneLine()
-    {
-        var selection = new PivSelection(new CountingKey(), 222, FormFactor.UsbCKeychain, "5.7.0") { DeviceName = "Key\r\nName" };
-
-        Assert.Equal("Key\uFFFD\uFFFDName - S/N: 222", selection.DisplayName);
-        Assert.Equal("Key\r\nName", selection.DeviceName);
     }
 
     [Fact]

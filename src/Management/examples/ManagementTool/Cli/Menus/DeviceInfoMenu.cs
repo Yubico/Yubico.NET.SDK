@@ -6,7 +6,6 @@ using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Management.Examples.ManagementTool.Cli.Output;
 using Yubico.YubiKit.Management.Examples.ManagementTool.Cli.Prompts;
 using Yubico.YubiKit.Management.Examples.ManagementTool.Features;
-using ConsoleText = Yubico.YubiKit.Cli.Shared.Output.ConsoleText;
 
 namespace Yubico.YubiKit.Management.Examples.ManagementTool.Cli.Menus;
 
@@ -48,7 +47,7 @@ public static class DeviceInfoMenu
     {
         // Basic device info
         AnsiConsole.MarkupLine("[bold]Basic Information[/]");
-        OutputHelpers.WriteKeyValue("Device Name", ConsoleText.Sanitize(deviceName) ?? "YubiKey");
+        OutputHelpers.WriteKeyValue("Device Name", deviceName ?? "YubiKey");
         OutputHelpers.WriteKeyValue("Serial Number", info.SerialNumber?.ToString());
         OutputHelpers.WriteKeyValue("Firmware Version", info.VersionName);
         OutputHelpers.WriteKeyValue("Form Factor", info.FormFactor.ToString());

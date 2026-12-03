@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using Yubico.YubiKit.Cli.Shared.Output;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
 
@@ -58,8 +57,6 @@ public record DeviceSelection(
     /// </summary>
     public string DisplayName =>
         SerialNumber.HasValue
-            ? $"{DisplayedName} - S/N: {SerialNumber} ({ConnectionTypeFormatter.Format(ConnectionType)})"
-            : $"{DisplayedName} ({ConnectionTypeFormatter.Format(ConnectionType)})";
-
-    private string DisplayedName => ConsoleText.Sanitize(DeviceName) ?? "YubiKey";
+            ? $"{DeviceName ?? "YubiKey"} - S/N: {SerialNumber} ({ConnectionTypeFormatter.Format(ConnectionType)})"
+            : $"{DeviceName ?? "YubiKey"} ({ConnectionTypeFormatter.Format(ConnectionType)})";
 }

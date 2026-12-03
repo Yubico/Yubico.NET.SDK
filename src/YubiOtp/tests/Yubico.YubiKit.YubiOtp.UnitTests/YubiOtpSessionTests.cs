@@ -389,6 +389,65 @@ public class YubiOtpSessionTests
     }
 
     [Theory]
+    [InlineData(Transport.Nfc, 5, 2, 4, true)]
+    [InlineData(Transport.Nfc, 5, 0, 0, true)]
+    [InlineData(Transport.Nfc, 5, 2, 5, false)]
+    [InlineData(Transport.Nfc, 4, 3, 7, false)]
+    [InlineData(Transport.Usb, 5, 2, 4, false)]
+    public async Task GetConfigState_OnlyNfcOnFirmware500To524_ReportsBothSlotsConfigured(
+        Transport transport, int major, int minor, int patch, bool reportsBoth)
+    {
+        var (_, session) = await CreateTransportSessionAsync(transport, new FirmwareVersion(major, minor, patch));
+        await using var lease = session;
+
+        var state = session.GetConfigState();
+
+        Assert.Equal(reportsBoth, state.IsConfigured(Slot.One));
+        Assert.Equal(reportsBoth, state.IsConfigured(Slot.Two));
+    }
+
+    [Fact]
+    public async Task PutConfigurationAsync_OverNfcOnFirmware524_SkipsSequenceCheckAndKeepsReportedState()
+    {
+        var (connection, session) = await CreateTransportSessionAsync(Transport.Nfc, new FirmwareVersion(5, 2, 4));
+        await using var lease = session;
+        var ct = TestContext.Current.CancellationToken;
+        // Unchanged programming sequence and no configured slots: rejected on firmware with reliable status.
+        byte[] reply = [5, 2, 4, 9, 0, 0, 0x90, 0x00];
+        connection.TransmitAndReceiveAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult((ReadOnlyMemory<byte>)reply));
+        using var configuration = new HmacSha1SlotConfiguration(new byte[20]);
+
+        await session.PutConfigurationAsync(Slot.Two, configuration, cancellationToken: ct);
+
+        Assert.True(session.GetConfigState().IsConfigured(Slot.One));
+        Assert.True(session.GetConfigState().IsConfigured(Slot.Two));
+    }
+
+    private static async Task<(ISmartCardConnection Connection, YubiOtpSession Session)> CreateTransportSessionAsync(
+        Transport transport,
+        FirmwareVersion firmware)
+    {
+        var connection = Substitute.For<ISmartCardConnection>();
+        connection.Type.Returns(ConnectionType.SmartCard);
+        connection.Transport.Returns(transport);
+        byte[] managementResponse = [.. System.Text.Encoding.ASCII.GetBytes($"YubiKey {firmware}"), 0x90, 0x00];
+        byte[] otpResponse =
+            [(byte)firmware.Major, (byte)firmware.Minor, (byte)firmware.Patch, 9, 0, 0, 0x90, 0x00];
+        connection.TransmitAndReceiveAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
+            .Returns(
+                Task.FromResult((ReadOnlyMemory<byte>)managementResponse),
+                Task.FromResult((ReadOnlyMemory<byte>)otpResponse));
+
+        var session = await YubiOtpSession.CreateAsync(
+            connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        connection.ClearReceivedCalls();
+        return (connection, session);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ScanMap_WritesFullMapAndOptionalCode(bool reset)

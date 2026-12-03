@@ -69,7 +69,7 @@ var devices = await YubiKeyManager.FindAllAsync(interfaces: ConnectionType.All);
 
 foreach (var device in devices)
 {
-    Console.WriteLine($"{device.Name ?? "YubiKey"}: {device.AvailableConnections}");
+    Console.WriteLine($"{device.DeviceId}: {device.AvailableConnections}");
 
     if (device.SupportsConnection(ConnectionType.SmartCard))
     {

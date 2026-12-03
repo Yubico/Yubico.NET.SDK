@@ -59,11 +59,11 @@ using Yubico.YubiKit.Core.Transports.SmartCard;
 using Yubico.YubiKit.Piv;
 
 IYubiKey device = await YubiKeyManager.FindFirstAsync();
-Console.WriteLine($"{device.Name ?? "YubiKey"} — serial {device.SerialNumber}: {device.AvailableConnections}");
+Console.WriteLine($"Serial {device.SerialNumber}: {device.AvailableConnections}");
 
 foreach (var each in await YubiKeyManager.FindAllAsync())
 {
-    Console.WriteLine($"  {each.Name ?? "YubiKey"} — {each.SerialNumber}: {each.AvailableConnections}");
+    Console.WriteLine($"  {each.SerialNumber}: {each.AvailableConnections}");
 }
 ```
 
@@ -158,8 +158,11 @@ metadata, identity, and lifetime bounds.
 ### Display a product name
 
 ```csharp
-// Assumes a discovered `device`.
-Console.WriteLine(device.Name ?? "YubiKey");
+using System.Text.RegularExpressions;
+
+// Assumes a discovered `device`. The device can supply the name, so replace control characters before printing.
+string label = Regex.Replace(device.Name ?? "YubiKey", @"[\p{Cc}\u2028\u2029]", "\uFFFD");
+Console.WriteLine(label);
 ```
 
 `Name` is the product name to show for a discovered device, such as "YubiKey 5C NFC". Reading it performs no

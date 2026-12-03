@@ -13,7 +13,7 @@ using Yubico.YubiKit.Core.Devices;
 var devices = await YubiKeyManager.FindAllAsync();
 foreach (var device in devices)
 {
-    Console.WriteLine($"{device.Name ?? "YubiKey"} ({device.AvailableConnections})");
+    Console.WriteLine($"Found YubiKey: {device.DeviceId} ({device.AvailableConnections})");
 }
 ```
 
@@ -140,8 +140,16 @@ their registry claim and worker admission until background teardown. Cancellatio
 ## Product names
 
 `device.Name` is the product name to show for a discovered YubiKey, such as "YubiKey 5C NFC". Reading it
-performs no I/O. Show a placeholder while it is null, as the [quick start](#quick-start) does with
-`device.Name ?? "YubiKey"`.
+performs no I/O. Show a placeholder while it is null. The device can supply the text, so before printing it to
+a console, replace control characters, which could otherwise break the line or start a terminal sequence:
+
+```csharp
+using System.Text.RegularExpressions;
+
+// Assumes a discovered `device`.
+string label = Regex.Replace(device.Name ?? "YubiKey", @"[\p{Cc}\u2028\u2029]", "\uFFFD");
+Console.WriteLine(label);
+```
 
 The name comes from the device's `CachedDeviceInfo`, so it is null until discovery has read the device
 information through the Management application, over SmartCard, FIDO HID, or OTP HID. The read must return
@@ -268,10 +276,11 @@ missing device. These bounds describe selection enrichment, not discovery's own 
 Each selection captures the product name once, when the selector creates it: `DeviceSelection.DeviceName` is
 the device's `Name` or, when that is null, the name the device reports in the selection's metadata
 (`DeviceInfo.Name`). When discovery had no metadata and the selector read it live, a device that reports no
-name is shown as "YubiKey". Pickers, banners and Device Name rows show the name, escaped for the console, with
-"YubiKey" in its place when it is null. The captured name stays the same if discovery sets or refreshes the
-device's metadata later; a new selection picks up the change. A `DeviceSelection` you construct yourself, in the shared library or PivTool, starts with
-a null `DeviceName`; set it to show a name.
+name is shown as "YubiKey". Pickers, banners and Device Name rows show the name on one line, with control
+characters replaced by U+FFFD and markup escaped, and "YubiKey" in its place when it is null. The captured name
+stays the same if discovery sets or refreshes the device's metadata later; a new selection picks up the change.
+A `DeviceSelection` you construct yourself, in the shared library or PivTool, starts with a null `DeviceName`;
+set it to show a name.
 
 Unified `YkCommandBase` carries this metadata into the context and banner without opening Management again.
 PIV info uses it only for firmware/identity display. Management info and config explicitly request live
@@ -300,17 +309,17 @@ await foreach (var change in YubiKeyManager.WatchAsync(ct))
 {
     Console.WriteLine(change switch
     {
-        DeviceAdded added => $"Connected: {added.Device.Name ?? "YubiKey"}",
-        DeviceRemoved removed => $"Removed: {removed.Device.Name ?? "YubiKey"}",
-        DeviceUpdated updated => $"Metadata changed: {updated.Device.Name ?? "YubiKey"}",
+        DeviceAdded added => $"Connected: {added.Device.DeviceId}",
+        DeviceRemoved removed => $"Removed: {removed.Device.DeviceId}",
+        DeviceUpdated updated => $"Metadata changed: {updated.Device.DeviceId}",
         SnapshotComplete complete => $"Initial snapshot ready at revision {complete.Revision}",
         _ => "Unknown change"
     });
 }
 ```
 
-Each change carries the device object itself, not a copy of its metadata. Read `Name` when you handle
-the change: it can still be null on a `DeviceAdded`, and a `DeviceUpdated` is the point to refresh the label.
+Each change carries the device object itself, not a copy of its metadata. If you show `Name`, read it when you
+handle the change: it can still be null on a `DeviceAdded`, and a `DeviceUpdated` is the point to refresh the label.
 
 Creation is lazy, on the first `MoveNextAsync`. Each enumeration starts independent listeners and scans.
 Completion, cancellation, an exception, or `break` disposes its private monitor. Cancellation throws
@@ -468,12 +477,6 @@ From the repository root, explicitly select the read-only cases:
 dotnet toolchain.cs -- test --integration --project Management.IntegrationTests --filter "(FullyQualifiedName~OwnedMonitorReadOnlyTests|FullyQualifiedName~ScopedDiscoveryReadOnlyTests)&Category!=RequiresUserPresence"
 ```
 
-To check naming alone, run only
-`ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo`.
-It runs discovery once, without retrying, reads live Management information over one supported connection,
-and checks that each device's `Name` is set and equals the name for that live device information. Discovery
-runs before the allow list is applied, so attach only authorized keys.
-
 These tests live in the Management integration project only because they compare discovery metadata with
 independent live `ManagementSession.GetDeviceInfoAsync` reads. Core itself needs no Management dependency.
 Configure the existing `YubiKeyTests:AllowedSerialNumbers` allow list before running them. They exercise
@@ -493,8 +496,7 @@ hardware run does not prove that excluded backends were never called: the determ
 pin those boundaries, including the distinction between shared HID descriptor enumeration and excluded
 interface protocol probes.
 
-The scoped and reference helpers retry metadata readiness up to three scans with 250 ms backoff;
-the naming case above runs discovery once. Live connection acquisition retries only
+Metadata readiness is retried up to three scans with 250 ms backoff; live connection acquisition retries only
 `ConnectionInUseException`, up to three attempts. The existing finite worker-saturation scan retry also applies.
 Each case requests cancellation after 60 seconds; this is neither a hard completion bound nor a native-drain
 guarantee. Missing expected interfaces or metadata remain failures, with diagnostic output; no fixture or

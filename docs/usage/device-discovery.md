@@ -148,8 +148,8 @@ Console.WriteLine(device.Name ?? "YubiKey");
 ```
 
 Discovery reads the device information through the Management application. If that read fails, `Name` stays
-null; a monitor retries on later scans and emits `DeviceUpdated` when a read succeeds. The name follows the
-device's current `CachedDeviceInfo`, so it can change when a monitor refreshes that metadata. `DeviceUpdated`
+null; a monitor retries on later scans and emits `DeviceUpdated` when a read succeeds. The name is computed
+from the device's current `CachedDeviceInfo`, so it reflects the latest device information a monitor has read. `DeviceUpdated`
 is the point to refresh a label you show.
 
 `DeviceInfo.Name` is the name a key reports about itself, or null when it reports none. Not every key reports a

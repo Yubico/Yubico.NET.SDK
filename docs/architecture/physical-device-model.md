@@ -37,7 +37,7 @@ See also: [device identity and physical-device correlation](./device-identity.md
 - `int? SerialNumber` — discovery's independently latched durable hardware identity, when known; see
   [device identity](device-identity.md). It is not derived from the latest metadata snapshot.
 - `string? Name` — the product name to display, such as "YubiKey 5C NFC". It is null until discovery has read
-  metadata and can change when that metadata is refreshed. Use it only as a display label; use `SerialNumber`
+  metadata, and is computed from the device's current metadata, so it reflects the latest refresh. Use it only as a display label; use `SerialNumber`
   for identity and `CachedDeviceInfo` for capabilities.
 - `DeviceInfo? CachedDeviceInfo` — last-known read-only metadata, available without I/O. It can be null or
   stale; changed metadata on a retained monitor object produces `DeviceUpdated`. The default interface

@@ -1,6 +1,7 @@
 using System.Reflection;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
+using Yubico.YubiKit.Piv.Examples.PivTool.Cli.Commands;
 using PivSelection = Yubico.YubiKit.Piv.Examples.PivTool.Cli.Prompts.DeviceSelection;
 using PivSelector = Yubico.YubiKit.Piv.Examples.PivTool.Cli.Prompts.DeviceSelector;
 using SharedSelector = Yubico.YubiKit.Cli.Shared.Device.DeviceSelector;
@@ -29,6 +30,15 @@ public class PivToolDeviceSelectionTests
         Assert.Equal(serial.HasValue ? "Captured [blue]Ключ 😀[/] - S/N: 222" : "Captured [blue]Ключ 😀[/]", changed.DisplayName);
         Assert.DoesNotContain("SmartCard", changed.DisplayName, StringComparison.Ordinal);
         Assert.Equal(0, device.NameReads);
+    }
+
+    [Theory]
+    [InlineData(null, "Device Name:      YubiKey")]
+    [InlineData("YubiKey 5 NFC - Enhanced PIN", "Device Name:      YubiKey 5 NFC - Enhanced PIN")]
+    [InlineData("Key\nSerial Number: 1\u001b[2J", "Device Name:      Key\uFFFDSerial Number: 1\uFFFD[2J")]
+    public void DeviceInfoCommand_DeviceNameLine_UsesPlaceholderAndKeepsNameOnOneLine(string? name, string expected)
+    {
+        Assert.Equal(expected, CliRunner.FormatDeviceNameLine(name));
     }
 
     [Fact]

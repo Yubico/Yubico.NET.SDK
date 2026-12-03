@@ -16,6 +16,7 @@ using System.Security.Cryptography;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Management;
 using Yubico.YubiKit.Piv.Examples.PivTool.PivExamples;
+using ConsoleText = Yubico.YubiKit.Cli.Shared.Output.ConsoleText;
 
 namespace Yubico.YubiKit.Piv.Examples.PivTool.Cli.Commands;
 
@@ -129,9 +130,10 @@ internal static class CliRunner
     private static async Task<int> HandleDeviceInfoAsync(
         Dictionary<string, string?> flags, int? serial, bool useJson, CancellationToken ct)
     {
-        var device = await DeviceHelper.GetDeviceAsync(serial, ct);
-        if (device is null) return 1;
+        var selection = await DeviceHelper.GetSelectionAsync(serial, ct);
+        if (selection is null) return 1;
 
+        var device = selection.Device;
         var deviceInfo = await device.GetDeviceInfoAsync(cancellationToken: ct);
 
         await using var session = await device.CreatePivSessionAsync(cancellationToken: ct);
@@ -147,6 +149,7 @@ internal static class CliRunner
         }
         else
         {
+            Console.WriteLine(FormatDeviceNameLine(selection.DeviceName));
             Console.WriteLine($"Serial Number:    {deviceInfo.SerialNumber?.ToString() ?? "N/A"}");
             Console.WriteLine($"Firmware Version: {deviceInfo.FirmwareVersion}");
             Console.WriteLine($"Form Factor:      {deviceInfo.FormFactor}");
@@ -168,6 +171,10 @@ internal static class CliRunner
 
         return 0;
     }
+
+    // Same name as the interactive device-info menu: sanitized for the console, "YubiKey" when unknown.
+    internal static string FormatDeviceNameLine(string? deviceName) =>
+        $"Device Name:      {ConsoleText.Sanitize(deviceName) ?? "YubiKey"}";
 
     private static async Task<int> HandlePinVerifyAsync(
         Dictionary<string, string?> flags, int? serial, bool useJson, CancellationToken ct)

@@ -33,8 +33,26 @@ namespace Yubico.YubiKit.Oath;
 /// </summary>
 public sealed class OathSession : ApplicationSession, IOathSession
 {
-    private static readonly Feature FeatureRenameCredential = new("Rename Credential", 5, 3, 1);
-    private static readonly Feature FeatureScp03 = new("SCP03 for OATH", 5, 6, 3);
+    /// <summary>Firmware feature gates for <see cref="OathSession"/> operations.</summary>
+    /// <remarks>
+    ///     Pass a gate to <see cref="ApplicationSession.IsSupported(Feature)"/> to check known firmware
+    ///     compatibility. A positive result does not guarantee the operation succeeds; operations enforce
+    ///     their own prerequisites.
+    /// </remarks>
+    public static class Features
+    {
+        /// <summary>
+        ///     Renaming a stored credential with <see cref="OathSession.RenameCredentialAsync"/>, from firmware 5.3.1.
+        /// </summary>
+        public static Feature RenameCredential { get; } = new("Rename Credential", 5, 3, 1);
+
+        /// <summary>Opening an OATH session over a secure channel, from firmware 5.6.3.</summary>
+        /// <remarks>
+        ///     Session creation checks this gate whenever <see cref="SessionCreationOptions.ScpKeyParameters"/>
+        ///     is set, for SCP11 as well as SCP03. SCP11 also requires firmware 5.7.2 or later.
+        /// </remarks>
+        public static Feature Scp03 { get; } = new("SCP03 for OATH", 5, 6, 3);
+    }
 
     private readonly ILogger _logger;
     private readonly ProtocolConfiguration _configuration;
@@ -117,10 +135,10 @@ public sealed class OathSession : ApplicationSession, IOathSession
 
         if (_scpKeyParameters is not null)
         {
-            if (!IsSupported(FeatureScp03))
+            if (!IsSupported(Features.Scp03))
             {
                 throw new NotSupportedException(
-                    $"SCP03 for OATH requires firmware {FeatureScp03.Version}+, " +
+                    $"SCP03 for OATH requires firmware {Features.Scp03.Version}+, " +
                     $"but this device has {FirmwareVersion}.");
             }
         }
@@ -362,7 +380,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(credential);
         ThrowIfFromAnotherDevice(credential);
-        EnsureSupports(FeatureRenameCredential);
+        EnsureSupports(Features.RenameCredential);
 
         ReadOnlyMemory<byte> oldId = credential.Id;
         byte[] newId = Credential.FormatCredentialId(newIssuer, newName, credential.OathType, credential.Period);

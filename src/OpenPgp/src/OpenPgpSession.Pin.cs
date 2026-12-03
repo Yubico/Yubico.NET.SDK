@@ -53,7 +53,7 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
 
-        EnsureSupports(FeatureUnverify);
+        EnsureSupports(Features.Unverify);
 
         // Unverify is VERIFY with empty data and P2=0x81 or 0x82
         // Sending empty VERIFY for both P2 values clears verification state

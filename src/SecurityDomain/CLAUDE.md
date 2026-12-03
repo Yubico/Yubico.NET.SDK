@@ -215,10 +215,15 @@ foreach (var entry in keyInfo)
 
 - **5.3.0**: Initial Security Domain support, SCP03 only
 - **5.4.3**: Minimum selected by the module's SCP03 integration tests, not the SCP03 introduction version
-- **5.7.2**: SCP11 support; existing factory-state tests expect four entries rather than three
+- **5.6.3**: First SCP11 support; 5.7.1 disabled it temporarily
+- **5.7.2**: X.509-based SCP11 with attestation (the SDK's SCP11, key-attestation and allowlist gates);
+  existing factory-state tests expect four entries rather than three
 
 These count assertions describe the tested factory-state expectation, not a universal count after key
-management. `GenerateKeyAsync` rejects known unsupported production firmware, not unknown or prerelease builds.
+management. `GenerateKeyAsync` (`Features.Scp11`) and `StoreAllowListAsync`/`ClearAllowListAsync`
+(`Features.AllowList`) reject known unsupported production firmware, not unknown or prerelease builds.
+The session cannot read firmware itself: it knows the version only from `FirmwareVersionOverride` or the
+device's cached info (the `IYubiKey` convenience factory), and otherwise assumes 5.3.0 for framing.
 
 ## Known Gotchas
 

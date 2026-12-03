@@ -148,7 +148,7 @@ public class SessionConsistencyTests
             _ => session.SetManagementKeyAsync(KeyType.Aes192, new byte[24], cancellationToken: TestContext.Current.CancellationToken)
         });
 
-        Assert.False(session.IsSupported(Features.Metadata));
+        Assert.False(session.IsSupported(PivSession.Features.Metadata));
         Assert.Equal(3, connection.TransmittedCommands.Count);
     }
 

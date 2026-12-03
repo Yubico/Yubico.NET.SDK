@@ -41,31 +41,43 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
 {
     // ── Feature Constants ─────────────────────────────────────────────
 
-    /// <summary>Feature descriptor for the OpenPGP application reset.</summary>
-    public static readonly Feature FeatureReset = new("OpenPGP Reset", 1, 0, 6);
+    /// <summary>Firmware feature gates for <see cref="OpenPgpSession"/> operations.</summary>
+    /// <remarks>
+    ///     Pass a gate to <see cref="ApplicationSession.IsSupported(Feature)"/> to check known firmware
+    ///     compatibility. A positive result does not guarantee the operation succeeds; operations enforce
+    ///     their own prerequisites.
+    /// </remarks>
+    public static class Features
+    {
+        /// <summary>Feature descriptor for the OpenPGP application reset.</summary>
+        public static Feature Reset { get; } = new("OpenPGP Reset", 1, 0, 6);
 
-    /// <summary>Feature descriptor for User Interaction Flag (touch policy) support.</summary>
-    public static readonly Feature FeatureUif = new("OpenPGP UIF", 4, 2, 0);
+        /// <summary>Feature descriptor for User Interaction Flag (touch policy) support.</summary>
+        public static Feature Uif { get; } = new("OpenPGP UIF", 4, 2, 0);
 
-    private static readonly Feature FeatureCachedAndAttestationUif = new("OpenPGP cached or attestation UIF", 5, 2, 1);
+        /// <summary>
+        ///     Current SDK threshold (5.2.1) for setting a cached UIF policy or the attestation key's UIF.
+        /// </summary>
+        public static Feature CachedAndAttestationUif { get; } = new("OpenPGP cached or attestation UIF", 5, 2, 1);
 
-    /// <summary>Current SDK EC generation/import threshold (5.2.0); consult advertised algorithms.</summary>
-    public static readonly Feature FeatureEc = new("OpenPGP EC Keys", 5, 2, 0);
+        /// <summary>Current SDK EC generation/import threshold (5.2.0); consult advertised algorithms.</summary>
+        public static Feature Ec { get; } = new("OpenPGP EC Keys", 5, 2, 0);
 
-    /// <summary>Current SDK threshold for ordinary per-slot certificate access (5.2.0).</summary>
-    public static readonly Feature FeatureCertificates = new("OpenPGP Certificates", 5, 2, 0);
+        /// <summary>Current SDK threshold for ordinary per-slot certificate access (5.2.0).</summary>
+        public static Feature Certificates { get; } = new("OpenPGP Certificates", 5, 2, 0);
 
-    /// <summary>Current SDK target-key attestation threshold (5.2.0).</summary>
-    public static readonly Feature FeatureAttestation = new("OpenPGP Key Attestation", 5, 2, 0);
+        /// <summary>Current SDK threshold (5.2.0) for key attestation and the ATT certificate operations.</summary>
+        public static Feature Attestation { get; } = new("OpenPGP Key Attestation", 5, 2, 0);
 
-    /// <summary>Current SDK algorithm-information query threshold (5.2.0).</summary>
-    public static readonly Feature FeatureAlgorithmInfo = new("OpenPGP Algorithm Info", 5, 2, 0);
+        /// <summary>Current SDK algorithm-information query threshold (5.2.0).</summary>
+        public static Feature AlgorithmInfo { get; } = new("OpenPGP Algorithm Info", 5, 2, 0);
 
-    /// <summary>SDK threshold for corrected SELECT DATA framing (5.4.4); earlier paths add a length prefix.</summary>
-    public static readonly Feature FeatureSelectDataFix = new("OpenPGP SELECT_DATA Fix", 5, 4, 4);
+        /// <summary>Current SDK User PIN unverification threshold (5.6.0).</summary>
+        public static Feature Unverify { get; } = new("OpenPGP Unverify PIN", 5, 6, 0);
+    }
 
-    /// <summary>Current SDK User PIN unverification threshold (5.6.0).</summary>
-    public static readonly Feature FeatureUnverify = new("OpenPGP Unverify PIN", 5, 6, 0);
+    // SDK threshold for corrected SELECT DATA framing (5.4.4); earlier paths add a length prefix.
+    private static readonly Feature FeatureSelectDataFix = new("OpenPGP SELECT_DATA Fix", 5, 4, 4);
 
     // ── Fields ────────────────────────────────────────────────────────
 
@@ -379,7 +391,7 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
         string operation,
         CancellationToken cancellationToken)
     {
-        if (!IsUserPresenceNotificationEnabled || !IsSupported(FeatureUif))
+        if (!IsUserPresenceNotificationEnabled || !IsSupported(Features.Uif))
             return null;
 
         UserPresenceBasis basis;

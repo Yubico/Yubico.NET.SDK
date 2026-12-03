@@ -22,13 +22,15 @@ Creation selects Management over SmartCard, reads status over OTP HID, or uses t
 version before resolving DeviceInfo. Device reset is available only over SmartCard; HID reset requests are
 rejected without sending a reset command.
 
-| Feature | Minimum firmware | Transport |
-|---------|------------------|-----------|
-| Write device configuration | 5.0.0 | SmartCard, HID FIDO, HID OTP |
-| Bio Multi-protocol Edition combined reset (`ResetDeviceAsync`) | 5.6.0 SDK gate | SmartCard (CCID) only |
+| Feature | Minimum firmware | Transport | Gate |
+|---------|------------------|-----------|------|
+| Write device configuration | 5.0.0 | SmartCard, HID FIDO, HID OTP | `ManagementSession.Features.SetConfig` |
+| Set `DeviceConfig.NfcRestricted` to `true` | 5.7.0 | SmartCard, HID FIDO, HID OTP | `ManagementSession.Features.NfcRestriction` |
+| Bio Multi-protocol Edition combined reset (`ResetDeviceAsync`) | 5.6.0 SDK gate | SmartCard (CCID) only | `ManagementSession.Features.DeviceReset` |
 
-Reads, writes and reset check the effective session firmware before sending a command;
-the device extension uses cached device information first, then the applet's firmware read or transport
+Reads, writes and reset check the effective session firmware before sending a command; to check a gate
+yourself, pass it to `session.IsSupported`.
+The device extension uses cached device information first, then the applet's firmware read or transport
 version. Unknown and prerelease firmware admit the gates optimistically. SmartCard framing still uses the
 known numeric version (including for prereleases), so a numeric 5.7 beta respects `ForceShortApdus`.
 Live reads are not served from that cache, and required transport-setup errors and cancellation still

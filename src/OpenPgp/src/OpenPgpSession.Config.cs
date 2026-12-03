@@ -35,7 +35,7 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
 
-        EnsureSupports(FeatureUif);
+        EnsureSupports(Features.Uif);
 
         _logger.LogDebug("Getting UIF for {Slot}", keyRef);
 
@@ -52,9 +52,9 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
 
-        EnsureSupports(FeatureUif);
+        EnsureSupports(Features.Uif);
         if (keyRef is KeyRef.Att || uif is Uif.Cached or Uif.CachedFixed)
-            EnsureSupports(FeatureCachedAndAttestationUif);
+            EnsureSupports(Features.CachedAndAttestationUif);
 
         _logger.LogInformation("Setting UIF for {Slot} to {Uif}", keyRef, uif);
 
@@ -117,7 +117,7 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
 
-        if (!IsSupported(FeatureAlgorithmInfo))
+        if (!IsSupported(Features.AlgorithmInfo))
             return GetLegacySupportedAlgorithms();
 
         _logger.LogDebug("Getting algorithm information");
@@ -203,6 +203,9 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(kdf);
+
+        if (!_appData.Discretionary.ExtendedCapabilities.Flags.HasFlag(ExtendedCapabilityFlags.Kdf))
+            throw new NotSupportedException("KDF is not supported by this version of the YubiKey.");
 
         _logger.LogInformation("Setting KDF configuration");
 

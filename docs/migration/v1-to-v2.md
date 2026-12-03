@@ -105,13 +105,19 @@ See [Raw Access Tiers](../architecture/raw-access-tiers.md) for ownership and re
 
 ## Session Lifecycle
 
-PIV preview vocabulary now uses `Yubico.YubiKit.Piv.Slot`, standalone public `Piv.Features`, and shared
+PIV preview vocabulary now uses `Yubico.YubiKit.Piv.Slot`, `PivSession.Features`, and shared
 `Core.Cryptography.KeyType` rather than `PivSlot`, `PivFeatures`, or `PivAlgorithm`. Import returns `Task`;
 the caller already owns `IPrivateKey.KeyType`. Slot and management-key metadata's nullable `KeyType`,
 `RawAlgorithmId`, and complete `RawData` preserve unknown device
-algorithms. Consumers may query `IApplicationSession.IsSupported`; `EnsureSupports` is protected implementation
-machinery, and operations enforce their own gates. See [PIV preview migration](../../src/Piv/README.md#preview-api-migration)
+algorithms. See [PIV preview migration](../../src/Piv/README.md#preview-api-migration)
 for retry/error behavior and compatibility-override details.
+
+Each applet session publishes its firmware feature gates in a nested `Features` class, for example
+`PivSession.Features.Metadata`, `OathSession.Features.RenameCredential`, or
+`ManagementSession.Features.DeviceReset`. Pass a gate to `session.IsSupported(...)` to check whether the
+session's firmware version is new enough, for example to hide a menu item. The check covers firmware only;
+the operation still enforces its own prerequisites and reports its own errors, so you don't need to check
+first. `EnsureSupports` is protected implementation machinery and is not available to callers.
 
 V2 application sessions own their protocol machinery. A direct static `CreateAsync(connection, ...)`
 borrows the supplied connection; the `IYubiKey` convenience extension owns its hidden connection.

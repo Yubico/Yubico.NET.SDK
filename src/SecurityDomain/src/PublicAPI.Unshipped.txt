@@ -63,6 +63,7 @@ Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent.Value.init -> void
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession.ClearAllowListAsync(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession.DeleteKeyAsync(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, bool deleteLast = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Yubico.YubiKit.SecurityDomain.SecurityDomainSession.Features
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession.GenerateKeyAsync(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, Yubico.YubiKit.SecurityDomain.KeyReplacement replace, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Core.Cryptography.ECPublicKey!>!
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession.GetCaIdentifiersAsync(Yubico.YubiKit.SecurityDomain.CaIdentifierType identifierTypes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.CaIdentifier!>!>!
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession.GetCardRecognitionDataAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.ReadOnlyMemory<byte>>!
@@ -100,10 +101,10 @@ override Yubico.YubiKit.SecurityDomain.KeyReplacement.GetHashCode() -> int
 static Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent.operator !=(Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent left, Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent right) -> bool
 static Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent.operator ==(Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent left, Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent right) -> bool
 static Yubico.YubiKit.SecurityDomain.SecurityDomainSession.CreateAsync(Yubico.YubiKit.Core.Transports.SmartCard.ISmartCardConnection! connection, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.SecurityDomain.SecurityDomainSession!>!
-static readonly Yubico.YubiKit.SecurityDomain.SecurityDomainSession.FeatureAllowList -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.SecurityDomain.SecurityDomainSession.FeatureKeyAttestation -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.SecurityDomain.SecurityDomainSession.FeatureScp03 -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.SecurityDomain.SecurityDomainSession.FeatureScp11 -> Yubico.YubiKit.Core.Devices.Feature
-static readonly Yubico.YubiKit.SecurityDomain.SecurityDomainSession.FeatureSecurityDomain -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.SecurityDomain.SecurityDomainSession.Features.AllowList.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.SecurityDomain.SecurityDomainSession.Features.KeyAttestation.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.SecurityDomain.SecurityDomainSession.Features.Scp03.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.SecurityDomain.SecurityDomainSession.Features.Scp11.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.SecurityDomain.SecurityDomainSession.Features.SecurityDomain.get -> Yubico.YubiKit.Core.Devices.Feature
 ~override Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent.Equals(object obj) -> bool
 ~override Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent.ToString() -> string

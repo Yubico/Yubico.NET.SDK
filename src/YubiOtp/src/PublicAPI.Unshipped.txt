@@ -166,6 +166,7 @@ Yubico.YubiKit.YubiOtp.YubiOtpSession.ResetScanMapAsync(System.ReadOnlyMemory<by
 Yubico.YubiKit.YubiOtp.YubiOtpSession.CalculateHmacSha1Async(Yubico.YubiKit.YubiOtp.Slot slot, System.ReadOnlyMemory<byte> challenge, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Memory<byte>>!
 Yubico.YubiKit.YubiOtp.YubiOtpSession.CalculateYubicoOtpAsync(Yubico.YubiKit.YubiOtp.Slot slot, System.ReadOnlyMemory<byte> challenge, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.ReadOnlyMemory<byte>>!
 Yubico.YubiKit.YubiOtp.YubiOtpSession.DeleteSlotAsync(Yubico.YubiKit.YubiOtp.Slot slot, System.ReadOnlyMemory<byte> currentAccessCode = default(System.ReadOnlyMemory<byte>), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Yubico.YubiKit.YubiOtp.YubiOtpSession.Features
 Yubico.YubiKit.YubiOtp.YubiOtpSession.GetConfigState() -> Yubico.YubiKit.YubiOtp.ConfigState
 Yubico.YubiKit.YubiOtp.YubiOtpSession.GetSerialNumberAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 Yubico.YubiKit.YubiOtp.YubiOtpSession.PutConfigurationAsync(Yubico.YubiKit.YubiOtp.Slot slot, Yubico.YubiKit.YubiOtp.SlotConfiguration! config, System.ReadOnlyMemory<byte> accessCode = default(System.ReadOnlyMemory<byte>), System.ReadOnlyMemory<byte> currentAccessCode = default(System.ReadOnlyMemory<byte>), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
@@ -192,6 +193,13 @@ static Yubico.YubiKit.YubiOtp.IYubiKeyExtensions.GetConfigStateAsync(this Yubico
 static Yubico.YubiKit.YubiOtp.IYubiKeyExtensions.PutConfigurationAsync(this Yubico.YubiKit.Core.Abstractions.IYubiKey! yubiKey, Yubico.YubiKit.YubiOtp.Slot slot, Yubico.YubiKit.YubiOtp.SlotConfiguration! config, System.ReadOnlyMemory<byte> accessCode = default(System.ReadOnlyMemory<byte>), System.ReadOnlyMemory<byte> currentAccessCode = default(System.ReadOnlyMemory<byte>), Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 static Yubico.YubiKit.YubiOtp.SlotExtensions.Map(this Yubico.YubiKit.YubiOtp.Slot slot, Yubico.YubiKit.YubiOtp.SlotOperation operation) -> Yubico.YubiKit.YubiOtp.ConfigSlot
 static Yubico.YubiKit.YubiOtp.YubiOtpSession.CreateAsync(Yubico.YubiKit.Core.Abstractions.IConnection! connection, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.YubiOtp.YubiOtpSession!>!
+static Yubico.YubiKit.YubiOtp.YubiOtpSession.Features.HmacSha1.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.YubiOtp.YubiOtpSession.Features.Ndef.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.YubiOtp.YubiOtpSession.Features.ScanMap.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.YubiOtp.YubiOtpSession.Features.Serial.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.YubiOtp.YubiOtpSession.Features.Swap.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.YubiOtp.YubiOtpSession.Features.Update.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.YubiOtp.YubiOtpSession.Features.YubicoOtpChallengeResponse.get -> Yubico.YubiKit.Core.Devices.Feature
 virtual Yubico.YubiKit.YubiOtp.SlotConfiguration.Dispose(bool disposing) -> void
 virtual Yubico.YubiKit.YubiOtp.SlotConfiguration.GetEffectiveCfgFlags() -> Yubico.YubiKit.YubiOtp.ConfigFlag
 virtual Yubico.YubiKit.YubiOtp.SlotConfiguration.GetEffectiveExtFlags() -> Yubico.YubiKit.YubiOtp.ExtendedFlag

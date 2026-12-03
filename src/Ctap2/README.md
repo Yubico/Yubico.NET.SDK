@@ -16,7 +16,7 @@ and config sub-systems. `Yubico.YubiKit.WebAuthn` builds the WebAuthn client API
 
 | Feature | SDK firmware threshold |
 |---------|------------------|
-| CTAP2 (`FeatureFido2`) | 5.0.0 |
+| CTAP2 (`Ctap2Session.Features.Fido2`) | 5.0.0 |
 | Credential management, fingerprint bio enrollment | 5.2.0 |
 | Authenticator config, hmac-secret-mc extension | 5.4.0 |
 | credBlob extension | 5.5.0 |

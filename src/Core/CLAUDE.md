@@ -832,6 +832,14 @@ success guarantee. `ApplicationSession.EnsureSupports(feature)` is protected enf
 derived session operations and is not on the public interface. Operations enforce their own prerequisites;
 consumers do not need to preflight them. Major-zero development versions retain permissive feature checks.
 
+Every applet session declares its gates the same way: a public nested `static class Features` inside the
+session class, with get-only `static Feature` properties named without a `Feature` prefix
+(`PivSession.Features.Metadata`). Put every gate a caller could reasonably check there, and list it in the
+module's `PublicAPI.Unshipped.txt`. Keep protocol workarounds that are not caller-facing capabilities
+(OpenPGP `FeatureSelectDataFix`, CTAP2 `FeatureFido2UsbSmartCard`) as private fields outside `Features`.
+Version checks that are not a single minimum, such as PIV's ROCA exclusion, are static helpers in the same
+nested class. Core's SCP03/SCP11 floors live once in internal `ScpFeatures`; Security Domain republishes them.
+
 Applet factories snapshot `SessionCreationOptions` without retaining the options object. Secure-channel parameters
 remain borrowed. A session retains the caller-owned `UserPresencePrompt` service reference for its lifetime but
 never disposes it. Management and Security Domain do not retain their unused presence prompt. Do not infer the same retained state from the

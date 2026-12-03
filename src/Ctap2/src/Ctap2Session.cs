@@ -39,7 +39,7 @@ namespace Yubico.YubiKit.Ctap2;
 /// <para>
 /// Exposes CTAP2 operations and selected optional features over FIDO HID and SmartCard (CCID).
 /// GetInfo advertisement, current configuration, product, firmware, transport and PIN/UV permissions
-/// determine availability; the firmware feature thresholds below are not complete support checks.
+/// determine availability; the firmware thresholds in <see cref="Features"/> are not complete support checks.
 /// See <see cref="ICtap2Session"/> for caller verification, sequencing, cancellation and byte-lifetime
 /// responsibilities. Secure-channel IsAuthenticated state is not CTAP PIN/UV authorization.
 /// </para>
@@ -49,43 +49,54 @@ namespace Yubico.YubiKit.Ctap2;
 /// </remarks>
 public sealed class Ctap2Session : ApplicationSession, ICtap2Session
 {
+    /// <summary>Firmware feature gates for <see cref="Ctap2Session"/> operations.</summary>
+    /// <remarks>
+    ///     Pass a gate to <see cref="ApplicationSession.IsSupported(Feature)"/> to check known firmware
+    ///     compatibility. A positive result does not guarantee the operation succeeds; operations enforce
+    ///     their own prerequisites. GetInfo advertisement, current configuration and PIN/UV token
+    ///     permissions still decide whether a feature is available on a given authenticator.
+    /// </remarks>
+    public static class Features
+    {
+        /// <summary>
+        /// Nominal firmware threshold for FIDO2 (5.0+), not a per-device capability or authorization check.
+        /// </summary>
+        public static Feature Fido2 { get; } = new("FIDO2", 5, 0, 0);
+
+        /// <summary>
+        /// Nominal firmware threshold for Bio Enrollment (5.2+); product and GetInfo support still matter.
+        /// </summary>
+        public static Feature BioEnrollment { get; } = new("Bio Enrollment", 5, 2, 0);
+
+        /// <summary>
+        /// Nominal firmware threshold for Credential Management (5.2+), not permission to manage credentials.
+        /// </summary>
+        public static Feature CredentialManagement { get; } = new("Credential Management", 5, 2, 0);
+
+        /// <summary>
+        /// Nominal firmware threshold for hmac-secret-mc (5.4+); check extension advertisement separately.
+        /// </summary>
+        public static Feature HmacSecretMc { get; } = new("hmac-secret-mc", 5, 4, 0);
+
+        /// <summary>
+        /// Nominal firmware threshold for Authenticator Config (5.4+), not a configured-state or permission check.
+        /// </summary>
+        public static Feature AuthenticatorConfig { get; } = new("Authenticator Config", 5, 4, 0);
+
+        /// <summary>
+        /// Nominal firmware threshold for credBlob (5.5+); check extension advertisement and size limits separately.
+        /// </summary>
+        public static Feature CredBlob { get; } = new("credBlob", 5, 5, 0);
+
+        /// <summary>
+        /// Nominal firmware threshold for Encrypted Identifier (5.7+), not a guarantee the field is returned.
+        /// </summary>
+        public static Feature EncIdentifier { get; } = new("Encrypted Identifier", 5, 7, 0);
+    }
+
     internal const int DefaultMaxMessageSize = 1024;
     private int _maxMessageSize = DefaultMaxMessageSize;
     private int? _maxCredBlobLength;
-    /// <summary>
-    /// Nominal firmware threshold for FIDO2 (5.0+), not a per-device capability or authorization check.
-    /// </summary>
-    public static readonly Feature FeatureFido2 = new("FIDO2", 5, 0, 0);
-
-    /// <summary>
-    /// Nominal firmware threshold for Bio Enrollment (5.2+); product and GetInfo support still matter.
-    /// </summary>
-    public static readonly Feature FeatureBioEnrollment = new("Bio Enrollment", 5, 2, 0);
-
-    /// <summary>
-    /// Nominal firmware threshold for Credential Management (5.2+), not permission to manage credentials.
-    /// </summary>
-    public static readonly Feature FeatureCredentialManagement = new("Credential Management", 5, 2, 0);
-
-    /// <summary>
-    /// Nominal firmware threshold for hmac-secret-mc (5.4+); check extension advertisement separately.
-    /// </summary>
-    public static readonly Feature FeatureHmacSecretMc = new("hmac-secret-mc", 5, 4, 0);
-
-    /// <summary>
-    /// Nominal firmware threshold for Authenticator Config (5.4+), not a configured-state or permission check.
-    /// </summary>
-    public static readonly Feature FeatureAuthenticatorConfig = new("Authenticator Config", 5, 4, 0);
-
-    /// <summary>
-    /// Nominal firmware threshold for credBlob (5.5+); check extension advertisement and size limits separately.
-    /// </summary>
-    public static readonly Feature FeatureCredBlob = new("credBlob", 5, 5, 0);
-
-    /// <summary>
-    /// Nominal firmware threshold for Encrypted Identifier (5.7+), not a guarantee the field is returned.
-    /// </summary>
-    public static readonly Feature FeatureEncIdentifier = new("Encrypted Identifier", 5, 7, 0);
 
     private static readonly Feature FeatureFido2UsbSmartCard = new("FIDO2 over USB SmartCard", 5, 8, 0);
 

@@ -55,17 +55,17 @@ public class PivTypesTests
     [Fact]
     public void PivFeatures_P384_RequiresVersion4()
     {
-        var feature = Features.P384;
+        var feature = PivSession.Features.P384;
         Assert.Equal(new FirmwareVersion(4, 0, 0), feature.Version);
     }
 
     [Fact]
     public void PivFeatures_SupportsRsaGeneration_FalseFor426()
     {
-        Assert.False(Features.SupportsRsaGeneration(new FirmwareVersion(4, 2, 6)));
-        Assert.False(Features.SupportsRsaGeneration(new FirmwareVersion(4, 3, 0)));
-        Assert.True(Features.SupportsRsaGeneration(new FirmwareVersion(4, 3, 5)));
-        Assert.True(Features.SupportsRsaGeneration(new FirmwareVersion(5, 0, 0)));
+        Assert.False(PivSession.Features.SupportsRsaGeneration(new FirmwareVersion(4, 2, 6)));
+        Assert.False(PivSession.Features.SupportsRsaGeneration(new FirmwareVersion(4, 3, 0)));
+        Assert.True(PivSession.Features.SupportsRsaGeneration(new FirmwareVersion(4, 3, 5)));
+        Assert.True(PivSession.Features.SupportsRsaGeneration(new FirmwareVersion(5, 0, 0)));
     }
 
     [Theory]

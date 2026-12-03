@@ -40,7 +40,7 @@ public class HsmAuthSessionByteLevelTests
 
         await session.GetChallengeAsync("cred", password, token);
 
-        Assert.True(session.IsSupported(HsmAuthSession.FeaturePasswordChange));
+        Assert.True(session.IsSupported(HsmAuthSession.Features.PasswordChange));
         Assert.Contains((byte)0x73, CommandData(LastCommand(connection)).ToArray());
     }
 
@@ -58,7 +58,7 @@ public class HsmAuthSessionByteLevelTests
         using var connection = new RecordingSmartCardConnection([0x79, 3, 5, 8, 0, 0x90, 0]);
         await using var session = await HsmAuthSession.CreateAsync(connection, null, () => cached, TestContext.Current.CancellationToken);
 
-        Assert.Equal(gateOpens, session.IsSupported(HsmAuthSession.FeaturePasswordChange));
+        Assert.Equal(gateOpens, session.IsSupported(HsmAuthSession.Features.PasswordChange));
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class HsmAuthSessionByteLevelTests
         await using var session = await HsmAuthSession.CreateAsync(connection, options,
             () => throw new InvalidOperationException("The override must bypass the cache."), TestContext.Current.CancellationToken);
 
-        Assert.False(session.IsSupported(HsmAuthSession.FeaturePasswordChange));
+        Assert.False(session.IsSupported(HsmAuthSession.Features.PasswordChange));
         Assert.Equal(0xA4, Assert.Single(connection.TransmittedCommands)[1]);
     }
 
@@ -83,7 +83,7 @@ public class HsmAuthSessionByteLevelTests
 
         await session.PutManagementKeyAsync(new byte[16], Sequence(0x20, 16), token);
 
-        Assert.True(session.IsSupported(HsmAuthSession.FeaturePasswordChange));
+        Assert.True(session.IsSupported(HsmAuthSession.Features.PasswordChange));
         Assert.Equal(36, connection.Recorder.TransmittedCommands[^1][4]); // Short Lc, two 18-byte TLVs.
     }
 
@@ -623,7 +623,7 @@ public class HsmAuthSessionByteLevelTests
         await session.ResetAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(new FirmwareVersion(5, 8, 0), session.FirmwareVersion);
-        Assert.True(session.IsSupported(HsmAuthSession.FeaturePasswordChange));
+        Assert.True(session.IsSupported(HsmAuthSession.Features.PasswordChange));
     }
 
     [Fact]
@@ -633,13 +633,13 @@ public class HsmAuthSessionByteLevelTests
             [0x79, 3, 5, 4, 3, 0x90, 0], OkResponse(), [0x79, 3, 5, 8, 0, 0x90, 0], [8, 0x90, 0]);
         var token = TestContext.Current.CancellationToken;
         await using var session = await HsmAuthSession.CreateAsync(connection, cancellationToken: token);
-        Assert.False(session.IsSupported(HsmAuthSession.FeaturePasswordChange));
+        Assert.False(session.IsSupported(HsmAuthSession.Features.PasswordChange));
 
         await session.ResetAsync(token);
 
         Assert.True(session.IsInitialized);
         Assert.False(session.IsAuthenticated);
-        Assert.True(session.IsSupported(HsmAuthSession.FeaturePasswordChange));
+        Assert.True(session.IsSupported(HsmAuthSession.Features.PasswordChange));
         Assert.Equal(8, await session.GetManagementKeyRetriesAsync(token));
         Assert.Equal(new byte[] { 0xA4, 0x06, 0xA4, 0x09 }, connection.TransmittedCommands.Select(c => c[1]));
         Assert.Equal(0, connection.DisposeCount);

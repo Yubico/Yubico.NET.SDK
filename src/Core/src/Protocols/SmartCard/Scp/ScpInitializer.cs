@@ -31,9 +31,6 @@ internal static class ScpInitializer
     private const byte
         SECURITY_LEVEL_CMAC_CDEC_RMAC_RENC = 0x33; // Security level: C-MAC + C-DECRYPTION + R-MAC + R-ENCRYPTION
 
-    private static readonly Feature FeatureScp03 = new("SCP03", 5, 3, 0);
-    private static readonly Feature FeatureScp11 = new("SCP11", 5, 7, 2);
-
     /// <summary>
     ///     Initializes an SCP session and returns an SCP-wrapped processor with data encryptor.
     /// </summary>
@@ -70,7 +67,7 @@ internal static class ScpInitializer
             return keyParams switch
             {
                 Scp03KeyParameters scp03Parameters =>
-                    FeatureScp03.IsSupportedByFirmware(eligibilityFirmware)
+                    ScpFeatures.Scp03.IsSupportedByFirmware(eligibilityFirmware)
                     ? await InitScp03Async(
                             mainProcessor,
                             commandProcessor,
@@ -81,7 +78,7 @@ internal static class ScpInitializer
                         .ConfigureAwait(false)
                     : throw new NotSupportedException("SCP03 only supported on YubiKey 5.3.0 and later"),
                 Scp11KeyParameters scp11Parameters =>
-                    FeatureScp11.IsSupportedByFirmware(eligibilityFirmware)
+                    ScpFeatures.Scp11.IsSupportedByFirmware(eligibilityFirmware)
                     ? await InitScp11Async(
                             mainProcessor,
                             commandProcessor,

@@ -36,17 +36,48 @@ namespace Yubico.YubiKit.Management;
 /// </remarks>
 public sealed class ManagementSession : ApplicationSession, IManagementSession
 {
-    private static readonly Feature FeatureDeviceInfo =
-        new("Device Info", 4, 1, 0);
+    /// <summary>Firmware feature gates for <see cref="ManagementSession"/> operations.</summary>
+    /// <remarks>
+    ///     Pass a gate to <see cref="ApplicationSession.IsSupported(Feature)"/> to check known firmware
+    ///     compatibility. A positive result does not guarantee the operation succeeds; operations enforce
+    ///     their own prerequisites.
+    /// </remarks>
+    public static class Features
+    {
+        /// <summary>
+        ///     Reading device information with <see cref="ManagementSession.GetDeviceInfoAsync"/>.
+        /// </summary>
+        public static Feature DeviceInfo { get; } =
+            new("Device Info", 4, 1, 0);
 
-    private static readonly Feature FeatureSetConfig =
-        new("Set Config", 5, 0, 0);
+        /// <summary>
+        ///     Writing device configuration with <see cref="ManagementSession.SetDeviceConfigAsync"/>.
+        /// </summary>
+        /// <remarks>
+        ///     The gate does not check which applications the device supports; compare the requested masks with
+        ///     the supported masks from <see cref="ManagementSession.GetDeviceInfoAsync"/>.
+        /// </remarks>
+        public static Feature SetConfig { get; } =
+            new("Set Config", 5, 0, 0);
 
-    private static readonly Feature FeatureNfcRestriction =
-        new("NFC Restriction", 5, 7, 0);
+        /// <summary>
+        ///     Setting <see cref="DeviceConfig.NfcRestricted"/> to <see langword="true"/>, from firmware 5.7.0.
+        /// </summary>
+        /// <remarks>The device must also have NFC hardware; the gate checks only the firmware version.</remarks>
+        public static Feature NfcRestriction { get; } =
+            new("NFC Restriction", 5, 7, 0);
 
-    private static readonly Feature FeatureDeviceReset =
-        new("Device Reset", 5, 6, 0);
+        /// <summary>
+        ///     Resetting the device with <see cref="ManagementSession.ResetDeviceAsync"/>, from firmware 5.6.0.
+        /// </summary>
+        /// <remarks>
+        ///     The gate checks only the firmware version, so a positive result does not show that the product
+        ///     supports whole-device reset. The reset is for YubiKey Bio Multi-protocol Edition and requires a
+        ///     SmartCard connection.
+        /// </remarks>
+        public static Feature DeviceReset { get; } =
+            new("Device Reset", 5, 6, 0);
+    }
 
     private readonly ILogger _logger;
 
@@ -168,7 +199,7 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
     public Task<DeviceInfo> GetDeviceInfoAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureDeviceInfo);
+        EnsureSupports(Features.DeviceInfo);
         var protocol = Protocol ?? throw new InvalidOperationException("Management session is not initialized.");
         // Query current fields while retaining initialization's firmware default; non-final qualifier
         // precedence belongs to DeviceInfo.CreateFromTlvs. This read does not publish discovery metadata.
@@ -184,10 +215,10 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
         // Before the feature gate: a disposed session should say so, not report the firmware verdict of a
         // session that no longer exists.
         ThrowIfDisposed();
-        EnsureSupports(FeatureSetConfig);
+        EnsureSupports(Features.SetConfig);
         ArgumentNullException.ThrowIfNull(config);
         if (config.NfcRestricted == true)
-            EnsureSupports(FeatureNfcRestriction);
+            EnsureSupports(Features.NfcRestriction);
 
         bool reboot = options?.Reboot ?? false;
         ReadOnlyMemory<byte>? currentLockCode = options?.CurrentLockCode;
@@ -223,7 +254,7 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
     public async Task ResetDeviceAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureDeviceReset);
+        EnsureSupports(Features.DeviceReset);
         if (_backend is not SmartCardBackend smartCard)
             throw new NotSupportedException("Device reset is only available over SmartCard (CCID) connections.");
 

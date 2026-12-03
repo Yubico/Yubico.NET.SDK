@@ -34,7 +34,7 @@ public sealed partial class OpenPgpSession
         ArgumentNullException.ThrowIfNull(attributes);
 
         if (attributes is EcAttributes)
-            EnsureSupports(FeatureEc);
+            EnsureSupports(Features.Ec);
 
         // YSA-2017-01 lists 4.2.6–4.3.4; follow the conservative vendor SDK interval.
         if (attributes is RsaAttributes &&
@@ -72,7 +72,7 @@ public sealed partial class OpenPgpSession
 
         using var import = PrivateKeyImport.Create(privateKey, keyRef, _numericVersion ?? FirmwareVersion);
         if (import.Attributes is EcAttributes)
-            EnsureSupports(FeatureEc);
+            EnsureSupports(Features.Ec);
 
         if (_appData.Discretionary.ExtendedCapabilities.Flags.HasFlag(ExtendedCapabilityFlags.AlgorithmAttributesChangeable))
         {
@@ -168,7 +168,7 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
 
-        EnsureSupports(FeatureAttestation);
+        EnsureSupports(Features.Attestation);
 
         _logger.LogDebug("Attesting key in {Slot}", keyRef);
 

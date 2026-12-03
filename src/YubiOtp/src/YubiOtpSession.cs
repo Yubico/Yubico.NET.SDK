@@ -33,13 +33,53 @@ namespace Yubico.YubiKit.YubiOtp;
 /// </summary>
 public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
 {
-    private static readonly Feature FeatureSerial = new("Serial Number Read", 2, 2, 0);
-    private static readonly Feature FeatureHmacSha1 = new("HMAC-SHA1 Challenge-Response", 2, 2, 0);
-    private static readonly Feature FeatureYubicoOtpChallengeResponse = new("Yubico OTP Challenge-Response", 2, 2, 0);
-    private static readonly Feature FeatureUpdate = new("Slot Update", 2, 2, 0);
-    private static readonly Feature FeatureSwap = new("Slot Swap", 2, 3, 0);
-    private static readonly Feature FeatureNdef = new("NDEF Configuration", 3, 0, 0);
-    private static readonly Feature FeatureScanMap = new("Keyboard scan map", 3, 0, 0);
+    /// <summary>Firmware feature gates for <see cref="YubiOtpSession"/> operations.</summary>
+    /// <remarks>
+    ///     Pass a gate to <see cref="ApplicationSession.IsSupported(Feature)"/> to check known firmware
+    ///     compatibility. A positive result does not guarantee the operation succeeds; operations enforce
+    ///     their own prerequisites.
+    /// </remarks>
+    public static class Features
+    {
+        /// <summary>
+        ///     Reading the serial number with <see cref="YubiOtpSession.GetSerialNumberAsync"/>.
+        /// </summary>
+        public static Feature Serial { get; } = new("Serial Number Read", 2, 2, 0);
+
+        /// <summary>
+        ///     HMAC-SHA1 challenge-response with <see cref="YubiOtpSession.CalculateHmacSha1Async"/>.
+        /// </summary>
+        public static Feature HmacSha1 { get; } = new("HMAC-SHA1 Challenge-Response", 2, 2, 0);
+
+        /// <summary>
+        ///     Yubico OTP challenge-response with <see cref="YubiOtpSession.CalculateYubicoOtpAsync"/>.
+        /// </summary>
+        public static Feature YubicoOtpChallengeResponse { get; } = new("Yubico OTP Challenge-Response", 2, 2, 0);
+
+        /// <summary>
+        ///     Updating a configured slot with <see cref="YubiOtpSession.UpdateConfigurationAsync"/>.
+        /// </summary>
+        public static Feature Update { get; } = new("Slot Update", 2, 3, 0);
+
+        /// <summary>
+        ///     Swapping the two slot configurations with <see cref="YubiOtpSession.SwapSlotsAsync"/>.
+        /// </summary>
+        public static Feature Swap { get; } = new("Slot Swap", 2, 3, 0);
+
+        /// <summary>
+        ///     Configuring or disabling a slot's NDEF payload with <see cref="YubiOtpSession.SetNdefConfigurationAsync"/>
+        ///     and <see cref="YubiOtpSession.DisableNdefAsync"/>.
+        /// </summary>
+        /// <remarks>The NDEF payload takes effect only on a device with NFC hardware.</remarks>
+        public static Feature Ndef { get; } = new("NDEF Configuration", 3, 0, 0);
+
+        /// <summary>
+        ///     Setting or resetting the keyboard scan map with <see cref="YubiOtpSession.SetScanMapAsync"/> and
+        ///     <see cref="YubiOtpSession.ResetScanMapAsync"/>.
+        /// </summary>
+        public static Feature ScanMap { get; } = new("Keyboard scan map", 3, 0, 0);
+    }
+
     private const int ScanMapSize = 45;
     private static readonly FirmwareVersion AccessCodeUpdateRestrictedFrom = new(4, 3, 2);
     private static readonly FirmwareVersion AccessCodeUpdateRestrictedUntil = new(4, 3, 6);
@@ -206,7 +246,7 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
     public Task<int> GetSerialNumberAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureOtpSupports(FeatureSerial);
+        EnsureOtpSupports(Features.Serial);
 
         return GetSerialCoreAsync(cancellationToken);
     }
@@ -265,7 +305,7 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(config);
-        EnsureOtpSupports(FeatureUpdate);
+        EnsureOtpSupports(Features.Update);
 
         if (!_admitAllFirmwareGates && !config.IsSupportedBy(FirmwareVersion))
         {
@@ -299,7 +339,7 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
     public async Task SwapSlotsAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureOtpSupports(FeatureSwap);
+        EnsureOtpSupports(Features.Swap);
 
         _status = await _backend.WriteUpdateAsync(
                 ConfigSlot.Swap,
@@ -337,7 +377,7 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureOtpSupports(FeatureScanMap);
+        EnsureOtpSupports(Features.ScanMap);
 
         if (scanMap.Length != ScanMapSize)
         {
@@ -354,7 +394,7 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureOtpSupports(FeatureScanMap);
+        EnsureOtpSupports(Features.ScanMap);
         // Personalization v1.20.0's -S without an argument sends 45 zero bytes.
         return WriteScanMapAsync(new byte[ScanMapSize], currentAccessCode, cancellationToken);
     }
@@ -385,7 +425,7 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(uri);
-        EnsureOtpSupports(FeatureNdef);
+        EnsureOtpSupports(Features.Ndef);
 
         return WriteNdefAsync(slot.Map(SlotOperation.Ndef), BuildNdefPayload(uri, ndefType), currentAccessCode,
             cancellationToken);
@@ -398,7 +438,7 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureOtpSupports(FeatureNdef);
+        EnsureOtpSupports(Features.Ndef);
         return WriteNdefAsync(slot.Map(SlotOperation.Ndef), new byte[YubiOtpConstants.NdefDataSize + 2],
             currentAccessCode, cancellationToken);
     }
@@ -426,7 +466,7 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureOtpSupports(FeatureHmacSha1);
+        EnsureOtpSupports(Features.HmacSha1);
 
         if (challenge.Length > YubiOtpConstants.HmacChallengeSize)
         {
@@ -471,7 +511,7 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureOtpSupports(FeatureYubicoOtpChallengeResponse);
+        EnsureOtpSupports(Features.YubicoOtpChallengeResponse);
 
         if (challenge.Length != YubiOtpConstants.YubicoOtpChallengeSize)
         {

@@ -26,7 +26,7 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
 
-        if (!FeatureReset.IsSupportedByFirmware(_appletGateVersion))
+        if (!Features.Reset.IsSupportedByFirmware(_appletGateVersion))
             throw new NotSupportedException("OpenPGP reset is not supported on this applet version.");
 
         _logger.LogInformation("Starting OpenPGP factory reset");

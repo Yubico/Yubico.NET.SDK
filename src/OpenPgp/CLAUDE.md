@@ -153,16 +153,22 @@ valid and preserve the card's per-slot algorithm multiplicity.
 These are current SDK checks, subject to advertised card/family/slot capabilities and separate historical
 qualification. Vendor commercial-version wording and development-source gates have different provenance.
 
-| Feature | SDK threshold | Gating |
-|---------|-------------|--------|
-| Factory reset | 1.0.6 | `_appletGateVersion` |
-| UIF (touch policy) | 4.2.0 | `EnsureSupports` |
-| EC key support | 5.2.0 | `EnsureSupports` |
-| Certificates | 5.2.0 | `EnsureSupports` |
-| Key attestation | 5.2.0 | `EnsureSupports` |
-| Unverify PIN | 5.6.0 | `EnsureSupports` |
+Public gates live in the nested `OpenPgpSession.Features` class; inside the session, refer to them as
+`Features.Name`. `FeatureSelectDataFix` (5.4.4) is a private protocol workaround and stays out of `Features`.
 
-Cached/ATT UIF writes require 5.2.1; challenge checks the advertised flag and length. Changing PIN attempts
+| Feature | Gate | SDK threshold | Gating |
+|---------|------|-------------|--------|
+| Factory reset | `Features.Reset` | 1.0.6 | `_appletGateVersion` |
+| UIF (touch policy) | `Features.Uif` | 4.2.0 | `EnsureSupports` |
+| Cached or ATT UIF writes | `Features.CachedAndAttestationUif` | 5.2.1 | `EnsureSupports` |
+| EC key support | `Features.Ec` | 5.2.0 | `EnsureSupports` |
+| Certificates | `Features.Certificates` | 5.2.0 | `EnsureSupports` |
+| Key attestation and ATT certificate get/put/delete | `Features.Attestation` | 5.2.0 | `EnsureSupports` |
+| KDF writes (`SetKdfAsync`) | Extended Capabilities `Kdf` flag, not a version | — | `NotSupportedException` before PUT DATA |
+| Algorithm information | `Features.AlgorithmInfo` | 5.2.0 | `IsSupported` |
+| Unverify PIN | `Features.Unverify` | 5.6.0 | `EnsureSupports` |
+
+Challenge checks the advertised flag and length. Changing PIN attempts
 uses the applet version floor of 1.0.7 on the major-1 path and 4.3.1 otherwise. NEO RSA import labels the
 modulus-bearing CRT template as format 03. NEO deletion is unsupported rather than overwriting the key;
 old-family device qualification remains separate. On-card RSA generation is refused before writing attributes on

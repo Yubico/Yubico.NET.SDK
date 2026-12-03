@@ -270,6 +270,7 @@ public interface ISecurityDomainSession : IApplicationSession
     /// <exception cref="ArgumentNullException">The collection or a serial is null.</exception>
     /// <exception cref="ArgumentException">The collection or a serial is empty.</exception>
     /// <exception cref="FormatException">A serial has odd length or contains a non-hexadecimal character.</exception>
+    /// <exception cref="NotSupportedException">This version of the YubiKey does not support allowlists.</exception>
     Task StoreAllowListAsync(
         KeyReference keyReference,
         IReadOnlyCollection<string> serials,
@@ -286,6 +287,7 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     To stop trusting the CA, delete its key. Requires host-authenticated administrative authority.
     ///     The same draft/profile and SCP11c counter qualifications as StoreAllowListAsync apply.
     /// </remarks>
+    /// <exception cref="NotSupportedException">This version of the YubiKey does not support allowlists.</exception>
     Task ClearAllowListAsync(
         KeyReference keyReference,
         CancellationToken cancellationToken = default);

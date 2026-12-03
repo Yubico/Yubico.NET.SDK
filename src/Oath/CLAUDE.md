@@ -119,8 +119,10 @@ input buffer and the returned key live in the XML documentation for the member.
 | Secure-channel session | OATH gate: effective version 5.6.3+ for any non-null SCP parameters; Core also gates SCP11 at 5.7.2+ |
 
 Touch and SHA-512 requirements come from the YKOATH protocol. Gates use the detected applet version unless
-`FirmwareVersionOverride` supplies the effective version. The OATH gate applies to all SCP parameters despite
-the `FeatureScp03` name; Core's SCP03 gate is 5.3.0 and its SCP11 gate is 5.7.2. The OATH 5.6.3 gate is current
+`FirmwareVersionOverride` supplies the effective version. The two SDK gates are public as
+`OathSession.Features.RenameCredential` and `OathSession.Features.Scp03`; inside the session refer to them as
+`Features.*`. The OATH gate applies to all SCP parameters despite
+the `Features.Scp03` name; Core's SCP03 gate is 5.3.0 and its SCP11 gate is 5.7.2. The OATH 5.6.3 gate is current
 SDK policy, not a verified earliest hardware version. Do not infer a general session-open firmware floor or
 an SDK `NotSupportedException` for touch/SHA-512 credential options from these gates.
 

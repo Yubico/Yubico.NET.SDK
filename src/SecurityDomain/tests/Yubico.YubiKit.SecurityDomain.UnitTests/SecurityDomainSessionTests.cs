@@ -726,6 +726,33 @@ public class SecurityDomainSessionTests
             connection.TransmittedCommands[1]);
     }
 
+    [Theory]
+    [InlineData(5, 7, 0, false)]
+    [InlineData(5, 7, 2, true)]
+    public async Task AllowListOperations_OnKnownFirmware_RequireAllowListGate(int major, int minor, int patch, bool supported)
+    {
+        var connection = new RecordingSmartCardConnection(OkResponse(), OkResponse(), OkResponse());
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await SecurityDomainSession.CreateAsync(
+            connection,
+            new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(major, minor, patch) },
+            cancellationToken: token);
+        var keyReference = new KeyReference(0x11, 0x01);
+
+        if (supported)
+        {
+            await session.StoreAllowListAsync(keyReference, ["01"], token);
+            await session.ClearAllowListAsync(keyReference, token);
+            Assert.Equal(3, connection.TransmittedCommands.Count);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<NotSupportedException>(() => session.StoreAllowListAsync(keyReference, ["01"], token));
+            await Assert.ThrowsAsync<NotSupportedException>(() => session.ClearAllowListAsync(keyReference, token));
+            Assert.Single(connection.TransmittedCommands);
+        }
+    }
+
     [Fact]
     public async Task StoreAllowListAsync_TransmitsStoreDataWithSerialList()
     {

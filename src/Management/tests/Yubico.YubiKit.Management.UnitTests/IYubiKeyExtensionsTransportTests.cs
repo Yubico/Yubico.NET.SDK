@@ -236,7 +236,7 @@ public class IYubiKeyExtensionsTransportTests
             .Returns(ConnectionType.SmartCard, connection);
         await using var session = await device.CreateManagementSessionAsync(cancellationToken: Ct);
 
-        Assert.True(session.IsSupported(new Feature("configuration", 5, 0, 0)));
+        Assert.True(session.IsSupported(ManagementSession.Features.SetConfig));
         Assert.Equal(new FirmwareVersion(4, 1, 0), (await session.GetDeviceInfoAsync(Ct)).FirmwareVersion);
         Assert.Equal(2, connection.Reads);
     }

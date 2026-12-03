@@ -35,16 +35,32 @@ namespace Yubico.YubiKit.SecurityDomain;
 /// </summary>
 public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainSession
 {
-    /// <summary>Security Domain application descriptor, with minimum firmware 5.3.0.</summary>
-    public static readonly Feature FeatureSecurityDomain = new("Security Domain", 5, 3, 0);
-    /// <summary>SCP03 descriptor, with minimum firmware 5.3.0.</summary>
-    public static readonly Feature FeatureScp03 = new("SCP03", 5, 3, 0);
-    /// <summary>SCP11 descriptor, with minimum firmware 5.7.2.</summary>
-    public static readonly Feature FeatureScp11 = new("SCP11", 5, 7, 2);
-    /// <summary>Key-attestation descriptor at firmware 5.7.0; this session exposes no attestation operation.</summary>
-    public static readonly Feature FeatureKeyAttestation = new("Key Attestation", 5, 7, 0);
-    /// <summary>Allowlist descriptor at firmware 5.7.0; not an independent check of protocol or device applicability.</summary>
-    public static readonly Feature FeatureAllowList = new("Allow List", 5, 7, 0);
+    /// <summary>Firmware feature gates for <see cref="SecurityDomainSession"/> operations.</summary>
+    /// <remarks>
+    ///     Pass a gate to <see cref="ApplicationSession.IsSupported(Feature)"/> to check known firmware
+    ///     compatibility. A positive result does not guarantee the operation succeeds; operations enforce
+    ///     their own prerequisites.
+    /// </remarks>
+    public static class Features
+    {
+        /// <summary>Describes the Security Domain application, with minimum firmware 5.3.0.</summary>
+        public static Feature SecurityDomain { get; } = new("Security Domain", 5, 3, 0);
+
+        /// <summary>Describes SCP03, with minimum firmware 5.3.0.</summary>
+        public static Feature Scp03 { get; } = ScpFeatures.Scp03;
+
+        /// <summary>Describes SCP11, with minimum firmware 5.7.2.</summary>
+        public static Feature Scp11 { get; } = ScpFeatures.Scp11;
+
+        /// <summary>Describes key attestation, with minimum firmware 5.7.2; this session exposes no attestation operation.</summary>
+        public static Feature KeyAttestation { get; } = new("Key Attestation", 5, 7, 2);
+
+        /// <summary>
+        ///     Describes allowlists for X.509-based SCP11 keys, with minimum firmware 5.7.2. It does not check
+        ///     protocol or device applicability on its own.
+        /// </summary>
+        public static Feature AllowList { get; } = new("Allow List", 5, 7, 2);
+    }
 
     private const byte ClaGlobalPlatform = 0x80;
     private const byte InsGetData = 0xCA;
@@ -579,7 +595,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
                 nameof(keyReference));
 
         if (!_admitUnverifiedFirmware)
-            EnsureSupports(FeatureScp11);
+            EnsureSupports(Features.Scp11);
 
         if (replace.IsNew)
             _logger.LogDebug("Generating EC key for {KeyRef}", keyReference);
@@ -736,6 +752,8 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
             throw new ArgumentException(
                 "An allowlist must contain at least one serial. Use ClearAllowListAsync to remove an allowlist.",
                 nameof(serials));
+        if (!_admitUnverifiedFirmware)
+            EnsureSupports(Features.AllowList);
 
         _logger.LogDebug("Storing allow list (KeyReference: {KeyReference})", keyReference);
 
@@ -775,6 +793,8 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     public async Task ClearAllowListAsync(KeyReference keyReference, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
+        if (!_admitUnverifiedFirmware)
+            EnsureSupports(Features.AllowList);
 
         _logger.LogDebug("Clearing allow list (KeyReference: {KeyReference})", keyReference);
 

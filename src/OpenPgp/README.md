@@ -16,14 +16,16 @@ dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json
 dotnet add package Yubico.YubiKit.OpenPgp --prerelease
 ```
 
-Core is installed transitively. The current SDK checks these version thresholds for the indicated paths:
+Core is installed transitively. The current SDK checks these version thresholds for the indicated paths. To
+check a path before calling it, pass its gate to `session.IsSupported`, for example
+`session.IsSupported(OpenPgpSession.Features.Ec)`:
 
-| SDK check | Version |
-|---|---|
-| EC generation/import, ordinary per-slot certificates, attestation, algorithm-list query | 5.2.0 |
-| Cached or ATT UIF policy (`SetUifAsync`) | 5.2.1 |
-| Corrected SELECT DATA framing; earlier supported versions use a length-prefix workaround | 5.4.4 |
-| User PIN unverification | 5.6.0 |
+| SDK check | Gate in `OpenPgpSession.Features` | Version |
+|---|---|---|
+| EC generation/import, ordinary per-slot certificates, attestation and the ATT certificate, algorithm-list query | `Ec`, `Certificates`, `Attestation`, `AlgorithmInfo` | 5.2.0 |
+| Cached or ATT UIF policy (`SetUifAsync`) | `CachedAndAttestationUif` | 5.2.1 |
+| Corrected SELECT DATA framing; earlier supported versions use a length-prefix workaround | None; the session applies it | 5.4.4 |
+| User PIN unverification | `Unverify` | 5.6.0 |
 
 Match these checks with the card's advertised capabilities, supported algorithms, slot and policy support.
 They describe this SDK's checks rather than a blanket availability guarantee. Retry and challenge commands

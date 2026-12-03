@@ -306,10 +306,11 @@ does not reset Security Domain keys, so reinitialization uses the original param
 
 ## Example
 
-The interactive OathTool sample lives at src/Oath/examples/OathTool/. It is for demonstration only, not for production.
+The [OathTool](examples/OathTool/README.md) command-line sample runs one command per invocation. It is for
+demonstration only, not for production.
 
 ```bash
-dotnet run --project src/Oath/examples/OathTool/OathTool.csproj
+dotnet run --project src/Oath/examples/OathTool/OathTool.csproj -- info
 ```
 
 ## Related

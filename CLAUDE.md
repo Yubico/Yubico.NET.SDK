@@ -24,6 +24,8 @@ Guidance for AI agents working in this repository. Yubico.NET.SDK (YubiKit) is a
 | `YubiHsm/` | YubiHSM 2 integration |
 | `PublicApi/` | Test-only cross-module public API conventions; no shipping assembly |
 | `Cli.Shared/` | Shared CLI infra for example tools |
+| `Cli.Commands/` | Spectre.Console.Cli commands for `yk`, plus per-application helpers shared with the example tools |
+| `Cli/YkTool/` | `yk`, the unified example CLI built from `Cli.Commands` |
 | `Tests.Shared/` | Multi-transport test harness |
 
 **Platform interop** lives in `src/Core/src/Native/{Windows,MacOS,Linux,Desktop}/` with the P/Invoke declarations; the managed transport implementations that call them are in `src/Core/src/Transports/`. `UnmanagedDynamicLibrary` + `SafeLibraryHandle` manage native loading; `SdkPlatformInfo` detects runtime platform.

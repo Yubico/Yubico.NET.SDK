@@ -9,10 +9,17 @@ The tool retains its FIDO CLI identity: the application is FIDO and its PIN is a
 `Yubico.YubiKit.Ctap2` provides CTAP2 operations over the shared CTAPHID USB transport or the
 FIDO SmartCard application. WebAuthn is the higher-level ceremony API, not the HID transport.
 
-**Demo only.** FidoTool demonstrates CTAP exchanges; it does not register accounts or verify sign-ins.
-Its credential demo uses a generated account handle and a synthetic client-data hash, and its assertion
-demo displays the first result rather than running account selection. A relying party needs its own
-challenge, exact client data, account binding, and independent verification of the returned data.
+## About this example
+
+FidoTool is an example application, not a reference implementation. It illustrates one way to work with
+a YubiKey through the SDK's FIDO2 features. To keep the code short, it takes the shortest route to each
+feature: it trusts what the YubiKey returns and leaves out the validation, output sanitizing and other
+hardening a production application may need. Review and harden any code you take from it.
+
+FidoTool demonstrates CTAP exchanges; it does not register accounts or verify sign-ins. Its credential
+demo uses a generated account handle and a synthetic client-data hash, and its assertion demo displays
+the first result rather than running account selection. A relying party needs its own challenge, exact
+client data, account binding, and independent verification of the returned data.
 
 ## Quick Start
 

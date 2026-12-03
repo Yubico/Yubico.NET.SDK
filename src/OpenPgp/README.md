@@ -540,10 +540,10 @@ static async Task<ApplicationRelatedData> ResetAndInspectAsync(
 
 ## Example tool and further reading
 
-Run the interactive sample from the repository root:
+Run the command-line sample from the repository root, one command per invocation:
 
 ```bash
-dotnet run --project src/OpenPgp/examples/OpenPgpTool/OpenPgpTool.csproj
+dotnet run --project src/OpenPgp/examples/OpenPgpTool/OpenPgpTool.csproj -- info
 ```
 
 **Demo only.** OpenPgpTool prioritizes readability, not production credential management. Attestation prompts for

@@ -384,7 +384,7 @@ Use the SDK recipes above for production-sensitive provisioning:
   terminal history, logs and captured output, and do not treat the sample as a hardened secret-input tool.
 
 ```bash
-dotnet run --project src/YubiOtp/examples/OtpTool/OtpTool.csproj
+dotnet run --project src/YubiOtp/examples/OtpTool/OtpTool.csproj -- info
 ```
 
 ## Related

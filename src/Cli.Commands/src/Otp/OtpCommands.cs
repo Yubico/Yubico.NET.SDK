@@ -50,7 +50,7 @@ public sealed class OtpChalRespSettings : OtpSlotSettings
 
     [CommandOption("--generate")]
     [Description("Generate a random HMAC key.")]
-    public bool Generate { get; init; }
+    public bool GenerateKey { get; init; }
 
     [CommandOption("--require-touch")]
     [Description("Require physical touch for challenge-response.")]
@@ -58,7 +58,7 @@ public sealed class OtpChalRespSettings : OtpSlotSettings
 
     [CommandOption("--totp")]
     [Description("TOTP mode (implies touch + short challenge).")]
-    public bool Totp { get; init; }
+    public bool UseTotp { get; init; }
 }
 
 public sealed class OtpHotpSettings : OtpSlotSettings
@@ -69,7 +69,7 @@ public sealed class OtpHotpSettings : OtpSlotSettings
 
     [CommandOption("--generate")]
     [Description("Generate a random HMAC key.")]
-    public bool Generate { get; init; }
+    public bool GenerateKey { get; init; }
 
     [CommandOption("--digits <DIGITS>")]
     [Description("OTP digit count: 6 or 8 (default: 6).")]
@@ -88,7 +88,7 @@ public sealed class OtpStaticSettings : OtpSlotSettings
 
     [CommandOption("--generate")]
     [Description("Generate a random static password.")]
-    public bool Generate { get; init; }
+    public bool GeneratePassword { get; init; }
 
     [CommandOption("--length <N>")]
     [Description("Length of generated password (1-38).")]
@@ -113,7 +113,7 @@ public sealed class OtpYubiOtpSettings : OtpSlotSettings
 
     [CommandOption("--serial-public-id")]
     [Description("Use device serial number as public ID prefix.")]
-    public bool SerialPublicId { get; init; }
+    public bool UseSerialPublicId { get; init; }
 
     [CommandOption("--private-id <HEX>")]
     [Description("Private ID (hex, 6 bytes).")]
@@ -158,7 +158,7 @@ public sealed class OtpSettingsSettings : OtpSlotSettings
 
     [CommandOption("--no-enter")]
     [Description("Disable carriage return after output.")]
-    public bool NoEnter { get; init; }
+    public bool SkipEnter { get; init; }
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -388,13 +388,13 @@ public sealed class OtpChalRespCommand : YkCommandBase<OtpChalRespSettings>
         CommandContext context, OtpChalRespSettings settings, YkDeviceContext deviceContext)
     {
         var slot = OtpHelpers.ParseSlot(settings.Slot);
-        byte[] hmacKey = settings.Generate ? RandomNumberGenerator.GetBytes(20) : OtpHelpers.RequireHex(settings.Key, "key");
+        byte[] hmacKey = settings.GenerateKey ? RandomNumberGenerator.GetBytes(20) : OtpHelpers.RequireHex(settings.Key, "key");
         byte[] accessCode = [];
 
         try
         {
             accessCode = OtpHelpers.ParseHex(settings.AccessCode, "access-code") ?? [];
-            if (settings.Generate)
+            if (settings.GenerateKey)
             {
                 OutputHelpers.WriteHex("Generated HMAC key", hmacKey);
             }
@@ -414,12 +414,12 @@ public sealed class OtpChalRespCommand : YkCommandBase<OtpChalRespSettings>
 
             using var config = new HmacSha1SlotConfiguration(hmacKey);
 
-            if (settings.RequireTouch || settings.Totp)
+            if (settings.RequireTouch || settings.UseTotp)
             {
                 config.RequireTouch();
             }
 
-            if (settings.Totp)
+            if (settings.UseTotp)
             {
                 config.UseShortChallenge();
             }
@@ -447,13 +447,13 @@ public sealed class OtpHotpCommand : YkCommandBase<OtpHotpSettings>
         CommandContext context, OtpHotpSettings settings, YkDeviceContext deviceContext)
     {
         var slot = OtpHelpers.ParseSlot(settings.Slot);
-        byte[] hmacKey = settings.Generate ? RandomNumberGenerator.GetBytes(20) : OtpHelpers.RequireHex(settings.Key, "key");
+        byte[] hmacKey = settings.GenerateKey ? RandomNumberGenerator.GetBytes(20) : OtpHelpers.RequireHex(settings.Key, "key");
         byte[] accessCode = [];
 
         try
         {
             accessCode = OtpHelpers.ParseHex(settings.AccessCode, "access-code") ?? [];
-            if (settings.Generate)
+            if (settings.GenerateKey)
             {
                 OutputHelpers.WriteHex("Generated HMAC key", hmacKey);
             }
@@ -503,7 +503,7 @@ public sealed class OtpStaticCommand : YkCommandBase<OtpStaticSettings>
         var layout = OtpHelpers.ParseKeyboardLayout(settings.KeyboardLayout);
         string password;
 
-        if (settings.Generate)
+        if (settings.GeneratePassword)
         {
             int length = settings.Length ?? OtpHelpers.MaxStaticPasswordLength;
             password = OtpHelpers.GenerateStaticPassword(length, layout);
@@ -581,7 +581,7 @@ public sealed class OtpYubiOtpCommand : YkCommandBase<OtpYubiOtpSettings>
         try
         {
             // Public ID
-            if (!settings.SerialPublicId)
+            if (!settings.UseSerialPublicId)
             {
                 publicId = OtpHelpers.ParseHex(settings.PublicId, "public-id");
                 if (publicId is null)
@@ -637,7 +637,7 @@ public sealed class OtpYubiOtpCommand : YkCommandBase<OtpYubiOtpSettings>
                 deviceContext.SessionOptions);
 
             // Resolve serial-based public ID
-            if (settings.SerialPublicId)
+            if (settings.UseSerialPublicId)
             {
                 int serial = await session.GetSerialNumberAsync();
                 publicId = OtpHelpers.EncodeSerialAsPublicId(serial);
@@ -791,7 +791,7 @@ public sealed class OtpSettingsCommand : YkCommandBase<OtpSettingsSettings>
                 config.PacingChar20();
             }
 
-            if (settings.NoEnter)
+            if (settings.SkipEnter)
             {
                 config.AppendCr(false);
             }

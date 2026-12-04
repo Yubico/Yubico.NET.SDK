@@ -41,7 +41,7 @@ public sealed partial class WebAuthnClient
 
         public PinUvAuthTokenSession? Token { get; private set; }
 
-        public bool PinAvailable => _pin is not null || client._options.CredentialPrompt is not null;
+        public bool IsPinAvailable => _pin is not null || client._options.CredentialPrompt is not null;
 
         /// <summary>Acquires the token the decision calls for (none when the decision needs no token).</summary>
         public async Task AcquireAsync(UvDecision decision, CancellationToken cancellationToken)
@@ -124,7 +124,7 @@ public sealed partial class WebAuthnClient
     {
         while (true)
         {
-            var decision = UvDecisionLogic.Decide(info, preference, auth.PinAvailable, permissions);
+            var decision = UvDecisionLogic.Decide(info, preference, auth.IsPinAvailable, permissions);
             await AcquireCeremonyTokenAsync(auth, decision, cancellationToken).ConfigureAwait(false);
 
             try

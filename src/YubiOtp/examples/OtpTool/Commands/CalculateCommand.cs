@@ -38,11 +38,11 @@ public static class CalculateCommand
                 throw new ArgumentException("CHALLENGE must be at most 64 bytes.");
             }
 
-            await using var session = await DeviceHelper.CreateSessionAsync(ct, calculate: true);
+            await using var session = await DeviceHelper.CreateSessionAsync(ct, isCalculation: true);
 
             var response = await session.CalculateHmacSha1Async(slot, challenge, ct);
 
-            if (options.Json)
+            if (options.UseJson)
             {
                 OutputHelper.WriteJson(new
                 {

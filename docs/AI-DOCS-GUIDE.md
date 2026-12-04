@@ -1,15 +1,14 @@
 # AI Documentation Guide
 
-This document standardizes how to write AI helper files for this repository. It ensures consistent structure across skills, agents, and context files so they work effectively with Claude Code, GitHub Copilot, and other AI-powered development tools.
+This document standardizes how to write AI helper files for this repository. It ensures consistent structure across skills and context files so they work effectively with Claude Code, GitHub Copilot, and other AI-powered development tools.
 
 ## Overview
 
 | File Type | Location | Purpose |
 |-----------|----------|---------|
 | Skills | `.claude/skills/<name>/SKILL.md` | Reusable workflows invoked via `/skillname` |
-| Agents | `.github/agents/<name>.agent.md` | Specialized personas for complex tasks |
 | Root CLAUDE.md | `./CLAUDE.md` | Primary codebase context for all tools |
-| Submodule CLAUDE.md | `<module>/CLAUDE.md` | Module-specific context |
+| Submodule CLAUDE.md | `src/<Module>/CLAUDE.md` | Module-specific context |
 | Copilot Instructions | `.github/copilot-instructions.md` | GitHub Copilot entry point |
 
 ## Dependency Direction
@@ -21,17 +20,17 @@ docs/*                  ← Canonical documentation (humans + AI)
     ↓
 CLAUDE.md (root)        ← Primary AI context, references docs/*
     ↓
-<module>/CLAUDE.md      ← Module-specific AI context, references root
+src/<Module>/CLAUDE.md  ← Module-specific AI context, references root
     ↓
-.github/copilot-instructions.md    ← Entry point for Copilot
-.agent/rules/                      ← Entry point for Cursor
+.github/copilot-instructions.md     ← Entry point for Copilot
+.agent/rules/default-instruction.md ← Entry point for Antigravity
 ```
 
 **Rules:**
 - `CLAUDE.md` MAY reference `docs/*` for canonical information
 - `CLAUDE.md` MUST NOT reference tool-specific files (copilot-instructions, .junie, etc.)
 - Tool-specific files SHOULD reference `CLAUDE.md` as source of truth
-- Skills and agents MAY reference any documentation
+- Skills MAY reference any documentation
 
 ## File Types
 
@@ -43,7 +42,7 @@ Skills are reusable workflows that Claude Code invokes with `/skillname`. They p
 - Task is performed repeatedly (>3 times)
 - Task has a defined process with clear steps
 - Task benefits from consistency across invocations
-- Task is invoked explicitly by the user (e.g., `/commit`, `/debug`)
+- Task is invoked explicitly by the user (e.g., `/git-commit`, `/workflow-stack`)
 
 **Directory structure:**
 ```
@@ -52,27 +51,26 @@ Skills are reusable workflows that Claude Code invokes with `/skillname`. They p
 │   └── SKILL.md              # Skill definition (required)
 ├── workflow-tdd/
 │   └── SKILL.md
-├── tool-build/
+├── tool-jira-search/
 │   ├── SKILL.md
-│   └── helper.ts             # Supporting script (optional)
+│   └── tool-jira-issue-search.ts   # Supporting script (optional)
 ```
 
 **Category prefixes:**
 
 | Category | Purpose | Example |
 |----------|---------|---------|
-| `workflow-` | Multi-step development processes | `workflow-tdd`, `workflow-debug` |
-| `tool-` | Wrapper around specific tools | `tool-build`, `tool-import-skill` |
-| `docs-` | Documentation creation | `docs-module`, `docs-write-skill` |
-| `agent-` | Agent orchestration patterns | `agent-dispatch`, `agent-ralph-loop` |
-| `domain-` | Domain-specific knowledge | `domain-yubikit-compare` |
-| `jira-` | Jira operations | `jira-create`, `jira-search` |
+| `workflow-` | Multi-step development processes | `workflow-tdd`, `workflow-stack` |
+| `tool-` | Wrapper around specific tools | `tool-jira-create`, `tool-jira-search` |
+| `docs-` | Documentation creation | `docs-write-docs`, `docs-write-change-notes` |
+| `domain-` | Domain-specific knowledge | `domain-build`, `domain-pinvoke-porting` |
+| `git-` | Git operations | `git-commit` |
 | `review-` | Code review workflows | `review-request`, `review-receive` |
 
 **Template:**
 ```markdown
 ---
-name: verb-object-form
+name: category-topic
 description: Use when [trigger condition] - [what it does]
 ---
 
@@ -122,83 +120,13 @@ How to confirm the skill completed successfully:
 ```
 
 **Key requirements:**
-- YAML frontmatter with `name` (verb-object form) and `description` (starts with "Use when")
+- YAML frontmatter with `name` (the skill directory name) and `description` (starts with "Use when")
 - `## Overview` section with **Core principle**
 - `## Use when` section (lowercase "when" - Claude uses this to decide when to invoke)
-- `## Verification` section with checklist or success criteria
-- Keep descriptions concise; use tables, bullets, code blocks for scannability
+- `## Verification` section with a checklist or success criteria when the skill has an outcome an agent can check (most do)
+- Wording and layout follow [Agent guidance](WRITING-STYLE.md#agent-guidance)
 
-### 2. Agents (`.github/agents/<name>.agent.md`)
-
-Agents are specialized personas for complex, multi-faceted tasks. They have broader context and authority than skills.
-
-**When to create an agent:**
-- Task requires deep domain expertise
-- Task spans multiple tools and files
-- Task requires judgment calls and adaptation
-- Task would benefit from a "specialist" persona
-
-**Template:**
-```markdown
----
-name: agent-name
-description: What this agent specializes in (1-2 sentences)
-tools: ["read", "edit", "search", "terminal"]  # Optional: restrict tools
-model: inherit  # Optional: specify model preference
----
-
-# Agent Name
-
-Brief description of the agent's role.
-
-## Purpose
-
-What this agent specializes in (2-3 sentences).
-
-## Use When
-
-**Invoke this agent when:**
-- Trigger condition 1
-- Trigger condition 2
-
-**DO NOT invoke when:**
-- Exception 1
-- Exception 2
-
-## Capabilities
-
-- What the agent can do
-- What domain knowledge it has
-- What patterns it follows
-
-## Process
-
-1. **Phase Name**
-   What the agent does in this phase.
-
-2. **Phase Name**
-   What the agent does in this phase.
-
-## Output Format
-
-What the agent produces:
-- Reports, code, commits, etc.
-- Expected format/structure
-
-## Related Resources (optional)
-
-- Links to relevant documentation
-- Links to related skills or agents
-```
-
-**Key requirements:**
-- YAML frontmatter with `name` and `description` (required)
-- "Use When" section with clear trigger conditions
-- "Capabilities" section describing expertise
-- "Process" section with high-level phases (not granular steps)
-- Focus on judgment and expertise, not rote procedures
-
-### 3. Root CLAUDE.md (`./CLAUDE.md`)
+### 2. Root CLAUDE.md (`./CLAUDE.md`)
 
 The primary context file for all AI tools. This is the single source of truth for codebase conventions.
 
@@ -247,7 +175,7 @@ The primary context file for all AI tools. This is the single source of truth fo
 - "DO" and "DON'T" examples side by side
 - Module reference note if submodules exist
 
-### 4. Submodule CLAUDE.md (`<module>/CLAUDE.md`)
+### 3. Submodule CLAUDE.md (`src/<Module>/CLAUDE.md`)
 
 Module-specific context that extends the root CLAUDE.md.
 
@@ -257,11 +185,7 @@ Module-specific context that extends the root CLAUDE.md.
 # CLAUDE.md - Module Name
 
 This file provides module-specific guidance for working in **Module.Name**.
-For overall repo conventions, see the repository root [CLAUDE.md](../CLAUDE.md).
-
-## Documentation Maintenance
-
-[Note about keeping docs updated with changes]
+For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
 ## Module Context
 
@@ -299,7 +223,7 @@ For overall repo conventions, see the repository root [CLAUDE.md](../CLAUDE.md).
 - Include test infrastructure details
 - Document "gotchas" that aren't obvious
 
-### 5. Tool Entry Points
+### 4. Tool Entry Points
 
 These files serve as entry points for specific AI tools and should primarily reference CLAUDE.md.
 
@@ -324,9 +248,9 @@ These files serve as entry points for specific AI tools and should primarily ref
 
 [Only the most critical rules that need emphasis]
 
-## Skills and Agents
+## Skills
 
-[List available skills and agents]
+[List available skills]
 ```
 
 ## Naming Conventions
@@ -334,93 +258,29 @@ These files serve as entry points for specific AI tools and should primarily ref
 | Type | Convention | Example |
 |------|------------|---------|
 | Skill directory | `{category}-{topic}` in kebab-case | `.claude/skills/workflow-tdd/` |
-| Skill frontmatter name | verb-object form | `tdd`, `write-skill`, `dispatch-agents` |
+| Skill frontmatter name | Same as the skill directory | `workflow-tdd` |
 | Skill file | `SKILL.md` | `.claude/skills/workflow-tdd/SKILL.md` |
-| Agent file | `kebab-case.agent.md` | `.github/agents/code-reviewer.agent.md` |
 | Context file | `CLAUDE.md` | Always `CLAUDE.md` |
 
 ## Writing Guidelines
 
-### 1. Be Concise
-
-AI tools have context limits. Every word should earn its place.
-
-```markdown
-# ❌ Verbose
-When you are working on this module, you should always remember to
-check the root CLAUDE.md file for general guidelines that apply to
-all modules in the repository.
-
-# ✅ Concise
-See root [CLAUDE.md](../CLAUDE.md) for repo-wide conventions.
-```
-
-### 2. Use Concrete Examples
-
-Abstract rules are forgettable. Examples stick.
-
-```markdown
-# ❌ Abstract
-Always use pattern matching for null checks.
-
-# ✅ Concrete
-// ✅ Use pattern matching
-if (obj is null) { }
-
-// ❌ Avoid equality operator
-if (obj == null) { }
-```
-
-### 3. Structure for Scanning
-
-AI tools scan documents. Use headers, tables, and bullet points.
-
-```markdown
-# ❌ Paragraph
-The build command is dotnet toolchain.cs build and you can also run
-tests with dotnet toolchain.cs test. For coverage you use dotnet toolchain.cs
-coverage and to create packages use dotnet toolchain.cs pack.
-
-# ✅ Structured
-| Command | Purpose |
-|---------|---------|
-| `dotnet toolchain.cs build` | Build solution |
-| `dotnet toolchain.cs test` | Run tests |
-| `dotnet toolchain.cs coverage` | Coverage report |
-| `dotnet toolchain.cs pack` | Create packages |
-```
-
-### 4. Front-Load Critical Information
-
-Put the most important information first. Claude highlights "Use when" and "When to Use" sections.
-
-### 5. Cross-Reference, Don't Duplicate
-
-Reference other documents instead of copying content.
-
-```markdown
-# ❌ Duplicating
-Memory management rules: [copies 50 lines from root CLAUDE.md]
-
-# ✅ Referencing
-See [Memory Management](../CLAUDE.md#memory-management-hierarchy) in root CLAUDE.md.
-```
+This guide covers file formats only. The wording, voice and layout of skills and `CLAUDE.md` files follow
+[Agent guidance](WRITING-STYLE.md#agent-guidance) in the writing style guide, and the `docs-write-docs` skill
+gives the steps.
 
 ## Verification Checklist
 
 When creating or updating AI documentation:
 
-- [ ] **Skills** have YAML frontmatter with `name` (verb-object) and `description` (starts with "Use when")
+- [ ] **Skills** have YAML frontmatter with `name` (the skill directory name) and `description` (starts with "Use when")
 - [ ] **Skills** have `## Overview` with **Core principle**
 - [ ] **Skills** have `## Use when` section (lowercase)
-- [ ] **Skills** have `## Verification` section
-- [ ] **Agents** have YAML frontmatter with `name` and `description`
-- [ ] **Agents** have "Use When" and "Capabilities" sections
+- [ ] **Skills** with a checkable outcome have a `## Verification` section
 - [ ] **Submodule CLAUDE.md** links to root CLAUDE.md at top
 - [ ] **No circular references** between documentation files
 - [ ] **Dependency direction** is correct (docs → CLAUDE.md → tool files)
 - [ ] **Code examples** are correct and follow codebase conventions
-- [ ] **No duplicate content** - reference instead of copy
+- [ ] **No duplicate content** - link the canonical section instead of copying it ([Agent guidance](WRITING-STYLE.md#agent-guidance))
 
 ## Examples
 
@@ -428,7 +288,7 @@ When creating or updating AI documentation:
 
 ```markdown
 ---
-name: tdd
+name: workflow-tdd
 description: Use when implementing features or fixes - write failing test first, then minimal code to pass
 ---
 
@@ -488,6 +348,7 @@ After green only: remove duplication, improve names.
 
 This file provides Claude-specific guidance for the Security Domain module.
 **Read the module README first** for general documentation.
+For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
 ## Module Context
 
@@ -516,4 +377,4 @@ This guide should be updated when:
 - New required sections are identified
 - Best practices evolve
 
-Last updated: 2026-01-17
+Last updated: 2026-12-01

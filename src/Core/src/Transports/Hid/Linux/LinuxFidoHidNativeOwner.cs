@@ -25,7 +25,7 @@ internal sealed class LinuxFidoHidNativeOwner
     /// <summary>Maximum queued owned reports; overflow terminates input rather than silently dropping frames.</summary>
     internal const int ReportCapacity = 160;
     private static long _nextGeneration;
-    [ThreadStatic] private static bool _inReadCallback;
+    [ThreadStatic] private static bool _isInReadCallback;
     private readonly long _generation = Interlocked.Increment(ref _nextGeneration);
     private readonly ILinuxHidReportApi _api;
     private readonly ILinuxHidReadReactor _reactor;
@@ -47,9 +47,9 @@ internal sealed class LinuxFidoHidNativeOwner
     private ILinuxHidReadRegistration? _registration;
     private TaskCompletionSource<byte[]>? _reader;
     private CancellationTokenRegistration _readerCancellation;
-    private bool _typedReader;
-    private bool _active;
-    private bool _stopping;
+    private bool _isTypedReader;
+    private bool _isActive;
+    private bool _isStopping;
     private Exception? _terminal;
     private Exception? _removalError;
 
@@ -123,7 +123,7 @@ internal sealed class LinuxFidoHidNativeOwner
             }
             catch (Exception ex)
             {
-                _stopping = true;
+                _isStopping = true;
                 _work = null;
                 _workCompletion = null;
                 FinishRelease(null);
@@ -152,7 +152,7 @@ internal sealed class LinuxFidoHidNativeOwner
             lock (_sync)
             {
                 _registration = _reactor.Register(_handle, _generation, OnReady, Terminal);
-                if (_stopping || _terminal is not null) RequestRemovalLocked();
+                if (_isStopping || _terminal is not null) RequestRemovalLocked();
             }
             // This is the existing native worker, never the caller or reactor. Store
             // the token first: activation failure is not quiescence/release evidence.
@@ -192,7 +192,7 @@ internal sealed class LinuxFidoHidNativeOwner
                 Action? work;
                 lock (_sync) { work = _work; _work = null; }
                 work?.Invoke();
-                lock (_sync) { if (!_stopping || _work is not null) continue; }
+                lock (_sync) { if (!_isStopping || _work is not null) continue; }
                 Close();
                 return;
             }
@@ -217,13 +217,13 @@ internal sealed class LinuxFidoHidNativeOwner
     {
         lock (_sync)
         {
-            _stopping = true;
+            _isStopping = true;
             _workerFailure ??= failure;
             TerminalLocked(failure); // Completes the actual public reader and requests removal.
             _work = null;
             if (_outputCopy is not null) CryptographicOperations.ZeroMemory(_outputCopy);
             _outputCopy = null;
-            _active = false;
+            _isActive = false;
             _ = (_workCompletion?.TrySetException(failure));
             _workCompletion = null;
         }
@@ -250,7 +250,7 @@ internal sealed class LinuxFidoHidNativeOwner
             // Escapes to the native worker; never borrow caller storage after publication.
             byte[] copy;
             try { copy = report.ToArray(); }
-            catch { _active = false; throw; }
+            catch { _isActive = false; throw; }
             try
             {
                 _workCompletion = completion;
@@ -264,7 +264,7 @@ internal sealed class LinuxFidoHidNativeOwner
                 _work = null;
                 _workCompletion = null;
                 _outputCopy = null;
-                _active = false;
+                _isActive = false;
                 throw;
             }
             return completion.Task;
@@ -274,24 +274,24 @@ internal sealed class LinuxFidoHidNativeOwner
     private void Send(byte[] copy, CancellationToken token, TaskCompletionSource completion)
     {
         Exception? error = null;
-        bool cancelled = token.IsCancellationRequested;
-        try { if (!cancelled) _api.Write(Handle, copy); }
+        bool wasCancelled = token.IsCancellationRequested;
+        try { if (!wasCancelled) _api.Write(Handle, copy); }
         catch (Exception ex) { error = ex; }
         finally { CryptographicOperations.ZeroMemory(copy); }
         lock (_sync)
         {
             _outputCopy = null;
             _workCompletion = null;
-            _active = false;
+            _isActive = false;
             // The public task itself is terminal before shutdown may pass the worker.
-            if (cancelled) _ = completion.TrySetCanceled(token);
+            if (wasCancelled) _ = completion.TrySetCanceled(token);
             else if (error is not null) _ = completion.TrySetException(error);
             else _ = completion.TrySetResult();
         }
     }
 
     /// <summary>Admits one reader for the next exact-length owned report, consuming queued input when available.</summary>
-    /// <param name="typed">Whether delivery must contain exactly 64 bytes; a mismatch clears the report and terminalizes input.</param>
+    /// <param name="isTyped">Whether delivery must contain exactly 64 bytes; a mismatch clears the report and terminalizes input.</param>
     /// <param name="token">Checked at entry; cancellation of a pending reader detaches only that reader, not native input.</param>
     /// <returns>The reader's actual completion task, transferring a whole independent, unpooled report array.</returns>
     /// <remarks>
@@ -301,7 +301,7 @@ internal sealed class LinuxFidoHidNativeOwner
     /// array, including during shutdown. The caller clears sensitive contents directly with
     /// <c>CryptographicOperations.ZeroMemory(report)</c> after use. Continuations run asynchronously.
     /// </remarks>
-    internal Task<byte[]> ReceiveAsync(bool typed, CancellationToken token)
+    internal Task<byte[]> ReceiveAsync(bool isTyped, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         lock (_sync)
@@ -309,7 +309,7 @@ internal sealed class LinuxFidoHidNativeOwner
             Admit();
             var reader = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
             _reader = reader;
-            _typedReader = typed;
+            _isTypedReader = isTyped;
             if (_reports.TryDequeue(out var report)) CompleteReadLocked(report);
             else
             {
@@ -328,7 +328,7 @@ internal sealed class LinuxFidoHidNativeOwner
         {
             if (!ReferenceEquals(_reader, reader)) return;
             _reader = null;
-            _active = false;
+            _isActive = false;
             _ = _readerCancellation.Unregister();
             _ = reader.TrySetCanceled(token);
         }
@@ -336,7 +336,7 @@ internal sealed class LinuxFidoHidNativeOwner
 
     private void CompleteReadLocked(byte[] report)
     {
-        if (_typedReader && report.Length != 64)
+        if (_isTypedReader && report.Length != 64)
         {
             CryptographicOperations.ZeroMemory(report);
             TerminalLocked(new IOException("FIDO input must contain exactly 64 bytes."));
@@ -344,7 +344,7 @@ internal sealed class LinuxFidoHidNativeOwner
         }
         var reader = _reader ?? throw new InvalidOperationException("Missing admitted reader.");
         _reader = null;
-        _active = false;
+        _isActive = false;
         _ = _readerCancellation.Unregister(); // Nonblocking, unlike registration.Dispose under this lock.
         _ = reader.TrySetResult(report);
     }
@@ -352,13 +352,13 @@ internal sealed class LinuxFidoHidNativeOwner
     private void Admit()
     {
         ThrowIfUnavailable();
-        if (_active) throw new InvalidOperationException("Another raw Linux HID operation is active.");
-        _active = true;
+        if (_isActive) throw new InvalidOperationException("Another raw Linux HID operation is active.");
+        _isActive = true;
     }
 
     private void ThrowIfUnavailable()
     {
-        ObjectDisposedException.ThrowIf(_stopping, this);
+        ObjectDisposedException.ThrowIf(_isStopping, this);
         if (_terminal is not null) throw new IOException("Linux HID input terminated.", _terminal);
     }
 
@@ -367,7 +367,7 @@ internal sealed class LinuxFidoHidNativeOwner
     private void OnReady(long generation, short events)
     {
         if (generation != _generation) return;
-        _inReadCallback = true;
+        _isInReadCallback = true;
         byte[]? rental = null;
         Span<byte> staging = InputReportSize <= 512 ? stackalloc byte[InputReportSize] : (rental = ArrayPool<byte>.Shared.Rent(InputReportSize)).AsSpan(0, InputReportSize);
         try { ReadBatch(staging); }
@@ -376,7 +376,7 @@ internal sealed class LinuxFidoHidNativeOwner
         {
             CryptographicOperations.ZeroMemory(staging);
             if (rental is not null) ArrayPool<byte>.Shared.Return(rental);
-            _inReadCallback = false;
+            _isInReadCallback = false;
         }
     }
 
@@ -385,7 +385,7 @@ internal sealed class LinuxFidoHidNativeOwner
         int interrupted = 0;
         for (int i = 0; i < 32; i++)
         {
-            lock (_sync) { if (_terminal is not null || _stopping) return; }
+            lock (_sync) { if (_terminal is not null || _isStopping) return; }
             var result = _api.TryRead(Handle, staging);
             if (result.Disposition == LinuxReadDisposition.WouldBlock) return;
             if (result.Disposition == LinuxReadDisposition.Interrupted && ++interrupted < 4) continue;
@@ -399,7 +399,7 @@ internal sealed class LinuxFidoHidNativeOwner
     {
         lock (_sync)
         {
-            if (_stopping || _terminal is not null) return;
+            if (_isStopping || _terminal is not null) return;
             if (_reader is not null) CompleteReadLocked(report.ToArray());
             else if (_reports.Count < ReportCapacity) _reports.Enqueue(report.ToArray());
             else TerminalLocked(new IOException("Linux HID input queue overflow."));
@@ -426,7 +426,7 @@ internal sealed class LinuxFidoHidNativeOwner
         if (_reader is null) return;
         var reader = _reader;
         _reader = null;
-        _active = false;
+        _isActive = false;
         _ = _readerCancellation.Unregister();
         _ = reader.TrySetException(_terminal);
     }
@@ -440,7 +440,7 @@ internal sealed class LinuxFidoHidNativeOwner
     /// </remarks>
     internal void Dispose()
     {
-        if (_inReadCallback || LinuxHidReadReactor.IsReactorThread || Environment.CurrentManagedThreadId == Volatile.Read(ref _workerId))
+        if (_isInReadCallback || LinuxHidReadReactor.IsReactorThread || Environment.CurrentManagedThreadId == Volatile.Read(ref _workerId))
             throw new InvalidOperationException("Cannot synchronously drain a Linux HID owner from its worker/read callback.");
         ShutdownAsync().GetAwaiter().GetResult();
     }
@@ -466,8 +466,8 @@ internal sealed class LinuxFidoHidNativeOwner
     {
         lock (_sync)
         {
-            if (_stopping) return _closed.Task;
-            _stopping = true;
+            if (_isStopping) return _closed.Task;
+            _isStopping = true;
             TerminalLocked(new ObjectDisposedException(nameof(LinuxFidoHidNativeOwner)));
             RequestRemovalLocked(); // Prompt even when open/write occupies the worker.
             _ = _signal.Set();

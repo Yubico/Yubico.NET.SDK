@@ -356,7 +356,7 @@ v2 location: `src/Management/src/**`
 
 - **Feature/API**: Per-field firmware-version gating on device-config writes (e.g. NFC-restricted requires ≥5.7.0)
   **v2 status**: Degraded — `SetDeviceConfigAsync` only gates on one blanket 5.0.0 feature check, no field-specific gates.
-  **User impact**: Setting `NfcRestricted` on firmware 5.0.0–5.6.x could hit an on-device protocol failure instead of the clear typed `NotSupportedException` v1 raised pre-flight.
+  **User impact**: Setting `IsNfcRestricted` on firmware 5.0.0–5.6.x could hit an on-device protocol failure instead of the clear typed `NotSupportedException` v1 raised pre-flight.
   **Severity**: Minor | **Confidence**: Medium
 
 - **Feature/API**: `ChallengeResponseTimeout` type — `byte` in v1; v2's read-side `DeviceInfo` now uses `byte?` instead of `ReadOnlyMemory<byte>`.

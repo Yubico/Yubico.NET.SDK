@@ -29,7 +29,7 @@ public sealed class UserVerificationRetryStatus
     /// Gets <c>false</c>; UV retry responses do not report a power-cycle indication.
     /// </summary>
     /// <remarks>Use <see cref="RetriesRemaining"/> for the UV retry count; this property is not evidence about recovery.</remarks>
-    public bool PowerCycleRequired => false;
+    public bool IsPowerCycleRequired => false;
 
     internal UserVerificationRetryStatus(int retriesRemaining)
     {

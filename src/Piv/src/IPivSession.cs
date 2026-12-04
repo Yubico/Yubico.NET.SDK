@@ -67,7 +67,6 @@ public interface IPivSession : IApplicationSession
     /// <summary>
     /// Get the YubiKey serial number.
     /// </summary>
-    /// <remarks>Requires YubiKey 5.0+.</remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>YubiKey serial number.</returns>
     /// <exception cref="NotSupportedException">YubiKey does not support serial number retrieval.</exception>
@@ -321,7 +320,7 @@ public interface IPivSession : IApplicationSession
     /// Generate attestation certificate for key in specified slot.
     /// </summary>
     /// <remarks>
-    /// Requires YubiKey 4.3+ and an on-device-generated key. The caller validates the signer chain
+    /// Requires an on-device-generated key. The caller validates the signer chain
     /// against its trust policy and binds the attested public key to the intended slot. Retrieval alone
     /// supplies no trust decision. The caller owns and disposes the returned certificate.
     /// </remarks>

@@ -40,7 +40,7 @@ internal class FidoHidProtocol(
     private readonly Func<int, byte[]> _responseBufferFactory = responseBufferFactory ?? (static length => new byte[length]);
     private uint? _channelId;
     private FirmwareVersion? _firmwareVersion;
-    private bool _disposed;
+    private bool _isDisposed;
 
     public bool IsChannelInitialized => _channelId.HasValue;
     public FirmwareVersion? FirmwareVersion => _firmwareVersion;
@@ -54,7 +54,7 @@ internal class FidoHidProtocol(
     /// <inheritdoc cref="IFidoHidProtocol.InitializeAsync" />
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         await _exchangeGuard.RunAsync(
                 async exchangeToken =>
@@ -94,7 +94,7 @@ internal class FidoHidProtocol(
         CancellationToken cancellationToken,
         Action? onCtapSuccess)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         ArgumentNullException.ThrowIfNull(userPresenceNotification);
 
         _logger.LogTrace("Sending CTAP HID command 0x{Command:X2} with {Length} bytes",
@@ -303,22 +303,22 @@ internal class FidoHidProtocol(
     {
         _logger.LogTrace("Receiving CTAP HID response");
 
-        var (initPacket, cancelRequested, promptFailure) = await ReceiveTerminalPacketAsync(
+        var (initPacket, isCancelRequested, promptFailure) = await ReceiveTerminalPacketAsync(
             channelId, userPresenceNotification, exchangeToken, callerToken).ConfigureAwait(false);
 
-        var terminalResponseDrained = false;
+        var wasTerminalResponseDrained = false;
         try
         {
             int responseLength = ValidateTerminalResponse(initPacket, channelId, expectedCommand);
             byte[] responseData = _responseBufferFactory(responseLength);
-            var ownershipTransferred = false;
+            var wasOwnershipTransferred = false;
             try
             {
                 await ReadResponseDataAsync(initPacket, responseData, responseLength, channelId, exchangeToken)
                     .ConfigureAwait(false);
-                terminalResponseDrained = true;
-                bool ctapSuccess = IsCtapSuccess(expectedCommand, responseData);
-                if (ctapSuccess)
+                wasTerminalResponseDrained = true;
+                bool isCtapSuccess = IsCtapSuccess(expectedCommand, responseData);
+                if (isCtapSuccess)
                     onCtapSuccess?.Invoke();
 
                 // Surface a callback failure after complete drain and confirmation, before fallible logging.
@@ -328,19 +328,19 @@ internal class FidoHidProtocol(
                 // CTAP 2.3 Proposed Standard §11.2.9.1.5 requires the authenticator to return
                 // KEEPALIVE_CANCEL on the canceled original CBOR request, with no reply to CANCEL itself.
                 // Returning a raced CBOR success is this SDK's nonrollback policy, not a normative host rule.
-                if (cancelRequested && !ctapSuccess)
+                if (isCancelRequested && !isCtapSuccess)
                     callerToken.ThrowIfCancellationRequested();
 
-                ownershipTransferred = true;
+                wasOwnershipTransferred = true;
                 return responseData;
             }
             finally
             {
-                if (!ownershipTransferred)
+                if (!wasOwnershipTransferred)
                     CryptographicOperations.ZeroMemory(responseData);
             }
         }
-        catch (Exception) when (promptFailure is not null && !terminalResponseDrained)
+        catch (Exception) when (promptFailure is not null && !wasTerminalResponseDrained)
         {
             WarnAboutTerminalValidationFailure(promptFailure.SourceException);
             throw;
@@ -365,29 +365,29 @@ internal class FidoHidProtocol(
         }
     }
 
-    private async Task<(byte[] Packet, bool CancelRequested, ExceptionDispatchInfo? PromptFailure)>
+    private async Task<(byte[] Packet, bool IsCancelRequested, ExceptionDispatchInfo? PromptFailure)>
         ReceiveTerminalPacketAsync(uint channelId, UserPresenceNotification userPresenceNotification,
             CancellationToken exchangeToken, CancellationToken callerToken)
     {
-        var cancelRequested = false;
+        var isCancelRequested = false;
         ExceptionDispatchInfo? promptFailure = null;
 
         // Get initialization packet, handling keep-alive
         var initPacket = await _connection.ReceiveAsync(exchangeToken).ConfigureAwait(false);
         while (IsKeepAlivePacket(initPacket))
         {
-            bool userPresenceNeeded;
+            bool isUserPresenceNeeded;
             try
             {
                 ValidateInitPacket(initPacket, channelId);
-                userPresenceNeeded = promptFailure is null && IsUserPresenceKeepAlive(initPacket);
+                isUserPresenceNeeded = promptFailure is null && IsUserPresenceKeepAlive(initPacket);
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(initPacket);
             }
 
-            if (userPresenceNeeded)
+            if (isUserPresenceNeeded)
             {
                 try
                 {
@@ -403,7 +403,7 @@ internal class FidoHidProtocol(
             // Abandoning a ceremony without telling the authenticator leaves it holding a
             // user-presence request on a channel nobody is servicing. A failed callback has
             // the same consequence unless this admitted exchange is cancelled and drained.
-            if (!cancelRequested && (callerToken.IsCancellationRequested || promptFailure is not null))
+            if (!isCancelRequested && (callerToken.IsCancellationRequested || promptFailure is not null))
             {
                 _logger.LogDebug("Operation abandoned during keep-alive; sending CTAPHID_CANCEL");
                 try
@@ -421,14 +421,14 @@ internal class FidoHidProtocol(
                         ex.GetType().FullName);
                 }
 
-                cancelRequested = true;
+                isCancelRequested = true;
             }
 
             _logger.LogTrace("Received keep-alive, waiting for response");
             initPacket = await _connection.ReceiveAsync(exchangeToken).ConfigureAwait(false);
         }
 
-        return (initPacket, cancelRequested, promptFailure);
+        return (initPacket, isCancelRequested, promptFailure);
     }
 
     private static bool IsCtapSuccess(byte command, ReadOnlySpan<byte> response) =>
@@ -599,7 +599,7 @@ internal class FidoHidProtocol(
                 wake.RequestTerminalWake();
             drain.AsTask().GetAwaiter().GetResult();
             _channelId = null;
-            _disposed = true;
+            _isDisposed = true;
         });
     }
 
@@ -614,7 +614,7 @@ internal class FidoHidProtocol(
                 wake.RequestTerminalWake();
             await drain.ConfigureAwait(false);
             _channelId = null;
-            _disposed = true;
+            _isDisposed = true;
         });
     }
 }

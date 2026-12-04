@@ -33,11 +33,11 @@ internal sealed class MacOSFidoHidNativeOwner
     private TaskCompletionSource<byte[]>? _reader;
     private nint _device;
     private nint _input;
-    private bool _openAttempted;
-    private bool _started;
-    private bool _active;
-    private bool _stopping;
-    private bool _terminal;
+    private bool _wasOpenAttempted;
+    private bool _isStarted;
+    private bool _isActive;
+    private bool _isStopping;
+    private bool _isTerminal;
     private int _workerId;
     internal int InputReportSize { get; private set; }
     internal int OutputReportSize { get; private set; }
@@ -71,7 +71,7 @@ internal sealed class MacOSFidoHidNativeOwner
             {
                 _worker = null;
                 _work = null;
-                _stopping = true;
+                _isStopping = true;
                 Exception? releaseFailure = null;
                 try { _physicalClaim?.Dispose(); }
                 catch (Exception ex) { releaseFailure = ex; }
@@ -103,12 +103,12 @@ internal sealed class MacOSFidoHidNativeOwner
                     _work = null;
                 }
                 action?.Invoke();
-                bool close;
+                bool shouldClose;
                 lock (_sync)
                 {
-                    close = _stopping && _work is null;
+                    shouldClose = _isStopping && _work is null;
                 }
-                if (close)
+                if (shouldClose)
                 {
                     Close();
                     return;
@@ -119,7 +119,7 @@ internal sealed class MacOSFidoHidNativeOwner
         {
             lock (_sync)
             {
-                _stopping = true;
+                _isStopping = true;
                 TerminalLocked(HidInputTerminalReason.Fault);
             }
             _ordinaryCompletion?.TrySetException(ex);
@@ -158,7 +158,7 @@ internal sealed class MacOSFidoHidNativeOwner
                 }
                 var openStatus = _inputBridge.OpenDeviceResult(_device);
                 // IOHIDDeviceClass marks exclusive access as opened even though the call fails.
-                _openAttempted = openStatus is 0 or unchecked((int)0xE00002C5);
+                _wasOpenAttempted = openStatus is 0 or unchecked((int)0xE00002C5);
                 if (openStatus != 0)
                     throw new InvalidOperationException($"IOHIDDeviceOpen failed: {openStatus:X8}");
                 var size = _inputBridge.InputSize(_device);
@@ -178,7 +178,7 @@ internal sealed class MacOSFidoHidNativeOwner
                 {
                     throw new InvalidOperationException($"Native_HidInputStart failed: {status}");
                 }
-                _started = true;
+                _isStarted = true;
                 completion.TrySetResult();
             }
             catch (Exception ex) { completion.TrySetException(ex); }
@@ -190,7 +190,7 @@ internal sealed class MacOSFidoHidNativeOwner
     {
         lock (_sync)
         {
-            if (_terminal || _stopping)
+            if (_isTerminal || _isStopping)
             {
                 return;
             }
@@ -208,7 +208,7 @@ internal sealed class MacOSFidoHidNativeOwner
             {
                 var copy = packet.ToArray();
                 _reader = null;
-                _active = false;
+                _isActive = false;
                 reader.TrySetResult(copy);
             }
             else if (_reports.Count < ReportCapacity)
@@ -230,7 +230,7 @@ internal sealed class MacOSFidoHidNativeOwner
     }
     private void TerminalLocked(int reason)
     {
-        _terminal = true;
+        _isTerminal = true;
         while (_reports.TryDequeue(out var report))
         {
             CryptographicOperations.ZeroMemory(report);
@@ -241,17 +241,17 @@ internal sealed class MacOSFidoHidNativeOwner
 
     private void CancelRead(TaskCompletionSource<byte[]> reader, CancellationToken cancellationToken)
     {
-        bool detached;
+        bool wasDetached;
         lock (_sync)
         {
-            detached = ReferenceEquals(_reader, reader);
-            if (detached)
+            wasDetached = ReferenceEquals(_reader, reader);
+            if (wasDetached)
             {
                 _reader = null;
-                _active = false;
+                _isActive = false;
             }
         }
-        if (detached)
+        if (wasDetached)
         {
             reader.TrySetCanceled(cancellationToken);
         }
@@ -272,11 +272,11 @@ internal sealed class MacOSFidoHidNativeOwner
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_sync)
         {
-            if (_terminal || _stopping)
+            if (_isTerminal || _isStopping)
             {
                 throw new ObjectDisposedException(nameof(MacOSFidoHidConnection));
             }
-            if (_active)
+            if (_isActive)
             {
                 throw new InvalidOperationException("Another raw FIDO operation is active");
             }
@@ -284,7 +284,7 @@ internal sealed class MacOSFidoHidNativeOwner
             {
                 return Task.FromResult(report);
             }
-            _active = true;
+            _isActive = true;
             reader = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
             _reader = reader;
             // Register may invoke synchronously for an already-cancelled token.
@@ -316,11 +316,11 @@ internal sealed class MacOSFidoHidNativeOwner
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_sync)
         {
-            if (_terminal || _stopping)
+            if (_isTerminal || _isStopping)
             {
                 throw new ObjectDisposedException(nameof(MacOSFidoHidConnection));
             }
-            if (_active)
+            if (_isActive)
             {
                 throw new InvalidOperationException("Another raw FIDO operation is active");
             }
@@ -331,15 +331,15 @@ internal sealed class MacOSFidoHidNativeOwner
                 CryptographicOperations.ZeroMemory(copy);
                 throw;
             }
-            _active = true;
+            _isActive = true;
             _ordinaryCompletion = completion;
             ScheduleLocked(() =>
             {
                 Exception? failure = null;
-                bool cancelled = cancellationToken.IsCancellationRequested;
+                bool wasCancelled = cancellationToken.IsCancellationRequested;
                 try
                 {
-                    if (!cancelled)
+                    if (!wasCancelled)
                     {
                         _inputBridge.SetReport(_device, copy);
                     }
@@ -350,10 +350,10 @@ internal sealed class MacOSFidoHidNativeOwner
                     CryptographicOperations.ZeroMemory(copy);
                     lock (_sync)
                     {
-                        _active = false;
+                        _isActive = false;
                     }
                 }
-                if (cancelled) completion.TrySetCanceled(cancellationToken);
+                if (wasCancelled) completion.TrySetCanceled(cancellationToken);
                 else if (failure is not null) completion.TrySetException(failure);
                 else completion.TrySetResult();
             });
@@ -365,11 +365,11 @@ internal sealed class MacOSFidoHidNativeOwner
     {
         lock (_sync)
         {
-            if (_stopping)
+            if (_isStopping)
             {
                 return _shutdown ?? _closed.Task;
             }
-            _stopping = true;
+            _isStopping = true;
             TerminalLocked(ShutdownTerminalReason);
             _shutdown = DrainShutdownAsync(_publicReads.ToArray());
             // The worker processes any accepted output before teardown; no ordinary backlog.
@@ -405,7 +405,7 @@ internal sealed class MacOSFidoHidNativeOwner
         {
             return;
         }
-        if (_started)
+        if (_isStarted)
         {
             AcknowledgeInputShutdown();
         }
@@ -429,7 +429,7 @@ internal sealed class MacOSFidoHidNativeOwner
 
     private void ReleaseDevice()
     {
-        if (_openAttempted && !_started && !_inputBridge.CloseUnstarted(_device))
+        if (_wasOpenAttempted && !_isStarted && !_inputBridge.CloseUnstarted(_device))
         {
             throw new InvalidOperationException("FIDO partial open close failed");
         }

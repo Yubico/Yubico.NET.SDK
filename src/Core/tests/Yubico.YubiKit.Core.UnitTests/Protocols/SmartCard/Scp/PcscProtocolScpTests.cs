@@ -739,7 +739,7 @@ public class PcscProtocolScpTests
         var commandData = new byte[] { 0x01, 0x02, 0x03 };
         var command = new ApduCommand(0x00, 0xCA, 0x00, 0x00, commandData, le: 0);
 
-        await processor.TransmitAsync(command, useScp: true, encrypt: false, TestContext.Current.CancellationToken);
+        await processor.TransmitAsync(command, useScp: true, encryptData: false, TestContext.Current.CancellationToken);
 
         var transmittedData = rawProcessor.TransmittedCommandData;
         var expectedMacInput = new byte[] { 0x04, 0xCA, 0x00, 0x00, 0x0B, 0x01, 0x02, 0x03 };
@@ -757,7 +757,7 @@ public class PcscProtocolScpTests
         var commandData = new byte[] { 0x01, 0x02, 0x03 };
         var command = new ApduCommand(0x00, 0xCA, 0x00, 0x00, commandData, le: 0);
 
-        await processor.TransmitAsync(command, useScp: true, encrypt: false, TestContext.Current.CancellationToken);
+        await processor.TransmitAsync(command, useScp: true, encryptData: false, TestContext.Current.CancellationToken);
 
         var transmittedData = rawProcessor.TransmittedCommandData;
         var expectedMacInput = new byte[] { 0x04, 0xCA, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x01, 0x02, 0x03 };

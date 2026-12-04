@@ -105,7 +105,7 @@ public sealed class DiscretionaryDataObjects
     /// <summary>
     ///     Parses discretionary data objects from the TLV-encoded data.
     /// </summary>
-    /// <param name="encoded">The inner bytes of the 0x73 TLV, or the outer data for older keys.</param>
+    /// <param name="encoded">The inner bytes of the 0x73 TLV.</param>
     public static DiscretionaryDataObjects Parse(ReadOnlySpan<byte> encoded)
     {
         var data = TlvHelper.DecodeDictionary(encoded);

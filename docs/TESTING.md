@@ -6,7 +6,7 @@ Canonical platform findings and simplification direction: [Testing Platform Find
 
 ## The #1 Rule
 
-**ALWAYS use `dotnet toolchain.cs test` - NEVER use `dotnet test` directly.**
+**ALWAYS use `dotnet toolchain.cs -- test` - NEVER use `dotnet test` directly.**
 
 This codebase uses a mix of xUnit v2 and xUnit v3 test projects that require different CLI invocations. The build script handles this automatically.
 
@@ -26,7 +26,7 @@ If you use the wrong command or filter syntax, tests will fail with confusing er
 
 ```bash
 # Run all tests
-dotnet toolchain.cs test
+dotnet toolchain.cs -- test
 
 # Run tests for a specific module (partial match)
 dotnet toolchain.cs -- test --project Core
@@ -177,11 +177,11 @@ Name!=SkipMe                   Exclude tests named 'SkipMe'
 
 ## Summary
 
-1. **Always** use `dotnet toolchain.cs test`
+1. **Always** use `dotnet toolchain.cs -- test`
 2. **Never** use `dotnet test` directly
 3. Use `--project` for module filtering
 4. Use `--filter` for test filtering
-5. When in doubt, run `dotnet toolchain.cs test` without filters first
+5. When in doubt, run `dotnet toolchain.cs -- test` without filters first
 
 ## Hardware Authorization
 
@@ -213,7 +213,7 @@ Use these lanes:
 
 | Lane | Examples | Agent-runnable? | Rule |
 |------|----------|-----------------|------|
-| Read-only smoke | `GetInfo`, construction/unit tests | Yes | Use `dotnet toolchain.cs test` or integration `--smoke` |
+| Read-only smoke | `GetInfo`, construction/unit tests | Yes | Use `dotnet toolchain.cs -- test` or integration `--smoke` |
 | User Presence | `MakeCredential`, `GetAssertion`, `previewSign` ceremonies | No by default | Mark with `Category=RequiresUserPresence`; run only with a human present |
 | User Verification / PIN | PIN token, UV-required/preferred, bio enrollment | No by default | Requires explicit human approval and known device/PIN state |
 | Destructive state change | Persistent credential deletion, PIV reset, key generation | Yes on an allow-listed test key | See [Hardware Authorization](#hardware-authorization); destruction alone is not the gate |

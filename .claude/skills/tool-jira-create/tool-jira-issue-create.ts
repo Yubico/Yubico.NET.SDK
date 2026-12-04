@@ -37,7 +37,7 @@ if (!JIRA_DOMAIN || !JIRA_EMAIL || !JIRA_TOKEN) {
 
 if (!projectKey || !summary) {
   console.error("Error: Missing required arguments.");
-  console.error("Usage: bun run jira-issue-create.ts --project <KEY> --summary <TITLE> [--type <TYPE>] [--desc <DESCRIPTION>] [--labels <LABEL1,LABEL2>] [--parent <PARENT-KEY>]");
+  console.error("Usage: bun run .claude/skills/tool-jira-create/tool-jira-issue-create.ts --project <KEY> --summary <TITLE> [--type <TYPE>] [--desc <DESCRIPTION>] [--labels <LABEL1,LABEL2>] [--parent <PARENT-KEY>]");
   process.exit(1);
 }
 

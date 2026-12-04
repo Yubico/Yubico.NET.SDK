@@ -41,31 +41,43 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
 {
     // ── Feature Constants ─────────────────────────────────────────────
 
-    /// <summary>Current SDK version threshold for application reset (1.0.6).</summary>
-    public static readonly Feature FeatureReset = new("OpenPGP Reset", 1, 0, 6);
+    /// <summary>Firmware feature gates for <see cref="OpenPgpSession"/> operations.</summary>
+    /// <remarks>
+    ///     Pass a gate to <see cref="ApplicationSession.IsSupported(Feature)"/> to check known firmware
+    ///     compatibility. A positive result does not guarantee the operation succeeds; operations enforce
+    ///     their own prerequisites.
+    /// </remarks>
+    public static class Features
+    {
+        /// <summary>Feature descriptor for the OpenPGP application reset.</summary>
+        public static Feature Reset { get; } = new("OpenPGP Reset", 1, 0, 6);
 
-    /// <summary>Current SDK UIF threshold (4.2.0); individual policies/slots need additional card support.</summary>
-    public static readonly Feature FeatureUif = new("OpenPGP UIF", 4, 2, 0);
+        /// <summary>Feature descriptor for User Interaction Flag (touch policy) support.</summary>
+        public static Feature Uif { get; } = new("OpenPGP UIF", 4, 2, 0);
 
-    private static readonly Feature FeatureCachedAndAttestationUif = new("OpenPGP cached or attestation UIF", 5, 2, 1);
+        /// <summary>
+        ///     Current SDK threshold (5.2.1) for setting a cached UIF policy or the attestation key's UIF.
+        /// </summary>
+        public static Feature CachedAndAttestationUif { get; } = new("OpenPGP cached or attestation UIF", 5, 2, 1);
 
-    /// <summary>Current SDK EC generation/import threshold (5.2.0); consult advertised algorithms.</summary>
-    public static readonly Feature FeatureEc = new("OpenPGP EC Keys", 5, 2, 0);
+        /// <summary>Current SDK EC generation/import threshold (5.2.0); consult advertised algorithms.</summary>
+        public static Feature Ec { get; } = new("OpenPGP EC Keys", 5, 2, 0);
 
-    /// <summary>Current SDK threshold for ordinary per-slot certificate access (5.2.0).</summary>
-    public static readonly Feature FeatureCertificates = new("OpenPGP Certificates", 5, 2, 0);
+        /// <summary>Current SDK threshold for ordinary per-slot certificate access (5.2.0).</summary>
+        public static Feature Certificates { get; } = new("OpenPGP Certificates", 5, 2, 0);
 
-    /// <summary>Current SDK target-key attestation threshold (5.2.0).</summary>
-    public static readonly Feature FeatureAttestation = new("OpenPGP Key Attestation", 5, 2, 0);
+        /// <summary>Current SDK threshold (5.2.0) for key attestation and the ATT certificate operations.</summary>
+        public static Feature Attestation { get; } = new("OpenPGP Key Attestation", 5, 2, 0);
 
-    /// <summary>Current SDK algorithm-information query threshold (5.2.0).</summary>
-    public static readonly Feature FeatureAlgorithmInfo = new("OpenPGP Algorithm Info", 5, 2, 0);
+        /// <summary>Current SDK algorithm-information query threshold (5.2.0).</summary>
+        public static Feature AlgorithmInfo { get; } = new("OpenPGP Algorithm Info", 5, 2, 0);
 
-    /// <summary>SDK threshold for corrected SELECT DATA framing (5.4.4); earlier paths add a length prefix.</summary>
-    public static readonly Feature FeatureSelectDataFix = new("OpenPGP SELECT_DATA Fix", 5, 4, 4);
+        /// <summary>Current SDK User PIN unverification threshold (5.6.0).</summary>
+        public static Feature Unverify { get; } = new("OpenPGP Unverify PIN", 5, 6, 0);
+    }
 
-    /// <summary>Current SDK User PIN unverification threshold (5.6.0).</summary>
-    public static readonly Feature FeatureUnverify = new("OpenPGP Unverify PIN", 5, 6, 0);
+    // SDK threshold for corrected SELECT DATA framing (5.4.4); earlier paths add a length prefix.
+    private static readonly Feature FeatureSelectDataFix = new("OpenPGP SELECT_DATA Fix", 5, 4, 4);
 
     // ── Fields ────────────────────────────────────────────────────────
 
@@ -79,7 +91,7 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
     private readonly Func<DeviceInfo?>? _readCachedDeviceInfo;
     private FirmwareVersion? _numericVersion;
     private FirmwareVersion _appletGateVersion = FirmwareVersion.Default;
-    private bool _endingAfterResetFailure;
+    private bool _isEndingAfterResetFailure;
 
     // ── Constructor (private — use CreateAsync) ───────────────────────
 
@@ -184,8 +196,8 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
     {
         var cachedInfo = _firmwareVersionOverride is null ? _readCachedDeviceInfo?.Invoke() : null;
         var known = _firmwareVersionOverride ?? cachedInfo?.FirmwareVersion;
-        bool cachedNeo = cachedInfo?.FirmwareVersion is { Major: 3 };
-        var appletVersion = !cachedNeo && known is { IsAlphaOrBeta: false }
+        bool isCachedNeo = cachedInfo?.FirmwareVersion is { Major: 3 };
+        var appletVersion = !isCachedNeo && known is { IsAlphaOrBeta: false }
             ? null : await backend.ReadVersionAsync(cancellationToken).ConfigureAwait(false);
         var features = known ?? appletVersion;
         _numericVersion = known is { IsAlphaOrBeta: false } ? known
@@ -194,7 +206,7 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
         var featureVersion = cachedInfo?.VersionQualifier?.Type is VersionQualifierType.Alpha or VersionQualifierType.Beta
             ? new FirmwareVersion() : features ?? new FirmwareVersion();
         // NEO reset and retry command floors are applet versions, not physical firmware versions.
-        _appletGateVersion = cachedNeo && !featureVersion.IsAlphaOrBeta
+        _appletGateVersion = isCachedNeo && !featureVersion.IsAlphaOrBeta
             ? appletVersion ?? FirmwareVersion.Default : featureVersion;
         // A present, non-final qualifier (including unnamed values) is not production evidence.
         // cachedInfo is intentionally absent when the caller supplied an override.
@@ -379,7 +391,7 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
         string operation,
         CancellationToken cancellationToken)
     {
-        if (!IsUserPresenceNotificationEnabled || !IsSupported(FeatureUif))
+        if (!IsUserPresenceNotificationEnabled || !IsSupported(Features.Uif))
             return null;
 
         UserPresenceBasis basis;

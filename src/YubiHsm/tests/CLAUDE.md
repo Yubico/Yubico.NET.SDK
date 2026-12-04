@@ -1,10 +1,11 @@
 # CLAUDE.md - YubiHSM Tests
 
 This file provides guidance for the YubiHSM module test infrastructure.
+For overall repo conventions, see the repository root [CLAUDE.md](../../../CLAUDE.md).
 
 ## Required Reading
 
-Read [`docs/TESTING.md`](../../../docs/TESTING.md) for runner requirements. Use `dotnet toolchain.cs test`
+Read [`docs/TESTING.md`](../../../docs/TESTING.md) for runner requirements. Use `dotnet toolchain.cs -- test`
 to select the appropriate xUnit runner.
 
 ## Test Projects

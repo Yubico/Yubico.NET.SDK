@@ -12,15 +12,15 @@ Yubico.YubiKit.Oath.Code.Value.get -> string!
 Yubico.YubiKit.Oath.Code.Value.init -> void
 Yubico.YubiKit.Oath.Credential
 Yubico.YubiKit.Oath.Credential.CompareTo(Yubico.YubiKit.Oath.Credential? other) -> int
-Yubico.YubiKit.Oath.Credential.Credential(string! deviceId, System.ReadOnlyMemory<byte> id, string? issuer, string! name, Yubico.YubiKit.Oath.OathType oathType, int period, bool? touchRequired) -> void
+Yubico.YubiKit.Oath.Credential.Credential(string! deviceId, System.ReadOnlyMemory<byte> id, string? issuer, string! name, Yubico.YubiKit.Oath.OathType oathType, int period, bool? isTouchRequired) -> void
 Yubico.YubiKit.Oath.Credential.DeviceId.get -> string!
 Yubico.YubiKit.Oath.Credential.Equals(Yubico.YubiKit.Oath.Credential? other) -> bool
 Yubico.YubiKit.Oath.Credential.Id.get -> System.ReadOnlyMemory<byte>
+Yubico.YubiKit.Oath.Credential.IsTouchRequired.get -> bool?
 Yubico.YubiKit.Oath.Credential.Issuer.get -> string?
 Yubico.YubiKit.Oath.Credential.Name.get -> string!
 Yubico.YubiKit.Oath.Credential.OathType.get -> Yubico.YubiKit.Oath.OathType
 Yubico.YubiKit.Oath.Credential.Period.get -> int
-Yubico.YubiKit.Oath.Credential.TouchRequired.get -> bool?
 Yubico.YubiKit.Oath.CredentialData
 Yubico.YubiKit.Oath.CredentialData.Counter.get -> int
 Yubico.YubiKit.Oath.CredentialData.Counter.init -> void
@@ -90,6 +90,7 @@ Yubico.YubiKit.Oath.OathSession.CalculateCodeAsync(Yubico.YubiKit.Oath.Credentia
 Yubico.YubiKit.Oath.OathSession.DeleteCredentialAsync(Yubico.YubiKit.Oath.Credential! credential, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.Oath.OathSession.DeriveKey(System.ReadOnlyMemory<byte> password) -> byte[]!
 Yubico.YubiKit.Oath.OathSession.DeviceId.get -> string!
+Yubico.YubiKit.Oath.OathSession.Features
 Yubico.YubiKit.Oath.OathSession.IsLocked.get -> bool
 Yubico.YubiKit.Oath.OathSession.IsPasswordProtected.get -> bool
 Yubico.YubiKit.Oath.OathSession.ListCredentialsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.Oath.Credential!>!>!
@@ -119,3 +120,5 @@ static Yubico.YubiKit.Oath.IYubiKeyExtensions.CalculateAllOathCodesAsync(this Yu
 static Yubico.YubiKit.Oath.IYubiKeyExtensions.CreateOathSessionAsync(this Yubico.YubiKit.Core.Abstractions.IYubiKey! yubiKey, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Oath.OathSession!>!
 static Yubico.YubiKit.Oath.IYubiKeyExtensions.ListOathCredentialsAsync(this Yubico.YubiKit.Core.Abstractions.IYubiKey! yubiKey, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.Oath.Credential!>!>!
 static Yubico.YubiKit.Oath.OathSession.CreateAsync(Yubico.YubiKit.Core.Transports.SmartCard.ISmartCardConnection! connection, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Oath.OathSession!>!
+static Yubico.YubiKit.Oath.OathSession.Features.RenameCredential.get -> Yubico.YubiKit.Core.Devices.Feature
+static Yubico.YubiKit.Oath.OathSession.Features.Scp03.get -> Yubico.YubiKit.Core.Devices.Feature

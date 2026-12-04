@@ -26,7 +26,7 @@ namespace Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 internal sealed class SessionKeys : IDisposable
 {
     private byte[]? _dek;
-    private bool _disposed;
+    private bool _isDisposed;
     private byte[]? _senc;
     private byte[]? _smac;
     private byte[]? _srmac;
@@ -81,7 +81,7 @@ internal sealed class SessionKeys : IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_isDisposed) return;
 
         if (_senc is not null)
         {
@@ -107,7 +107,7 @@ internal sealed class SessionKeys : IDisposable
             _dek = null;
         }
 
-        _disposed = true;
+        _isDisposed = true;
     }
 
 }

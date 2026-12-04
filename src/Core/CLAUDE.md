@@ -3,14 +3,6 @@
 This file provides module-specific guidance for working in **Yubico.YubiKit.Core**.
 For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
-## Documentation Maintenance
-
-> **Important:** This documentation is subject to change. When working on this module:
-> - **Notable changes** to APIs, patterns, or behavior should be documented in both CLAUDE.md and README.md
-> - **New features** (e.g., new protocol handlers, connection types) should include usage examples
-> - **Breaking changes** require updates to both files with migration guidance
-> - **Test infrastructure changes** should be reflected in the test pattern sections below
-
 ## Module Context
 
 Core is the **foundational library** for the entire SDK. It provides:
@@ -378,7 +370,9 @@ awaits status first. `PcscConnectionLifetimeTests.LiveRegisteredConnection_*` ho
 release independently and isolates rooted live release-failure/quarantine probes using `PcscIsolatedProbe`.
 L6a changed no shipping source sites; its historical 219-site snapshot remains documented/outstanding.
 The current merged inventory incorporates upstream discovery/monitor changes; see the boundary-inventory README. See
-[managed evidence and remaining L6b scope](../../docs/research/linux-managed-acceptance.md).
+[managed evidence and remaining L6b scope](../../docs/research/linux-managed-acceptance.md). The
+[Linux native acceptance record](../../docs/research/linux-native-acceptance.md) reports the later
+read-only native and AOT checks and their limits.
 
 ### Typed HID report ownership
 
@@ -895,6 +889,14 @@ success guarantee. `ApplicationSession.EnsureSupports(feature)` is protected enf
 derived session operations and is not on the public interface. Operations enforce their own prerequisites;
 consumers do not need to preflight them. Major-zero development versions retain permissive feature checks.
 
+Every applet session declares its gates the same way: a public nested `static class Features` inside the
+session class, with get-only `static Feature` properties named without a `Feature` prefix
+(`PivSession.Features.Metadata`). Put every gate a caller could reasonably check there, and list it in the
+module's `PublicAPI.Unshipped.txt`. Keep protocol workarounds that are not caller-facing capabilities
+(OpenPGP `FeatureSelectDataFix`, CTAP2 `FeatureFido2UsbSmartCard`) as private fields outside `Features`.
+Version checks that are not a single minimum, such as PIV's ROCA exclusion, are static helpers in the same
+nested class. Core's SCP03/SCP11 floors live once in internal `ScpFeatures`; Security Domain republishes them.
+
 Applet factories snapshot `SessionCreationOptions` without retaining the options object. Secure-channel parameters
 remain borrowed. A session retains the caller-owned `UserPresencePrompt` service reference for its lifetime but
 never disposes it. Management and Security Domain do not retain their unused presence prompt. Do not infer the same retained state from the
@@ -1048,7 +1050,10 @@ catch (ApduException ex) when (ex.SW == 0x6A82)
 
 `PcscProtocol.Configure` combines firmware policy, the connection's extended-APDU support, and
 `ProtocolConfiguration.ForceShortApdus`. It uses complete-command constants `Neo`, `Yk4`, and `Yk43`,
-not a 254/2048-byte data rule. Session feature queries describe known-version compatibility; enabled
+not a 254/2048-byte data rule. `Neo` is the default before `Configure`. Production 4.3.0 and later (every 5.x
+key) and major-zero firmware select `Yk43`; production 4.0.0–4.2.x selects `Yk4`. Below 4.0.0, `Configure`
+records the version and any `InsSendRemaining` override but leaves APDU format and `MaxApduSize` unchanged,
+so `ForceShortApdus` has no effect there. Session feature queries describe known-version compatibility; enabled
 capabilities, authorization, provisioning, and actual command success remain applet-specific.
 
 Major-zero versions, including `0.0.0`, pass optimistic feature checks. Raw HID sessions currently

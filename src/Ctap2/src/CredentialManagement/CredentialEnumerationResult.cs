@@ -20,7 +20,7 @@ namespace Yubico.YubiKit.Ctap2.CredentialManagement;
 /// </summary>
 public sealed class CredentialEnumerationResult : IDisposable
 {
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     /// Gets the credentials in authenticator enumeration order.
@@ -50,7 +50,7 @@ public sealed class CredentialEnumerationResult : IDisposable
     /// </remarks>
     public void Dispose()
     {
-        if (_disposed)
+        if (_isDisposed)
         {
             return;
         }
@@ -60,6 +60,6 @@ public sealed class CredentialEnumerationResult : IDisposable
             credential.Dispose();
         }
 
-        _disposed = true;
+        _isDisposed = true;
     }
 }

@@ -24,7 +24,7 @@ public sealed record CertificateResult
     /// <summary>
     /// Gets whether the certificate operation succeeded.
     /// </summary>
-    public bool Success { get; init; }
+    public bool IsSuccess { get; init; }
 
     /// <summary>
     /// Gets the caller-owned certificate when returned. Dispose it after using the result;
@@ -46,29 +46,29 @@ public sealed record CertificateResult
     /// Creates a successful result with a certificate.
     /// </summary>
     public static CertificateResult Succeeded(X509Certificate2 cert) =>
-        new() { Success = true, Certificate = cert };
+        new() { IsSuccess = true, Certificate = cert };
 
     /// <summary>
     /// Creates a successful result with a generated CSR.
     /// </summary>
     public static CertificateResult CsrGenerated(string csrPem) =>
-        new() { Success = true, CsrPem = csrPem };
+        new() { IsSuccess = true, CsrPem = csrPem };
 
     /// <summary>
     /// Creates a successful result for a store operation.
     /// </summary>
     public static CertificateResult Stored() =>
-        new() { Success = true };
+        new() { IsSuccess = true };
 
     /// <summary>
     /// Creates a successful result for a delete operation.
     /// </summary>
     public static CertificateResult Deleted() =>
-        new() { Success = true };
+        new() { IsSuccess = true };
 
     /// <summary>
     /// Creates a failed certificate result.
     /// </summary>
     public static CertificateResult Failed(string error) =>
-        new() { Success = false, ErrorMessage = error };
+        new() { IsSuccess = false, ErrorMessage = error };
 }

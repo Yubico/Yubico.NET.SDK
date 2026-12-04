@@ -351,13 +351,13 @@ public sealed class FidoConfigToggleAlwaysUvCommand : YkCommandBase<FidoConfigSe
 
             var config = new AuthenticatorConfig(session, protocol, pinToken);
             var info = await session.GetInfoAsync();
-            if (!info.Options.TryGetValue("alwaysUv", out bool current))
+            if (!info.Options.TryGetValue("alwaysUv", out bool isEnabled))
             {
                 OutputHelpers.WriteError("The authenticator does not advertise always-UV support.");
                 return ExitCode.GenericError;
             }
 
-            await config.SetAlwaysUvAsync(!current);
+            await config.SetAlwaysUvAsync(!isEnabled);
 
             OutputHelpers.WriteSuccess("Always-UV setting toggled.");
             return ExitCode.Success;
@@ -885,10 +885,10 @@ public static class FidoHelpers
         {
             AnsiConsole.WriteLine();
             AnsiConsole.MarkupLine("  [green]Options:[/]");
-            foreach (var (key, value) in info.Options)
+            foreach (var (key, isEnabled) in info.Options)
             {
-                var color = value ? "green" : "grey";
-                AnsiConsole.MarkupLine($"    [{color}]{Markup.Escape(key)}: {value}[/]");
+                var color = isEnabled ? "green" : "grey";
+                AnsiConsole.MarkupLine($"    [{color}]{Markup.Escape(key)}: {isEnabled}[/]");
             }
         }
 

@@ -41,7 +41,7 @@ public sealed class OathAccessChangePasswordSettings : GlobalSettings
 
     [CommandOption("--clear|-c")]
     [Description("Remove password protection.")]
-    public bool Clear { get; init; }
+    public bool ClearPassword { get; init; }
 }
 
 public sealed class OathAccountsListSettings : GlobalSettings
@@ -87,7 +87,7 @@ public sealed class OathAccountsAddSettings : GlobalSettings
 
     [CommandOption("--touch")]
     [Description("Require touch.")]
-    public bool Touch { get; init; }
+    public bool RequireTouch { get; init; }
 
     [CommandOption("-f|--force")]
     [Description("Skip confirmation prompt.")]
@@ -151,7 +151,7 @@ public sealed class OathAccountsUriSettings : GlobalSettings
 
     [CommandOption("--touch")]
     [Description("Require touch.")]
-    public bool Touch { get; init; }
+    public bool RequireTouch { get; init; }
 
     [CommandOption("-f|--force")]
     [Description("Skip confirmation prompt.")]
@@ -224,7 +224,7 @@ public sealed class OathAccessChangePasswordCommand : YkCommandBase<OathAccessCh
             }
         }
 
-        if (settings.Clear)
+        if (settings.ClearPassword)
         {
             await session.UnsetKeyAsync();
             OutputHelpers.WriteSuccess("OATH access password cleared.");
@@ -340,7 +340,7 @@ public sealed class OathAccountsAddCommand : YkCommandBase<OathAccountsAddSettin
                 Digits = settings.Digits,
                 Period = settings.Period,
                 Issuer = settings.Issuer,
-                RequireTouch = settings.Touch
+                RequireTouch = settings.RequireTouch
             };
         }
         finally
@@ -418,7 +418,7 @@ public sealed class OathAccountsCodeCommand : YkCommandBase<OathAccountsCodeSett
             string codeValue = code switch
             {
                 not null => code.Value,
-                _ when credential.TouchRequired == true => "[Touch credential]",
+                _ when credential.IsTouchRequired == true => "[Touch credential]",
                 _ => "[HOTP credential]"
             };
             AnsiConsole.WriteLine($"{displayName}  {codeValue}");
@@ -522,7 +522,7 @@ public sealed class OathAccountsUriCommand : YkCommandBase<OathAccountsUriSettin
         CredentialData parsedCredentialData;
         try
         {
-            parsedCredentialData = CredentialData.ParseUri(settings.Uri, settings.Touch);
+            parsedCredentialData = CredentialData.ParseUri(settings.Uri, settings.RequireTouch);
         }
         catch (Exception ex)
         {

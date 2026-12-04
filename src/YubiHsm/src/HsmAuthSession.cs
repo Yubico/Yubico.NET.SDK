@@ -34,23 +34,29 @@ namespace Yubico.YubiKit.YubiHsm;
 /// </summary>
 public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 {
-    /// <summary>Describes the base applet firmware floor, 5.4.3.</summary>
-    public static readonly Feature FeatureHsmAuth = new("YubiHSM Auth", 5, 4, 3);
-    /// <summary>Gates asymmetric credential operations at version 5.6.0.</summary>
-    public static readonly Feature FeatureAsymmetric = new("Asymmetric credentials", 5, 6, 0);
-    /// <summary>Gates challenge retrieval at version 5.6.0.</summary>
-    public static readonly Feature FeatureGetChallenge = new("Get challenge", 5, 6, 0);
-    /// <summary>Gates user and administrator credential-password changes at version 5.8.0.</summary>
-    public static readonly Feature FeaturePasswordChange = new("Credential password change", 5, 8, 0);
-    /// <summary>Controls transmission of a supplied challenge password from version 5.7.1.</summary>
-    public static readonly Feature FeatureGetChallengeWithPassword = new("Get challenge with password", 5, 7, 1);
+    /// <summary>Firmware feature gates for <see cref="HsmAuthSession"/> operations.</summary>
+    /// <remarks>
+    ///     Pass a gate to <see cref="ApplicationSession.IsSupported(Feature)"/> to check known firmware
+    ///     compatibility. A positive result does not guarantee the operation succeeds; operations enforce
+    ///     their own prerequisites.
+    /// </remarks>
+    public static class Features
+    {
+        /// <summary>Describes the base applet firmware floor, 5.4.3.</summary>
+        public static Feature HsmAuth { get; } = new("YubiHSM Auth", 5, 4, 3);
 
-    /// <summary>
-    ///     Obsolete alias for <see cref="FeatureGetChallengeWithPassword" />. Use that field to test
-    ///     password transmission and <see cref="FeatureGetChallenge" /> to test challenge availability.
-    /// </summary>
-    [Obsolete("Use FeatureGetChallengeWithPassword. Firmware 5.7.1 added password support; earlier firmware already allowed GetChallenge without a password.")]
-    public static readonly Feature FeatureGetChallengeNoPassword = FeatureGetChallengeWithPassword;
+        /// <summary>Gates asymmetric credential operations at version 5.6.0.</summary>
+        public static Feature Asymmetric { get; } = new("Asymmetric credentials", 5, 6, 0);
+
+        /// <summary>Gates challenge retrieval at version 5.6.0.</summary>
+        public static Feature GetChallenge { get; } = new("Get challenge", 5, 6, 0);
+
+        /// <summary>Gates user and administrator credential-password changes at version 5.8.0.</summary>
+        public static Feature PasswordChange { get; } = new("Credential password change", 5, 8, 0);
+
+        /// <summary>Controls transmission of a supplied challenge password from version 5.7.1.</summary>
+        public static Feature GetChallengeWithPassword { get; } = new("Get challenge with password", 5, 7, 1);
+    }
 
     // APDU instruction bytes
     internal const byte InsPut = 0x01;
@@ -107,7 +113,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     private readonly FirmwareVersion? _firmwareOverride;
     private readonly Func<DeviceInfo?>? _readCachedDeviceInfo;
     private readonly ScpKeyParameters? _scpKeyParameters;
-    private bool _endingAfterRefreshFailure;
+    private bool _isEndingAfterRefreshFailure;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     private HsmAuthSession(
@@ -187,14 +193,14 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         FirmwareVersion = featureVersion;
     }
 
-    private (FirmwareVersion Framing, FirmwareVersion Features) ResolveFirmware(ReadOnlyMemory<byte> selectResponse)
+    private (FirmwareVersion Framing, FirmwareVersion FeatureVersion) ResolveFirmware(ReadOnlyMemory<byte> selectResponse)
     {
         var cachedInfo = ReadDeviceInfoWithoutOverride();
         var knownVersion = _firmwareOverride ?? cachedInfo?.FirmwareVersion;
         var knownFramingVersion = GetNumericVersion(knownVersion);
         var appletVersion = knownFramingVersion is null ? HsmAuthBackend.ReadVersion(selectResponse) : null;
         var version = knownVersion ?? appletVersion;
-        var framing = knownFramingVersion ?? GetNumericVersion(appletVersion) ?? FeatureHsmAuth.Version;
+        var framing = knownFramingVersion ?? GetNumericVersion(appletVersion) ?? Features.HsmAuth.Version;
         var features = IsPrerelease(cachedInfo) ? new FirmwareVersion() : version ?? new FirmwareVersion();
         return (framing, features);
     }
@@ -264,7 +270,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 
             var algorithm = (HsmAuthAlgorithm)value[0];
             var touchByte = value[1];
-            bool? touchRequired = touchByte switch
+            bool? isTouchRequired = touchByte switch
             {
                 0x00 => false,
                 0x01 => true,
@@ -274,7 +280,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
             var retriesRemaining = value[^1];
             var label = DecodeListedLabel(labelBytes);
 
-            credentials.Add(new HsmAuthCredential(label, algorithm, retriesRemaining, touchRequired));
+            credentials.Add(new HsmAuthCredential(label, algorithm, retriesRemaining, isTouchRequired));
         }
 
         return credentials;
@@ -299,7 +305,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         ReadOnlyMemory<byte> keyEnc,
         ReadOnlyMemory<byte> keyMac,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -328,7 +334,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                 new Tlv(TagKeyEnc, keyEnc.Span),
                 new Tlv(TagKeyMac, keyMac.Span),
                 new Tlv(TagCredentialPassword, credPwBytes),
-                new Tlv(TagTouch, [touchRequired ? (byte)0x01 : (byte)0x00]));
+                new Tlv(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]));
 
             var command = new ApduCommand { Ins = InsPut, Data = data };
             await TransmitWithRetryCheckAsync(
@@ -347,7 +353,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         string label,
         ReadOnlyMemory<byte> derivationPassword,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -367,7 +373,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                     derivedKey.AsMemory(0, 16),
                     derivedKey.AsMemory(16, 16),
                     credentialPassword,
-                    touchRequired,
+                    requireTouch,
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -525,7 +531,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         }
         catch
         {
-            _endingAfterRefreshFailure = true;
+            _isEndingAfterRefreshFailure = true;
             await DisposeAsync().ConfigureAwait(false);
             throw;
         }
@@ -538,7 +544,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         {
             await base.DisposeAsyncCore().ConfigureAwait(false);
         }
-        catch when (_endingAfterRefreshFailure)
+        catch when (_isEndingAfterRefreshFailure)
         {
             // Do not cache a cleanup failure in the disposal gate or mask the refresh error.
         }
@@ -551,7 +557,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         {
             base.Dispose(disposing);
         }
-        catch when (_endingAfterRefreshFailure)
+        catch when (_isEndingAfterRefreshFailure)
         {
             // The refresh exception is the primary error, including for implicit disposal.
         }
@@ -567,7 +573,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureAsymmetric);
+        EnsureSupports(Features.Asymmetric);
         ValidateContextLength(context, AsymmetricContextLength);
         try
         {
@@ -628,10 +634,10 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureGetChallenge);
+        EnsureSupports(Features.GetChallenge);
         var labelBytes = ValidateAndEncodeLabel(label);
 
-        var credPwBytes = credentialPassword is not null && IsSupported(FeatureGetChallengeWithPassword)
+        var credPwBytes = credentialPassword is not null && IsSupported(Features.GetChallengeWithPassword)
             ? credentialPassword.Bytes
             : default;
         Memory<byte> data = default;
@@ -664,11 +670,11 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         string label,
         ReadOnlyMemory<byte> privateKey,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureAsymmetric);
+        EnsureSupports(Features.Asymmetric);
         ValidateManagementKey(managementKey.Span);
         var labelBytes = ValidateAndEncodeLabel(label);
 
@@ -688,7 +694,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                 new Tlv(TagAlgorithm, [(byte)HsmAuthAlgorithm.EcP256YubicoAuthentication]),
                 new Tlv(TagPrivateKey, privateKey.Span),
                 new Tlv(TagCredentialPassword, credPwBytes),
-                new Tlv(TagTouch, [touchRequired ? (byte)0x01 : (byte)0x00]));
+                new Tlv(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]));
 
             var command = new ApduCommand { Ins = InsPut, Data = data };
             await TransmitWithRetryCheckAsync(
@@ -706,11 +712,11 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         ReadOnlyMemory<byte> managementKey,
         string label,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureAsymmetric);
+        EnsureSupports(Features.Asymmetric);
         ValidateManagementKey(managementKey.Span);
         var labelBytes = ValidateAndEncodeLabel(label);
 
@@ -726,7 +732,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                 new Tlv(TagAlgorithm, [(byte)HsmAuthAlgorithm.EcP256YubicoAuthentication]),
                 new Tlv(TagPrivateKey, ReadOnlySpan<byte>.Empty),
                 new Tlv(TagCredentialPassword, credPwBytes),
-                new Tlv(TagTouch, [touchRequired ? (byte)0x01 : (byte)0x00]));
+                new Tlv(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]));
 
             var command = new ApduCommand { Ins = InsPut, Data = data };
             await TransmitWithRetryCheckAsync(
@@ -745,7 +751,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeatureAsymmetric);
+        EnsureSupports(Features.Asymmetric);
         var labelBytes = ValidateAndEncodeLabel(label);
 
         var data = TlvHelper.EncodeAndDisposeList(new Tlv(TagLabel, labelBytes));
@@ -787,7 +793,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeaturePasswordChange);
+        EnsureSupports(Features.PasswordChange);
         var labelBytes = ValidateAndEncodeLabel(label);
 
         ArgumentNullException.ThrowIfNull(currentPassword);
@@ -821,7 +827,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        EnsureSupports(FeaturePasswordChange);
+        EnsureSupports(Features.PasswordChange);
         ValidateManagementKey(managementKey.Span);
         var labelBytes = ValidateAndEncodeLabel(label);
 
@@ -917,7 +923,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         if (credential is null)
             return null;
 
-        UserPresenceBasis? basis = credential.TouchRequired switch
+        UserPresenceBasis? basis = credential.IsTouchRequired switch
         {
             true => UserPresenceBasis.PolicyRequires,
             false => null,

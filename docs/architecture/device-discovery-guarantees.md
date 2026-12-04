@@ -447,7 +447,7 @@ interface is ever pulled into a keyed group.
 ### Untrusted PID correlation
 
 If one enumerated USB CCID reader name cannot be parsed to a known YubiKey PID,
-`FindYubiKeys` sets `pidCorrelationUntrusted` for the **entire USB portion of that scan**. Topology
+`FindYubiKeys` sets `isPidCorrelationUntrusted` for the **entire USB portion of that scan**. Topology
 evidence still groups first. Every remaining USB interface is then eligible only for serial grouping:
 interfaces with the same successfully read serial may merge, while failed or null serial reads stay
 standalone. PID completeness and pigeonhole deduction are not used for those remaining interfaces,

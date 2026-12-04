@@ -654,7 +654,7 @@ mappings:
       - yubikit:src/Ctap2/src/CredentialManagement/CredentialManagement.cs
       - yubikit:src/Ctap2/src/CredentialManagement/CredentialEnumerationResult.cs
       - yubikit:src/Ctap2/src/CredentialManagement/RelyingPartyEnumerationResult.cs
-    notes: Read RetriesRemaining and preserve the nullable PIN PowerCycleRequired flag. Enumerate credentials with the 32-byte RP ID hash. Read RelyingParties or Credentials and optional ReportedTotal from the corresponding result; dispose the credential result to release its entries and their raw data.
+    notes: Read RetriesRemaining and preserve the nullable PIN IsPowerCycleRequired flag. Enumerate credentials with the 32-byte RP ID hash. Read RelyingParties or Credentials and optional ReportedTotal from the corresponding result; dispose the credential result to release its entries and their raw data.
     last_reviewed_commit: c68d8279aad361cc7be0a3dd1f08f46bda579511
   - id: ctap2-semantic-rename
     status: assisted

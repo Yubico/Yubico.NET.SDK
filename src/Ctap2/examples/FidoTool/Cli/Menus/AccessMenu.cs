@@ -100,7 +100,7 @@ public static class AccessMenu
             .StartAsync("Changing PIN...", async _ =>
                 await PinManagement.ChangePinAsync(device, currentPinOwner.Memory, newPinOwner.Memory, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("PIN changed successfully.");
         }
@@ -123,7 +123,7 @@ public static class AccessMenu
             .StartAsync("Verifying PIN...", async _ =>
                 await PinManagement.VerifyPinAsync(device, pinOwner.Memory, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("PIN is correct.");
         }
@@ -146,7 +146,7 @@ public static class AccessMenu
             .StartAsync("Setting PIN...", async _ =>
                 await PinManagement.SetPinAsync(device, newPinOwner.Memory, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("PIN set successfully.");
         }
@@ -162,11 +162,11 @@ public static class AccessMenu
             .StartAsync("Querying PIN retries...", async _ =>
                 await PinManagement.GetPinRetriesAsync(device, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteKeyValue("PIN retries remaining", result.Retries.ToString());
 
-            if (result.PowerCycleRequired)
+            if (result.IsPowerCycleRequired)
             {
                 OutputHelpers.WriteWarning(
                     "Power cycle required. Remove and re-insert the YubiKey before next PIN attempt.");
@@ -184,11 +184,11 @@ public static class AccessMenu
             .StartAsync("Querying UV retries...", async _ =>
                 await PinManagement.GetUvRetriesAsync(device, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteKeyValue("UV retries remaining", result.Retries.ToString());
 
-            if (result.PowerCycleRequired)
+            if (result.IsPowerCycleRequired)
             {
                 OutputHelpers.WriteWarning(
                     "Power cycle required. Remove and re-insert the YubiKey before next UV attempt.");

@@ -260,7 +260,7 @@ internal sealed class SharedDeviceInfoRead
             throw new DiscoveryReadSkippedException(interfaceId, DiscoveryReadSkipCause.InterfaceLeaseHeld);
         nativeAdmission?.TransferToLease();
         leaseTracker.Register(discoveryLease);
-        var registrationTransferred = false;
+        var wasRegistrationTransferred = false;
         try
         {
             // Final supersession check, as close to the hardware open as possible: a superseded read must not
@@ -273,7 +273,7 @@ internal sealed class SharedDeviceInfoRead
             // before invoking the owner: a throw or disposal diagnostic is not permission to release twice.
             var pcscSlot = ResolvePcscSlot(provider, key.Connection);
             var hidSlot = ResolveOwnedHidSlot(provider, key.Connection);
-            registrationTransferred = pcscSlot is not null || hidSlot is not null;
+            wasRegistrationTransferred = pcscSlot is not null || hidSlot is not null;
             var conn = pcscSlot is not null
                 ? await pcscSlot.OpenRegisteredConnectionAsync(discoveryLease, cancellationToken).ConfigureAwait(false)
                 : hidSlot is not null
@@ -284,7 +284,7 @@ internal sealed class SharedDeviceInfoRead
         }
         finally
         {
-            if (!registrationTransferred)
+            if (!wasRegistrationTransferred)
                 discoveryLease.Dispose();
         }
     }

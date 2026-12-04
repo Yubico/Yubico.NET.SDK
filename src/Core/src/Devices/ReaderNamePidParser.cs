@@ -80,16 +80,16 @@ internal static class ReaderNamePidParser
         if (!lower.Contains(YubicoUsbReaderMarker))
             return null;
 
-        var otp = lower.Contains("otp");
-        var fido = lower.Contains("fido") || lower.Contains("u2f");
-        var ccid = lower.Contains("ccid");
+        var hasOtp = lower.Contains("otp");
+        var hasFido = lower.Contains("fido") || lower.Contains("u2f");
+        var hasCcid = lower.Contains("ccid");
         var isNeo = lower.Contains("neo");
 
-        var pid = FromInterfaces(otp, fido, ccid, isNeo);
+        var pid = FromInterfaces(hasOtp, hasFido, hasCcid, isNeo);
         return pid is { } value && IsKnownPid(value) ? value : null;
     }
 
-    private static ushort? FromInterfaces(bool otp, bool fido, bool ccid, bool isNeo) => (isNeo, otp, fido, ccid) switch
+    private static ushort? FromInterfaces(bool hasOtp, bool hasFido, bool hasCcid, bool isNeo) => (isNeo, hasOtp, hasFido, hasCcid) switch
     {
         (true, true, false, false) => 0x0110,
         (true, true, false, true) => 0x0111,

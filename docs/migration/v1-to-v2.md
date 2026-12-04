@@ -124,6 +124,13 @@ V2 PIV uses `Yubico.YubiKit.Piv.Slot` and shared `Core.Cryptography.KeyType` for
 Applets enforce their own prerequisites. Use `IApplicationSession.IsSupported` for optional firmware hints;
 see [PIV feature queries and metadata](../../src/Piv/README.md#feature-queries-and-key-metadata).
 
+Each applet session publishes its firmware feature gates in a nested `Features` class, for example
+`PivSession.Features.Metadata`, `OathSession.Features.RenameCredential`, or
+`ManagementSession.Features.DeviceReset`. Pass a gate to `session.IsSupported(...)` to check whether the
+session's firmware version is new enough, for example to hide a menu item. The check covers firmware only;
+the operation still enforces its own prerequisites and reports its own errors, so you don't need to check
+first. `EnsureSupports` is protected implementation machinery and is not available to callers.
+
 V2 application sessions own their protocol machinery. A direct static `CreateAsync(connection, ...)`
 borrows the supplied connection; the `IYubiKey` convenience extension owns its hidden connection.
 Keep an explicit connection scope outside a borrowed session scope so session cleanup runs first.
@@ -254,7 +261,7 @@ Account for these decoder differences when porting metadata code:
 Current Management qualifications matter when porting configuration and metadata consumers:
 
 - Public reads check the 4.1.0 firmware minimum; the factory's best-effort metadata probe does not use this gate.
-  Write/reset checks use effective session firmware, including the 5.7.0 gate on `NfcRestricted = true`.
+  Write/reset checks use effective session firmware, including the 5.7.0 gate on `IsNfcRestricted = true`.
   NFC restriction also requires NFC-capable hardware. Use USB power for three seconds for documented recovery;
   an encoded false restriction request is not a verified recovery route.
 - `DeviceConfig` uses nullable properties, not a builder. Null omits a field; non-null capability masks

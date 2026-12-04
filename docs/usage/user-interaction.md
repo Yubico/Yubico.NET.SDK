@@ -250,8 +250,9 @@ See the [PIV task guide](../../src/Piv/README.md#user-interaction) for policy an
 
 For OpenPGP, attestation reports scope `Att` because ATT performs the private-key operation. The session
 uses cached UIF, reads the slot directly if that entry is absent, and reports `PolicyMayRequire` on a failed
-lookup other than cancellation. `Off` and firmware without UIF support stay silent. Device APDU errors resolve as
-`Failed`, including 6600 under the current classification. After cancellation, await operation drain and inspect state before retrying a mutation.
+lookup other than cancellation. `Off` stays silent. Device APDU errors resolve as `Failed`, including 6600
+under the current classification. After cancellation, await operation drain and inspect state before retrying
+a mutation.
 See the [OpenPGP guide](../../src/OpenPgp/README.md#configure-touch-and-signature-policy) for fixed-policy recovery
 and the ATT reset exception.
 

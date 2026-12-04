@@ -52,7 +52,7 @@ public class ResetAuthenticatorTests
             return Task.FromResult<IReadOnlyList<IYubiKey>>(scenario == "duplicate" ? [replacement, duplicate] : [replacement]);
         });
 
-        Assert.Equal(success, result.Success);
+        Assert.Equal(success, result.IsSuccess);
         if (scenario == "no serial") Assert.Contains("Reselect", result.ErrorMessage);
         Assert.Equal(rediscovered ? 1 : 0, discoveries);
         Assert.Equal(1, original.Opens);
@@ -178,7 +178,7 @@ public class ResetAuthenticatorTests
 
         var result = await ResetAuthenticator.ResetAsync(preflight, ct);
 
-        Assert.Equal(success, result.Success);
+        Assert.Equal(success, result.IsSuccess);
         Assert.Equal(0, device.Replacement.Resets);
         Assert.Equal(1, device.Opens);
         Assert.Equal(success ? 1 : 0, device.First.Resets);
@@ -207,7 +207,7 @@ public class ResetAuthenticatorTests
 
         var result = await ResetAuthenticator.ResetAsync(target, ct);
 
-        Assert.Equal(success, result.Success);
+        Assert.Equal(success, result.IsSuccess);
         if (!success)
             Assert.Contains("FIDO2 over USB SmartCard requires firmware", result.ErrorMessage);
         Assert.Equal(1, device.Opens);

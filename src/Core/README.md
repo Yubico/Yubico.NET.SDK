@@ -11,7 +11,7 @@ and TLV types. Core has no applet of its own; installing an applet module also i
 ## Requirements
 
 - .NET 10 on Windows, macOS, or Linux; Linux also needs PC/SC and udev rules ([Linux setup](../../docs/linux-setup.md)).
-- A YubiKey 4 series, YubiKey 5 series, or Security Key series device.
+- A YubiKey or Security Key with firmware 5.0 or later.
 - Core supports SmartCard (USB CCID or NFC), HID FIDO, and HID OTP. Check the applet README for its transports.
 
 ## Installation
@@ -167,6 +167,9 @@ the same readiness boundary on reinitialization.
 Use `IApplicationSession.IsSupported(feature)` for optional known-firmware compatibility hints. Major-zero
 versions, including `0.0.0`, pass optimistic feature checks. Operations enforce their own prerequisites;
 the query does not describe runtime authentication, device configuration, or guaranteed command success.
+
+Each applet session lists its firmware gates in a nested `Features` class. For example, use
+`session.IsSupported(PivSession.Features.MoveKey)` to decide whether to offer the move-key option.
 
 Set `SessionCreationOptions.UserPresencePrompt` to receive touch notifications on supported operations.
 The caller owns the prompt service. SDK-created contexts identify the `Application` and set `Operation` to a

@@ -27,7 +27,7 @@ public static class SwapCommand
 {
     public static async Task<int> RunAsync(CliOptions options, CancellationToken ct)
     {
-        if (!options.Force && !options.Json)
+        if (!options.Force && !options.UseJson)
         {
             if (!AnsiConsole.Confirm("Swap slot 1 and slot 2 configurations?", defaultValue: false))
             {
@@ -40,7 +40,7 @@ public static class SwapCommand
 
         await session.SwapSlotsAsync(ct);
 
-        if (options.Json)
+        if (options.UseJson)
         {
             OutputHelper.WriteJson(new { status = "ok", action = "swap" });
         }

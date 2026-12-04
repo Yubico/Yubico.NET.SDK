@@ -32,13 +32,15 @@ public sealed partial class OpenPgpSession
 
         if (keyRef == KeyRef.Att)
         {
+            EnsureSupports(Features.Attestation);
+
             // Attestation certificate uses its own DO (0xFC)
             var attData = await GetDataCoreAsync(DataObject.AttCertificate, cancellationToken)
                 .ConfigureAwait(false);
             return attData.Length > 0 ? X509CertificateLoader.LoadCertificate(attData.Span) : null;
         }
 
-        EnsureSupports(FeatureCertificates);
+        EnsureSupports(Features.Certificates);
 
         // SELECT DATA to choose the certificate slot
         await SelectCertificateSlotAsync(keyRef, cancellationToken).ConfigureAwait(false);
@@ -70,12 +72,14 @@ public sealed partial class OpenPgpSession
 
         if (keyRef == KeyRef.Att)
         {
+            EnsureSupports(Features.Attestation);
+
             await PutDataAsync(DataObject.AttCertificate, certificate.RawData, cancellationToken)
                 .ConfigureAwait(false);
             return;
         }
 
-        EnsureSupports(FeatureCertificates);
+        EnsureSupports(Features.Certificates);
 
         await SelectCertificateSlotAsync(keyRef, cancellationToken).ConfigureAwait(false);
 
@@ -94,12 +98,14 @@ public sealed partial class OpenPgpSession
 
         if (keyRef == KeyRef.Att)
         {
+            EnsureSupports(Features.Attestation);
+
             await PutDataAsync(DataObject.AttCertificate, ReadOnlyMemory<byte>.Empty, cancellationToken)
                 .ConfigureAwait(false);
             return;
         }
 
-        EnsureSupports(FeatureCertificates);
+        EnsureSupports(Features.Certificates);
 
         await SelectCertificateSlotAsync(keyRef, cancellationToken).ConfigureAwait(false);
 

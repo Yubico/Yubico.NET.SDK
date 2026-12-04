@@ -1,14 +1,7 @@
 # CLAUDE.md - Management Module
 
 This file provides Claude-specific guidance for working with the Management module. **Read [README.md](README.md) first** for general module documentation.
-
-## Documentation Maintenance
-
-> **Important:** This documentation is subject to change. When working on this module:
-> - **Notable changes** to APIs, patterns, or behavior should be documented in both CLAUDE.md and README.md
-> - **New features** should include usage examples in README.md and implementation guidance in CLAUDE.md
-> - **Breaking changes** require updates to both files with migration guidance
-> - **Test infrastructure changes** should be reflected in the test pattern sections below
+For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
 ## Module Context
 
@@ -729,17 +722,20 @@ for Final, whereas `VersionQualifier.ToString()` itself includes the qualifier t
 
 ### Feature Gating by Firmware
 
-Operations call inherited `EnsureSupports(FeatureSetConfig)` (5.0.0) or
-`EnsureSupports(FeatureDeviceReset)` (5.6.0). Do not replace these with a local `_version` comparison:
+The gates are public as `ManagementSession.Features.DeviceInfo` (4.1.0), `.SetConfig` (5.0.0),
+`.NfcRestriction` (5.7.0) and `.DeviceReset` (5.6.0); inside the session refer to them as `Features.*`.
+The CLI reset command checks `ManagementSession.Features.DeviceReset`; do not add a local copy of a gate.
+Operations call inherited `EnsureSupports(Features.SetConfig)` or
+`EnsureSupports(Features.DeviceReset)`. Do not replace these with a local `_version` comparison:
 the inherited check uses effective `FirmwareVersion`, including overrides and the optimistic development
 policy. Management passes the same effective version for SCP admission, including major zero for a
 present non-final qualifier unless firmware was explicitly overridden. Protocol setup still receives the numeric
 version from the live probe when known, otherwise the available
 cached version, unless the caller overrides it. Do not pass synthetic feature firmware to the formatter.
 
-`FeatureDeviceInfo` enforces the 4.1.0 minimum before public reads, not during the factory's best-effort
+`Features.DeviceInfo` enforces the 4.1.0 minimum before public reads, not during the factory's best-effort
 probe. The generic write check does not enforce device-supported masks. A separate 5.7 feature gate applies to
-`NfcRestricted = true` only; do not infer NFC hardware support or add a read before a write.
+`IsNfcRestricted = true` only; do not infer NFC hardware support or add a read before a write.
 Reset's firmware check is not a family check: the documented operation resets Bio MPE's FIDO/PIV
 applications and shared PIN, retaining the F9 attestation slot. It does not establish Management lock
 recovery. After a confirmed response retire the old protocol, clear ready/authenticated state, reselect,

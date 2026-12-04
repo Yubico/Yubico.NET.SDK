@@ -51,7 +51,7 @@ public static class AddSymmetricCredential
             OutputHelpers.WriteHex("K-ENC (generated, demo only)", keyEnc);
             OutputHelpers.WriteHex("K-MAC (generated, demo only)", keyMac);
         }
-        var touchRequired = AnsiConsole.Confirm("Require touch?", defaultValue: false);
+        var requireTouch = AnsiConsole.Confirm("Require touch?", defaultValue: false);
 
 
         try
@@ -62,7 +62,7 @@ public static class AddSymmetricCredential
                 keyEncInput is null ? keyEnc : keyEncInput.Memory,
                 keyMacInput is null ? keyMac : keyMacInput.Memory,
                 password,
-                touchRequired,
+                requireTouch,
                 cancellationToken);
 
             OutputHelpers.WriteSuccess($"Symmetric credential '{label}' stored successfully.");

@@ -33,7 +33,7 @@ namespace Yubico.YubiKit.Core.Devices;
 ///     (Windows Container ID). <c>null</c> whenever topology evidence is unavailable — always on macOS and
 ///     Linux, and on Windows when the topology read fails. See <see cref="IDeviceTopologyResolver" />.
 /// </param>
-/// <param name="IdentityReadBudgetConsumed">
+/// <param name="WasIdentityReadBudgetConsumed">
 ///     Whether this scan consumed the bounded identity-read budget for the interface, including time spent
 ///     waiting for worker admission before any native connection could open.
 /// </param>
@@ -45,7 +45,7 @@ internal readonly record struct DeviceInterfaceDescriptor(
     int? Serial,
     DeviceInfo? DeviceInfo,
     string? TopologyKey = null,
-    bool IdentityReadBudgetConsumed = false);
+    bool WasIdentityReadBudgetConsumed = false);
 
 /// <summary>
 ///     Groups per-interface descriptors using topology, serial, USB Product ID, and deduction evidence.
@@ -59,7 +59,7 @@ internal readonly record struct DeviceInterfaceDescriptor(
 ///     more than once for an interface type (PID count > 1), or when the guard refuses, interfaces are grouped by
 ///     serial evidence within their PID class, remaining null-serial orphans are attributed by pigeonhole
 ///     deduction (unique candidate, and no interface type outnumbering the candidate keys), and anything
-///     still ambiguous stays conservatively standalone. When <c>pidCorrelationUntrusted</c> is set (an
+///     still ambiguous stays conservatively standalone. When <c>isPidCorrelationUntrusted</c> is set (an
 ///     unparsed USB CCID reader made PID correlation untrustworthy for this scan), topology evidence still
 ///     groups first and only the interfaces topology leaves behind are merged by serial, with conservative
 ///     no-collapse for null serials. NFC stands alone; a null PID also stands alone outside the topology
@@ -71,7 +71,7 @@ internal static class CompositeDeviceMerger
 {
     public static IReadOnlyList<YubiKeyDevice> Merge(
         IReadOnlyList<DeviceInterfaceDescriptor> descriptors,
-        bool pidCorrelationUntrusted = false)
+        bool isPidCorrelationUntrusted = false)
     {
         ArgumentNullException.ThrowIfNull(descriptors);
 
@@ -83,7 +83,7 @@ internal static class CompositeDeviceMerger
         // tiers. Absent topology therefore degrades to exactly the macOS/Linux semantics.
         var usbRemaining = MergeUsbByTopology(descriptors.Where(d => d.IsUsb), result);
 
-        if (pidCorrelationUntrusted)
+        if (isPidCorrelationUntrusted)
         {
             // Reader-name drift: correlate remaining USB interfaces by serial so an
             // unparsed CCID rejoins its HID siblings. Non-USB interfaces still stand alone.
@@ -422,7 +422,7 @@ internal static class CompositeDeviceMerger
             Slot(ordered, ConnectionType.HidFido),
             Slot(ordered, ConnectionType.HidOtp),
             deviceInfo,
-            ordered.Any(descriptor => descriptor.IdentityReadBudgetConsumed)));
+            ordered.Any(descriptor => descriptor.WasIdentityReadBudgetConsumed)));
     }
 
     private static void AddStandaloneDevices(
@@ -442,7 +442,7 @@ internal static class CompositeDeviceMerger
             descriptor.Connection == ConnectionType.HidFido ? descriptor.Device : null,
             descriptor.Connection == ConnectionType.HidOtp ? descriptor.Device : null,
             descriptor.DeviceInfo,
-            descriptor.IdentityReadBudgetConsumed));
+            descriptor.WasIdentityReadBudgetConsumed));
 
     private static IYubiKeyConnectionSlot? Slot(
         IReadOnlyList<DeviceInterfaceDescriptor> descriptors,

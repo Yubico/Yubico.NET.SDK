@@ -87,8 +87,8 @@ public sealed class DeviceSelector
         CancellationToken cancellationToken = default,
         bool allowInteraction = true)
     {
-        bool interactive = allowInteraction && _console.Profile.Capabilities.Interactive;
-        var candidates = await FindCandidatesWithRetryAsync(interactive, cancellationToken);
+        bool isInteractive = allowInteraction && _console.Profile.Capabilities.Interactive;
+        var candidates = await FindCandidatesWithRetryAsync(isInteractive, cancellationToken);
         if (candidates.Count == 0)
         {
             return null;
@@ -99,7 +99,7 @@ public sealed class DeviceSelector
             return await GetSelectionAsync(candidates[0], cancellationToken);
         }
 
-        if (interactive)
+        if (isInteractive)
         {
             return await PromptAsync(candidates, cancellationToken);
         }
@@ -121,7 +121,7 @@ public sealed class DeviceSelector
         return null;
     }
 
-    private async Task<List<Candidate>> FindCandidatesWithRetryAsync(bool interactive, CancellationToken cancellationToken)
+    private async Task<List<Candidate>> FindCandidatesWithRetryAsync(bool isInteractive, CancellationToken cancellationToken)
     {
         // A retry can return the same reference. Even failed enrichment is attempted at most once per invocation.
         var observed = new Dictionary<IYubiKey, Candidate>(ReferenceEqualityComparer.Instance);
@@ -154,7 +154,7 @@ public sealed class DeviceSelector
                 ? $"[red]No YubiKey found with serial number {serial}.[/]"
                 : "[red]No YubiKey detected. Please insert a YubiKey and try again.[/]");
             _console.MarkupLine($"[grey]Supported transports: {string.Join(", ", _transports.Select(ConnectionTypeFormatter.Format))}[/]");
-            if (!interactive || !await new ConfirmationPrompt("Retry?") { DefaultValue = true }
+            if (!isInteractive || !await new ConfirmationPrompt("Retry?") { DefaultValue = true }
                     .ShowAsync(_console, cancellationToken))
             {
                 return [];
@@ -183,12 +183,12 @@ public sealed class DeviceSelector
     private async Task EnsureInfoAsync(Candidate candidate, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (candidate.Info is not null || candidate.LiveReadAttempted)
+        if (candidate.Info is not null || candidate.WasLiveReadAttempted)
         {
             return;
         }
 
-        candidate.LiveReadAttempted = true;
+        candidate.WasLiveReadAttempted = true;
         try
         {
             candidate.Info = await _readInfo(candidate.Device, cancellationToken);
@@ -242,7 +242,7 @@ public sealed class DeviceSelector
     {
         public IYubiKey Device { get; } = device;
         public DeviceInfo? Info { get; set; } = device.CachedDeviceInfo;
-        public bool LiveReadAttempted { get; set; }
+        public bool WasLiveReadAttempted { get; set; }
         public int? SerialNumber => Device.SerialNumber ?? Info?.SerialNumber;
     }
 }

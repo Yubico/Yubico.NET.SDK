@@ -1,63 +1,80 @@
 ---
-name: jira-delete
+name: tool-jira-delete
 description: Use when permanently removing a Jira issue - irreversible action
 ---
 
 # Jira Issue Delete
 
+## Overview
+
+Permanently deletes a Jira issue, and optionally its subtasks, with the script beside this skill. There
+is no undo.
+
+**Core principle:** Confirm the issue key and summary with the user before deleting.
+
 ## Use when
 
-- Need to permanently delete a Jira issue
+**Use this skill when:**
+- Deleting a Jira issue the user asked to remove
 - Cleaning up duplicate or erroneous issues
 - Removing test issues created by automation
 
-**Warning:** This action is irreversible.
-
-Permanently removes an issue from Jira.
+**Don't use when:**
+- The issue should be closed rather than removed (transition it with `tool-jira-update`)
 
 ## Prerequisites
-**IMPORTANT: Assume `JIRA_DOMAIN`, `JIRA_EMAIL`, and `JIRA_TOKEN` are set.**
-If auth fails, ask the user to verify them.
+
+The script reads `JIRA_DOMAIN`, `JIRA_EMAIL` and `JIRA_TOKEN` from the environment. Bun also loads them
+from a `.env` file in the working directory; copy [`.env.example`](../../../.env.example) to `.env` at the
+repository root and run the script from there. If the command fails with an authentication error, ask
+the user to check these values.
 
 ## Usage
 
 ```bash
-bun run .claude/skills/jira-issue-delete/jira-issue-delete.ts --key <KEY> [--recursive]
+bun run .claude/skills/tool-jira-delete/tool-jira-issue-delete.ts --key <KEY> [--recursive]
 ```
 
-## Arguments
+| Argument | Required | Description |
+|----------|----------|-------------|
+| `--key` | Yes | The key of the issue to delete, e.g. `YESDK-123` |
+| `--recursive` | No | Also delete the issue's subtasks. Required if it has any |
 
-Argument,Required,Description,Example
---key,Yes,The issue key to delete.,YESDK-123
---recursive,No,Required if the issue has subtasks. Deletes the parent and all children.,(Flag only)
+## Process
 
-## Output & Interpretation
+1. **Confirm the issue.** Look it up with `tool-jira-search` (`--key <KEY>`) and check that its summary
+   matches what the user asked to delete.
+2. **Delete it.**
+   ```bash
+   bun run .claude/skills/tool-jira-delete/tool-jira-issue-delete.ts --key YESDK-123
+   ```
+3. **If it has subtasks,** the script fails with
+   `Error: This issue has subtasks. You must use the --recursive flag to delete it.` Ask the user: "The
+   issue has subtasks. Should I delete all of them?" Run with `--recursive` only after they confirm, or
+   when they explicitly asked to delete the issue with its subtasks.
+   ```bash
+   bun run .claude/skills/tool-jira-delete/tool-jira-issue-delete.ts --key YESDK-123 --recursive
+   ```
 
-**Success Response:**
+## Output
 
-```Plaintext
-[Delete] Attempting to delete YESDK-123...
+On success:
+```
+[Delete] Attempting to delete YESDK-123 (Recursive: false)...
 ✅ Success! Issue YESDK-123 has been deleted.
-
-
-**Failure Response (Subtasks exist):**
-```Plaintext
-Error: This issue has subtasks. You must use the --recursive flag to delete it.
 ```
 
-## Agent Logic & Safety
-Verification: Before deleting, consider searching for the issue first (jira-issue-search) to confirm it is the correct ticket (e.g., check the summary matches the user's intent).Subtasks: If you receive a "subtasks" error, inform the user: "The issue has subtasks. Should I delete all of them?" Do not run --recursive automatically without confirmation unless explicitly instructed to "force delete".Irreversible: There is no "Undo". Be precise with the Key.ExamplesStandard DeleteBashbun run .claude/skills/jira-issue-delete/jira-issue-delete.ts --key YESDK-123
-Force Delete (Parent + Subtasks)Bashbun run .claude/skills/jira-issue-delete/jira-issue-delete.ts --key YESDK-123 --recursive
+`Error: Issue not found. It may have already been deleted.` means the key does not exist or the issue is
+already gone; check the key with the user rather than retrying. Other failures print the Jira API error.
 
-### 3. Final Verification
+## Verification
 
-To verify this works without destroying a real ticket, create a dummy one first:
+- [ ] The output shows `Success! Issue <KEY> has been deleted.`
 
-```bash
-# 1. Create dummy
-bun run .claude/skills/jira-issue-create/jira-issue-create.ts --project YESDK --summary "Delete Me Test"
+To try the script without touching a real issue, create a throwaway issue with `tool-jira-create`, then
+delete it by the key that command prints.
 
-# 2. (Optional) Check ID from output, e.g., YESDK-999
+## Related Skills
 
-# 3. Delete it
-bun run .claude/skills/jira-issue-delete/jira-issue-delete.ts --key YESDK-999
+- `tool-jira-search` - confirm the issue before deleting it
+- `tool-jira-create` - create a throwaway issue for a test run

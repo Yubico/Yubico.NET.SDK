@@ -47,14 +47,14 @@ namespace Yubico.YubiKit.Ctap2.Extensions;
 public sealed class ExtensionBuilder
 {
     private CredProtectPolicy? _credProtect;
-    private bool _credProtectEnforcePolicy;
+    private bool _enforceCredProtectPolicy;
     private ReadOnlyMemory<byte>? _credBlob;
     private bool _getCredBlob;
     private HmacSecretInput? _hmacSecret;
     private HmacSecretInput? _hmacSecretMc;
-    private bool _minPinLength;
-    private bool _largeBlobKey;
-    private bool _hmacSecretRequested;
+    private bool _requestMinPinLength;
+    private bool _requestLargeBlobKey;
+    private bool _requestHmacSecret;
 #pragma warning disable YKEXP001 // Only WithPreviewSign can populate these fields.
     private PreviewSignRegistrationInput? _previewSignRegistration;
     private PreviewSignSigningParams? _previewSignAuthentication;
@@ -78,7 +78,7 @@ public sealed class ExtensionBuilder
         bool enforcePolicy = false)
     {
         _credProtect = policy;
-        _credProtectEnforcePolicy = enforcePolicy;
+        _enforceCredProtectPolicy = enforcePolicy;
         return this;
     }
 
@@ -138,7 +138,7 @@ public sealed class ExtensionBuilder
     /// <returns>This builder for chaining.</returns>
     public ExtensionBuilder WithLargeBlobKey()
     {
-        _largeBlobKey = true;
+        _requestLargeBlobKey = true;
         return this;
     }
 
@@ -150,7 +150,7 @@ public sealed class ExtensionBuilder
     /// <returns>This builder for chaining.</returns>
     public ExtensionBuilder WithHmacSecret()
     {
-        _hmacSecretRequested = true;
+        _requestHmacSecret = true;
         return this;
     }
 
@@ -270,7 +270,7 @@ public sealed class ExtensionBuilder
     {
         ArgumentNullException.ThrowIfNull(input);
         _hmacSecretMc = input;
-        _hmacSecretRequested = true;
+        _requestHmacSecret = true;
         return this;
     }
 
@@ -293,7 +293,7 @@ public sealed class ExtensionBuilder
     /// <returns>This builder for chaining.</returns>
     public ExtensionBuilder WithMinPinLength()
     {
-        _minPinLength = true;
+        _requestMinPinLength = true;
         return this;
     }
 
@@ -390,7 +390,7 @@ public sealed class ExtensionBuilder
             writer.WriteInt32((int)_credProtect.Value);
         }
 
-        if (_hmacSecret is not null && _hmacSecretRequested)
+        if (_hmacSecret is not null && _requestHmacSecret)
         {
             throw new InvalidOperationException(
                 "WithHmacSecret() (makeCredential: \"hmac-secret\": true) and WithHmacSecret(input) (getAssertion map) cannot be combined in one request.");
@@ -401,7 +401,7 @@ public sealed class ExtensionBuilder
             writer.WriteTextString(ExtensionIdentifiers.HmacSecret);
             _hmacSecret.Encode(writer);
         }
-        else if (_hmacSecretRequested)
+        else if (_requestHmacSecret)
         {
             writer.WriteTextString(ExtensionIdentifiers.HmacSecret);
             writer.WriteBoolean(true);
@@ -413,13 +413,13 @@ public sealed class ExtensionBuilder
             _hmacSecretMc.Encode(writer);
         }
 
-        if (_largeBlobKey)
+        if (_requestLargeBlobKey)
         {
             writer.WriteTextString(ExtensionIdentifiers.LargeBlobKey);
             writer.WriteBoolean(true);
         }
 
-        if (_minPinLength)
+        if (_requestMinPinLength)
         {
             writer.WriteTextString(ExtensionIdentifiers.MinPinLength);
             writer.WriteBoolean(true);
@@ -446,11 +446,11 @@ public sealed class ExtensionBuilder
         return _credProtect.HasValue ||
                _credBlob.HasValue ||
                _getCredBlob ||
-               _largeBlobKey ||
+               _requestLargeBlobKey ||
                _hmacSecret is not null ||
-               _hmacSecretRequested ||
+               _requestHmacSecret ||
                _hmacSecretMc is not null ||
-               _minPinLength ||
+               _requestMinPinLength ||
                _previewSignRegistration is not null ||
                _previewSignAuthentication is not null;
     }
@@ -460,10 +460,10 @@ public sealed class ExtensionBuilder
         var count = 0;
         if (_credProtect.HasValue) count++;
         if (_credBlob.HasValue || _getCredBlob) count++;
-        if (_largeBlobKey) count++;
-        if (_hmacSecret is not null || _hmacSecretRequested) count++;
+        if (_requestLargeBlobKey) count++;
+        if (_hmacSecret is not null || _requestHmacSecret) count++;
         if (_hmacSecretMc is not null) count++;
-        if (_minPinLength) count++;
+        if (_requestMinPinLength) count++;
         if (_previewSignRegistration is not null || _previewSignAuthentication is not null) count++;
         return count;
     }

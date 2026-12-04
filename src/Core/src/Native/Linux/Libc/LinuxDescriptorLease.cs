@@ -25,8 +25,8 @@ internal readonly ref struct LinuxDescriptorLease : IDisposable
 
     public LinuxDescriptorLease(SafeHandle handle)
     {
-        bool acquired = false;
-        handle.DangerousAddRef(ref acquired);
+        bool wasAcquired = false;
+        handle.DangerousAddRef(ref wasAcquired);
         _handle = handle;
         Descriptor = handle.DangerousGetHandle().ToInt32();
     }
@@ -37,8 +37,8 @@ internal readonly ref struct LinuxDescriptorLease : IDisposable
     // pointer as an int descriptor. The source owner supplies the associated fd.
     public LinuxDescriptorLease(SafeHandle owner, int descriptor)
     {
-        bool acquired = false;
-        owner.DangerousAddRef(ref acquired);
+        bool wasAcquired = false;
+        owner.DangerousAddRef(ref wasAcquired);
         _handle = owner;
         Descriptor = descriptor;
     }

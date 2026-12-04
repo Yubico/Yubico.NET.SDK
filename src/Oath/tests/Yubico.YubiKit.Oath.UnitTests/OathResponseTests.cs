@@ -272,7 +272,7 @@ public sealed class OathResponseTests
         await using var session = await CreateAsync(backend);
         var result = Assert.Single(await session.CalculateAllAsync(30, TestContext.Current.CancellationToken));
         Assert.Equal(OathType.Hotp, result.Key.OathType);
-        Assert.False(result.Key.TouchRequired);
+        Assert.False(result.Key.IsTouchRequired);
         Assert.Null(result.Value);
         AssertCleared(backend.LastResponse);
     }

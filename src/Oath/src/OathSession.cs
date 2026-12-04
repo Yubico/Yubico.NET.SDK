@@ -33,8 +33,26 @@ namespace Yubico.YubiKit.Oath;
 /// </summary>
 public sealed class OathSession : ApplicationSession, IOathSession
 {
-    private static readonly Feature FeatureRenameCredential = new("Rename Credential", 5, 3, 1);
-    private static readonly Feature FeatureScp03 = new("SCP03 for OATH", 5, 6, 3);
+    /// <summary>Firmware feature gates for <see cref="OathSession"/> operations.</summary>
+    /// <remarks>
+    ///     Pass a gate to <see cref="ApplicationSession.IsSupported(Feature)"/> to check known firmware
+    ///     compatibility. A positive result does not guarantee the operation succeeds; operations enforce
+    ///     their own prerequisites.
+    /// </remarks>
+    public static class Features
+    {
+        /// <summary>
+        ///     Renaming a stored credential with <see cref="OathSession.RenameCredentialAsync"/>, from firmware 5.3.1.
+        /// </summary>
+        public static Feature RenameCredential { get; } = new("Rename Credential", 5, 3, 1);
+
+        /// <summary>Opening an OATH session over a secure channel, from firmware 5.6.3.</summary>
+        /// <remarks>
+        ///     Session creation checks this gate whenever <see cref="SessionCreationOptions.ScpKeyParameters"/>
+        ///     is set, for SCP11 as well as SCP03. SCP11 also requires firmware 5.7.2 or later.
+        /// </remarks>
+        public static Feature Scp03 { get; } = new("SCP03 for OATH", 5, 6, 3);
+    }
 
     private readonly ILogger _logger;
     private readonly ProtocolConfiguration _configuration;
@@ -44,7 +62,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
     private IOathBackend _backend = null!;
     private byte[] _salt = [];
     private byte[] _challenge = [];
-    private bool _endingAfterResetFailure;
+    private bool _isEndingAfterResetFailure;
 
     /// <inheritdoc />
     public string DeviceId { get; private set; } = string.Empty;
@@ -117,10 +135,10 @@ public sealed class OathSession : ApplicationSession, IOathSession
 
         if (_scpKeyParameters is not null)
         {
-            if (!IsSupported(FeatureScp03))
+            if (!IsSupported(Features.Scp03))
             {
                 throw new NotSupportedException(
-                    $"SCP03 for OATH requires firmware {FeatureScp03.Version}+, " +
+                    $"SCP03 for OATH requires firmware {Features.Scp03.Version}+, " +
                     $"but this device has {FirmwareVersion}.");
             }
         }
@@ -234,7 +252,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 name,
                 oathType,
                 period,
-                touchRequired: null));
+                isTouchRequired: null));
         }
 
         return credentials;
@@ -362,7 +380,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(credential);
         ThrowIfFromAnotherDevice(credential);
-        EnsureSupports(FeatureRenameCredential);
+        EnsureSupports(Features.RenameCredential);
 
         ReadOnlyMemory<byte> oldId = credential.Id;
         byte[] newId = Credential.FormatCredentialId(newIssuer, newName, credential.OathType, credential.Period);
@@ -383,7 +401,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 newName,
                 credential.OathType,
                 credential.Period,
-                credential.TouchRequired);
+                credential.IsTouchRequired);
         }
         finally
         {
@@ -527,7 +545,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
 
     private UserPresenceContext? CreateUserPresenceContext(Credential credential, string operation)
     {
-        if (!IsUserPresenceNotificationEnabled || credential.TouchRequired is not true)
+        if (!IsUserPresenceNotificationEnabled || credential.IsTouchRequired is not true)
             return null;
 
         return new UserPresenceContext
@@ -615,8 +633,8 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 if (!TryParseCredentialId(credentialId, oathType, "CALCULATE ALL", out var issuer, out var name, out var period))
                     continue;
 
-                bool touchRequired = responseTlv.Tag == OathConstants.TagTouch;
-                var credential = new Credential(DeviceId, credentialId, issuer, name, oathType, period, touchRequired);
+                bool isTouchRequired = responseTlv.Tag == OathConstants.TagTouch;
+                var credential = new Credential(DeviceId, credentialId, issuer, name, oathType, period, isTouchRequired);
                 Code? code = null;
                 if (parsedCode is { } parsed)
                 {
@@ -696,7 +714,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
         }
         catch (Exception exception)
         {
-            _endingAfterResetFailure = true;
+            _isEndingAfterResetFailure = true;
             await DisposeAsync().ConfigureAwait(false);
             throw new InvalidOperationException("OATH reset succeeded, but reinitialization failed and the session ended.", exception);
         }
@@ -937,7 +955,7 @@ public sealed class OathSession : ApplicationSession, IOathSession
         {
             await base.DisposeAsyncCore().ConfigureAwait(false);
         }
-        catch when (_endingAfterResetFailure)
+        catch when (_isEndingAfterResetFailure)
         {
             // ResetAsync already has a primary failure. Keep the disposal gate from replaying a
             // secondary failure when the caller's await using disposes the terminal session again.

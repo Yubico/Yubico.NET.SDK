@@ -52,7 +52,7 @@ public static class Verification
     ///     HashAlgorithmName.SHA256,
     ///     ct);
     /// 
-    /// if (result.Success &amp;&amp; result.IsValid)
+    /// if (result.IsSuccess &amp;&amp; result.IsValid)
     /// {
     ///     Console.WriteLine("Signature is valid!");
     /// }

@@ -3,14 +3,6 @@
 This file provides module-specific guidance for working in **Yubico.YubiKit.WebAuthn**.
 For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
-## Documentation Maintenance
-
-> **Important:** This documentation is subject to change. When working on this module:
-> - **Notable changes** to APIs, patterns, or behavior should be documented in both CLAUDE.md and README.md
-> - **New features** (e.g., new extensions, credential types) should include usage examples
-> - **Breaking changes** require updates to both files with migration guidance
-> - **Test infrastructure changes** should be reflected in the test pattern sections below
-
 ## Module Context
 
 The WebAuthn module provides client-side Web Authentication ceremonies over CTAP2. Level 3 informs its
@@ -451,7 +443,7 @@ Keep these conditions attached to public guidance when changing extension flow:
   for writes before GetInfo. A requested read preserves the extension with a null Blob on unsupported
   routing, missing key/data, or storage I/O/decoding failure. Empty stored data is present;
   cancellation propagates.
-- Only a minPinLength input with `Requested = true` requests the extension on a supporting key.
+- Only a minPinLength input with `IsRequested = true` requests the extension on a supporting key.
   The value reports existing policy only for authorized RP IDs, not a policy-setting operation.
 - Null input containers yield null result containers; requested containers can yield records with null
   individual outputs. Explicit false enablement/support/write results have their own meanings.

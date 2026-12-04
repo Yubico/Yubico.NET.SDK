@@ -42,7 +42,7 @@ public sealed class CtapRequestBuilder : IDisposable
 {
     private readonly byte _command;
     private readonly SortedDictionary<int, (Action<CborWriter> Write, byte[]? OwnedBytes)> _parameters = new();
-    private bool _consumed;
+    private bool _isConsumed;
 
     private CtapRequestBuilder(byte command)
     {
@@ -79,7 +79,7 @@ public sealed class CtapRequestBuilder : IDisposable
     /// <param name="value">The byte array value.</param>
     /// <returns>This builder for chaining.</returns>
     public CtapRequestBuilder WithBytes(int key, ReadOnlySpan<byte> value)
-        => WithCopiedValue(key, value, encoded: false);
+        => WithCopiedValue(key, value, isEncoded: false);
 
     /// <summary>
     /// Immediately copies a byte-string parameter from memory for this request.
@@ -148,15 +148,15 @@ public sealed class CtapRequestBuilder : IDisposable
     /// <param name="encodedValue">The pre-encoded CBOR bytes.</param>
     /// <returns>This builder for chaining.</returns>
     public CtapRequestBuilder WithEncodedValue(int key, ReadOnlyMemory<byte> encodedValue)
-        => WithCopiedValue(key, encodedValue.Span, encoded: true);
+        => WithCopiedValue(key, encodedValue.Span, isEncoded: true);
 
-    private CtapRequestBuilder WithCopiedValue(int key, ReadOnlySpan<byte> value, bool encoded)
+    private CtapRequestBuilder WithCopiedValue(int key, ReadOnlySpan<byte> value, bool isEncoded)
     {
         ThrowIfConsumed();
         var copy = value.ToArray();
         try
         {
-            SetParameter(key, encoded ? writer => writer.WriteEncodedValue(copy) : writer => writer.WriteByteString(copy), copy);
+            SetParameter(key, isEncoded ? writer => writer.WriteEncodedValue(copy) : writer => writer.WriteByteString(copy), copy);
             return this;
         }
         catch
@@ -186,7 +186,7 @@ public sealed class CtapRequestBuilder : IDisposable
     public byte[] Build()
     {
         ThrowIfConsumed();
-        _consumed = true;
+        _isConsumed = true;
         try
         {
             return EncodeRequest();
@@ -242,9 +242,9 @@ public sealed class CtapRequestBuilder : IDisposable
     /// <summary>Abandons an unused builder and clears its private input copies.</summary>
     public void Dispose()
     {
-        if (!_consumed)
+        if (!_isConsumed)
         {
-            _consumed = true;
+            _isConsumed = true;
             ClearParameters();
         }
     }
@@ -264,7 +264,7 @@ public sealed class CtapRequestBuilder : IDisposable
 
     private void ThrowIfConsumed()
     {
-        if (_consumed)
+        if (_isConsumed)
         {
             throw new InvalidOperationException("This CTAP request builder has already been consumed.");
         }

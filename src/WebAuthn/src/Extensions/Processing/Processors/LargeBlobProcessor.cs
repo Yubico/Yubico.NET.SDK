@@ -65,20 +65,20 @@ internal sealed class LargeBlobProcessor : IRegistrationExtensionProcessor, IAut
                 "largeBlob read and write are authentication inputs (WebAuthn L3 §10.1.5)");
         }
 
-        bool supported = IsSupported(context);
+        bool isSupported = IsSupported(context);
         if (input.Support == LargeBlobSupport.Required && !requireResidentKey)
         {
             throw new WebAuthnClientError(WebAuthnClientErrorCode.NotSupported,
                 "Required largeBlob storage needs a discoverable credential.");
         }
-        if (input.Support == LargeBlobSupport.Required && !supported)
+        if (input.Support == LargeBlobSupport.Required && !isSupported)
         {
             throw new WebAuthnClientError(
                 WebAuthnClientErrorCode.NotSupported,
                 "largeBlob support is required but the authenticator does not support large blobs (WebAuthn L3 §10.1.5)");
         }
 
-        return new LargeBlobProcessor(input, context, requestKey: supported && requireResidentKey);
+        return new LargeBlobProcessor(input, context, requestKey: isSupported && requireResidentKey);
     }
 
     /// <summary>
@@ -97,9 +97,9 @@ internal sealed class LargeBlobProcessor : IRegistrationExtensionProcessor, IAut
                 "largeBlob authentication takes either read or write, never support (WebAuthn L3 §10.1.5)");
         }
 
-        bool supported = IsSupported(context);
-        return supported || input.Read || input.Write.HasValue
-            ? new LargeBlobProcessor(input, context, requestKey: supported) : null;
+        bool isSupported = IsSupported(context);
+        return isSupported || input.Read || input.Write.HasValue
+            ? new LargeBlobProcessor(input, context, requestKey: isSupported) : null;
     }
 
     public string Name => ExtensionIdentifiers.LargeBlobKey;

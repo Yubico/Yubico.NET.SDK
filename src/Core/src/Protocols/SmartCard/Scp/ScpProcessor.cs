@@ -52,10 +52,10 @@ internal class ScpProcessor(
     /// </summary>
     /// <param name="command">The command to transmit.</param>
     /// <param name="useScp">Whether to apply SCP (MAC, encryption, SCP bit). If false, passes through to delegate.</param>
-    /// <param name="encrypt">Whether to encrypt the command data (only applies if useScp is true).</param>
+    /// <param name="encryptData">Whether to encrypt the command data (only applies if useScp is true).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The response APDU with MAC verified and data decrypted if applicable.</returns>
-    public async Task<ApduResponse> TransmitAsync(ApduCommand command, bool useScp, bool encrypt,
+    public async Task<ApduResponse> TransmitAsync(ApduCommand command, bool useScp, bool encryptData,
         CancellationToken cancellationToken)
     {
         // If SCP is not requested, pass through to delegate directly
@@ -71,7 +71,7 @@ internal class ScpProcessor(
         // increments its counter before AES can fail, whereas this flag is set only after it returns;
         // an exception inside Encrypt can therefore escape this notification boundary. This flag alone
         // is not proof that host/card state remains synchronized after every provider failure.
-        var stateAdvanced = false;
+        var wasStateAdvanced = false;
 
         try
         {
@@ -81,10 +81,10 @@ internal class ScpProcessor(
             // without encrypting an absent data field. Core's SCP03 initializer selects both in 0x33.
             // Preserve that implementation/profile discrepancy separately from counter synchronization.
             var commandData = command.Data;
-            if (encrypt)
+            if (encryptData)
             {
                 encryptedData = State.Encrypt(commandData.Span);
-                stateAdvanced = true;
+                wasStateAdvanced = true;
                 commandData = encryptedData;
             }
 
@@ -122,7 +122,7 @@ internal class ScpProcessor(
 
             // Step 7: Compute the MAC straight into the reserved slot in the last 8 bytes
             State.Mac(apduToMac[..macLength], macedData.Span[commandData.Length..]);
-            stateAdvanced = true;
+            wasStateAdvanced = true;
 
             // Step 8: Create final command with MAC filled in
             finalCommandData = macedData.Span.ToArray();
@@ -171,7 +171,7 @@ internal class ScpProcessor(
         // After a completed Encrypt/Mac call, report the original failure (including cancellation) so
         // the owner refuses further exchanges. Rethrow unchanged and without replay. Earlier internal
         // counter mutation can precede this flag; see its declaration above.
-        catch (Exception ex) when (stateAdvanced)
+        catch (Exception ex) when (wasStateAdvanced)
         {
             onSecureFailure?.Invoke(ex);
             throw;

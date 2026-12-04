@@ -47,7 +47,7 @@ public static class Attestation
     /// 
     /// using var attestCert = result.AttestationCertificate;
     /// using var signerCert = result.IntermediateCertificate;
-    /// if (result.Success &amp;&amp; attestCert is not null)
+    /// if (result.IsSuccess &amp;&amp; attestCert is not null)
     /// {
     ///     Console.WriteLine($"Retrieved attestation: {attestCert.Subject}");
     /// }
@@ -91,7 +91,7 @@ public static class Attestation
     /// // This helper returns F9 in AttestationCertificate; IntermediateCertificate remains null.
     /// using var f9Cert = result.AttestationCertificate;
     /// using var additionalCert = result.IntermediateCertificate;
-    /// if (result.Success &amp;&amp; f9Cert is not null)
+    /// if (result.IsSuccess &amp;&amp; f9Cert is not null)
     /// {
     ///     Console.WriteLine(f9Cert.Subject);
     /// }

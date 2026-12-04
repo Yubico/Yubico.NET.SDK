@@ -209,7 +209,7 @@ public sealed partial class OpenPgpSession
         ArgumentNullException.ThrowIfNull(resolveCompleted);
 
         byte[]? formattedSignature = null;
-        bool rawResponseTransferred = false;
+        bool wasRawResponseTransferred = false;
         try
         {
             ReadOnlyMemory<byte> rawSignature = ownedRawResponse[..^2];
@@ -230,7 +230,7 @@ public sealed partial class OpenPgpSession
 
             if (formattedSignature is null)
             {
-                rawResponseTransferred = true;
+                wasRawResponseTransferred = true;
             }
             else
             {
@@ -246,7 +246,7 @@ public sealed partial class OpenPgpSession
                 CryptographicOperations.ZeroMemory(formattedSignature);
             }
 
-            if (!rawResponseTransferred)
+            if (!wasRawResponseTransferred)
             {
                 CryptographicOperations.ZeroMemory(ownedRawResponse.Span);
             }
@@ -394,7 +394,7 @@ public sealed partial class OpenPgpSession
 
     private static void HashMessage(HashAlgorithmName hashAlgorithm, ReadOnlySpan<byte> message, Span<byte> destination)
     {
-        var result = hashAlgorithm.Name switch
+        var wasHashed = hashAlgorithm.Name switch
         {
             "SHA1" => SHA1.TryHashData(message, destination, out _),
             "SHA256" => SHA256.TryHashData(message, destination, out _),
@@ -403,7 +403,7 @@ public sealed partial class OpenPgpSession
             _ => throw new NotSupportedException($"Unsupported hash algorithm: {hashAlgorithm.Name}"),
         };
 
-        if (!result)
+        if (!wasHashed)
         {
             throw new CryptographicException("Hash computation failed.");
         }

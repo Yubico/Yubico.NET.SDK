@@ -51,7 +51,7 @@ public sealed class PinUvAuthProtocolV1 : IPinUvAuthProtocol
     private const int SharedSecretLength = 32;
     private const int V1AuthTagLength = 16;
 
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <inheritdoc />
     public int Version => 1;
@@ -63,7 +63,7 @@ public sealed class PinUvAuthProtocolV1 : IPinUvAuthProtocol
     public (Dictionary<int, object?> KeyAgreement, byte[] SharedSecret) Encapsulate(
         IReadOnlyDictionary<int, object?> peerCoseKey)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         var (keyAgreement, rawZ) = PinUvAuthHelpers.PerformEcdhKeyAgreement(peerCoseKey);
         try
@@ -80,7 +80,7 @@ public sealed class PinUvAuthProtocolV1 : IPinUvAuthProtocol
     /// <inheritdoc />
     public byte[] Kdf(ReadOnlySpan<byte> z)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         if (z.IsEmpty)
         {
@@ -96,7 +96,7 @@ public sealed class PinUvAuthProtocolV1 : IPinUvAuthProtocol
     /// <inheritdoc />
     public byte[] Encrypt(ReadOnlySpan<byte> key, ReadOnlySpan<byte> plaintext)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         if (key.Length != SharedSecretLength)
         {
@@ -141,7 +141,7 @@ public sealed class PinUvAuthProtocolV1 : IPinUvAuthProtocol
     /// <inheritdoc />
     public byte[] Decrypt(ReadOnlySpan<byte> key, ReadOnlySpan<byte> ciphertext)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         if (key.Length != SharedSecretLength)
         {
@@ -192,7 +192,7 @@ public sealed class PinUvAuthProtocolV1 : IPinUvAuthProtocol
     /// <inheritdoc />
     public byte[] Authenticate(ReadOnlySpan<byte> key, ReadOnlySpan<byte> message)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         // V1 PIN token can be 16 or 32 bytes
         if (key.Length != 16 && key.Length != SharedSecretLength)
@@ -217,7 +217,7 @@ public sealed class PinUvAuthProtocolV1 : IPinUvAuthProtocol
     /// <inheritdoc />
     public bool Verify(ReadOnlySpan<byte> key, ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         if (signature.Length != V1AuthTagLength)
         {
@@ -238,6 +238,6 @@ public sealed class PinUvAuthProtocolV1 : IPinUvAuthProtocol
     /// <summary>Marks this instance disposed without clearing caller-owned inputs or outputs.</summary>
     public void Dispose()
     {
-        _disposed = true;
+        _isDisposed = true;
     }
 }

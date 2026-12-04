@@ -24,14 +24,14 @@ namespace Yubico.YubiKit.Core.Protocols.Otp.Hid;
 /// </summary>
 internal class OtpHidConnection(IHidConnection connection) : IOtpHidConnection
 {
-    private bool _disposed;
+    private bool _isDisposed;
 
     public int FeatureReportSize => OtpConstants.FeatureReportSize;
     public ConnectionType Type => ConnectionType.HidOtp;
 
     public Task SendAsync(ReadOnlyMemory<byte> report, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         if (report.Length != FeatureReportSize)
             throw new ArgumentException(
@@ -52,7 +52,7 @@ internal class OtpHidConnection(IHidConnection connection) : IOtpHidConnection
 
     public Task<byte[]> ReceiveAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         var report = connection.GetReport();
         if (report.Length != FeatureReportSize)
@@ -65,10 +65,10 @@ internal class OtpHidConnection(IHidConnection connection) : IOtpHidConnection
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_isDisposed) return;
 
         connection.Dispose();
-        _disposed = true;
+        _isDisposed = true;
     }
 
     public ValueTask DisposeAsync()

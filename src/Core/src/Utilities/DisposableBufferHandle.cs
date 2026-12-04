@@ -30,23 +30,23 @@ namespace Yubico.YubiKit.Core.Utilities;
 /// </remarks>
 public class DisposableBufferHandle(Memory<byte> data) : IDisposable
 {
-    public int Length => _disposed ? 0 : data.Length;
+    public int Length => _isDisposed ? 0 : data.Length;
     public int Count => Length;
-    private bool _disposed;
+    private bool _isDisposed;
 
-    public Memory<byte> Data => _disposed
+    public Memory<byte> Data => _isDisposed
         ? throw new ObjectDisposedException(nameof(DisposableBufferHandle))
         : data;
 
     public void Dispose()
     {
-        if (_disposed)
+        if (_isDisposed)
         {
             return;
         }
 
         CryptographicOperations.ZeroMemory(data.Span);
-        _disposed = true;
+        _isDisposed = true;
         GC.SuppressFinalize(this);
     }
 

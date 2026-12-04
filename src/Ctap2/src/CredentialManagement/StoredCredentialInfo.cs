@@ -25,7 +25,7 @@ public sealed class StoredCredentialInfo : IDisposable
 {
     private readonly byte[] _ownedResponse;
     private readonly ReadOnlyMemory<byte>? _largeBlobKey;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     /// Gets the complete original CBOR-encoded authenticator response.
@@ -41,7 +41,7 @@ public sealed class StoredCredentialInfo : IDisposable
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
             return _ownedResponse;
         }
     }
@@ -84,7 +84,7 @@ public sealed class StoredCredentialInfo : IDisposable
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
             return _largeBlobKey;
         }
     }
@@ -201,12 +201,12 @@ public sealed class StoredCredentialInfo : IDisposable
     /// </remarks>
     public void Dispose()
     {
-        if (_disposed)
+        if (_isDisposed)
         {
             return;
         }
 
         CryptographicOperations.ZeroMemory(_ownedResponse);
-        _disposed = true;
+        _isDisposed = true;
     }
 }

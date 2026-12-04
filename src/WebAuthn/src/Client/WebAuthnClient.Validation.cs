@@ -37,17 +37,17 @@ public sealed partial class WebAuthnClient
             throw new WebAuthnClientError(WebAuthnClientErrorCode.InvalidRequest, "RP ID must be encodable as UTF-8 without replacement.", ex);
         }
 
-        bool authorized;
+        bool isAuthorized;
         try
         {
-            authorized = _rpIdValidator(_origin, rpId);
+            isAuthorized = _rpIdValidator(_origin, rpId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             throw new WebAuthnClientError(WebAuthnClientErrorCode.Security, "Application RP validation failed.", ex);
         }
 
-        if (!authorized)
+        if (!isAuthorized)
         {
             throw new WebAuthnClientError(WebAuthnClientErrorCode.Security, "The application did not approve this origin/RP pair.");
         }

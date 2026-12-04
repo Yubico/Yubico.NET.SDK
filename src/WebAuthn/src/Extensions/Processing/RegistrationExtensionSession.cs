@@ -31,12 +31,12 @@ namespace Yubico.YubiKit.WebAuthn.Extensions.Processing;
 internal sealed class RegistrationExtensionSession : IDisposable
 {
     private readonly IReadOnlyList<IRegistrationExtensionProcessor> _processors;
-    private readonly bool _requested;
+    private readonly bool _isRequested;
 
-    private RegistrationExtensionSession(IReadOnlyList<IRegistrationExtensionProcessor> processors, bool requested)
+    private RegistrationExtensionSession(IReadOnlyList<IRegistrationExtensionProcessor> processors, bool isRequested)
     {
         _processors = processors;
-        _requested = requested;
+        _isRequested = isRequested;
     }
 
     /// <summary>
@@ -58,20 +58,20 @@ internal sealed class RegistrationExtensionSession : IDisposable
     {
         if (inputs is null)
         {
-            return new RegistrationExtensionSession([], requested: false);
+            return new RegistrationExtensionSession([], isRequested: false);
         }
 
         var processors = new List<IRegistrationExtensionProcessor>();
         if (CreateCredProtectProcessor(inputs.CredProtect, context) is { } credProtect) processors.Add(credProtect);
         if (inputs.CredBlob is not null && context.Supports(ExtensionIdentifiers.CredBlob)) processors.Add(new CredBlobProcessor(inputs.CredBlob));
-        if (inputs.MinPinLength is { Requested: true } && context.Supports(ExtensionIdentifiers.MinPinLength)) processors.Add(new MinPinLengthProcessor());
+        if (inputs.MinPinLength is { IsRequested: true } && context.Supports(ExtensionIdentifiers.MinPinLength)) processors.Add(new MinPinLengthProcessor());
         if (inputs.LargeBlob is not null && LargeBlobProcessor.ForRegistration(inputs.LargeBlob, requireResidentKey, context) is { } largeBlob) processors.Add(largeBlob);
         if (inputs.Prf is not null && context.Supports(ExtensionIdentifiers.HmacSecret)) processors.Add(PrfProcessor.ForRegistration(inputs.Prf, context));
         if (inputs.CredProps is not null) processors.Add(new CredPropsProcessor(requireResidentKey));
 #pragma warning disable YKEXP001 // Bridge only explicitly requested previewSign inputs.
         if (inputs.PreviewSign is not null && context.Supports(ExtensionIdentifiers.PreviewSign)) processors.Add(new PreviewSignProcessor(inputs.PreviewSign, options.UserVerification));
 #pragma warning restore YKEXP001
-        return new RegistrationExtensionSession(processors, requested: true);
+        return new RegistrationExtensionSession(processors, isRequested: true);
     }
 
     private static CredProtectProcessor? CreateCredProtectProcessor(Inputs.CredProtectInput? input, ExtensionContext context)
@@ -130,7 +130,7 @@ internal sealed class RegistrationExtensionSession : IDisposable
         PinUvAuthTokenSession? token,
         CancellationToken cancellationToken)
     {
-        if (!_requested)
+        if (!_isRequested)
         {
             return null;
         }

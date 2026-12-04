@@ -24,14 +24,14 @@ namespace Yubico.YubiKit.Core.Protocols.Fido.Hid;
 /// </summary>
 internal class FidoHidConnection(IHidConnection connection) : IFidoHidConnection
 {
-    private bool _disposed;
+    private bool _isDisposed;
 
     public int PacketSize => CtapConstants.PacketSize;
     public ConnectionType Type => ConnectionType.HidFido;
 
     public Task SendAsync(ReadOnlyMemory<byte> packet, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         if (packet.Length != PacketSize)
             throw new ArgumentException($"FIDO packet must be exactly {PacketSize} bytes, got {packet.Length}",
@@ -51,7 +51,7 @@ internal class FidoHidConnection(IHidConnection connection) : IFidoHidConnection
 
     public Task<byte[]> ReceiveAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         var report = connection.GetReport();
         if (report.Length != PacketSize)
@@ -63,10 +63,10 @@ internal class FidoHidConnection(IHidConnection connection) : IFidoHidConnection
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_isDisposed) return;
 
         connection.Dispose();
-        _disposed = true;
+        _isDisposed = true;
     }
 
     public ValueTask DisposeAsync()

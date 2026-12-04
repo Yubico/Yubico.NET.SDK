@@ -40,7 +40,7 @@ public static class DeviceInfoMenu
                     cancellationToken);
                 var retryResult = await DeviceInfoQuery.GetPivRetryInfoAsync(session, cancellationToken);
 
-                if (retryResult.Success)
+                if (retryResult.IsSuccess)
                 {
                     AnsiConsole.WriteLine();
                     OutputHelpers.WriteKeyValue("PIN Retries", retryResult.PinRetriesRemaining?.ToString() ?? "Unknown");

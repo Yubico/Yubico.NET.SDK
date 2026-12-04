@@ -80,7 +80,7 @@ public static class PinManagementMenu
         }
 
         var result = await PinManagement.VerifyPinAsync(session, pin.Memory, ct);
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("PIN verified successfully");
         }
@@ -109,7 +109,7 @@ public static class PinManagementMenu
         }
 
         var result = await PinManagement.ChangePinAsync(session, currentPin.Memory, newPin.Memory, ct);
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("PIN changed successfully");
         }
@@ -138,7 +138,7 @@ public static class PinManagementMenu
         }
 
         var result = await PinManagement.ChangePukAsync(session, currentPuk.Memory, newPuk.Memory, ct);
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("PUK changed successfully");
         }
@@ -167,7 +167,7 @@ public static class PinManagementMenu
         }
 
         var result = await PinManagement.UnblockPinAsync(session, puk.Memory, newPin.Memory, ct);
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("PIN unblocked successfully");
         }
@@ -190,7 +190,7 @@ public static class PinManagementMenu
         }
 
         var result = await PinManagement.AuthenticateAsync(session, mgmtKey.Memory, ct);
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("Management key authenticated successfully");
         }
@@ -211,7 +211,7 @@ public static class PinManagementMenu
         }
 
         var authResult = await PinManagement.AuthenticateAsync(session, currentKey.Memory, ct);
-        if (!authResult.Success)
+        if (!authResult.IsSuccess)
         {
             OutputHelpers.WriteError(authResult.ErrorMessage ?? "Authentication failed");
             return;
@@ -227,7 +227,7 @@ public static class PinManagementMenu
         }
 
         var changeResult = await PinManagement.ChangeManagementKeyAsync(session, newKey.Memory, cancellationToken: ct);
-        if (changeResult.Success)
+        if (changeResult.IsSuccess)
         {
             OutputHelpers.WriteSuccess("Management key changed successfully");
         }

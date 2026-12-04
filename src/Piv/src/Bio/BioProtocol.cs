@@ -37,24 +37,24 @@ internal static class BioProtocol
     private static ILogger Logger => YubiKitLogging.CreateLogger(nameof(BioProtocol));
 
     internal static async Task<BioMetadata> GetBioMetadataAsync(IBackend backend, CancellationToken cancellationToken = default) =>
-        await ReadBioMetadataAsync(backend, forReset: false, cancellationToken).ConfigureAwait(false)
+        await ReadBioMetadataAsync(backend, isForReset: false, cancellationToken).ConfigureAwait(false)
         ?? throw new NotSupportedException("Biometric verification is not supported by this YubiKey.");
 
     internal static Task<BioMetadata?> ReadResetPreflightAsync(IBackend backend, CancellationToken cancellationToken) =>
-        ReadBioMetadataAsync(backend, forReset: true, cancellationToken);
+        ReadBioMetadataAsync(backend, isForReset: true, cancellationToken);
 
-    private static async Task<BioMetadata?> ReadBioMetadataAsync(IBackend backend, bool forReset, CancellationToken cancellationToken)
+    private static async Task<BioMetadata?> ReadBioMetadataAsync(IBackend backend, bool isForReset, CancellationToken cancellationToken)
     {
         var command = new ApduCommand(Cla, InsGetMetadata, 0, KeyReference.Bio);
         var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
         try
         {
             if (response.SW is SWConstants.DataNotFound or SWConstants.InsNotSupported
-                || (!forReset && response.SW == SWConstants.FileOrApplicationNotFound))
+                || (!isForReset && response.SW == SWConstants.FileOrApplicationNotFound))
                 return null;
             if (!response.IsOK())
                 throw ApduException.FromStatusWord(response.SW, "Biometric operation failed");
-            return ParseBioMetadata(response.Data, forReset);
+            return ParseBioMetadata(response.Data, isForReset);
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException)
         {
@@ -66,22 +66,23 @@ internal static class BioProtocol
         }
     }
 
-    private static BioMetadata ParseBioMetadata(ReadOnlyMemory<byte> data, bool forReset)
+    private static BioMetadata ParseBioMetadata(ReadOnlyMemory<byte> data, bool isForReset)
     {
-        // Python YubiKit 4ca60f7 piv.py:1111-1133: retries are required; the two flags are optional.
+        // Retries is required. The configured and temporary-PIN flags are optional and read as 0 (false)
+        // when absent, so metadata that omits them still parses.
         using var tlvs = TlvHelper.DecodeList(data);
         var fields = new Dictionary<int, ReadOnlyMemory<byte>>();
         foreach (var tlv in tlvs)
         {
-            RejectUnsupportedResetTag(tlv.Tag, forReset);
+            RejectUnsupportedResetTag(tlv.Tag, isForReset);
             if (tlv.Tag is not (TagRetries or TagConfigured or TagTemporaryPinActive))
                 continue;
-            if (forReset && fields.ContainsKey(tlv.Tag))
+            if (isForReset && fields.ContainsKey(tlv.Tag))
                 throw new ApduException($"Duplicate biometric metadata field 0x{tlv.Tag:X2}.");
             fields[tlv.Tag] = tlv.Value;
         }
 
-        byte retries = ReadByte(fields, TagRetries, required: true);
+        byte retries = ReadByte(fields, TagRetries, isRequired: true);
         byte configured = ReadByte(fields, TagConfigured);
         byte temporaryPin = ReadByte(fields, TagTemporaryPinActive);
         if (configured > 1 || temporaryPin > 1)
@@ -90,19 +91,19 @@ internal static class BioProtocol
         return new BioMetadata(configured == 1, retries, temporaryPin == 1);
     }
 
-    private static void RejectUnsupportedResetTag(int tag, bool forReset)
+    private static void RejectUnsupportedResetTag(int tag, bool isForReset)
     {
         // The Core decoder reads at most two tag octets. A continuation bit on the
         // second can shift field boundaries and hide the configured flag before reset.
-        if (forReset && tag > byte.MaxValue && (tag & 0x80) != 0)
+        if (isForReset && tag > byte.MaxValue && (tag & 0x80) != 0)
             throw new ApduException("Unsupported biometric metadata tag continuation.");
     }
 
-    private static byte ReadByte(IDictionary<int, ReadOnlyMemory<byte>> fields, byte tag, bool required = false)
+    private static byte ReadByte(IDictionary<int, ReadOnlyMemory<byte>> fields, byte tag, bool isRequired = false)
     {
         if (!fields.TryGetValue(tag, out var value))
         {
-            if (required)
+            if (isRequired)
                 throw new ApduException($"Missing biometric metadata field 0x{tag:X2}.");
             return 0;
         }

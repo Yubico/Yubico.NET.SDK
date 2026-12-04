@@ -69,7 +69,7 @@ public sealed partial class WebAuthnClient
         ReadOnlyMemory<byte>? pinBytes = null,
         CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         ArgumentNullException.ThrowIfNull(options);
 
         // Validate before the timer starts (WebAuthn L3 §5.1.3 orders the checks before lifetimeTimer).
@@ -88,7 +88,7 @@ public sealed partial class WebAuthnClient
         {
             return await MakeCredentialCoreAsync(options, pinBytes, deadline.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException ex) when (deadline.Expired)
+        catch (OperationCanceledException ex) when (deadline.IsExpired)
         {
             throw CeremonyTimedOut(deadline.EffectiveTimeout, ex);
         }
@@ -118,7 +118,7 @@ public sealed partial class WebAuthnClient
         // required → rk, preferred → rk only if the authenticator can, discouraged → omit.
         // An authenticator that cannot store discoverable credentials is skipped for "required" (L3 §5.1.3),
         // never downgraded to a non-discoverable credential.
-        bool canResidentKey = info.Options.TryGetValue("rk", out var rkSupported) && rkSupported;
+        bool canResidentKey = info.Options.TryGetValue("rk", out var isRkSupported) && isRkSupported;
         bool requireResidentKey = options.ResidentKey switch
         {
             Preferences.ResidentKeyPreference.Required when !canResidentKey => throw new WebAuthnClientError(

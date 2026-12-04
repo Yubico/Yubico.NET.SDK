@@ -11,6 +11,7 @@ library to provision the HSM, complete authentication, and exchange protected co
 ## Requirements
 
 - .NET 10 on Windows, macOS, or Linux; Linux also needs PC/SC and udev rules ([Linux setup](../../docs/linux-setup.md)).
+- A YubiKey with firmware 5.4.3 or later. Some features need later firmware; see the table below.
 - SmartCard transport, over USB CCID or NFC, with the YubiHSM Auth application enabled. See Yubico's
   [enablement guidance](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-yubihsm-auth.html).
 
@@ -109,7 +110,7 @@ static async Task EnrollSymmetricAsync(
             cancellationToken: cancellationToken);
         await session.PutCredentialSymmetricAsync(managementKey, label,
             keyMaterial.AsMemory(0, 16), keyMaterial.AsMemory(16, 16), credentialPassword,
-            touchRequired: true, cancellationToken: cancellationToken);
+            requireTouch: true, cancellationToken: cancellationToken);
     }
     finally
     {
@@ -239,7 +240,7 @@ static async Task RotateManagementKeyAsync(
 
 ## User interaction
 
-A credential stored with `touchRequired: true` needs a physical touch during a session-key calculation; no
+A credential stored with `requireTouch: true` needs a physical touch during a session-key calculation; no
 operation needs a PIN. Supply an `IUserPresencePrompt` to be notified around the blocking CALCULATE exchange.
 
 ```csharp
@@ -256,7 +257,7 @@ await using var session = await device.CreateHsmAuthSessionAsync(options);
 ```
 
 The prompt type and session-options block above are **composable fragments**; the latter borrows the
-previously selected `device`. `TouchRequired = true` maps to `UserPresenceBasis.PolicyRequires`; `false` and
+previously selected `device`. `IsTouchRequired = true` maps to `UserPresenceBasis.PolicyRequires`; `false` and
 a missing credential are silent. An unknown touch value or a LIST failure maps to `PolicyMayRequire`, while
 LIST cancellation propagates. A configured prompt causes this policy lookup before CALCULATE; with no prompt
 the session sends CALCULATE directly. Prompt callbacks should return promptly and avoid reentering the session.

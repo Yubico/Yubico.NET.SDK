@@ -45,10 +45,10 @@ internal sealed class PcscConnectionNativeOwner
     private NativeWorkItem? _executingWork;
     private Thread? _worker;
     private TransactionState? _transaction;
-    private bool _ordinaryActive;
-    private bool _closed;
-    private bool _shutdownRequested;
-    private bool _workerTerminated;
+    private bool _isOrdinaryActive;
+    private bool _isClosed;
+    private bool _isShutdownRequested;
+    private bool _isWorkerTerminated;
     private int _workerThreadId;
     private int _nativeReleaseProven = 1;
 
@@ -231,11 +231,11 @@ internal sealed class PcscConnectionNativeOwner
     {
         lock (_sync)
         {
-            if (_workerTerminated || _shutdownRequested)
+            if (_isWorkerTerminated || _isShutdownRequested)
                 return _shutdownCompletion.Task;
 
-            _closed = true;
-            _shutdownRequested = true;
+            _isClosed = true;
+            _isShutdownRequested = true;
             if (_transaction is { Phase: TransactionPhase.Active } transaction)
                 transaction.RequestEnd(SCARD_DISPOSITION.LEAVE_CARD);
 
@@ -248,9 +248,9 @@ internal sealed class PcscConnectionNativeOwner
 
     private void ThrowIfOrdinaryWorkCannotStart()
     {
-        if (_closed)
+        if (_isClosed)
             throw new ObjectDisposedException("UsbSmartCardConnection");
-        if (_ordinaryActive)
+        if (_isOrdinaryActive)
             throw new InvalidOperationException(
                 "Another raw smart-card operation is already active on this connection. " +
                 "Await it before starting another operation.");
@@ -260,7 +260,7 @@ internal sealed class PcscConnectionNativeOwner
 
     private void QueueOrdinaryWork(NativeWorkItem work)
     {
-        _ordinaryActive = true;
+        _isOrdinaryActive = true;
         _ordinaryWork = work;
         EnsureWorker();
     }
@@ -282,27 +282,27 @@ internal sealed class PcscConnectionNativeOwner
             }
 
             transaction.Phase = TransactionPhase.Active;
-            if (_shutdownRequested)
+            if (_isShutdownRequested)
                 transaction.RequestEnd(SCARD_DISPOSITION.LEAVE_CARD);
         }
     }
 
     private Task<uint> RequestTransactionEnd(TransactionState transaction)
     {
-        var signal = false;
+        var shouldSignal = false;
         lock (_sync)
         {
             if (transaction.Phase == TransactionPhase.Active)
             {
                 transaction.RequestEnd(transaction.ScopeDisposition);
-                signal = true;
+                shouldSignal = true;
             }
 
-            if (signal && !_workerTerminated)
+            if (shouldSignal && !_isWorkerTerminated)
                 EnsureWorker();
         }
 
-        if (signal)
+        if (shouldSignal)
             SignalWorker();
         return transaction.EndCompletion.Task;
     }
@@ -311,7 +311,7 @@ internal sealed class PcscConnectionNativeOwner
     {
         if (_worker is not null)
             return;
-        if (_workerTerminated)
+        if (_isWorkerTerminated)
             throw new InvalidOperationException("The native worker has already terminated.");
 
         var worker = new Thread(WorkerLoop)
@@ -335,9 +335,9 @@ internal sealed class PcscConnectionNativeOwner
     private void HandleWorkerStartFailure(Exception failure)
     {
         _worker = null;
-        _workerTerminated = true;
-        _closed = true;
-        _ordinaryActive = false;
+        _isWorkerTerminated = true;
+        _isClosed = true;
+        _isOrdinaryActive = false;
 
         var ordinaryWork = _ordinaryWork;
         _ordinaryWork = null;
@@ -364,7 +364,7 @@ internal sealed class PcscConnectionNativeOwner
     {
         lock (_sync)
         {
-            if (_workerTerminated)
+            if (_isWorkerTerminated)
                 return;
             _signal.Set();
         }
@@ -386,7 +386,7 @@ internal sealed class PcscConnectionNativeOwner
         {
             lock (_sync)
             {
-                _workerTerminated = true;
+                _isWorkerTerminated = true;
                 _worker = null;
                 Volatile.Write(ref _workerThreadId, 0);
             }
@@ -415,7 +415,7 @@ internal sealed class PcscConnectionNativeOwner
                 ExecuteOrdinaryWork(step.Work);
             else if (step.TransactionToEnd is not null)
                 EndTransaction(step.TransactionToEnd);
-            else if (step.Shutdown)
+            else if (step.ShouldShutDown)
             {
                 CompleteShutdown();
                 return true;
@@ -431,7 +431,7 @@ internal sealed class PcscConnectionNativeOwner
         {
             var work = _ordinaryWork;
             _ordinaryWork = null;
-            if (work is not null || _ordinaryActive)
+            if (work is not null || _isOrdinaryActive)
                 return new WorkerStep(work, null, false);
 
             return TakeIdleWorkerStepLocked();
@@ -440,18 +440,18 @@ internal sealed class PcscConnectionNativeOwner
 
     private WorkerStep TakeIdleWorkerStepLocked()
     {
-        if (_transaction is { Phase: TransactionPhase.Active } active && _shutdownRequested)
+        if (_transaction is { Phase: TransactionPhase.Active } active && _isShutdownRequested)
             active.RequestEnd(SCARD_DISPOSITION.LEAVE_CARD);
 
-        if (_transaction is { Phase: TransactionPhase.EndRequested, EndAttempted: false } ending)
+        if (_transaction is { Phase: TransactionPhase.EndRequested, WasEndAttempted: false } ending)
         {
-            ending.EndAttempted = true;
+            ending.WasEndAttempted = true;
             return new WorkerStep(null, ending, false);
         }
 
-        var shutdown = _shutdownRequested &&
+        var shouldShutDown = _isShutdownRequested &&
             _transaction is not { Phase: TransactionPhase.Beginning or TransactionPhase.EndRequested };
-        return new WorkerStep(null, null, shutdown);
+        return new WorkerStep(null, null, shouldShutDown);
     }
 
     private void ExecuteOrdinaryWork(NativeWorkItem work)
@@ -460,7 +460,7 @@ internal sealed class PcscConnectionNativeOwner
         work.Invoke();
         work.AfterInvoke();
         lock (_sync)
-            _ordinaryActive = false;
+            _isOrdinaryActive = false;
         work.PublishCompletion();
         _executingWork = null;
     }
@@ -495,7 +495,7 @@ internal sealed class PcscConnectionNativeOwner
             else
             {
                 transaction.Phase = TransactionPhase.EndFailed;
-                _closed = true;
+                _isClosed = true;
             }
         }
 
@@ -504,9 +504,9 @@ internal sealed class PcscConnectionNativeOwner
 
     private void CompleteShutdown()
     {
-        var releasedNativeResources = _nativeResources.TryRelease(out var cleanupError);
+        var wereNativeResourcesReleased = _nativeResources.TryRelease(out var cleanupError);
         var transactionError = _transaction?.EndFailure;
-        if (!releasedNativeResources)
+        if (!wereNativeResourcesReleased)
         {
             var failure = CombineErrors(transactionError, cleanupError) ?? new InvalidOperationException(
                 $"The PC/SC resources for reader '{_readerName}' could not be proven released.");
@@ -545,7 +545,7 @@ internal sealed class PcscConnectionNativeOwner
     private void HandleUnexpectedWorkerFailure(Exception failure)
     {
         lock (_sync)
-            _closed = true;
+            _isClosed = true;
 
         if (IsNativeReleaseProven)
         {
@@ -607,11 +607,11 @@ internal sealed class PcscConnectionNativeOwner
     /// <summary>Carries the next ordinary-work, transaction-end or shutdown step selected under the owner lock.</summary>
     /// <param name="Work">The admitted ordinary work to run, or <see langword="null" /> when there is none.</param>
     /// <param name="TransactionToEnd">The transaction whose end attempt was reserved, or <see langword="null" />.</param>
-    /// <param name="Shutdown">Whether idle transaction state permits final resource cleanup.</param>
+    /// <param name="ShouldShutDown">Whether idle transaction state permits final resource cleanup.</param>
     private readonly record struct WorkerStep(
         NativeWorkItem? Work,
         TransactionState? TransactionToEnd,
-        bool Shutdown);
+        bool ShouldShutDown);
 
     /// <summary>Tracks one transaction's acquisition, requested end and shared end outcome under the owner lock.</summary>
     /// <param name="scopeDisposition">The card disposition requested by ordinary scope disposal.</param>
@@ -624,7 +624,7 @@ internal sealed class PcscConnectionNativeOwner
         /// <summary>Gets or sets the acquisition/end phase used for owner admission and shutdown ordering.</summary>
         public TransactionPhase Phase { get; set; } = TransactionPhase.Beginning;
         /// <summary>Gets or sets whether the worker has reserved the single native end attempt.</summary>
-        public bool EndAttempted { get; set; }
+        public bool WasEndAttempted { get; set; }
         /// <summary>Gets or sets the end-call exception or translated end-status failure reported during shutdown.</summary>
         public Exception? EndFailure { get; set; }
         /// <summary>Gets the shared native end-status completion, with asynchronously scheduled continuations.</summary>

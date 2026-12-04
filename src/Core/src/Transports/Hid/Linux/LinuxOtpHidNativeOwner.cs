@@ -36,8 +36,8 @@ internal sealed class LinuxOtpHidNativeOwner
     private byte[]? _inputCopy;
     private LinuxFileSafeHandle? _handle;
     private Exception? _workerFailure;
-    private bool _active;
-    private bool _stopping;
+    private bool _isActive;
+    private bool _isStopping;
 
     private LinuxOtpHidNativeOwner(ILinuxHidReportApi api, IDisposable? claim)
     {
@@ -97,7 +97,7 @@ internal sealed class LinuxOtpHidNativeOwner
             catch (Exception ex)
             {
                 // Thread.Start failed: no worker acquired any native state.
-                _stopping = true;
+                _isStopping = true;
                 _work = null;
                 _workCompletion = null;
                 FinishRelease(ex);
@@ -132,7 +132,7 @@ internal sealed class LinuxOtpHidNativeOwner
             token.ThrowIfCancellationRequested();
             lock (_sync)
             {
-                ObjectDisposedException.ThrowIf(_stopping, this);
+                ObjectDisposedException.ThrowIf(_isStopping, this);
                 _ = opened.TrySetResult();
             }
         }
@@ -158,7 +158,7 @@ internal sealed class LinuxOtpHidNativeOwner
                 Action? work;
                 lock (_sync) { work = _work; _work = null; }
                 work?.Invoke();
-                lock (_sync) { if (!_stopping || _work is not null) continue; }
+                lock (_sync) { if (!_isStopping || _work is not null) continue; }
                 Close();
                 return;
             }
@@ -179,14 +179,14 @@ internal sealed class LinuxOtpHidNativeOwner
     {
         lock (_sync)
         {
-            _stopping = true;
+            _isStopping = true;
             _workerFailure ??= failure;
             _work = null;
             if (_outputCopy is not null) CryptographicOperations.ZeroMemory(_outputCopy);
             if (_inputCopy is not null) CryptographicOperations.ZeroMemory(_inputCopy);
             _outputCopy = null;
             _inputCopy = null;
-            _active = false;
+            _isActive = false;
             _ = (_workCompletion?.TrySetException(failure));
             _ = (_reader?.TrySetException(failure));
             _workCompletion = null;
@@ -213,7 +213,7 @@ internal sealed class LinuxOtpHidNativeOwner
             Admit();
             byte[] copy;
             try { copy = report.ToArray(); } // Escapes to worker; never borrow caller storage.
-            catch { _active = false; throw; }
+            catch { _isActive = false; throw; }
             _workCompletion = completion;
             _outputCopy = copy;
             _work = () => Send(copy, token, completion);
@@ -225,16 +225,16 @@ internal sealed class LinuxOtpHidNativeOwner
     private void Send(byte[] copy, CancellationToken token, TaskCompletionSource completion)
     {
         Exception? error = null;
-        bool cancelled = token.IsCancellationRequested;
-        try { if (!cancelled) _api.SetFeature(Handle, copy); }
+        bool wasCancelled = token.IsCancellationRequested;
+        try { if (!wasCancelled) _api.SetFeature(Handle, copy); }
         catch (Exception ex) { error = ex; }
         finally { CryptographicOperations.ZeroMemory(copy); }
         lock (_sync)
         {
             _outputCopy = null;
             _workCompletion = null;
-            _active = false;
-            if (cancelled) _ = completion.TrySetCanceled(token);
+            _isActive = false;
+            if (wasCancelled) _ = completion.TrySetCanceled(token);
             else if (error is not null) _ = completion.TrySetException(error);
             else _ = completion.TrySetResult();
         }
@@ -266,10 +266,10 @@ internal sealed class LinuxOtpHidNativeOwner
     private void Receive(CancellationToken token, TaskCompletionSource<byte[]> reader)
     {
         Exception? error = null;
-        bool cancelled = token.IsCancellationRequested;
+        bool wasCancelled = token.IsCancellationRequested;
         try
         {
-            if (!cancelled)
+            if (!wasCancelled)
             {
                 _inputCopy = new byte[8];
                 _api.GetFeature(Handle, _inputCopy); // L1 rejects incomplete native transfers.
@@ -282,8 +282,8 @@ internal sealed class LinuxOtpHidNativeOwner
             if (error is not null && report is not null) CryptographicOperations.ZeroMemory(report);
             _inputCopy = null;
             _reader = null;
-            _active = false;
-            if (cancelled) _ = reader.TrySetCanceled(token);
+            _isActive = false;
+            if (wasCancelled) _ = reader.TrySetCanceled(token);
             else if (error is not null) _ = reader.TrySetException(error);
             else if (report is not null) _ = reader.TrySetResult(report);
             else _ = reader.TrySetException(new IOException("Linux OTP GET returned no report."));
@@ -292,9 +292,9 @@ internal sealed class LinuxOtpHidNativeOwner
 
     private void Admit()
     {
-        ObjectDisposedException.ThrowIf(_stopping, this);
-        if (_active) throw new InvalidOperationException("Another raw Linux OTP operation is active.");
-        _active = true;
+        ObjectDisposedException.ThrowIf(_isStopping, this);
+        if (_isActive) throw new InvalidOperationException("Another raw Linux OTP operation is active.");
+        _isActive = true;
     }
 
     private LinuxFileSafeHandle Handle => _handle ?? throw new InvalidOperationException("No Linux OTP handle.");
@@ -333,8 +333,8 @@ internal sealed class LinuxOtpHidNativeOwner
     {
         lock (_sync)
         {
-            if (_stopping) return _closed.Task;
-            _stopping = true;
+            if (_isStopping) return _closed.Task;
+            _isStopping = true;
             _ = _signal.Set();
             return _closed.Task;
         }

@@ -72,7 +72,7 @@ public static class CredentialMenu
                     pinOwner?.Memory,
                     cancellationToken));
 
-        if (!result.Success)
+        if (!result.IsSuccess)
         {
             OutputHelpers.WriteError(result.ErrorMessage!);
             return;
@@ -118,7 +118,7 @@ public static class CredentialMenu
                     pinOwner?.Memory,
                     cancellationToken));
 
-        if (!result.Success)
+        if (!result.IsSuccess)
         {
             OutputHelpers.WriteError(result.ErrorMessage!);
             return;

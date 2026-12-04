@@ -78,11 +78,76 @@ static class ProjectDiscovery
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)];
     }
 
+    /// <summary>
+    /// Instructions for coding agents: root CLAUDE.md and AGENTS.md, src/**/CLAUDE.md, .claude/**/*.md,
+    /// .github/*.md, .github/prompts/*.md and .agent/rules/*.md.
+    /// </summary>
+    public static string[] DiscoverAgentGuidanceFiles(string repoRoot)
+    {
+        var rootFiles = new[] { "CLAUDE.md", "AGENTS.md" }
+            .Select(name => Path.Combine(repoRoot, name))
+            .Where(File.Exists);
+        var srcRoot = Path.Combine(repoRoot, "src");
+        var moduleFiles = Directory.Exists(srcRoot)
+            ? Directory.GetFiles(srcRoot, "CLAUDE.md", SearchOption.AllDirectories)
+            : [];
+
+        return [..rootFiles
+            .Concat(moduleFiles)
+            .Concat(GetMarkdownFilesUnder(repoRoot, ".claude"))
+            .Concat(GetMarkdownFilesIn(repoRoot, ".github"))
+            .Concat(GetMarkdownFilesIn(repoRoot, ".github", "prompts"))
+            .Concat(GetMarkdownFilesIn(repoRoot, ".agent", "rules"))
+            .Select(p => Path.GetRelativePath(repoRoot, p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>The folder names under .claude/skills/ that hold a SKILL.md; a skill's id is its folder name.</summary>
+    public static string[] DiscoverSkillIds(string repoRoot)
+    {
+        var skillsRoot = Path.Combine(repoRoot, ".claude", "skills");
+        if (!Directory.Exists(skillsRoot))
+            return [];
+
+        return [.. Directory.GetDirectories(skillsRoot)
+            .Where(directory => File.Exists(Path.Combine(directory, "SKILL.md")))
+            .Select(directory => Path.GetFileName(directory))
+            .OrderBy(id => id, StringComparer.Ordinal)];
+    }
+
+    /// <summary>src/&lt;Module&gt;/src/**/*.cs: code that ships. Tests, examples, build output and generated files are excluded.</summary>
+    public static string[] DiscoverShippingSourceFiles(string repoRoot)
+    {
+        var srcRoot = Path.Combine(repoRoot, "src");
+        if (!Directory.Exists(srcRoot))
+            return [];
+
+        return [.. Directory.GetDirectories(srcRoot)
+            .Select(moduleDirectory => Path.Combine(moduleDirectory, "src"))
+            .Where(Directory.Exists)
+            .SelectMany(sourceDirectory => Directory.GetFiles(sourceDirectory, "*.cs", SearchOption.AllDirectories))
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") &&
+                           !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") &&
+                           !path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) &&
+                           !path.EndsWith(".Designer.cs", StringComparison.OrdinalIgnoreCase))
+            .Select(path => RepoRelative(repoRoot, path))
+            .OrderBy(path => path, StringComparer.Ordinal)];
+    }
+
     static string[] GetMarkdownFilesUnder(string repoRoot, params string[] pathParts)
     {
         var path = Path.Combine([repoRoot, .. pathParts]);
         return Directory.Exists(path)
             ? Directory.GetFiles(path, "*.md", SearchOption.AllDirectories)
+            : [];
+    }
+
+    static string[] GetMarkdownFilesIn(string repoRoot, params string[] pathParts)
+    {
+        var path = Path.Combine([repoRoot, .. pathParts]);
+        return Directory.Exists(path)
+            ? Directory.GetFiles(path, "*.md", SearchOption.TopDirectoryOnly)
             : [];
     }
 

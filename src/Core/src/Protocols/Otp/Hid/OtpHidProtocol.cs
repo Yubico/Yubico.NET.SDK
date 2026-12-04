@@ -49,8 +49,8 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
     private readonly TimeSpan _touchTimeout;
     private FirmwareVersion? _firmwareVersion;
     private Exception? _resetFailure;
-    private bool _initialized;
-    private bool _disposed;
+    private bool _isInitialized;
+    private bool _isDisposed;
 
     public OtpHidProtocol(
         IOtpHidConnection connection,
@@ -89,7 +89,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
     /// </summary>
     private async Task EnsureInitializedUnderGuardAsync(CancellationToken cancellationToken)
     {
-        if (_initialized)
+        if (_isInitialized)
             return;
 
         // Read initial feature report to get version
@@ -132,7 +132,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
             }
         }
 
-        _initialized = true;
+        _isInitialized = true;
         _logger.LogDebug("OTP protocol initialized, firmware version: {Version}", _firmwareVersion);
     }
 
@@ -152,7 +152,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
         UserPresenceNotification userPresenceNotification,
         CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         ArgumentNullException.ThrowIfNull(userPresenceNotification);
 
         if (data.Length > OtpConstants.SlotDataSize)
@@ -191,13 +191,13 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
         // Pad data to slot data size (64 bytes)
         var payload = new byte[OtpConstants.SlotDataSize];
         data.Span.CopyTo(payload);
-        var wireAttempted = false;
+        var wasWireAttempted = false;
         try
         {
             _logger.LogTrace("Sending OTP slot command 0x{Slot:X2} with {Length} bytes payload", slot, data.Length);
 
             var programmingSequence = await SendFrameAsync(
-                slot, payload, exchangeToken, () => wireAttempted = true).ConfigureAwait(false);
+                slot, payload, exchangeToken, () => wasWireAttempted = true).ConfigureAwait(false);
 
             // Poll for completion or pending data, then assemble command-specific response bytes.
             return await ReadFrameJavaStyleAsync(
@@ -211,7 +211,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
         {
             // The first attempted write may have reached the device even when the transport throws.
             // A failed completion reset already latched the cause; do not send a second abort.
-            if (wireAttempted && _resetFailure is null)
+            if (wasWireAttempted && _resetFailure is null)
                 await ResetStateAfterAbandonmentAsync("incomplete OTP HID exchange", exchangeToken)
                     .ConfigureAwait(false);
             throw;
@@ -492,7 +492,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
 
     public async Task<ReadOnlyMemory<byte>> ReadStatusAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         var featureReport = await _exchangeGuard.RunAsync(
                 async exchangeToken =>
@@ -680,12 +680,12 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
     public void Dispose() => _disposalGate.Dispose(() =>
     {
         _exchangeGuard.CloseAndDrain();
-        _disposed = true;
+        _isDisposed = true;
     });
 
     public ValueTask DisposeAsync() => _disposalGate.DisposeAsync(async () =>
     {
         await _exchangeGuard.CloseAndDrainAsync().ConfigureAwait(false);
-        _disposed = true;
+        _isDisposed = true;
     });
 }

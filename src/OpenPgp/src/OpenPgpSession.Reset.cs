@@ -26,7 +26,7 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
 
-        if (!FeatureReset.IsSupportedByFirmware(_appletGateVersion))
+        if (!Features.Reset.IsSupportedByFirmware(_appletGateVersion))
             throw new NotSupportedException("OpenPGP reset is not supported on this applet version.");
 
         _logger.LogInformation("Starting OpenPGP factory reset");
@@ -68,7 +68,7 @@ public sealed partial class OpenPgpSession
         }
         catch (Exception exception)
         {
-            _endingAfterResetFailure = true;
+            _isEndingAfterResetFailure = true;
             await DisposeAsync().ConfigureAwait(false);
             throw new InvalidOperationException("OpenPGP reset succeeded, but session refresh failed and the session ended.", exception);
         }
@@ -104,7 +104,7 @@ public sealed partial class OpenPgpSession
         {
             await base.DisposeAsyncCore().ConfigureAwait(false);
         }
-        catch when (_endingAfterResetFailure)
+        catch when (_isEndingAfterResetFailure)
         {
             // The refresh exception is primary; implicit disposal must not replay a teardown failure.
         }

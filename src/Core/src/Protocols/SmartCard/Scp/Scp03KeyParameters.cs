@@ -27,7 +27,7 @@ namespace Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 /// </remarks>
 public sealed record Scp03KeyParameters : ScpKeyParameters
 {
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="Scp03KeyParameters" /> record.
@@ -54,7 +54,7 @@ public sealed record Scp03KeyParameters : ScpKeyParameters
     public static Scp03KeyParameters Default => new(KeyReference.Default, StaticKeys.GetDefaultKeys());
     public override void Dispose()
     {
-        if (_disposed)
+        if (_isDisposed)
             return;
 
         try
@@ -63,7 +63,7 @@ public sealed record Scp03KeyParameters : ScpKeyParameters
         }
         finally
         {
-            _disposed = true;
+            _isDisposed = true;
         }
     }
 }

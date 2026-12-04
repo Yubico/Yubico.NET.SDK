@@ -233,7 +233,7 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     Deletes keys matching the supplied reference.
     /// </summary>
     /// <param name="keyReference">KID/KVN filter. A zero field omits that filter; both must not be zero.</param>
-    /// <param name="deleteLast">Sets the device flag permitting deletion of the last key; not a host-side safety check.</param>
+    /// <param name="deleteLastKey">Sets the device flag permitting deletion of the last key; not a host-side safety check.</param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <remarks>
     ///     Requires device-accepted administrative authority. A filter may match multiple keys. SCP03
@@ -246,7 +246,7 @@ public interface ISecurityDomainSession : IApplicationSession
     /// <exception cref="ArgumentException">Both filter fields are zero, or the KID is an SCP03 component and KVN is zero.</exception>
     Task DeleteKeyAsync(
         KeyReference keyReference,
-        bool deleteLast = false,
+        bool deleteLastKey = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -270,6 +270,7 @@ public interface ISecurityDomainSession : IApplicationSession
     /// <exception cref="ArgumentNullException">The collection or a serial is null.</exception>
     /// <exception cref="ArgumentException">The collection or a serial is empty.</exception>
     /// <exception cref="FormatException">A serial has odd length or contains a non-hexadecimal character.</exception>
+    /// <exception cref="NotSupportedException">This version of the YubiKey does not support allowlists.</exception>
     Task StoreAllowListAsync(
         KeyReference keyReference,
         IReadOnlyCollection<string> serials,
@@ -286,6 +287,7 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     To stop trusting the CA, delete its key. Requires host-authenticated administrative authority.
     ///     The same draft/profile and SCP11c counter qualifications as StoreAllowListAsync apply.
     /// </remarks>
+    /// <exception cref="NotSupportedException">This version of the YubiKey does not support allowlists.</exception>
     Task ClearAllowListAsync(
         KeyReference keyReference,
         CancellationToken cancellationToken = default);

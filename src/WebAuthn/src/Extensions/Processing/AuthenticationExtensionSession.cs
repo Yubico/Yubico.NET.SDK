@@ -28,12 +28,12 @@ namespace Yubico.YubiKit.WebAuthn.Extensions.Processing;
 internal sealed class AuthenticationExtensionSession : IDisposable
 {
     private readonly IReadOnlyList<IAuthenticationExtensionProcessor> _processors;
-    private readonly bool _requested;
+    private readonly bool _isRequested;
 
-    private AuthenticationExtensionSession(IReadOnlyList<IAuthenticationExtensionProcessor> processors, bool requested)
+    private AuthenticationExtensionSession(IReadOnlyList<IAuthenticationExtensionProcessor> processors, bool isRequested)
     {
         _processors = processors;
-        _requested = requested;
+        _isRequested = isRequested;
     }
 
     /// <summary>
@@ -51,7 +51,7 @@ internal sealed class AuthenticationExtensionSession : IDisposable
     {
         if (inputs is null)
         {
-            return new AuthenticationExtensionSession([], requested: false);
+            return new AuthenticationExtensionSession([], isRequested: false);
         }
 
         var processors = new List<IAuthenticationExtensionProcessor>();
@@ -61,7 +61,7 @@ internal sealed class AuthenticationExtensionSession : IDisposable
 #pragma warning disable YKEXP001 // Bridge only explicitly requested previewSign inputs.
         if (inputs.PreviewSign is not null && context.Supports(ExtensionIdentifiers.PreviewSign)) processors.Add(PreviewSignProcessor.ForAuthentication(inputs.PreviewSign, allowCredentials));
 #pragma warning restore YKEXP001
-        return new AuthenticationExtensionSession(processors, requested: true);
+        return new AuthenticationExtensionSession(processors, isRequested: true);
     }
 
     /// <summary>The union of the processors' token permissions.</summary>
@@ -98,7 +98,7 @@ internal sealed class AuthenticationExtensionSession : IDisposable
         foreach (var processor in _processors)
         {
             if (processor is PrfProcessor prf && deferPrf)
-                prf.PrepareAssertionInputs(builder, selected, omit: true);
+                prf.PrepareAssertionInputs(builder, selected, omitInputs: true);
             else if (!(deferPreviewSign && IsPreviewSign(processor)))
                 processor.PrepareInputs(builder, selected, token);
         }
@@ -134,7 +134,7 @@ internal sealed class AuthenticationExtensionSession : IDisposable
         PinUvAuthTokenSession? token,
         CancellationToken cancellationToken)
     {
-        if (!_requested)
+        if (!_isRequested)
         {
             return null;
         }

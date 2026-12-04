@@ -12,7 +12,7 @@ are enabled on each transport. Configuration cannot add applications the hardwar
 ## Requirements
 
 - .NET 10. On Linux, install PC/SC and the udev rules described in [linux-setup.md](../../docs/linux-setup.md).
-- Device-information reads support firmware 4.1.0 or later; writing configuration needs 5.0.0 or later.
+- A YubiKey or Security Key with firmware 5.0 or later.
 - Transports: SmartCard (CCID, USB or NFC), HID FIDO, or HID OTP - the only module that runs over all three.
 
 SCP is available only over SmartCard. Supplying `SessionCreationOptions.ScpKeyParameters` with a HID connection
@@ -22,15 +22,15 @@ Creation selects Management over SmartCard, reads status over OTP HID, or uses t
 version before resolving DeviceInfo. Device reset is available only over SmartCard; HID reset requests are
 rejected without sending a reset command.
 
-| Feature | Minimum firmware | Transport |
-|---------|------------------|-----------|
-| Read device information | 4.1.0 | SmartCard, HID FIDO, HID OTP |
-| Write device configuration | 5.0.0 | SmartCard, HID FIDO, HID OTP |
-| Bio Multi-protocol Edition combined reset (`ResetDeviceAsync`) | 5.6.0 SDK gate | SmartCard (CCID) only |
+| Feature | Minimum firmware | Transport | Gate |
+|---------|------------------|-----------|------|
+| Write device configuration | 5.0.0 | SmartCard, HID FIDO, HID OTP | `ManagementSession.Features.SetConfig` |
+| Set `DeviceConfig.IsNfcRestricted` to `true` | 5.7.0 | SmartCard, HID FIDO, HID OTP | `ManagementSession.Features.NfcRestriction` |
+| Bio Multi-protocol Edition combined reset (`ResetDeviceAsync`) | 5.6.0 SDK gate | SmartCard (CCID) only | `ManagementSession.Features.DeviceReset` |
 
-Public reads check the 4.1 firmware minimum before sending a command; the factory's best-effort metadata
-probe does not use this gate. Reads, writes and reset check the effective session firmware;
-the device extension uses cached device information first, then the applet's firmware read or transport
+Reads, writes and reset check the effective session firmware before sending a command; to check a gate
+yourself, pass it to `session.IsSupported`.
+The device extension uses cached device information first, then the applet's firmware read or transport
 version. Unknown and prerelease firmware admit the gates optimistically. SmartCard framing still uses the
 known numeric version (including for prereleases), so a numeric 5.7 beta respects `ForceShortApdus`.
 Live reads are not served from that cache, and required transport-setup errors and cancellation still
@@ -124,7 +124,7 @@ reboot, select the same intended key from fresh discovery results before opening
 order and a fixed delay do not establish device identity or readiness.
 
 `DeviceConfig` is a record with settings corresponding to `DeviceInfo`: `UsbEnabled`, `NfcEnabled`, `AutoEjectTimeout`,
-`ChallengeResponseTimeout`, `DeviceFlags` and `NfcRestricted`. Leave a property `null` to keep the device's
+`ChallengeResponseTimeout`, `DeviceFlags` and `IsNfcRestricted`. Leave a property `null` to keep the device's
 current value, so deriving from what the key reports is a one-liner:
 `new DeviceConfig { UsbEnabled = info.UsbEnabled & ~DeviceCapabilities.Otp }`. At least one USB capability must
 remain enabled. The SDK rejects `DeviceCapabilities.None` for USB and values outside the wire widths
@@ -140,7 +140,7 @@ Auto-eject zero disables automatic ejection. Nonzero auto-eject controls CCID in
 with `DeviceFlags.TouchEject` in CCID-only mode. Setting the timeout does not set that flag. Challenge-response
 zero requests the device default (normally 15 seconds). A non-null `DeviceFlags` replaces the entire flag set.
 
-On NFC-capable keys with firmware 5.7 or later, `new DeviceConfig { NfcRestricted = true }` requests temporary
+On NFC-capable keys with firmware 5.7 or later, `new DeviceConfig { IsNfcRestricted = true }` requests temporary
 NFC restriction. The configured NDEF URL remains readable. To remove the restriction, supply USB power for
 three seconds; a charger is sufficient, with no touch or authenticated USB operation required. This differs
 from changing `NfcEnabled`. `null` omits the restriction field; `false` encodes a zero-valued request, but

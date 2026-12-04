@@ -30,7 +30,7 @@ namespace Yubico.YubiKit.Core.Utilities;
 public sealed class Tlv : IDisposable
 {
     private byte[]? _bytes;
-    private bool _disposed;
+    private bool _isDisposed;
     private int _offset;
 
     /// <summary>
@@ -86,12 +86,12 @@ public sealed class Tlv : IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_isDisposed) return;
 
         CryptographicOperations.ZeroMemory(_bytes);
         Length = 0;
         Tag = 0;
-        _disposed = true;
+        _isDisposed = true;
     }
 
 

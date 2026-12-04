@@ -22,7 +22,7 @@ public sealed record DecryptionResult
     /// <summary>
     /// Gets whether the decryption operation succeeded.
     /// </summary>
-    public bool Success { get; init; }
+    public bool IsSuccess { get; init; }
 
     /// <summary>
     /// Gets plaintext when successful. This sample's read-only view has no ordinary clearing API;
@@ -44,11 +44,11 @@ public sealed record DecryptionResult
     /// Creates a successful decryption result.
     /// </summary>
     public static DecryptionResult Succeeded(ReadOnlyMemory<byte> data, long elapsedMs) =>
-        new() { Success = true, DecryptedData = data, ElapsedMilliseconds = elapsedMs };
+        new() { IsSuccess = true, DecryptedData = data, ElapsedMilliseconds = elapsedMs };
 
     /// <summary>
     /// Creates a failed decryption result.
     /// </summary>
     public static DecryptionResult Failed(string error) =>
-        new() { Success = false, ErrorMessage = error };
+        new() { IsSuccess = false, ErrorMessage = error };
 }

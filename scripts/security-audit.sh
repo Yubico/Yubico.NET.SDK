@@ -57,9 +57,8 @@ T1: Untracked .ToArray() copies of sensitive buffers
            plaintext persists until GC.
   False Positives: .ToArray() inside try/finally with ZeroMemory is correct.
                    Also triggers on non-sensitive contexts (e.g. protocol IDs).
-  Known API exception: ApduCommand internally does Data = data?.ToArray() — callers
-                   that zero their own buffer cannot prevent this infrastructure clone.
-                   This is a known limitation; flag at ApduCommand API layer only.
+  ApduCommand: stores the caller's ReadOnlyMemory<byte> without copying it; the
+                   caller zeroes the source buffer after the exchange completes.
   Fix: Pass ReadOnlyMemory<byte> directly, or capture the array and zero in finally.
 
 T2: Encoding.UTF8.GetBytes() → untracked temp byte[]

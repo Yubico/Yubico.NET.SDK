@@ -22,7 +22,7 @@ public sealed record PinOperationResult
     /// <summary>
     /// Gets whether the PIN/PUK operation succeeded.
     /// </summary>
-    public bool Success { get; init; }
+    public bool IsSuccess { get; init; }
 
     /// <summary>
     /// Gets the number of retries remaining after the operation.
@@ -38,11 +38,11 @@ public sealed record PinOperationResult
     /// Creates a successful PIN operation result.
     /// </summary>
     public static PinOperationResult Succeeded(int? retriesRemaining = null) =>
-        new() { Success = true, RetriesRemaining = retriesRemaining };
+        new() { IsSuccess = true, RetriesRemaining = retriesRemaining };
 
     /// <summary>
     /// Creates a failed PIN operation result.
     /// </summary>
     public static PinOperationResult Failed(string error, int? retriesRemaining = null) =>
-        new() { Success = false, ErrorMessage = error, RetriesRemaining = retriesRemaining };
+        new() { IsSuccess = false, ErrorMessage = error, RetriesRemaining = retriesRemaining };
 }

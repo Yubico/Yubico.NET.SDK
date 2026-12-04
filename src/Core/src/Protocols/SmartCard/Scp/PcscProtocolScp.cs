@@ -32,7 +32,7 @@ internal sealed class PcscProtocolScp : ISmartCardProtocol, IAsyncDisposable
     private readonly ExchangeGuard _exchangeGuard;
     private readonly DisposalGate _disposalGate = new();
     private readonly IApduProcessor _scpProcessor;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     ///     Creates a new SCP protocol adapter.
@@ -66,7 +66,7 @@ internal sealed class PcscProtocolScp : ISmartCardProtocol, IAsyncDisposable
         bool throwOnError = true,
         CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         var response = await _exchangeGuard.RunAsync(
                 exchangeToken =>
@@ -89,7 +89,7 @@ internal sealed class PcscProtocolScp : ISmartCardProtocol, IAsyncDisposable
         ReadOnlyMemory<byte> applicationId,
         CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         const byte INS_SELECT = 0xA4;
         const byte P1_SELECT = 0x04;
@@ -112,7 +112,7 @@ internal sealed class PcscProtocolScp : ISmartCardProtocol, IAsyncDisposable
 
     public void Configure(FirmwareVersion version, ProtocolConfiguration? configuration = null)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         throw new InvalidOperationException(
             "SmartCard protocol configuration must be applied before SCP is established.");
     }
@@ -131,7 +131,7 @@ internal sealed class PcscProtocolScp : ISmartCardProtocol, IAsyncDisposable
 
     private void DisposeAfterDrain()
     {
-        _disposed = true;
+        _isDisposed = true;
         try
         {
             (_scpProcessor as IDisposable)?.Dispose();

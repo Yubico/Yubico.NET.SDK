@@ -53,7 +53,7 @@ if (!JIRA_DOMAIN || !JIRA_EMAIL || !JIRA_TOKEN) {
 // Guardrail: Prevent dumping the whole database
 if (!projectKey && !keyArg && !statusArg && !excludeStatusArg && !assigneeArg && !textArg) {
   console.error("❌ Error: You must provide at least one filter.");
-  console.error("Usage: bun run jira-issue-search.ts --project YESDK --exclude-status Closed");
+  console.error("Usage: bun run .claude/skills/tool-jira-search/tool-jira-issue-search.ts --project YESDK --exclude-status Closed");
   process.exit(1);
 }
 

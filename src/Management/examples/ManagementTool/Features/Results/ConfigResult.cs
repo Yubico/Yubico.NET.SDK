@@ -22,13 +22,13 @@ public sealed record ConfigResult
     /// <summary>
     /// Gets whether the configuration operation succeeded.
     /// </summary>
-    public bool Success { get; init; }
+    public bool IsSuccess { get; init; }
 
     /// <summary>
     /// Gets the reboot request flag supplied by the configuration wrapper on success.
     /// This does not observe whether a reboot is pending, needed or completed.
     /// </summary>
-    public bool RebootRequired { get; init; }
+    public bool IsRebootRequired { get; init; }
 
     /// <summary>
     /// Gets the error message when the operation failed.
@@ -38,13 +38,13 @@ public sealed record ConfigResult
     /// <summary>
     /// Creates a successful configuration result.
     /// </summary>
-    /// <param name="rebootRequired">The wrapper's requested reboot flag, not an observed device requirement.</param>
-    public static ConfigResult Succeeded(bool rebootRequired = false) =>
-        new() { Success = true, RebootRequired = rebootRequired };
+    /// <param name="isRebootRequired">The wrapper's requested reboot flag, not an observed device requirement.</param>
+    public static ConfigResult Succeeded(bool isRebootRequired = false) =>
+        new() { IsSuccess = true, IsRebootRequired = isRebootRequired };
 
     /// <summary>
     /// Creates a failed configuration result.
     /// </summary>
     public static ConfigResult Failed(string error) =>
-        new() { Success = false, ErrorMessage = error };
+        new() { IsSuccess = false, ErrorMessage = error };
 }

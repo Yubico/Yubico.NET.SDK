@@ -46,7 +46,7 @@ internal static class PrivateKeyConsistency
         if (parameters.Q.X is null || parameters.Q.Y is null)
             return; // RFC 5915 makes publicKey OPTIONAL; nothing to check against.
 
-        bool matches;
+        bool isMatch;
         try
         {
             // Import validation differs by provider. Verify against the separately imported public
@@ -56,7 +56,7 @@ internal static class PrivateKeyConsistency
 
             Span<byte> digest = stackalloc byte[32]; // fixed, non-secret; only the key relation matters
             Span<byte> signature = stackalloc byte[MaxEcdsaSignatureLength];
-            matches = signer.TrySignHash(digest, signature, out var written)
+            isMatch = signer.TrySignHash(digest, signature, out var written)
                       && verifier.VerifyHash(digest, signature[..written]);
         }
         catch (Exception e)
@@ -64,7 +64,7 @@ internal static class PrivateKeyConsistency
             throw new CryptographicException("EC public point does not correspond to the private scalar.", e);
         }
 
-        if (!matches)
+        if (!isMatch)
             throw new CryptographicException("EC public point does not correspond to the private scalar.");
     }
 

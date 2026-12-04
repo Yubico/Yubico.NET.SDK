@@ -72,7 +72,7 @@ public static class CryptoMenu
         }
 
         var pinResult = await PinManagement.VerifyPinAsync(session, pin.Memory, ct);
-        if (!pinResult.Success)
+        if (!pinResult.IsSuccess)
         {
             OutputHelpers.WriteError(pinResult.ErrorMessage ?? "PIN verification failed");
             return;
@@ -117,7 +117,7 @@ public static class CryptoMenu
 
         var result = await Signing.SignDataAsync(session, slot, dataToSign, hashAlg, ct);
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess($"Signing completed in {result.ElapsedMilliseconds}ms");
             OutputHelpers.WriteKeyValue("Signature size", $"{result.Signature.Length} bytes");
@@ -150,7 +150,7 @@ public static class CryptoMenu
         }
 
         var pinResult = await PinManagement.VerifyPinAsync(session, pin.Memory, ct);
-        if (!pinResult.Success)
+        if (!pinResult.IsSuccess)
         {
             OutputHelpers.WriteError(pinResult.ErrorMessage ?? "PIN verification failed");
             return;
@@ -170,7 +170,7 @@ public static class CryptoMenu
 
         var result = await Decryption.DecryptDataAsync(session, slot, encryptedData, cancellationToken: ct);
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess($"Decryption completed in {result.ElapsedMilliseconds}ms");
             OutputHelpers.WriteKeyValue("Decrypted size", $"{result.DecryptedData.Length} bytes");
@@ -239,7 +239,7 @@ public static class CryptoMenu
         var result = await Verification.VerifySignatureAsync(
             session, slot, originalData, signature, hashAlg, ct);
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             if (result.IsValid)
             {

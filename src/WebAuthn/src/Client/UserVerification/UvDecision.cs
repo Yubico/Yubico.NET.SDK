@@ -57,7 +57,7 @@ internal static class UvDecisionLogic
     /// </summary>
     /// <param name="info">The authenticator info.</param>
     /// <param name="preference">The user verification preference from the request.</param>
-    /// <param name="pinAvailable">
+    /// <param name="isPinAvailable">
     /// Whether a PIN can be obtained — either the caller passed PIN bytes or the client has an
     /// <c>ICredentialPrompt</c> configured.
     /// </param>
@@ -69,14 +69,14 @@ internal static class UvDecisionLogic
     public static UvDecision Decide(
         AuthenticatorInfo info,
         UserVerificationPreference preference,
-        bool pinAvailable,
+        bool isPinAvailable,
         PinUvAuthTokenPermissions requestedPermissions)
     {
         ArgumentNullException.ThrowIfNull(info);
 
-        bool clientPinConfigured = IsOptionEnabled(info, "clientPin");
-        bool builtInUvConfigured = IsOptionEnabled(info, "uv");
-        bool uvConfigured = clientPinConfigured || builtInUvConfigured || IsOptionEnabled(info, "bioEnroll");
+        bool isClientPinConfigured = IsOptionEnabled(info, "clientPin");
+        bool isBuiltInUvConfigured = IsOptionEnabled(info, "uv");
+        bool isUvConfigured = isClientPinConfigured || isBuiltInUvConfigured || IsOptionEnabled(info, "bioEnroll");
 
         var noUv = new UvDecision(
             UseToken: false,
@@ -86,13 +86,13 @@ internal static class UvDecisionLogic
             Permissions: requestedPermissions);
 
         bool requiresPermissions = (requestedPermissions & ~CeremonyPermissions) != 0;
-        if (!requiresPermissions && !ShouldUseUv(info, preference, requestedPermissions, uvConfigured))
+        if (!requiresPermissions && !ShouldUseUv(info, preference, requestedPermissions, isUvConfigured))
         {
             return noUv;
         }
 
-        bool permissionTokens = IsOptionEnabled(info, "pinUvAuthToken");
-        if (requiresPermissions && !permissionTokens)
+        bool hasPermissionTokens = IsOptionEnabled(info, "pinUvAuthToken");
+        if (requiresPermissions && !hasPermissionTokens)
             throw new WebAuthnClientError(WebAuthnClientErrorCode.NotSupported,
                 "The authenticator cannot issue a token with the requested permissions.");
 
@@ -100,7 +100,7 @@ internal static class UvDecisionLogic
         // pinUvAuthToken carries the verification, so the "uv" option key stays absent: CTAP 2.1-2.3
         // §6.1/§6.2 forbid "uv" together with pinUvAuthParam, and §6.1 forbids "uv" at all on an
         // authenticator without built-in UV.
-        if (clientPinConfigured && pinAvailable)
+        if (isClientPinConfigured && isPinAvailable)
         {
             return new UvDecision(
                 UseToken: true,
@@ -110,9 +110,9 @@ internal static class UvDecisionLogic
                 Permissions: requestedPermissions);
         }
 
-        if (builtInUvConfigured)
+        if (isBuiltInUvConfigured)
         {
-            if (!permissionTokens)
+            if (!hasPermissionTokens)
                 return noUv with { UseUv = true, UvOption = true };
 
             return new UvDecision(
@@ -147,7 +147,7 @@ internal static class UvDecisionLogic
         AuthenticatorInfo info,
         UserVerificationPreference preference,
         PinUvAuthTokenPermissions requestedPermissions,
-        bool uvConfigured) =>
+        bool isUvConfigured) =>
         preference switch
         {
             UserVerificationPreference.Required => true,
@@ -155,10 +155,10 @@ internal static class UvDecisionLogic
             // WebAuthn L2 §5.8.6 (UserVerificationRequirement) prefers UV if possible without failing
             // solely because UV is absent. This SDK first checks enabled methods, then chooses a
             // usable PIN or built-in UV; a configured but unobtainable PIN can still yield no UV.
-            UserVerificationPreference.Preferred => uvConfigured,
+            UserVerificationPreference.Preferred => isUvConfigured,
 
             UserVerificationPreference.Discouraged =>
-                RequiresUvDespiteDiscouraged(info, requestedPermissions, uvConfigured),
+                RequiresUvDespiteDiscouraged(info, requestedPermissions, isUvConfigured),
 
             _ => false
         };
@@ -170,11 +170,11 @@ internal static class UvDecisionLogic
     private static bool RequiresUvDespiteDiscouraged(
         AuthenticatorInfo info,
         PinUvAuthTokenPermissions requestedPermissions,
-        bool uvConfigured)
+        bool isUvConfigured)
     {
         // Every override below presupposes that verification is actually configured. A key with no
         // PIN and no biometrics has nothing to force.
-        if (!uvConfigured)
+        if (!isUvConfigured)
         {
             return false;
         }
@@ -201,5 +201,5 @@ internal static class UvDecisionLogic
     /// Returns true only when the option is both advertised and enabled.
     /// </summary>
     private static bool IsOptionEnabled(AuthenticatorInfo info, string option) =>
-        info.Options.TryGetValue(option, out bool enabled) && enabled;
+        info.Options.TryGetValue(option, out bool isEnabled) && isEnabled;
 }

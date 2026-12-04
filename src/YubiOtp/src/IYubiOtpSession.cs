@@ -26,9 +26,12 @@ namespace Yubico.YubiKit.YubiOtp;
 /// remain caller-owned and must be disposed. Successful challenge-response output transfers to the
 /// caller, who must clear it after use; a read-only view does not erase its backing storage.
 /// Transport support for a session does not guarantee every command on every device/interface.
-/// SmartCard programming-sequence checks currently bypass effective firmware 5.0.0 inclusive to 5.5.0
-/// exclusive and accept zero after any predecessor. Short fallback status can escape rejection. These
-/// limitations mean successful return is not exhaustive malformed-status or write-acceptance validation.
+/// Over SmartCard, each write must advance the device's programming-sequence counter by one. A reset from a
+/// nonzero value to zero is also accepted when the returned status reports no configured slot and no inverted
+/// LED, and on effective firmware 5.0.0 inclusive to 5.4.3 exclusive in any state. Any other sequence value throws
+/// <see cref="InvalidOperationException"/>, and a status response shorter than six bytes throws
+/// <see cref="Yubico.YubiKit.Core.BadResponseException"/>. A successful return does not prove that the
+/// device applied every setting.
 /// Await the complete public task before starting another operation or disposing the session. A write
 /// can require a second status exchange, and CRC checking, cached-state updates and prompt callbacks
 /// extend beyond Core's per-exchange guard. Keep configurations and prompt services alive through that work.
@@ -39,9 +42,6 @@ public interface IYubiOtpSession : IApplicationSession
     /// <summary>
     /// Reads the device serial number.
     /// </summary>
-    /// <exception cref="NotSupportedException">
-    /// Thrown when the device firmware does not support serial number reads (requires 2.2.0+).
-    /// </exception>
     /// <exception cref="BadResponseException">
     /// Thrown when the device returns a malformed or too-short serial number response.
     /// </exception>
@@ -106,8 +106,7 @@ public interface IYubiOtpSession : IApplicationSession
     /// The update sends complete values within the update masks, not a read-modify-write patch. Explicitly
     /// retain every desired allowed flag. A new configuration defaults to SerialApiVisible and AllowUpdate,
     /// with ticket/configuration flags clear. To keep write protection, supply the same code in both code
-    /// arguments; omission of the new code does not preserve the old one. Vendor tools disallow changing
-    /// the code on firmware 4.3.2–4.3.5; this SDK does not enforce that firmware restriction.
+    /// arguments; omission of the new code does not preserve the old one.
     /// </remarks>
     /// <param name="slot">The slot to update (One or Two).</param>
     /// <param name="config">Caller-owned complete masked flag values; this method does not dispose it.</param>
@@ -120,11 +119,6 @@ public interface IYubiOtpSession : IApplicationSession
     /// non-empty and not exactly 6 bytes. No device I/O is performed when this is thrown.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="slot"/> is not a defined value.</exception>
-    /// <exception cref="NotSupportedException">
-    /// Thrown when the device firmware does not support slot updates (requires 2.2.0+), when changing
-    /// the access code on firmware 4.3.2–4.3.5, or when
-    /// <paramref name="config"/> requires a firmware version newer than the device has.
-    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown (SmartCard transport only) when the device's programming-sequence counter does not
     /// advance as expected after the write, indicating the YubiKey rejected the configuration.
@@ -148,9 +142,6 @@ public interface IYubiOtpSession : IApplicationSession
     /// updates. There is no access-code argument for this operation. Existing slot secrets cannot be read
     /// back for restoration.
     /// </remarks>
-    /// <exception cref="NotSupportedException">
-    /// Thrown when the device firmware does not support slot swapping (requires 2.3.0+).
-    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown (SmartCard transport only) when the device's programming-sequence counter does not
     /// advance as expected after the write, indicating the YubiKey rejected the swap.
@@ -189,8 +180,7 @@ public interface IYubiOtpSession : IApplicationSession
     /// Sets a custom keyboard scan code map.
     /// </summary>
     /// <remarks>
-    /// Requires firmware 3.0.0+. The map applies across slots. Use <see cref="ResetScanMapAsync"/>
-    /// to request the device default.
+    /// The map applies across slots. Use <see cref="ResetScanMapAsync"/> to request the device default.
     /// </remarks>
     /// <param name="scanMap">The complete 45-byte vendor scan map.</param>
     /// <param name="currentAccessCode">Optional current 6-byte access code if the slot is protected.</param>
@@ -214,7 +204,7 @@ public interface IYubiOtpSession : IApplicationSession
         CancellationToken cancellationToken = default);
 
     /// <summary>Requests restoration of the device's default keyboard scan map.</summary>
-    /// <remarks>Requires firmware 3.0.0+. This changes the map across slots, not the slot configurations.</remarks>
+    /// <remarks>This changes the map across slots, not the slot configurations.</remarks>
     /// <param name="currentAccessCode">Optional current 6-byte access code.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     Task ResetScanMapAsync(ReadOnlyMemory<byte> currentAccessCode = default, CancellationToken cancellationToken = default);
@@ -223,8 +213,8 @@ public interface IYubiOtpSession : IApplicationSession
     /// Configures URI/text content for NFC output from an existing compatible OTP slot.
     /// </summary>
     /// <remarks>
-    /// Requires NFC-capable hardware as well as firmware support. URI mode chooses the longest
-    /// case-insensitive ordinal table prefix and allows 53 UTF-8 bytes after that prefix. Text mode allows
+    /// Requires NFC-capable hardware. URI mode chooses the longest case-insensitive ordinal table prefix and
+    /// allows 53 UTF-8 bytes after that prefix. Text mode allows
     /// 51 UTF-8 text bytes with a fixed English (en) header. The 56-byte programming block is not the final
     /// on-tap NDEF message; legacy device documentation describes a URI prefix followed by generated OTP.
     /// There is no NFC read-back here. URI syntax is not validated.
@@ -246,9 +236,6 @@ public interface IYubiOtpSession : IApplicationSession
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="slot"/> or <paramref name="ndefType"/> is not a defined value.
     /// </exception>
-    /// <exception cref="NotSupportedException">
-    /// Thrown when the device firmware does not support NDEF configuration (requires 3.0.0+).
-    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown (SmartCard transport only) when the device's programming-sequence counter does not
     /// advance as expected after the write, indicating the YubiKey rejected the configuration.
@@ -265,7 +252,7 @@ public interface IYubiOtpSession : IApplicationSession
         CancellationToken cancellationToken = default);
 
     /// <summary>Sends an all-zero NDEF configuration block to disable NFC output for the slot.</summary>
-    /// <remarks>Requires firmware 3.0.0+ and NFC-capable hardware. Verify on-tap behavior on the target key.</remarks>
+    /// <remarks>Requires NFC-capable hardware. Verify on-tap behavior on the target key.</remarks>
     /// <param name="slot">The slot whose NDEF configuration is disabled.</param>
     /// <param name="currentAccessCode">Optional current 6-byte access code if the slot is protected.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -316,9 +303,6 @@ public interface IYubiOtpSession : IApplicationSession
     /// performed when this is thrown.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="slot"/> is not a defined value.</exception>
-    /// <exception cref="NotSupportedException">
-    /// Thrown when the device firmware does not support HMAC-SHA1 challenge-response (requires 2.2.0+).
-    /// </exception>
     /// <exception cref="BadResponseException">
     /// Thrown when the device returns a malformed or too-short response.
     /// </exception>
@@ -348,9 +332,6 @@ public interface IYubiOtpSession : IApplicationSession
     /// performed when this is thrown.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="slot"/> is not a defined value.</exception>
-    /// <exception cref="NotSupportedException">
-    /// Thrown when the device firmware does not support Yubico OTP challenge-response (requires 2.2.0+).
-    /// </exception>
     /// <exception cref="BadResponseException">
     /// Thrown when the device returns a malformed or too-short response.
     /// </exception>

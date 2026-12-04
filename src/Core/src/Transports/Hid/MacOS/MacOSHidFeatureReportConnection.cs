@@ -24,7 +24,7 @@ internal sealed class MacOSHidFeatureReportConnection : IHidConnection
         // The public report API is synchronous; the native open and any partial-open cleanup
         // still belong to the same worker as report I/O and checked shutdown.
         _connection = MacOSOtpHidConnection.OpenAsync(entryId, reportApi, CancellationToken.None,
-            featureMetadata: true).GetAwaiter().GetResult();
+            readFeatureMetadata: true).GetAwaiter().GetResult();
     }
 
     public int InputReportSize => _connection.InputReportSize;

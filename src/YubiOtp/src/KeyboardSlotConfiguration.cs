@@ -20,10 +20,8 @@ namespace Yubico.YubiKit.YubiOtp;
 /// pacing, and numeric keypad flag setters.
 /// </summary>
 /// <remarks>
-/// Defaults add AppendCr and FastTrigger to the base SerialApiVisible/AllowUpdate flags. Legacy
-/// Manual 3.3 documents delay flags for older firmware, fast trigger only with one configuration,
-/// and firmware-specific numeric-keypad support. Tagged personalization documentation notes fast
-/// triggering is always effective on 3+. These setters do not validate every firmware/flag combination.
+/// Defaults add AppendCr and FastTrigger to the base SerialApiVisible/AllowUpdate flags. These setters
+/// do not validate every firmware/flag combination.
 /// </remarks>
 public abstract class KeyboardSlotConfiguration : SlotConfiguration
 {

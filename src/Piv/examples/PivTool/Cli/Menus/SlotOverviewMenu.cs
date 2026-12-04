@@ -35,7 +35,7 @@ public static class SlotOverviewMenu
             {
                 var result = await SlotInfoQuery.GetAllSlotsInfoAsync(session, cancellationToken);
 
-                if (!result.Success)
+                if (!result.IsSuccess)
                 {
                     OutputHelpers.WriteError(result.ErrorMessage ?? "Failed to read slots");
                     return;

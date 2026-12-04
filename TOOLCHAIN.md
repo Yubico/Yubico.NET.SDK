@@ -33,7 +33,7 @@ dotnet toolchain.cs -- build --clean
 dotnet toolchain.cs -- build --project Piv --clean
 ```
 
-**Rule:** Use `dotnet toolchain.cs -- <target> <script-long-options>` for any script `--option`. Target-only commands may omit the separator.
+**Rule:** Use `dotnet toolchain.cs -- <target> <script-long-options>` for any script `--option`. Target-only commands may omit the separator. The other examples in this guide, and the commands in the other guides, `CLAUDE.md` files and skills, always include it, so adding an option never means moving it.
 
 ### Targets and Options
 
@@ -58,19 +58,19 @@ Two behaviours worth knowing:
 dotnet toolchain.cs -- --help
 
 # Clean artifacts
-dotnet toolchain.cs clean
+dotnet toolchain.cs -- clean
 
 # Build the solution
-dotnet toolchain.cs build
+dotnet toolchain.cs -- build
 
 # Build specific project (partial match)
 dotnet toolchain.cs -- build --project Piv
 
 # Run tests
-dotnet toolchain.cs test
+dotnet toolchain.cs -- test
 
 # Validate active documentation hygiene
-dotnet toolchain.cs docs-qa
+dotnet toolchain.cs -- docs-qa
 
 # Generate report-only active documentation inventory
 dotnet toolchain.cs -- docs-inventory
@@ -79,14 +79,14 @@ dotnet toolchain.cs -- docs-inventory
 dotnet toolchain.cs -- test --project Piv --filter "Method~Sign"
 
 # Run tests with code coverage (all unit test projects)
-dotnet toolchain.cs coverage
+dotnet toolchain.cs -- coverage
 
 # Rank methods by CRAP score using the collected coverage
-dotnet toolchain.cs crap
+dotnet toolchain.cs -- crap
 dotnet toolchain.cs -- crap --crap-args "--top 50 --json artifacts/crap/crap.json"
 
 # Check the complexity of the methods you changed (pre-commit gate)
-dotnet toolchain.cs complexity
+dotnet toolchain.cs -- complexity
 dotnet toolchain.cs -- complexity --complexity-args "--module Piv"
 
 # Run integration tests for a specific module
@@ -102,7 +102,7 @@ dotnet toolchain.cs -- publish --package-version 1.0.0-preview.2
 dotnet toolchain.cs -- publish --dry-run
 
 # Full clean build (delete artifacts, then build)
-dotnet toolchain.cs clean build
+dotnet toolchain.cs -- clean build
 ```
 
 ## Script Layout
@@ -231,7 +231,7 @@ and follow your credential-rotation policy. Gitignored output is not secret stor
 
 ## Documentation QA
 
-Run `dotnet toolchain.cs docs-qa` to check active Markdown, the migration map, and package READMEs.
+Run `dotnet toolchain.cs -- docs-qa` to check active Markdown, the migration map, and package READMEs.
 
 The target scans:
 
@@ -240,12 +240,13 @@ The target scans:
 - `docs/usage/**`, `docs/troubleshooting/**`, and `docs/architecture/**`
 - top-level `docs/migration/*.md`, including the historical gaps baseline for Markdown hygiene only
 - module `src/**/README.md` and `src/**/CLAUDE.md`
+- agent guidance: root `CLAUDE.md` and `AGENTS.md`, `src/**/CLAUDE.md`, `.claude/**/*.md`, `.github/*.md`, `.github/prompts/*.md` and `.agent/rules/*.md`
 
 It intentionally excludes archived or planning material under `docs/archive`, `docs/completed`, `docs/plans`, `docs/research`, `docs/reviews`, `docs/specs`, and `docs/templates`.
 
 Current checks:
 
-- fenced code blocks are balanced
+- fenced code blocks (```` ``` ```` or `~~~`, closed by the same character at least as long) are balanced; the link and provenance checks skip their content, while the stale-pattern and agent-file checks also scan code examples
 - local markdown links outside fenced code examples resolve to existing files or directories
 - stale FIDO2 user-presence trait examples that do not use `Category=RequiresUserPresence` are rejected
 - `docs/migration/v1-to-v2-map.yml` must parse as YAML with a non-empty `mappings` sequence and unique lowercase kebab-case IDs
@@ -253,7 +254,16 @@ Current checks:
   exactly a lowercase kebab-case map ID after the prefix, for example `map:core-find-first-discovery-helpers`.
   Unmarked code spans are ignored. CommonMark rules allow matching backtick runs (including double
   backticks) and remove one surrounding space when present on both sides. Fenced code blocks opened
-  with three or more backticks or tildes are ignored for reference checking.
+  with three or more backticks or tildes, and indented code blocks, are ignored for reference checking.
+- human-facing docs (`README.md`, `PACKAGE_README.md` and `docs/usage/**`) do not reference the agent instruction files `CLAUDE.md` or `AGENTS.md`
+- package readmes (`src/<Module>/PACKAGE_README.md` and the root `PACKAGE_README.md`) use absolute https links, and every repository link names the `YubiKitDocsBranch` branch from `Directory.Build.props`
+- package-facing docs (root `README.md` and `PACKAGE_README.md`, `src/<Module>/README.md`, `src/<Module>/PACKAGE_README.md` and `docs/usage/**`), outside fenced code blocks, have no links into internal `docs/research/` material and no GitHub links pinned to a commit SHA (`blob`, `tree`, `commit` and `raw.githubusercontent.com`). A pinned link freezes a package reader on a revision that no longer matches the package and carries review provenance that belongs in the PR or commit; branch and tag links still pass. See `docs/WRITING-STYLE.md`
+- the same package-facing docs contain no bare 40-hex commit SHAs, `YESDK-` ticket keys, local machine paths (`/tmp/`, `/home/`, `/Users/`, `C:\Users\`) or source-line citations of other-language files (`piv.py:1111`, `PivSession.java#L42`). Inline code spans are checked like prose
+- `//` and `///` comments in shipping code (`src/<Module>/src/**/*.cs`, excluding `bin/`, `obj/` and generated files) contain no references into `docs/research/`, commit-pinned GitHub links, `YESDK-` ticket keys, local machine paths or other-language source-line citations. Bare 40-hex strings are allowed there because they can be SHA-1 test vectors; `/* */` comments are not checked. `//` inside string and char literals is not a comment, but the scan is line by line: verbatim and raw strings that span lines are not tracked, so a `//` on their continuation lines is checked as a comment
+- agent guidance files not in the active set (`.claude/`, `.github/` and `.agent/`) also have balanced fenced code blocks, and their local markdown links outside fenced code examples resolve to existing files or directories
+- every skill's `.claude/skills/<id>/SKILL.md` has single-line `name:` and `description:` frontmatter fields; `name` equals the folder name `<id>` and `description` starts with "Use when"
+- in agent guidance and active docs, outside fenced code examples, every `.claude/skills/`, `.claude/agents/` or `.github/agents/` path exists; paths containing `<` or `*`, such as `.claude/skills/<id>/SKILL.md`, are placeholders and are skipped
+- in the same files, outside fenced code examples, every backticked name of the form `domain-`, `workflow-`, `tool-`, `docs-`, `git-`, `review-` or `agent-` followed by lowercase letters, digits and hyphens is a skill folder in `.claude/skills/` or a toolchain target, such as `docs-qa`
 
 Snippet compilation is not part of this target. README examples are treated as documentation samples whose local links and fences must stay valid; compile-time snippet validation needs a separate approved phase.
 
@@ -298,7 +308,7 @@ it explicitly to retain no-hardware libc/reactor regression coverage in both JIT
 not a one-off local acceptance capture or a replacement for the all-module publish above.
 
 ```bash
-dotnet toolchain.cs linux-hid-verification-publish
+dotnet toolchain.cs -- linux-hid-verification-publish
 python3 verification/LinuxHidRouteVerification/capture.py --native-only
 ```
 
@@ -399,7 +409,7 @@ The CRAP report has no CI gate and no baseline ratchet. The soft gate for day-to
 The `complexity` target flags methods with **cyclomatic complexity above 10** or **cognitive complexity above 20**, the two axes described above. It measures source only: no build, no tests, and no coverage, so a warm run takes a few seconds. It exists to keep the codebase easy to read for people and agents, not to chase a coverage number.
 
 ```bash
-dotnet toolchain.cs complexity                  # methods you changed vs HEAD (pre-commit)
+dotnet toolchain.cs -- complexity                                             # methods you changed vs HEAD (pre-commit)
 dotnet toolchain.cs -- complexity --complexity-args "--base $(git merge-base HEAD origin/yubikit)"
 dotnet toolchain.cs -- complexity --complexity-args "--module Piv"            # whole module
 dotnet toolchain.cs -- complexity --complexity-args "--module Piv --changed"  # changed lines in Piv
@@ -471,7 +481,7 @@ The shared code lives in `scripts/code-metrics/` and is pulled into both entry p
 
 ## xUnit v2 vs v3 Test Runner Detection
 
-**IMPORTANT: Always use `dotnet toolchain.cs test` instead of invoking `dotnet test` directly.**
+**IMPORTANT: Always use `dotnet toolchain.cs -- test` instead of invoking `dotnet test` directly.**
 
 This codebase uses a mix of xUnit v2 and xUnit v3 test projects, which require different command-line invocation:
 
@@ -488,12 +498,12 @@ If you invoke `dotnet test` on an xUnit v3 project, or use the wrong filter synt
 
 ```bash
 # ✅ CORRECT - Let the build script handle runner detection
-dotnet toolchain.cs test
+dotnet toolchain.cs -- test
 dotnet toolchain.cs -- test --project Core
 dotnet toolchain.cs -- test --filter "FullyQualifiedName~MyTest"
 
 # ❌ WRONG - May fail if project uses xUnit v3
-dotnet test Yubico.YubiKit.Ctap2/tests/Yubico.YubiKit.Ctap2.UnitTests/Yubico.YubiKit.Ctap2.UnitTests.csproj
+dotnet test src/Ctap2/tests/Yubico.YubiKit.Ctap2.UnitTests/Yubico.YubiKit.Ctap2.UnitTests.csproj
 ```
 
 ### Test Filtering Tips
@@ -522,10 +532,10 @@ dotnet test Yubico.YubiKit.Ctap2/tests/Yubico.YubiKit.Ctap2.UnitTests/Yubico.Yub
 
 When writing scripts or automation that runs tests:
 
-1. **Always use `dotnet toolchain.cs test`** - it handles the complexity for you
+1. **Always use `dotnet toolchain.cs -- test`** - it handles the complexity for you
 2. **Never assume** `dotnet test` will work for all projects
-3. **Use `--project`** to filter to specific projects: `dotnet toolchain.cs -- test --project Fido2`
-4. **Combine `--project` with `--filter`** for targeted test runs: `dotnet toolchain.cs -- test --project Fido2 --filter "Method~Sign"`
+3. **Use `--project`** to filter to specific projects: `dotnet toolchain.cs -- test --project Ctap2`
+4. **Combine `--project` with `--filter`** for targeted test runs: `dotnet toolchain.cs -- test --project Ctap2 --filter "Method~Sign"`
 5. **Read the RESULT block and the exit code**, not runner lines. `RESULT: PASSED` (exit code 0)
    means every recorded target passed its current gates. It does not prove every selected project
    executed tests; inspect per-project counts and logs as described in "Reading the Output" above.

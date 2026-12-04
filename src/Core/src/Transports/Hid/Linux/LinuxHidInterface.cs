@@ -332,8 +332,8 @@ internal sealed class LinuxHidInterface : IHidInterface
 
         ushort usagePage = 0;
         ushort usage = 0;
-        bool usagePageFound = false;
-        bool usageFound = false;
+        bool wasUsagePageFound = false;
+        bool wasUsageFound = false;
 
         int position = 0;
         while (HidReportDescriptorReader.TryReadItem(descriptor, ref position, out HidReportItem item))
@@ -341,24 +341,24 @@ internal sealed class LinuxHidInterface : IHidInterface
             // Global items
             if (item.Type == HidReportDescriptorReader.TypeGlobal)
             {
-                if (item.Tag == 0 && !usagePageFound) // Usage Page
+                if (item.Tag == 0 && !wasUsagePageFound) // Usage Page
                 {
                     usagePage = (ushort)item.Value;
-                    usagePageFound = true;
+                    wasUsagePageFound = true;
                 }
             }
             // Local items
             else if (item.Type == HidReportDescriptorReader.TypeLocal)
             {
-                if (item.Tag == 0 && !usageFound) // Usage
+                if (item.Tag == 0 && !wasUsageFound) // Usage
                 {
                     usage = (ushort)item.Value;
-                    usageFound = true;
+                    wasUsageFound = true;
                 }
             }
 
             // Stop after the first pair; HidInterfaceClassifier decides whether it is supported.
-            if (usagePageFound && usageFound)
+            if (wasUsagePageFound && wasUsageFound)
             {
                 break;
             }

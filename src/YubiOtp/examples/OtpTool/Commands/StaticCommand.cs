@@ -45,12 +45,12 @@ public static class StaticCommand
 
         string password;
 
-        if (options.Generate)
+        if (options.GenerateHmacKey)
         {
             int length = options.Length ?? 38;
             password = GenerateStaticPassword(length);
 
-            if (!options.Json)
+            if (!options.UseJson)
             {
                 OutputHelper.WriteKeyValue("Generated password", password);
             }
@@ -67,7 +67,7 @@ public static class StaticCommand
 
         try
         {
-            if (!options.Force && !options.Json)
+            if (!options.Force && !options.UseJson)
             {
                 if (!AnsiConsole.Confirm(
                         $"Program slot {FormatSlot(slot)} with static password?",
@@ -83,7 +83,7 @@ public static class StaticCommand
             await session.PutConfigurationAsync(slot, config, options.DeleteAccessCode ? default : accessCode,
                 accessCode, ct);
 
-            if (options.Json)
+            if (options.UseJson)
             {
                 OutputHelper.WriteJson(new
                 {

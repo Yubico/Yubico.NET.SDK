@@ -29,11 +29,11 @@ public sealed class PinRetryStatus
     /// Gets the power-cycle indication, or <c>null</c> if the authenticator did not report it.
     /// </summary>
     /// <remarks>Use <c>is true</c> to act on an affirmative indication. A snapshot is not permission to retry.</remarks>
-    public bool? PowerCycleRequired { get; }
+    public bool? IsPowerCycleRequired { get; }
 
-    internal PinRetryStatus(int retriesRemaining, bool? powerCycleRequired)
+    internal PinRetryStatus(int retriesRemaining, bool? isPowerCycleRequired)
     {
         RetriesRemaining = retriesRemaining;
-        PowerCycleRequired = powerCycleRequired;
+        IsPowerCycleRequired = isPowerCycleRequired;
     }
 }

@@ -91,7 +91,7 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
     private readonly Func<DeviceInfo?>? _readCachedDeviceInfo;
     private FirmwareVersion? _numericVersion;
     private FirmwareVersion _appletGateVersion = FirmwareVersion.Default;
-    private bool _endingAfterResetFailure;
+    private bool _isEndingAfterResetFailure;
 
     // ── Constructor (private — use CreateAsync) ───────────────────────
 
@@ -196,8 +196,8 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
     {
         var cachedInfo = _firmwareVersionOverride is null ? _readCachedDeviceInfo?.Invoke() : null;
         var known = _firmwareVersionOverride ?? cachedInfo?.FirmwareVersion;
-        bool cachedNeo = cachedInfo?.FirmwareVersion is { Major: 3 };
-        var appletVersion = !cachedNeo && known is { IsAlphaOrBeta: false }
+        bool isCachedNeo = cachedInfo?.FirmwareVersion is { Major: 3 };
+        var appletVersion = !isCachedNeo && known is { IsAlphaOrBeta: false }
             ? null : await backend.ReadVersionAsync(cancellationToken).ConfigureAwait(false);
         var features = known ?? appletVersion;
         _numericVersion = known is { IsAlphaOrBeta: false } ? known
@@ -206,7 +206,7 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
         var featureVersion = cachedInfo?.VersionQualifier?.Type is VersionQualifierType.Alpha or VersionQualifierType.Beta
             ? new FirmwareVersion() : features ?? new FirmwareVersion();
         // NEO reset and retry command floors are applet versions, not physical firmware versions.
-        _appletGateVersion = cachedNeo && !featureVersion.IsAlphaOrBeta
+        _appletGateVersion = isCachedNeo && !featureVersion.IsAlphaOrBeta
             ? appletVersion ?? FirmwareVersion.Default : featureVersion;
         // A present, non-final qualifier (including unnamed values) is not production evidence.
         // cachedInfo is intentionally absent when the caller supplied an override.

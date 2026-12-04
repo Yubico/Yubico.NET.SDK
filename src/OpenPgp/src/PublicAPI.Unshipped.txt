@@ -128,14 +128,14 @@ Yubico.YubiKit.OpenPgp.ExtendedCapabilities.ChallengeMaxLength.init -> void
 Yubico.YubiKit.OpenPgp.ExtendedCapabilities.ExtendedCapabilities() -> void
 Yubico.YubiKit.OpenPgp.ExtendedCapabilities.Flags.get -> Yubico.YubiKit.OpenPgp.ExtendedCapabilityFlags
 Yubico.YubiKit.OpenPgp.ExtendedCapabilities.Flags.init -> void
-Yubico.YubiKit.OpenPgp.ExtendedCapabilities.MseCommand.get -> bool
-Yubico.YubiKit.OpenPgp.ExtendedCapabilities.MseCommand.init -> void
-Yubico.YubiKit.OpenPgp.ExtendedCapabilities.PinBlock2Format.get -> bool
-Yubico.YubiKit.OpenPgp.ExtendedCapabilities.PinBlock2Format.init -> void
 Yubico.YubiKit.OpenPgp.ExtendedCapabilities.SmAlgorithm.get -> int
 Yubico.YubiKit.OpenPgp.ExtendedCapabilities.SmAlgorithm.init -> void
 Yubico.YubiKit.OpenPgp.ExtendedCapabilities.SpecialDoMaxLength.get -> int
 Yubico.YubiKit.OpenPgp.ExtendedCapabilities.SpecialDoMaxLength.init -> void
+Yubico.YubiKit.OpenPgp.ExtendedCapabilities.SupportsMseCommand.get -> bool
+Yubico.YubiKit.OpenPgp.ExtendedCapabilities.SupportsMseCommand.init -> void
+Yubico.YubiKit.OpenPgp.ExtendedCapabilities.SupportsPinBlock2Format.get -> bool
+Yubico.YubiKit.OpenPgp.ExtendedCapabilities.SupportsPinBlock2Format.init -> void
 Yubico.YubiKit.OpenPgp.ExtendedCapabilityFlags
 Yubico.YubiKit.OpenPgp.ExtendedCapabilityFlags.AlgorithmAttributesChangeable = 4 -> Yubico.YubiKit.OpenPgp.ExtendedCapabilityFlags
 Yubico.YubiKit.OpenPgp.ExtendedCapabilityFlags.GetChallenge = 64 -> Yubico.YubiKit.OpenPgp.ExtendedCapabilityFlags
@@ -209,7 +209,7 @@ Yubico.YubiKit.OpenPgp.IOpenPgpSession.SetUifAsync(Yubico.YubiKit.OpenPgp.KeyRef
 Yubico.YubiKit.OpenPgp.IOpenPgpSession.SignAsync(System.ReadOnlyMemory<byte> message, System.Security.Cryptography.HashAlgorithmName hashAlgorithm, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.ReadOnlyMemory<byte>>!
 Yubico.YubiKit.OpenPgp.IOpenPgpSession.UnverifyPinAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.OpenPgp.IOpenPgpSession.VerifyAdminAsync(System.ReadOnlyMemory<byte> pin, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Yubico.YubiKit.OpenPgp.IOpenPgpSession.VerifyPinAsync(System.ReadOnlyMemory<byte> pin, bool extended = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Yubico.YubiKit.OpenPgp.IOpenPgpSession.VerifyPinAsync(System.ReadOnlyMemory<byte> pin, bool useExtendedMode = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.OpenPgp.IYubiKeyExtensions
 Yubico.YubiKit.OpenPgp.IYubiKeyExtensions.extension(Yubico.YubiKit.Core.Abstractions.IYubiKey!)
 Yubico.YubiKit.OpenPgp.IYubiKeyExtensions.extension(Yubico.YubiKit.Core.Abstractions.IYubiKey!).CreateOpenPgpSessionAsync(Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.OpenPgp.OpenPgpSession!>!
@@ -311,7 +311,7 @@ Yubico.YubiKit.OpenPgp.OpenPgpSession.SetUifAsync(Yubico.YubiKit.OpenPgp.KeyRef 
 Yubico.YubiKit.OpenPgp.OpenPgpSession.SignAsync(System.ReadOnlyMemory<byte> message, System.Security.Cryptography.HashAlgorithmName hashAlgorithm, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.ReadOnlyMemory<byte>>!
 Yubico.YubiKit.OpenPgp.OpenPgpSession.UnverifyPinAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.OpenPgp.OpenPgpSession.VerifyAdminAsync(System.ReadOnlyMemory<byte> pin, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Yubico.YubiKit.OpenPgp.OpenPgpSession.VerifyPinAsync(System.ReadOnlyMemory<byte> pin, bool extended = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Yubico.YubiKit.OpenPgp.OpenPgpSession.VerifyPinAsync(System.ReadOnlyMemory<byte> pin, bool useExtendedMode = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.OpenPgp.PinPolicy
 Yubico.YubiKit.OpenPgp.PinPolicy.Always = 0 -> Yubico.YubiKit.OpenPgp.PinPolicy
 Yubico.YubiKit.OpenPgp.PinPolicy.Once = 1 -> Yubico.YubiKit.OpenPgp.PinPolicy

@@ -95,14 +95,14 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(attributes);
-        bool supported = attributes switch
+        bool isSupported = attributes switch
         {
             RsaAttributes rsa => rsa.AlgorithmId == RsaAttributes.RsaAlgorithmId && Enum.IsDefined(rsa.ImportFormat),
             EcAttributes ec => Enum.IsDefined(ec.ImportFormat) && ec.AlgorithmId is
                 EcAttributes.EcdhAlgorithmId or EcAttributes.EcdsaAlgorithmId or EcAttributes.EddsaAlgorithmId,
             _ => false,
         };
-        if (!supported)
+        if (!isSupported)
             throw new NotSupportedException("Only modeled OpenPGP algorithm attributes can be written.");
 
         _logger.LogInformation("Setting algorithm attributes for {Slot}", keyRef);
@@ -224,9 +224,9 @@ public sealed partial class OpenPgpSession
 
     private IReadOnlyList<SupportedAlgorithm> GetLegacySupportedAlgorithms()
     {
-        bool neo = FirmwareVersion.Major is > 0 and < 4;
-        var format = neo ? RsaImportFormat.CrtWithModulus : RsaImportFormat.Standard;
-        RsaSize[] sizes = neo || FirmwareVersion is { Major: 4, Minor: 4 }
+        bool isNeo = FirmwareVersion.Major is > 0 and < 4;
+        var format = isNeo ? RsaImportFormat.CrtWithModulus : RsaImportFormat.Standard;
+        RsaSize[] sizes = isNeo || FirmwareVersion is { Major: 4, Minor: 4 }
             ? [RsaSize.Rsa2048] : [RsaSize.Rsa2048, RsaSize.Rsa3072, RsaSize.Rsa4096];
         List<SupportedAlgorithm> algorithms = [];
         foreach (var slot in new[] { KeyRef.Sig, KeyRef.Dec, KeyRef.Aut })

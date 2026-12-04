@@ -121,7 +121,7 @@ public interface IOpenPgpSession : IApplicationSession
     /// <param name="pin">
     ///     The borrowed UTF-8 encoded User PIN. The caller owns the buffer and must clear it after use.
     /// </param>
-    /// <param name="extended">
+    /// <param name="useExtendedMode">
     ///     If <c>true</c>, verifies for extended operations (decrypt/authenticate, P2=0x82).
     ///     If <c>false</c>, verifies for signature operations (P2=0x81). Defaults to <c>false</c>.
     /// </param>
@@ -133,7 +133,7 @@ public interface IOpenPgpSession : IApplicationSession
     /// </exception>
     Task VerifyPinAsync(
         ReadOnlyMemory<byte> pin,
-        bool extended = false,
+        bool useExtendedMode = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>

@@ -232,13 +232,13 @@ public sealed class EcAttributes : AlgorithmAttributes
         if (value.IsEmpty || (value[^1] & 0x80) != 0)
             throw new ArgumentException("Missing or truncated EC curve OID.", nameof(value));
 
-        bool atStart = true;
+        bool isAtStart = true;
         foreach (byte octet in value)
         {
-            if (atStart && octet == 0x80)
+            if (isAtStart && octet == 0x80)
                 throw new ArgumentException("Non-minimal EC curve OID.", nameof(value));
 
-            atStart = (octet & 0x80) == 0;
+            isAtStart = (octet & 0x80) == 0;
         }
     }
 

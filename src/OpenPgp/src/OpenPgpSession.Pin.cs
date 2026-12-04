@@ -23,13 +23,13 @@ public sealed partial class OpenPgpSession
     /// <inheritdoc />
     public async Task VerifyPinAsync(
         ReadOnlyMemory<byte> pin,
-        bool extended = false,
+        bool useExtendedMode = false,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
 
         // Card §7.2.2 uses P2=81/82 for two access states of the same User PIN.
-        byte p2 = extended ? (byte)0x82 : (byte)Pw.User;
+        byte p2 = useExtendedMode ? (byte)0x82 : (byte)Pw.User;
 
         _logger.LogDebug("Verifying User PIN (P2=0x{P2:X2})", p2);
         await VerifyPwAsync(Pw.User, p2, pin, cancellationToken).ConfigureAwait(false);
@@ -280,16 +280,16 @@ public sealed partial class OpenPgpSession
             return;
 
         // Family-specific status interpretations require a known production version.
-        bool legacy = _numericVersion is { IsAlphaOrBeta: false } version && version.IsLessThan(4, 0, 0);
+        bool isLegacy = _numericVersion is { IsAlphaOrBeta: false } version && version.IsLessThan(4, 0, 0);
         int? remaining = (response.SW, (Ins)command.Ins) switch
         {
             (SWConstants.AuthenticationMethodBlocked, _) => 0,
             (SWConstants.InvalidCommandDataParameter, Ins.ResetRetryCounter) => 0,
             (SWConstants.SecurityStatusNotSatisfied, _) =>
                 await TryReadRetryCountAsync(credential, cancellationToken).ConfigureAwait(false),
-            (SWConstants.ConditionsNotSatisfied, Ins.ChangePin) when legacy =>
+            (SWConstants.ConditionsNotSatisfied, Ins.ChangePin) when isLegacy =>
                 await TryReadRetryCountAsync(credential, cancellationToken).ConfigureAwait(false),
-            (var sw, Ins.Verify) when legacy && SWConstants.ExtractRetryCount(sw) is { } count => count,
+            (var sw, Ins.Verify) when isLegacy && SWConstants.ExtractRetryCount(sw) is { } count => count,
             _ => throw ApduException.FromResponse(response, command, "APDU command failed"),
         };
 

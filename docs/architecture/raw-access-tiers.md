@@ -31,7 +31,8 @@ They intentionally do **not** select an applet during creation, apply applet-ope
 application-specific payloads. Transport and protocol prerequisites still apply; for example, SCP establishment
 enforces its minimum firmware version. Bypassing applet checks does not bypass physical transport safety: raw
 sessions still participate in the one-live-connection-per-physical-key and one-live-session-per-connection
-contracts.
+contracts. Third-party protocol composition can wrap a raw session; Core's protocol factories and
+interfaces are internal.
 
 Readiness has a narrow meaning at this tier. Raw HID creation performs no wire initialization; the
 first exchange initializes lazily, and the inherited raw HID `FirmwareVersion` currently remains
@@ -287,7 +288,7 @@ grouped-key claim before acquisition. Direct Linux report access stays synchrono
 | Linux `IHidConnection.GetReport()` / `SetReport(byte[])` / `IDisposable.Dispose()` | IO reads block indefinitely for descriptor-sized, actual-length input; EOF is terminal. Feature GET and metadata remain eight bytes. Direct SET preserves supported caller lengths. Disposal waits for admitted native work, FIDO true reactor quiescence/reference release, and checked close on the original worker. | No public report cancellation token or macOS six-second timeout. Fake-native managed tests cover these owners, not hidraw/kernel timing. Unknown release retains the rooted owner; direct opens still have no grouped claim to quarantine. |
 | Windows `IHidInterface.ConnectToIOReports()` / `ConnectToFeatureReports()` | `WindowsHidInterface` synchronously constructs IO/feature facades over the same FIDO/OTP owners used by typed connections. Worker-owned open and metadata precede return. | No implicit grouped-key claim on direct opens; no fixed native completion deadline. |
 | Windows `IHidConnection.GetReport()` / `SetReport(byte[])` / `IDisposable.Dispose()` | Direct IO/feature payload metadata excludes the report-ID byte and follows descriptor sizes. SET requires exactly the output/feature descriptor payload length; typed FIDO64/OTP8 contracts remain separate. Disposal drains accepted work and checked close on the original owner. | No report cancellation token or drain timeout. Unproven release retains rooted native state. Controlled-seam tests do not establish actual Windows completion/HID-driver behavior. |
-| `ISmartCardConnection.BeginTransaction(token)` / returned `IDisposable.Dispose()` | On built-in PC/SC connections, synchronous begin and transaction end block the caller awaiting the connection's native worker. The caller ends the scope before disposing the connection. A held transmit delays synchronous scope disposal until native work exits. | Admitted native acquisition/end has no guaranteed duration. Prefer `BeginTransactionAsync` and async-dispose the built-in scope as in the [Core example](../../src/Core/README.md#send-raw-apdus). The default `BeginTransactionAsync` on an external implementation executes its synchronous `BeginTransaction` **before returning a task**; an async name does not make that implementation nonblocking. An override can provide caller-thread responsiveness, but its native drain behavior depends on that implementation. |
+| `ISmartCardConnection.BeginTransaction(token)` / returned `IDisposable.Dispose()` | On built-in PC/SC connections, synchronous begin and transaction end block the caller awaiting the connection's native worker. The caller ends the scope before disposing the connection. A held transmit delays synchronous scope disposal until native work exits. | Admitted native acquisition/end has no guaranteed duration. Prefer `BeginTransactionAsync` and async-dispose the built-in scope as in the [Core example](../../src/Core/README.md#direct-connections). The default `BeginTransactionAsync` on an external implementation executes its synchronous `BeginTransaction` **before returning a task**; an async name does not make that implementation nonblocking. An override can provide caller-thread responsiveness, but its native drain behavior depends on that implementation. |
 | `IConnection.Dispose()` / `IConnection.DisposeAsync()` | macOS IO report disposal shares the typed FIDO owner's acknowledged shutdown; macOS feature-report disposal shares the OTP worker's checked shutdown and drains accepted GET/SET work without `Task.Run`. Built-in PC/SC `Dispose` blocks for its shared native-worker shutdown outcome: a held transmit delays disconnect and context release; repeat callers share the outcome. | Native shutdown may wait indefinitely for release proof. Never dispose synchronously from work whose completion disposal must await. Custom connections own their own drain and failure semantics. |
 
 macOS IO report reads wake on disposal; native callback state and the physical owner are retained until
@@ -376,28 +377,13 @@ for either case. These Core-only inventories do not certify other SDK-wide bound
 
 ## Sensitive Buffers
 
-FIDO and OTP protocols clear selected SDK-owned outgoing payload copies, frames, and report staging in
-`finally`. Incoming report arrays, accumulated responses, transport staging, and applet-decoded output
-are separate owners; cleanup of one does not erase the others. Caller-owned request memory remains
-unchanged. Retain sensitive response data only as long as needed and clear mutable storage you own.
+Typed `IFidoHidConnection.ReceiveAsync` and `IOtpHidConnection.ReceiveAsync` return caller-owned
+`Task<byte[]>` results; custom typed implementations must transfer independent arrays. SDK adapters
+copy validated `IHidConnection.GetReport()` results without modifying the provider's storage.
+The protocols clear consumed report arrays after use, independently of transport staging and assembly
+cleanup. The OTP status view retains its published backing array. Logical responses have separate storage
+and request memory belongs to its caller. Clearing one owner does not erase other copies.
+See [typed HID receive ownership](../MEMORY-MANAGEMENT.md#typed-hid-receive-ownership).
 `ReadOnlyMemory<byte>` alone supplies neither a disposal contract nor permission to cast its backing
 storage writable. A separately cleared copy also leaves the original intact. For SmartCard responses,
 use the explicit `ApduResponse.Clear()` owner API after inspecting status.
-
-## Migration From ProtocolFactory
-
-`ProtocolFactory` and the `IProtocol` family are internal session machinery in v2. Code that previously called
-`ProtocolFactory.Create(connection)` should use the corresponding raw session:
-
-```csharp
-// Before
-using ISmartCardProtocol protocol = ProtocolFactory.Create(connection);
-await protocol.SelectAsync(applicationId, cancellationToken);
-
-// After
-await using RawSmartCardSession raw = await RawSmartCardSession.CreateAsync(connection, cancellationToken);
-await raw.SelectAsync(applicationId, cancellationToken);
-```
-
-Use `RawCtapHidSession` or `RawOtpHidSession` for the corresponding HID logical exchanges. Third-party protocol
-composition should wrap a raw session rather than injecting or implementing Core protocol internals.

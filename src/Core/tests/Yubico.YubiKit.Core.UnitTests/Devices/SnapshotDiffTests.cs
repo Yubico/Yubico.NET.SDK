@@ -98,8 +98,8 @@ public class SnapshotDiffTests
     [Fact]
     public void Apply_EqualMetadataFromSeparateBuffers_DoesNotEmitUpdate()
     {
-        var metadata = default(DeviceInfo) with { SerialNumber = 103, ChallengeResponseTimeout = new byte[] { 0x0F } };
-        var reread = default(DeviceInfo) with { SerialNumber = 103, ChallengeResponseTimeout = new byte[] { 0x0F } };
+        var metadata = default(DeviceInfo) with { SerialNumber = 103, ChallengeResponseTimeout = 0x0F };
+        var reread = default(DeviceInfo) with { SerialNumber = 103, ChallengeResponseTimeout = 0x0F };
         var first = Published("first", "a", metadata);
         var current = SnapshotDiff.Apply([], [first], 1).Next;
 
@@ -122,6 +122,25 @@ public class SnapshotDiffTests
         Assert.Same(first, Assert.IsType<DeviceUpdated>(Assert.Single(changes)).Device);
         Assert.Same(first, Assert.Single(next).Value);
         Assert.Equal(changed, first.DeviceInfo);
+    }
+
+    [Theory]
+    [InlineData(true, "YubiKey 5C NFC")]
+    [InlineData(false, "YubiKey 5")]
+    public void Apply_MetadataDiffersOnlyInNamingInput_EmitsUpdateAndChangesName(bool nfcTag, string expected)
+    {
+        var metadata = DeviceInfoFixtures.Create("5.7.0", FormFactor.UsbCKeychain) with { SerialNumber = 103 };
+        var first = Published("first", "a", metadata);
+        var current = SnapshotDiff.Apply([], [first], 1).Next;
+        Assert.Equal("YubiKey 5C", first.Name);
+        var changed = nfcTag
+            ? metadata with { HasNfcSupportedTag = true }
+            : metadata with { NamingBaseFirmwareVersion = new FirmwareVersion(5, 0, 2) };
+
+        var (_, changes) = SnapshotDiff.Apply(current, [Published("next", "a", changed)], 2);
+
+        Assert.Same(first, Assert.IsType<DeviceUpdated>(Assert.Single(changes)).Device);
+        Assert.Equal(expected, first.Name);
     }
 
     [Fact]

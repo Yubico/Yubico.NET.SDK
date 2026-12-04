@@ -4,7 +4,7 @@ You are reviewing migration impact for a pull request targeting the `yubikit` br
 
 ## Branch and Range Rules
 
-- Treat `develop` as the v1 source of truth.
+- Use `develop` at `731225e0f1747f9d54e621409e24017d14503ba5` as the v1 baseline.
 - Treat `yubikit` as the v2 integration source of truth.
 - Analyze only the supplied pull request range, normally `origin/yubikit...HEAD`.
 - Use `develop` only as the v1 comparison baseline, not as a source of new v2 behavior.
@@ -33,12 +33,12 @@ Also read the current migration artifacts if present:
 
 - `docs/migration/v1-to-v2.md`
 - `docs/migration/v1-to-v2-map.yml`
-- `docs/migration/v1-to-v2-changelog.md`
 - `docs/migration/.state.yml`
 
 ## Anti-Hallucination Rules
 
-- Document only migration-relevant changes visible in the supplied range.
+- V2 is unreleased. Use the range to identify changes to the v1-to-current-v2 mapping. Suggest edits to existing guide/map text, without alpha-to-alpha guidance, earlier-v2 comparisons, or dated change logs.
+- In suggested guide text, cite a mapping ID with a map: prefix inside a Markdown code span, for example `map:core-find-first-discovery-helpers`. Leave ordinary inline code unmarked.
 - If a mapping is not supported by code or existing migration artifacts, say it needs manual review.
 - Never claim a mechanical migration when lifecycle, transport, security, exception behavior, or protocol bytes are ambiguous.
 - Treat internal-only changes as `none` unless public behavior changes are visible.
@@ -69,7 +69,7 @@ Post a concise PR comment with this structure:
 2. Analyzed refs and range.
 3. Migration impact classification: `none`, `low`, `medium`, or `high`.
 4. Bullet list of supported findings with evidence paths.
-5. Suggested guide/map/changelog updates, if any.
+5. Suggested guide/map updates, if any.
 6. Manual-review checklist for uncertain items.
 7. Explicit statement that preview mode did not edit files.
 

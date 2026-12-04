@@ -372,7 +372,8 @@ Start with the task, name both buffers, and make cleanup actionable. The longer 
 
 ## Example 3: reviewer caveats in API reference
 
-Source: the `IYubiKey.DeviceName` remarks proposed in [PR #814](https://github.com/Yubico/Yubico.NET.SDK/pull/814).
+Source: `src/Core/src/Abstractions/IYubiKey.cs`, `IYubiKey.Name` documentation. The original is from the
+`IYubiKey.DeviceName` remarks proposed in [PR #814](https://github.com/Yubico/Yubico.NET.SDK/pull/814).
 
 ### Original
 
@@ -390,30 +391,24 @@ Excerpts from the remarks:
 
 ### Revised wording
 
-> Gets the product name to display for this YubiKey, for example "YubiKey 5C NFC", or `null` until discovery
-> has read the device information.
+> Gets the product name to display for this YubiKey, for example "YubiKey 5C NFC", or `null` until device
+> information is available.
 >
-> Reading this property performs no I/O. Once set, the name stays the same for the lifetime of this device
-> object, even if a later `CachedDeviceInfo` gives a different `DeviceName`.
->
-> Use the name as a display label. The device can supply the text, so escape it for the output medium. To
-> identify a device, use `SerialNumber`; to check what it supports or which applications are FIPS-approved,
-> use `CachedDeviceInfo`.
->
-> The default implementation returns `null`. An implementation that supplies a name must do so without I/O and
-> keep it fixed once set.
+> Use the name only as a display label. It is computed from `CachedDeviceInfo` each time it is read, so it
+> always matches the device information the SDK currently holds. To identify a device, use `SerialNumber`; to
+> check what it supports, use `CachedDeviceInfo`.
 
 ### Editorial lesson
 
 The original answers its reviewers: it cites the reference implementation, lists what the property does not do,
 and records design choices such as the missing preview designation and the absence of an atomic pair. A caller
-needs to know when the value appears, that it never changes, that reading it is free, how to display it safely,
-and what to use for identity and features; an implementer needs to know the default and what an override must
-preserve. Said positively, each fits in a sentence.
+needs to know when the value appears, what to use it for, where it comes from and so when it can change, and
+what to use for identity and features instead. Said positively, each fits in a sentence.
 
 ## Example 4: a negative turned into an instruction
 
-Source: the `DeviceInfo.DeviceName` remarks proposed in [PR #814](https://github.com/Yubico/Yubico.NET.SDK/pull/814).
+Source: `src/Core/src/Devices/DeviceInfo.cs`, `DeviceInfo.Name` documentation. The original is from the
+`DeviceInfo.DeviceName` remarks proposed in [PR #814](https://github.com/Yubico/Yubico.NET.SDK/pull/814).
 
 ### Original
 
@@ -421,13 +416,16 @@ Source: the `DeviceInfo.DeviceName` remarks proposed in [PR #814](https://github
 
 ### Revised wording
 
-> The name describes the product, not its configuration: a YubiKey 5 NFC with NFC disabled is still named
-> "YubiKey 5 NFC".
+> The product name the device reports, or `null` when it reports none.
+>
+> Not every key reports a name. To get a name to display for any key, use `IYubiKey.Name`.
 
 ### Editorial lesson
 
-A bare "do not" leaves the reader to work out what does determine the name. A concrete case answers the
-question a caller would ask and stays true on its own.
+A bare "do not" leaves the reader to work out what to do instead. The original's rule, about what determines a
+calculated name, is not something a caller acts on, so the shipped reference leaves it out; it is kept, as a
+concrete case, in the Core module's maintainer guidance. The one limitation a caller does need, that not every
+key reports a name, comes with the instruction that answers it.
 
 ## External references
 

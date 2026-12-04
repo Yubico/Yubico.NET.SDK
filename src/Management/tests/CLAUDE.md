@@ -57,6 +57,18 @@ replace them:
 dotnet toolchain.cs -- test --integration --project Core.IntegrationTests --filter "FullyQualifiedName~DeviceEventHotPlugTests|FullyQualifiedName~HotPlugIdentityContractTests"
 ```
 
+To check device naming alone, run only the read-only
+`ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo` case:
+
+```bash
+dotnet toolchain.cs -- test --integration --project Management.IntegrationTests --filter "FullyQualifiedName~ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo"
+```
+
+It runs discovery once, without the readiness retries the other scoped cases use, reads live Management
+information over one supported connection, and checks that each device's `IYubiKey.Name` is set and equals the
+name for that live device information. Discovery runs before the allow list is applied, so attach only
+authorized keys.
+
 ## Advanced Device Filtering
 
 Management uses the shared `[WithYubiKey]` filters. Each attribute yields one placeholder row, bound to

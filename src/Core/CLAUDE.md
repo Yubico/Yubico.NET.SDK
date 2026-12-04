@@ -79,6 +79,7 @@ Curve relationships are one-to-many: `Keys.FindByCurve` preserves catalog order;
 exactly one construction and fails ambiguity. Ordinary EC parameter callers select `id-ecPublicKey`
 explicitly through `GetNamedEcByCurve`, never an arbitrary first construction sharing the curve.
 Initialization is curves → keys; algorithms reference structural constraints, never the keys initializer.
+Modeled ordinary curves include NIST P-256/P-384/P-521, secp256k1, and Brainpool P256r1/P384r1/P512r1.
 
 Keep concrete `KeyType`, mathematical `CurveInfo`, operation `AlgorithmInfo` and protocol numeric IDs distinct.
 `KeyInfo` navigates to optional `.Curve`, `.Asn1`, `.Cose`. Classification is data-driven; `None` and invalid
@@ -110,14 +111,17 @@ Nested record equality/hash are value-based, including algorithm applicability c
 Within `KeyApplicability`, all fields are AND constraints; `AlgorithmInfo.Applicability` is OR alternatives.
 Fully specified Ed25519/X25519 constrain concrete `KeyType`; generic families/forms stay generic.
 An absent `HashAlgorithm` is not proof of a generic operation: Ed25519 has intrinsic hashing.
+Generic ECDSA can leave its hash unspecified; CBC has no hash parameter. COSE AES-CBC identifiers
+identify the algorithm. Apply RFC 9459's PKCS#7 padding, IV handling, and companion integrity protection
+in the caller's codec.
 
 `CoseKeyInfo` in `Core.Cryptography.Cose` contains kty/crv, never an intrinsic alg. Only verified IANA mappings
 are present (secp256k1 = 8; Brainpool P256/P384/P512 = 256/258/259). Active `Ctap2.Cose.CoseKey` remains open-valued and preserves
 unknown wire metadata/opaque bytes. PIN/UV key agreement has a separate required protocol profile:
 the current peer helper checks byte-array coordinates and their 32-byte lengths, forces P-256 import,
-and delegates point acceptance to the provider. It does not validate the peer's required kty/crv/alg
-labels or optional-label restrictions. This is a validation gap, not intended forward compatibility;
-correct labels on the platform-generated key do not validate the peer. OpenPGP-specific legacy 25519 OIDs,
+and delegates point acceptance to the provider. It requires peer kty EC2, alg ECDH-ES + HKDF-256 (-25),
+and crv P-256, throwing `ArgumentException` otherwise; it ignores other optional labels and does not echo
+them in its platform key. OpenPGP-specific legacy 25519 OIDs,
 RSA sizes and slot choices live in OpenPgp; Core must never depend on that module.
 
 To add a variant, append an explicit `KeyType` ID, add curve/key data and relationships, and registered COSE
@@ -143,6 +147,12 @@ Security Domain reset clears readiness and uses this same completion boundary fo
 creation-only SCP parameters to the callback rather than retaining them on the session. Security Domain uses
 its own default SCP03 parameters after confirmed reset, not the caller's original parameters. Base `Protocol`
 remains the disposal owner even while applet setup is incomplete.
+
+### macOS HID enumeration
+
+Treat a null `IOHIDManagerCreate` result as a failure and a null copied device set as an empty
+enumeration. Use that result only as an observation of the scan. `MacOSHidEnumeration` owns
+both temporary references; its platform-neutral boundary supports managed tests without IOKit.
 
 ### Built-in macOS FIDO lifetime
 
@@ -360,11 +370,24 @@ awaits status first. `PcscConnectionLifetimeTests.LiveRegisteredConnection_*` ho
 release independently and isolates rooted live release-failure/quarantine probes using `PcscIsolatedProbe`.
 L6a changed no shipping source sites; its historical 219-site snapshot remains documented/outstanding.
 The current merged inventory incorporates upstream discovery/monitor changes; see the boundary-inventory README. See
-[managed evidence and remaining L6b scope](../../docs/research/linux-managed-acceptance.md).
+[managed evidence and remaining L6b scope](../../docs/research/linux-managed-acceptance.md). The
+[Linux native acceptance record](../../docs/research/linux-native-acceptance.md) reports the later
+read-only native and AOT checks and their limits.
+
+### Typed HID report ownership
+
+Typed FIDO/OTP `ReceiveAsync` transfers whole independent report arrays under the two-API exception
+in [typed HID receive ownership](../../docs/MEMORY-MANAGEMENT.md#typed-hid-receive-ownership).
+Clear consumed, owned reports. Leave borrowed provider arrays and published logical results with their
+owners. Preserve the native owner's task-completion and drain boundaries when forwarding a report.
 
 ### Listener and Native Retry Loops
 
 Background listeners and native/resource-manager retry loops must block, back off, exit, or throttle on every failure path. Do not ignore native return values inside loops unless another call in the same path provides a bounded wait. Persistent failures such as stale PC/SC handles must have no-hardware fault-injection tests that prove call cadence is backoff-bounded.
+
+The PC/SC listener waits out the remainder of its 1,000 ms status interval after successful native
+calls, including PnP-only calls. Stop wakes this managed wait separately from native cancel and
+join. Do not treat either wake or cancel as evidence that the worker has exited.
 
 If a change touches Core runtime loops, polling paths, recovery logic, or listener lifecycle cleanup, run `dotnet toolchain.cs -- resilience --fast` in addition to the normal focused tests. Prefer adding or extending no-hardware `Category=RuntimeResilience` coverage before considering live diagnostics.
 
@@ -388,6 +411,12 @@ resolve after CTAP status or CRC validation. Policy-driven SmartCard operations 
 and resolve at the applet operation boundary. Do not pass nullable prompt/context pairs through
 downstream APIs or create competing lifecycle owners.
 
+### Console credential cancellation
+
+Keep `ConsoleCredentialReader` synchronous. Observe cancellation around input reads and before transferring
+a credential owner; dispose any unreturned owner. Do not detach a blocking `ReadLine` or flush queued keys.
+See [Acquiring credentials](../../docs/usage/user-interaction.md#acquiring-credentials) for caller-visible limits.
+
 ### APDU Processing Pipeline
 
 The APDU processing pipeline composes transmit and response processors. Short mode splits data into
@@ -395,6 +424,11 @@ The APDU processing pipeline composes transmit and response processors. Short mo
 The current formatters append Le, including zero; zero is not an absent-Le representation. Response
 continuations use the configured remaining instruction and fixed zero CLA/P1/P2/Le. There is no
 automatic `6Cxx` corrected-length retry.
+
+`ChainedResponseReceiver` transfers a single response intact. For a chain it clears consumed
+`ApduResponse` owners after copying their data and terminal status, and clears the live assembly
+buffer in `finally`. The assembled result owns a separate copy. Writer arrays replaced during growth
+and transport or SCP temporaries are outside this cleanup scope.
 
 ```
 ApduCommand
@@ -431,12 +465,18 @@ Core owns SCP key-parameter types, handshake processing, and the secure PC/SC pr
 Applet session factories accept the key parameters and establish the channel through the internal
 `PcscProtocol.InitializeScpAsync` capability; consumers cannot construct the decorator directly.
 
+`KeyReference` stores only KID and KVN; each encoding uses a new two-byte buffer in that order.
+Zero initialization encodes `00 00`, unlike the named factory reference `KeyReference.Default` (`01 FF`).
+
 Parameters retain contained owners. `StaticKeys` clones its source spans; `Scp03KeyParameters` retains
 and disposes that exact object. `Scp11KeyParameters` copies the certificate collection but retains its
 key/certificate objects, disposing the OCE private key and certificates while leaving the SD public
 wrapper intact. Record `with` copies share these owners. Keep parameters alive through initialization
 and any reset reuse, and clear source buffers independently. See the complete scoped
 [SCP example](README.md#use-a-secure-channel).
+
+After SCP03 derives a `SessionKeys` owner, `CompleteScp03Init` disposes it on pre-return failure or
+transfers it to the returned state. The initializer separately owns cleanup after state handoff.
 
 The implementation uses a fixed P-256/AES-128 SCP11 profile. Constructor admission alone establishes
 neither a complete profile/trust check nor applet authorization. `IsAuthenticated` reflects protocol
@@ -469,6 +509,9 @@ Contributor rules:
   call; `EncodeList` does not.
 - Neither encoding method clears caller-owned source buffers. `EncodeAndDisposeList` also does not clear its
   returned encoding or a returned encoding used as an intermediate value in nested TLV construction.
+- `DecodeDictionary` and `TryFindValue` return independent writable values. The SDK clears its own
+  discarded value copies before return or on failure; callers clear sensitive returned values and their
+  own input separately. Use `Tlv.Value` or `Tlv.AsMemory()` only while the `Tlv` remains alive and unchanged.
 - Classify buffers by semantics. For sensitive nested data, clear source buffers plus returned and intermediate
   encodings in `finally`; public or nonsecret encodings do not require special clearing.
 
@@ -599,7 +642,10 @@ does not reconfigure existing factories. Migration/coexistence requires an expli
 `ExclusiveWithSharedFallback` selection at startup before discovery/monitoring, or on one factory.
 Preserve `SCARD_UNPOWER_CARD` on release in every mode. `SmartCardSharingTests` covers selection,
 contention/no-retry, opt-ins, policy snapshots, and release disposition without hardware; it does not
-prove physical card isolation. See [Core usage and migration](README.md#pcsc-sharing-policy-and-migration).
+prove physical card isolation. See [Core PC/SC sharing](README.md#pcsc-sharing).
+
+Built-in transaction-end failure closes admission and scope end logs the result; connection disposal
+reports the stored failure alongside any release errors. Keep scope completion distinct from checked release.
 
 Connections are created via factories:
 
@@ -660,8 +706,55 @@ and identity contract remain unchanged, even if a newer metadata snapshot omits 
 coverage is in `YubiKeyDeviceTests` (no connection on access, snapshot replacement, default implementations,
 serial independence) and `SnapshotDiffTests` (retention and replacement isolation).
 
-Snapshot replacement preserves previously returned scalar fields, but `ChallengeResponseTimeout` currently
-aliases an input TLV's memory. Read-only access is not independent ownership or post-clear stability.
+Snapshot replacement preserves previously returned scalar fields, including `ChallengeResponseTimeout`.
+The parser preserves a reported timeout byte as-is and returns `null` when the field is omitted.
+The top-level `DeviceInfo` decoder ignores unknown fields, including repeats, and rejects repeats of
+fields it consumes. Wire TLV validation and the reader's per-page continuation checks run separately.
+Trace logs for ignored fields include only the tag and length, not the value.
+
+`IYubiKey.Name` is a default interface member that calls `DeviceNameFormatter.Format(CachedDeviceInfo)` on
+every read, and `YubiKeyDevice.Name` does the same from `DeviceInfo` (internal callers holding the concrete type
+cannot see the default member). There is no name cache or latch: the name follows the current snapshot and can
+change on `DeviceUpdated`. Getters perform no I/O. `DeviceInfo.Name` holds only the tag 0x1B text. There is no
+public calculated-name helper; keep the naming types internal. Discovery assigns metadata only from a Management
+read that returned every announced page.
+
+Naming lives in `Devices/Naming/` (namespace `Yubico.YubiKit.Core.Devices.Naming`). `DeviceNameFormatter` is
+only a dispatcher: it resolves the naming firmware version and one `switch` picks one era class. Each era class
+has no shared base or registry and never calls another era. Device facts that several eras read live in the
+internal `DeviceInfoNamingExtensions` extension block (`NamingUsbCapabilities`, `IsFidoOnlyOverUsb`, `IsBio`,
+`IsNano`, `IsSecurityKey(namingVersion)`); the naming words (series, family, connector, form, edition) stay in
+each era class.
+
+| Naming version | Class | Rules |
+| --- | --- | --- |
+| null | none | Returns null. |
+| 6.0 and later | `YubiKey6AndLaterNameFormatter` | Reported tag 0x1B text when nonempty, otherwise `"{YubiKey or Security Key} {major} (details)"` with connector, Nano, Bio, NFC and FIPS details and no edition names. |
+| 5.1 up to 6.0 | `YubiKey5NameFormatter` | YubiKey 5, Security Key and Bio catalog names, matching the Rust yubikit crate's `get_name`. |
+| below 5.1 | `LegacyNameFormatter` | Historical names (NEO, YubiKey 4, Edge, FIPS 4 Series, early Security Keys, `YubiKey 5` for 5.0.x). |
+
+Only firmware 6 and later reports a name, so only that era reads `DeviceInfo.Name`; firmware does not require
+the tag, which is why that era has a standard fallback. Rust and Android name such keys with YubiKey 5 rules.
+Naming version: the reported tag 0x05 version (the default version only when absent), replaced by the
+qualifier's version only for Alpha/Beta, because alpha and beta firmware can report a placeholder such as 0.0.1
+in tag 0x05; unknown qualifier types name as Final. Compare versions with property patterns, not the
+`FirmwareVersion` operators, which sort major-zero versions after every release. The 4.2.4 USB correction
+(`NamingUsbCapabilities`) keys on the reported version, before the qualifier, so it also applies when an alpha or
+beta qualifier gives a 5.x naming version; `IsFidoOnlyOverUsb` reads the corrected capabilities. Naming uses the
+low 16 USB capability bits, including unnamed bits, and the presence of the NFC-supported tag (present with zero
+counts). Corrections stay local to naming; never rewrite reported flags, masks or feature gates. Names for
+pre-5.0 firmware do not change the 5.0 firmware floor. Names describe the product, not its configuration (a
+YubiKey 5 NFC with NFC disabled is still "YubiKey 5 NFC"), and a calculated name is never empty. The reported
+text is returned unchanged; Core does not sanitize it, and the CLI example tools print it as is, escaping Spectre
+markup where they use markup.
+Equality and hashing include ordinal `Name`, `HasNfcSupportedTransport`, and
+`NamingBaseFirmwareVersion ?? FirmwareVersion`; with `VersionQualifier` and the other compared fields, equal
+values give equal names, so a change that affects only the name still emits `DeviceUpdated`.
+Tests: `Devices/Naming/*Tests` (one per class, including `DeviceInfoNamingExtensionsTests`; `DeviceNameFormatterTests` holds routing, qualifier and recorded
+payloads, including a YubiKey 6 beta), `DeviceInfoTests`, `YubiKeyDeviceTests`, `SnapshotDiffTests`, the PublicApi
+`DeviceInfoNamingContractTests`, and Management's
+`ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo` case.
+
 Successful serial-less metadata can remain cached; unchanged scans need not retry it. Identity-cache
 PID checks do not extend to the separate metadata cache's member-ID keyed entries.
 
@@ -678,6 +771,9 @@ across different scopes: its cache eviction treats unobserved members as absent.
 factories are not called. Filter HID by concrete type before slot creation/topology/protocol reads;
 OTP and FIDO necessarily share OS descriptor enumeration. Ignore undefined scope bits like `Matches`.
 Do not reinterpret partial scope as PID completeness or import sibling slots from prior scans.
+
+`FindYubiKeys` and `FindHidInterfaces` are sealed. Use their interfaces for application-owned composition
+or tests; SDK discovery selects its own HID backends.
 
 One-shot exit terminally retires its read scope in `finally`, including cancellation and budget expiry.
 This cancels queued identity admission and prevents later opens; already-open native work keeps its
@@ -719,10 +815,9 @@ manager watch creates a producer; monitor watch subscribes to an existing one.
 `YubiKeyManager.WatchAsync(ct)` lazily creates a private monitor per enumeration and disposes it on exit.
 
 `YubiKeyManager.CreateMonitorAsync(ct)` creates a new initialized `YubiKeyMonitor`, the sole
-composition/teardown owner of its change feed, listeners, and sequential scan loop. There is no global manager/cache,
-static Start/Stop/Shutdown, `ScanAsync`, or `forceRescan` alias. Short commands and most applet tests
-use one-shot discovery; tracking consumers explicitly own/share a monitor. Old result filters must be
-applied locally after All discovery where callers need full composite slots. The factory starts listeners
+composition/teardown owner of its change feed, listeners, and sequential scan loop. Short commands and most
+applet tests use independent one-shot discovery; tracking consumers explicitly own/share a monitor. Apply
+result filters locally after All discovery when callers need full composite slots. The factory starts listeners
 first and awaits the loop's own initial scan-and-publication signal, not a separate manual rescan.
 Empty success is ready; initial scan or
 publication failure is propagated and disposes partial ownership. Creation cancellation cancels the wait
@@ -739,6 +834,9 @@ Only the sequential producer calls `Apply`. `SnapshotDiff` computes a successor 
 gate; published dictionaries are never mutated. It groups removals before additions before metadata
 updates, retaining the original device unless connection flags or contradicting known serials prove
 replacement. `DeviceInfo` has value equality, so equal metadata produces no update notification.
+Ordinary capability fields decode the full unsigned big-endian value into `DeviceCapabilities : uint`.
+Accept leading zeroes and reject nonzero overflow with tag context. Keep the SDK read limit, FIPS mapping,
+and the Management two-byte write limit separate.
 
 `YubiKeyMonitor.WatchAsync` delegates directly to `DeviceChangeFeed.Subscribe`. On first `MoveNextAsync`,
 snapshot capture and subscription registration share the publication gate. Replay happens outside the
@@ -767,6 +865,9 @@ callback before `Start()` and never stop or dispose inside it. HID hint details 
 listener's Trace logging; callbacks are diagnostic rescan hints, never physical-device truth.
 `YubiKeyMonitor.WatchAsync` remains snapshot-diffed output after a rescan. Unknown HID removals still
 trigger a rescan rather than being suppressed: they may be the only native signal for a device diff.
+
+Windows HID `Start()` rejects disposed listeners before allocating callback state or calling the native
+registration API. Evaluate unregister and callback drain separately from the `Start()` guard.
 
 `HotplugSignals` owns listener creation and teardown and carries transport hints in a capacity-one
 drop-write channel into the monitor's single-reader loop. Each listener starts independently. A listener
@@ -799,9 +900,9 @@ early. The scheduler checks elapsed time after each occurrence so refilled signa
 CTAP2 operation semantics live in `Yubico.YubiKit.Ctap2`; Core's FIDO HID classes, interfaces,
 namespace, and `ConnectionType.HidFido` represent the shared physical transport. Internal
 `IFidoHidProtocol.SendCommandAsync` accepts a CTAPHID command, not a CTAP2 operation code.
-`RawCtapHidSession` replaces `RawFidoHidSession` and preserves application-agnostic CTAPHID framing.
-`ApplicationIds.Fido` replaces `ApplicationIds.Fido2` and selects the shared CTAP1/U2F and CTAP2
-applet; `FidoU2f` remains an explicitly same-AID interoperability alias. Keep the FIDO2 app identity
+`RawCtapHidSession` uses application-agnostic CTAPHID framing.
+`ApplicationIds.Fido` selects the shared CTAP1/U2F and CTAP2 applet; `FidoU2f` is a same-AID
+interoperability alias. Keep the FIDO2 app identity
 in `DeviceCapabilities.Fido2` (`0x200`) and `UserPresenceApplications.Fido2` (`"FIDO2"`), but use
 `UserPresenceOperations.Ctap2` (`"Ctap2.Method"`) for CTAP2 operation contexts.
 
@@ -843,6 +944,20 @@ never disposes it. Management and Security Domain do not retain their unused pre
 shared options shape for every applet.
 
 ## Test Infrastructure
+
+### Linux HID no-hardware filters
+
+```bash
+dotnet toolchain.cs -- test --project Core --filter "FullyQualifiedName~Linux"
+dotnet toolchain.cs -- test --project Core --filter "FullyQualifiedName~LinuxOtp"
+dotnet toolchain.cs -- test --project Core --filter "FullyQualifiedName~LinuxHidRoutingTests"
+dotnet toolchain.cs -- test --project Ctap2 --filter "FullyQualifiedName~Ctap2SessionLinuxCrossLayerTests"
+dotnet toolchain.cs -- test --project YubiOtp --filter "FullyQualifiedName~YubiOtpSessionLinuxCrossLayerTests"
+```
+
+Fake-native tests run on every host; libc-specific cases run only on Linux and exercise glibc
+(`libc.so.6`). These filters exercise managed contracts and selected ABI/framing paths; they do not
+qualify physical hardware, driver behavior, or native AOT.
 
 ### Unit Test Structure
 

@@ -63,8 +63,7 @@ PivSession public method
 ```
 
 User-presence notification is configured only through
-`SessionCreationOptions.UserPresencePrompt`; the removed alpha `OnTouchRequired` property has no
-compatibility adapter. Private-key operations map `Always` to `PolicyRequires`, `Cached` to
+`SessionCreationOptions.UserPresencePrompt`. Private-key operations map `Always` to `PolicyRequires`, `Cached` to
 `PolicyMayRequire`, and leave `Never`, `Default`, and empty slots silent. Unknown or unavailable
 metadata maps conservatively to `PolicyMayRequire`. Requests occur immediately before the
 cryptographic APDU and are resolved after its successful response has been parsed, before transferring
@@ -239,9 +238,8 @@ The override controls framing/feature policy; detected firmware drives the manag
 takes precedence. Major-zero acceptance supplies no physical 5.8 minimum. Confirmed reset replaces the protocol,
 reselects PIV, probes FD and reestablishes configured SCP with the borrowed parameters before management metadata refresh.
 
-Firmware gates live in the nested `PivSession.Features` class (consumers write `PivSession.Features.Metadata`);
-keep it in `PivSession.cs`. `IsSupported` stays public and `EnsureSupports` is protected.
-`Slot` replaces `PivSlot`; shared Core `KeyType` replaces `PivAlgorithm`. Only internal `KeyTypeEncoding`
+Firmware gates live in `PivSession.Features` in `PivSession.cs`. `IsSupported` is public and `EnsureSupports` is protected.
+PIV uses `Slot` and Core `KeyType`. Only internal `KeyTypeEncoding`
 maps Core key types to protocol bytes. Never cast `KeyType` to byte. Metadata preserves unknown algorithm
 identifiers through `RawAlgorithmId`, nullable `KeyType`, and complete `RawData`; malformed required fields
 still fail. The README records source-pinned support boundaries and Android/Python differences.

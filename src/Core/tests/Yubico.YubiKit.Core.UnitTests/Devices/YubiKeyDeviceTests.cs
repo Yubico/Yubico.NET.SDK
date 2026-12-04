@@ -24,6 +24,43 @@ public class YubiKeyDeviceTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Name_ReadingName_PerformsNoIo(bool metadataAvailable)
+    {
+        var info = DeviceInfoFixtures.Create("6.0.0") with { Name = "Reported Name" };
+        var device = FullKey(out var smartCard, out var fido, out var otp, metadataAvailable ? info : null);
+        IYubiKey key = device;
+
+        Assert.Equal(metadataAvailable ? "Reported Name" : null, device.Name);
+        Assert.Equal(metadataAvailable ? "Reported Name" : null, key.Name);
+        Assert.Equal(0, smartCard.ConnectCalls + fido.ConnectCalls + otp.ConnectCalls);
+    }
+
+    [Fact]
+    public void Name_DeviceInfoReplaced_FollowsCurrentDeviceInfo()
+    {
+        var device = FullKey(out _, out _, out _);
+        Assert.Null(device.Name);
+
+        var info = DeviceInfoFixtures.Create("5.7.0") with { IsSky = true, SerialNumber = 111 };
+        device.DeviceInfo = info;
+        Assert.Equal("Security Key A - Enterprise Edition", device.Name);
+
+        // Only firmware 6 and later reports a name.
+        device.DeviceInfo = DeviceInfoFixtures.Create("6.0.0") with { IsSky = true, SerialNumber = 111, Name = "Reported Name" };
+        Assert.Equal("Reported Name", device.Name);
+
+        // The latched serial does not feed the name; only the current metadata does.
+        device.DeviceInfo = info with { SerialNumber = null };
+        Assert.Equal("Security Key A", device.Name);
+        Assert.Equal(111, device.SerialNumber);
+
+        device.DeviceInfo = null;
+        Assert.Equal("Security Key A", device.Name);
+    }
+
     [Fact]
     public void FlatSlots_ExposeCombinedConnectionsAndSortedInterfaceIds()
     {
@@ -422,8 +459,8 @@ public class YubiKeyDeviceTests
         public Task SendAsync(ReadOnlyMemory<byte> packet, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 
-        public Task<ReadOnlyMemory<byte>> ReceiveAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(ReadOnlyMemory<byte>.Empty);
+        public Task<byte[]> ReceiveAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Array.Empty<byte>());
 
         public void Dispose()
         {
@@ -441,8 +478,8 @@ public class YubiKeyDeviceTests
         public Task SendAsync(ReadOnlyMemory<byte> report, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 
-        public Task<ReadOnlyMemory<byte>> ReceiveAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(ReadOnlyMemory<byte>.Empty);
+        public Task<byte[]> ReceiveAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Array.Empty<byte>());
 
         public void Dispose()
         {

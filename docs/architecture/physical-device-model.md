@@ -36,6 +36,9 @@ See also: [device identity and physical-device correlation](./device-identity.md
   interface or that every combination is safe to use concurrently.
 - `int? SerialNumber` — discovery's independently latched durable hardware identity, when known; see
   [device identity](device-identity.md). It is not derived from the latest metadata snapshot.
+- `string? Name` — the product name to display, such as "YubiKey 5C NFC". It is null until discovery has read
+  metadata, and is computed from the device's current metadata, so it reflects the latest refresh. Use it only as a display label; use `SerialNumber`
+  for identity and `CachedDeviceInfo` for capabilities.
 - `DeviceInfo? CachedDeviceInfo` — last-known read-only metadata, available without I/O. It can be null or
   stale; changed metadata on a retained monitor object produces `DeviceUpdated`. The default interface
   implementation returns null for custom implementations.
@@ -177,15 +180,19 @@ exposes `YubiKeyDevice`'s existing atomically published snapshot, not a second c
 
 ```csharp
 DeviceInfo? lastKnown = device.CachedDeviceInfo; // No I/O or presence check.
+string? productName = device.Name;              // Calculated from the current snapshot; no I/O.
 ```
 
 Null means unavailable. Failed metadata reads preserve a successful snapshot, and replacing that snapshot
-preserves the scalar fields in a previously returned value. `ChallengeResponseTimeout` currently aliases its input
-TLV memory, so read-only access does not establish independent storage or stability after owner cleanup.
+preserves the scalar fields in a previously returned value, including the nullable `ChallengeResponseTimeout`.
 The data is not guaranteed current and
 can remain historical on retained objects after configuration changes or disconnection. A replacement
 object does not inherit its predecessor's snapshot. `SerialNumber` keeps its independent identity contract
 even if the latest snapshot has no serial. See [cached device metadata](../usage/device-discovery.md#cached-device-metadata).
+
+Discovery assigns metadata only after reading and parsing every page the device announces; a read that fails
+partway assigns nothing, and `IYubiKey.Name` stays null until a read succeeds. See
+[product names](../usage/device-discovery.md#product-names).
 
 A live read uses the Management extension, which opens a transient session:
 
@@ -309,28 +316,16 @@ Secure Channel Protocol is valid only on SmartCard. Supplying `SessionCreationOp
 without an explicit override selects SmartCard automatically. Explicitly selecting a non-SmartCard transport
 with SCP parameters throws `NotSupportedException` during session initialization.
 
-## Migration From The Per-Interface Handle Model
+## Migrating from v1 discovery and connections
 
-In v1, an `IYubiKey` was effectively one transport interface, and code commonly inspected a scalar
-connection type and enumerated one row per interface. In v2:
+At the v1 baseline, [`YubiKeyDevice.FindAll()`](https://github.com/Yubico/Yubico.NET.SDK/blob/731225e0f1747f9d54e621409e24017d14503ba5/Yubico.YubiKey/src/Yubico/YubiKey/YubiKeyDevice.Static.cs#L34-L99)
+delegates to `FindByTransport(Transport.All)` and already groups interfaces when it can match them.
+[`IYubiKeyDevice`](https://github.com/Yubico/Yubico.NET.SDK/blob/731225e0f1747f9d54e621409e24017d14503ba5/Yubico.YubiKey/src/Yubico/YubiKey/IYubiKeyDevice.cs#L27-L74)
+exposes `AvailableTransports` and synchronous `Connect(YubiKeyApplication)` and `Connect(byte[] applicationId)`;
+it also inherits metadata properties from `IYubiKeyDeviceInfo`.
 
-| v1 pattern | v2 replacement |
-| --- | --- |
-| One `IYubiKey` per interface; multiple rows for one physical key | One `IYubiKey` per physical key; interfaces in `AvailableConnections` |
-| Scalar `yubiKey.ConnectionType` to decide routing | `yubiKey.AvailableConnections` + `yubiKey.SupportsConnection(...)` |
-| Parameterless `ConnectAsync()` picks "the" transport | `ConnectAsync<TConnection>()` for a specific interface; parameterless throws on multi-interface devices |
-| Reaching for Management types to read metadata | Read-only metadata types now in `Yubico.YubiKit.Core.Devices`; read via `GetDeviceInfoAsync()` |
-| Applet extension assumed a single transport | Applet extensions select via documented default order + optional `SessionCreationOptions.PreferredConnectionType` |
-
-Practical steps:
-
-1. Stop enumerating per-interface; treat each `FindAllAsync` result as a physical device and branch on
-   `AvailableConnections` / `SupportsConnection(...)`.
-2. Replace any scalar connection-type routing with typed `ConnectAsync<TConnection>()` or an applet session
-   extension.
-3. Where you need a specific transport, set `SessionCreationOptions.PreferredConnectionType`; otherwise rely
-   on the documented default order. Connection failures do not select another interface.
-4. Update metadata type references to `Yubico.YubiKit.Core.Devices`.
-5. Dispose every connection at the scope that created it. If you create a connection and pass it to
-   `Session.CreateAsync(connection)`, keep the connection in its own `await using`; the session will not
-   close it. Dispose one session before constructing the next on that connection.
+In v2, use `FindAllAsync` for fresh discovery and inspect `AvailableConnections` or `SupportsConnection(...)`
+for the observed slots. Use the applet's async session factory for application selection or
+`ConnectAsync<TConnection>()` for a specific raw interface. Direct factory sessions borrow your connection;
+dispose the session before the enclosing connection scope ends. Use `CachedDeviceInfo` for last-known metadata
+and a Management session for live reads. See the [migration guide](../migration/v1-to-v2.md) for examples.

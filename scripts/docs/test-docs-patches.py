@@ -44,6 +44,8 @@ class WriterPatchTests(unittest.TestCase):
             base = Path(tmp) / "base"
             base.mkdir()
             git(base, "init", "-q")
+            git(base, "config", "maintenance.auto", "false")
+            git(base, "config", "gc.auto", "0")
             git(base, "config", "user.name", "Patch fixture")
             git(base, "config", "user.email", "fixture@example.invalid")
             git(base, "config", "core.fileMode", "true")
@@ -52,12 +54,15 @@ class WriterPatchTests(unittest.TestCase):
             directory.mkdir(parents=True)
             doc = "v1-to-v2.md" if policy == "migration" else "guide.md"
             executable = "v1-to-v2-map.yml" if policy == "migration" else "existing.sh"
-            deleted = "v1-to-v2-changelog.md" if policy == "migration" else "obsolete.md"
+            deleted = "obsolete.md" if policy == "architecture" else None
             added = ".state.yml" if policy == "migration" else "new-image.png"
             (directory / doc).write_text("before\n")
             (directory / executable).write_text("existing executable\n")
             (directory / executable).chmod(0o755)
-            (directory / deleted).write_text("obsolete\n")
+            if fixture == "monthly-watermark":
+                (directory / added).write_text("last_analyzed_commit: before\n")
+            if deleted is not None:
+                (directory / deleted).write_text("obsolete\n")
             (base / "outside.txt").write_text("must not change\n")
             architecture_doc = "docs/architecture/guide.md"
             architecture_image = "docs/architecture/new-image.png"
@@ -79,8 +84,10 @@ class WriterPatchTests(unittest.TestCase):
             if fixture in ("ordinary", "quoted-path"):
                 (directory / doc).write_text("after\n")
                 (directory / executable).write_text("updated executable\n")
-                (directory / deleted).unlink()
-                (directory / added).write_bytes(b"state: updated\n" if policy == "migration" else b"\x00binary image\xff")
+                if deleted is not None:
+                    (directory / deleted).unlink()
+                if workflow != "migration-docs-monthly-synthesis.yml":
+                    (directory / added).write_bytes(b"state: updated\n" if policy == "migration" else b"\x00binary image\xff")
                 if fixture == "quoted-path":
                     (directory / 'quoted "name"\twith\nnewline.md').write_text("ordinary documentation\n")
             elif fixture in ("symlink", "symlink-replacement"):
@@ -101,6 +108,10 @@ class WriterPatchTests(unittest.TestCase):
                 (other / "v1-to-v2.md").write_text("wrong artifact\n")
             elif fixture == "unexpected-migration-file":
                 (directory / "unexpected.md").write_text("not an allowed migration artifact\n")
+            elif fixture == "retired-changelog":
+                (directory / "v1-to-v2-changelog.md").write_text("retired artifact\n")
+            elif fixture == "monthly-watermark":
+                (directory / added).write_text("last_analyzed_commit: after\n")
             elif fixture in ("noncanonical-mode", "gitlink", "path-traversal", "symlink-ancestor"):
                 (directory / added).write_text("unexpected mode\n")
             else:
@@ -156,12 +167,16 @@ class WriterPatchTests(unittest.TestCase):
                 self.assertEqual((output_dir / doc).read_text(), "after\n")
                 self.assertEqual((output_dir / executable).read_text(), "updated executable\n")
                 self.assertTrue((output_dir / executable).stat().st_mode & 0o111)
-                self.assertFalse((output_dir / deleted).exists())
-                self.assertEqual((output_dir / added).read_bytes(), (directory / added).read_bytes())
+                if deleted is not None:
+                    self.assertFalse((output_dir / deleted).exists())
+                if (directory / added).exists():
+                    self.assertEqual((output_dir / added).read_bytes(), (directory / added).read_bytes())
+                else:
+                    self.assertFalse((output_dir / added).exists())
                 if fixture == "quoted-path":
                     self.assertEqual((output_dir / 'quoted "name"\twith\nnewline.md').read_text(), "ordinary documentation\n")
                 if second_fixture is not None:
-                    expected_staged = {f"docs/migration/{name}".encode() for name in (doc, executable, deleted, added)}
+                    expected_staged = {f"docs/migration/{name}".encode() for name in (doc, executable, added)}
                     self.assertEqual(git(writer_repo, "show", f":docs/migration/{doc}"), b"after\n")
                     self.assertEqual(git(writer_repo, "show", f":docs/migration/{executable}"), b"updated executable\n")
                     self.assertEqual(git(writer_repo, "show", f":docs/migration/{added}"), b"state: updated\n")
@@ -184,7 +199,10 @@ class WriterPatchTests(unittest.TestCase):
                 self.assertEqual(git(writer_repo, "diff", "HEAD", "--raw"), b"", output)
                 self.assertEqual(git(writer_repo, *status_args), before_status, output)
                 self.assertFalse((writer_repo / "docs" / policy / added).is_symlink(), output)
-                self.assertFalse((writer_repo / "docs" / policy / added).exists(), output)
+                if fixture == "monthly-watermark":
+                    self.assertEqual((writer_repo / "docs" / policy / added).read_text(), "last_analyzed_commit: before\n")
+                else:
+                    self.assertFalse((writer_repo / "docs" / policy / added).exists(), output)
                 self.assertEqual((writer_repo / "outside.txt").read_text(), "must not change\n", output)
                 self.assertFalse((Path(tmp) / "escaped.txt").exists(), output)
                 self.assertFalse((writer_repo / "escaped.txt").exists(), output)
@@ -208,11 +226,20 @@ class WriterPatchTests(unittest.TestCase):
                 with self.subTest(writer=writer[0]):
                     self.run_fixture(writer, "quoted-path")
 
-    def test_migration_writers_keep_the_four_artifact_boundary(self):
+    def test_migration_writers_reject_unexpected_artifacts(self):
         for writer in WRITERS:
             if writer[3] == "migration":
                 with self.subTest(writer=writer[0]):
                     self.run_fixture(writer, "unexpected-migration-file")
+
+    def test_migration_writers_reject_retired_changelog(self):
+        for writer in WRITERS:
+            if writer[3] == "migration":
+                with self.subTest(writer=writer[0]):
+                    self.run_fixture(writer, "retired-changelog")
+
+    def test_monthly_migration_writer_rejects_watermark_change(self):
+        self.run_fixture(WRITERS[3], "monthly-watermark")
 
     def test_docs_update_preserves_both_valid_artifacts_in_index_and_working_tree(self):
         self.run_fixture(WRITERS[0], "ordinary", second_fixture="ordinary")

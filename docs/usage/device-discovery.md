@@ -137,6 +137,27 @@ Identity reads have a two-second budget per attempt (up to three attempts); meta
 budget. These are discovery budgets, not a hard end-to-end wall-clock bound. On scan exit, queued identity reads are retired so they cannot open later; already-open reads keep
 their registry claim and worker admission until background teardown. Cancellation is not proof of native drain.
 
+## Product names
+
+`device.Name` is the product name to show for a discovered YubiKey, such as "YubiKey 5C NFC". It is null
+until discovery has read the device information, so show a placeholder such as "YubiKey" until then:
+
+```csharp
+// Assumes a discovered `device`.
+Console.WriteLine(device.Name ?? "YubiKey");
+```
+
+Discovery reads the device information through the Management application. If that read fails, `Name` stays
+null; a monitor retries on later scans and emits `DeviceUpdated` when a read succeeds. The name is computed
+from the device's current `CachedDeviceInfo`, so it reflects the latest device information a monitor has read. `DeviceUpdated`
+is the point to refresh a label you show.
+
+`DeviceInfo.Name` is the name a key reports about itself, or null when it reports none. Not every key reports a
+name; `IYubiKey.Name` gives a name to display for any key.
+
+Use the name only as a display label. To identify a device, use `SerialNumber`; to check what it supports, use
+`CachedDeviceInfo` or a live Management read.
+
 ## Cached device metadata
 
 `IYubiKey.CachedDeviceInfo` returns the last successfully observed Core `DeviceInfo` snapshot without
@@ -162,9 +183,8 @@ the default implementation returns `null`.
 This is **last-known data, not guaranteed-current state**. Monitoring can
 replace the snapshot on a retained object and emit `DeviceUpdated`; a failed metadata read does
 not erase the last successful value. Replacing the snapshot preserves the scalar fields in a value
-already returned to your code. `DeviceInfo.ChallengeResponseTimeout` is a separate storage caveat: it currently
-aliases the input TLV's memory rather than owning an independent copy. Its read-only type does not
-guarantee stable bytes after that owner is changed or cleared. Metadata
+already returned to your code. `DeviceInfo.ChallengeResponseTimeout` is a nullable byte: `null` means
+the device did not report it, not that it reported zero or its default. Metadata
 can be stale after configuration changes, and a retained object can still expose historical data after
 disconnection. Reading the property does not refresh it, and there is no freshness or presence guarantee.
 
@@ -220,11 +240,19 @@ device is found, only an interactive caller is offered a retry. Discovery order 
 requiring a particular physical device should use `--serial` where supported. PivTool's argument-driven CLI
 always disables prompts, even on a terminal, and requires `--serial` when more than one device remains eligible.
 
-Labels and returned `DeviceSelection.Info` reuse `CachedDeviceInfo`. Missing metadata gets at most one
+Selection metadata (`DeviceSelection.Info`) reuses `CachedDeviceInfo`. Missing metadata gets at most one
 best-effort live fallback per device reference per selection invocation, including retries. Reads are sequential
 because two listed YubiKeys may be the same physical key seen through different interfaces. Neither successful nor failed fallback results
 are retained by selector singletons across invocations, and cancellation propagates rather than becoming a
 missing device. These bounds describe selection enrichment, not discovery's own metadata probes.
+
+Each selection captures the product name once, when the selector creates it: `DeviceSelection.DeviceName` is
+the device's `Name` or, when that is null, the name the device reports in the selection's metadata
+(`DeviceInfo.Name`). When discovery had no metadata and the selector read it live, a device that reports no
+name is shown as "YubiKey". Pickers, banners and Device Name rows show the name, with "YubiKey" in its place
+when it is null. The captured name stays the same if discovery sets or refreshes the device's metadata later; a new selection picks up the change.
+A `DeviceSelection` you construct yourself, in the shared library or PivTool, starts with a null `DeviceName`;
+set it to show a name.
 
 Unified `YkCommandBase` carries this metadata into the context and banner without opening Management again.
 PIV info uses it only for firmware/identity display. Management info and config explicitly request live
@@ -261,6 +289,9 @@ await foreach (var change in YubiKeyManager.WatchAsync(ct))
     });
 }
 ```
+
+Each change carries the device object itself, not a copy of its metadata. If you show `Name`, read it when you
+handle the change: it can still be null on a `DeviceAdded`, and a `DeviceUpdated` is the point to refresh the label.
 
 Creation is lazy, on the first `MoveNextAsync`. Each enumeration starts independent listeners and scans.
 Completion, cancellation, an exception, or `break` disposes its private monitor. Cancellation throws
@@ -346,7 +377,7 @@ stage has no separate drain timeout. Discovery budgets bound individual waits, n
 already-open native work keeps its lease until actual teardown. If cleanup reaches feed completion,
 healthy uncanceled streams can drain committed history and end normally, existing subscription errors
 remain observable, and later enumerations end empty. Caller-owned sessions and connections retain
-their own lifetimes.
+their own lifetimes. Disposal may overlap active enumerations; do not call it concurrently with itself.
 
 ### Technical troubleshooting
 
@@ -362,14 +393,19 @@ their own lifetimes.
   on the next trigger. Unexpected terminal loop failure faults subscriptions; dispose and create a new monitor.
 - Hotplug triggers globally invalidate identity/metadata evidence immediately before scanning, after
   coalescing. Without hints, same-interface swaps can remain stale until a scan observes absence.
+- Calling `Start()` on a disposed Windows HID listener throws `ObjectDisposedException`; create a new
+  listener instead.
+- On macOS, a null HID manager fails the scan. A null copied HID device set counts as an empty HID
+  result and can remove previously published interfaces; it does not prove that no device is attached.
 - Disposal waits for the in-flight scan within its discovery budgets; cancellation is not proof of native
   release. See [monitor lifecycle](../architecture/event-driven-device-discovery.md#monitor-lifecycle-and-disposal).
 
-If a PC/SC listener consumes unexpected CPU, remember that its native timeout is a maximum wait,
-not a minimum sleep: an UNAWARE-state query can return success immediately. The current success-loop
-cadence and partial-start/timeout cleanup paths have separate implementation limitations. Repeated
-empty discovery is likewise not a native health check: service availability, enumeration context cleanup,
-and nullable macOS manager/device-set handling need their own diagnostics. Preserve the actual backend
+The PC/SC listener's native timeout is a maximum wait: an UNAWARE-state query can succeed immediately.
+After success, the listener waits out any remainder of the one-second interval before checking the
+reader list again. This can delay hints, and transient changes between checks can be missed. Stop wakes
+the managed wait but does not prove native drain; partial-start and timeout cleanup are separate. Repeated
+empty discovery is likewise not a native health check: service availability and enumeration context cleanup
+need their own diagnostics. Preserve the actual backend
 code and outcome rather than inferring a physical disconnect or successful native release from an empty list.
 
 ### UI thread marshaling
@@ -431,55 +467,6 @@ Device discovery is inherently subject to race conditions. If a device connects 
 
 For ongoing tracking, own a monitor and consume its `WatchAsync`. Neither discovery nor tracking promises
 an instantaneous global hardware snapshot.
-
-## Migration from dependency-injection-based API
-
-If you were using the previous `IYubiKeyManager` interface with dependency injection:
-
-**Before (DI-based):**
-```csharp
-public class MyService(IYubiKeyManager manager)
-{
-    public async Task DoWork()
-    {
-        var devices = await manager.FindAllAsync();
-    }
-}
-
-// In Program.cs
-builder.Services.AddYubiKeyManagerCore();
-```
-
-**After (Static API):**
-```csharp
-public class MyService
-{
-    public async Task DoWork()
-    {
-        var devices = await YubiKeyManager.FindAllAsync();
-    }
-}
-
-// No DI registration needed - just use the static API directly
-```
-
-Key changes:
-- Remove `IYubiKeyManager` constructor parameter
-- Remove `AddYubiKeyManagerCore()` service registration
-- Call static `YubiKeyManager` methods directly
-- One-shot discovery needs no cleanup; tracking components receive a host-owned monitor or own one with `await using`
-
-### Earlier v2 prerelease migration
-
-- `ScanAsync(scope, ct)` becomes `FindAllAsync(interfaces: scope, cancellationToken: ct)`.
-- Remove `forceRescan`; every Find uses fresh per-call evidence, including after an earlier empty result.
-- Replace static Start/Stop/Watch/Shutdown/IsMonitoring with manager `WatchAsync`, or `CreateMonitorAsync`
-  plus monitor `WatchAsync` and disposal. There are no aliases preserving the old global cache semantics.
-- `DeviceEvent`/`DeviceAction` → `DeviceChange` records (`DeviceAdded`, `DeviceRemoved`, `DeviceUpdated`, `SnapshotComplete`).
-- `CurrentDevices` removed: build a projection from replay, or call `FindAllAsync` for a one-off.
-- `CancellationToken`-only `Find*` overloads removed: use the `cancellationToken:` named argument.
-- Old `type` filtered a full scan; new `interfaces` narrows discovery. Preserve full connection slots with
-  All plus local filtering when that is the caller's intent.
 
 ## Thread safety
 

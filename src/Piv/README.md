@@ -128,7 +128,7 @@ per-managed-session isolation guarantee. Disposing a directly created session le
 and sends no explicit PIN-clear command. Built-in PC/SC connections default to strict Exclusive sharing. Opting into
 Shared or fallback accepts coexistence rather than establishing PIN isolation. Connection cleanup requests UNPOWER;
 that request and successful release checks are distinct from observing physical power or subsequent PIN state.
-See [PC/SC sharing and migration](../Core/README.md#pcsc-sharing-policy-and-migration) for the application-wide policy.
+See [PC/SC sharing](../Core/README.md#pcsc-sharing) for the application-wide policy.
 
 To rotate a management key, authenticate the current key, securely back up the replacement, then call
 `SetManagementKeyAsync(newType, newKey, requireTouch: false, cancellationToken: token)`. Clear your buffers
@@ -471,18 +471,14 @@ never cast from Core `KeyType` or infer PIV support from catalog representation/
 - Operations enforce firmware gates themselves and throw `NotSupportedException` before transmitting an
   unsupported key or policy request.
 
-## Preview API migration
+## Feature queries and key metadata
 
-- `PivSlot` → `Slot` (the numeric key references are unchanged; F9 is Yubico's attestation extension).
-- `PivFeatures` → `PivSession.Features`. `session.IsSupported(PivSession.Features.Metadata)` is optional;
-  operations enforce their own prerequisites. Queries evaluate known firmware compatibility, not authorization
-  or a guarantee that a command will succeed. Compatibility overrides affect these gates, not the physical
-  factory-default management-key algorithm used after reset.
-- `PivAlgorithm` → `Core.Cryptography.KeyType`. `ImportKeyAsync` returns `Task`: the caller already knows
-  `privateKey.KeyType`. Never cast a `KeyType` to a PIV byte. The SDK maps identifiers explicitly.
-- PIV-local model/policy prefixes are removed: for example `PinPolicy`, `TouchPolicy`, `PinMetadata`,
-  `SlotMetadata`, `KeyCreationOptions`, and `DataObjects.AdminData`. Session entrypoints remain `PivSession`
-  and `IPivSession`. CLI key selectors use `--key-type` and key-type result fields are named `KeyType`.
+- `session.IsSupported(PivSession.Features.Metadata)` is optional; operations enforce their own prerequisites.
+  The query evaluates known firmware compatibility, not authorization or guaranteed command success.
+  Compatibility overrides affect these gates, not the physical factory-default management-key algorithm.
+- Use `Slot` for numeric key references and `Core.Cryptography.KeyType` for key types. F9 is Yubico's
+  attestation extension. `ImportKeyAsync` returns `Task`; read the import's type from `privateKey.KeyType`.
+  The SDK maps PIV identifiers explicitly; never cast a `KeyType` to a wire byte.
 - Management-key operations also use Core `KeyType` (`TripleDes`, `Aes128`, `Aes192`, `Aes256`) and canonical
   key sizes. Symmetric management types cannot be generated/imported as asymmetric slot keys. The session's
   nullable `ManagementKeyType` is null for an unmodeled algorithm; raw management metadata remains inspectable.
@@ -490,10 +486,8 @@ never cast from Core `KeyType` or infer PIV support from catalog representation/
 PIV reads representation-aware catalog fields: RSA/symmetric stored widths from `KeyInfo.KeySizeBytes`, EC
 coordinates from `Curve.CoordinateLengthBytes`, and scalar/seed widths from `PrivateValueLengthBytes`.
 Shared Core support for secp256k1 or Brainpool does not add PIV generation, import, or agreement support.
-- Slot metadata exposes nullable `KeyType`, `RawAlgorithmId`, and complete `RawData`. Unknown identifiers
-  remain readable, while using an unrecognized key algorithm throws `NotSupportedException`.
-- `EnsureSupports` is protected session implementation machinery, no longer a public interface member.
-  Derived sessions retain it; consumers should call operations directly or use `IsSupported` for UI hints.
+Slot metadata exposes nullable `KeyType`, `RawAlgorithmId`, and complete `RawData`. Unknown identifiers remain
+readable. Using an unrecognized key algorithm throws `NotSupportedException`.
 
 Feature availability by firmware: serial numbers from 5.0.0; slot metadata from 5.3; AES management keys from
 5.4; move/delete, Curve25519 and RSA-3072/4096 from 5.7. Major-zero development firmware keeps Core's permissive
@@ -503,7 +497,7 @@ compatibility handling.
 
 - Crypto, raw data-object, and temporary-PIN results transfer writable `Memory<byte>` to the caller.
   Clear owned plaintext, shared secrets, and temporary PINs with `CryptographicOperations.ZeroMemory(result.Span)`
-  after use. This replaces read-only result memory from earlier previews. Internal parsers retain mutable
+  after use. Internal parsers retain mutable
   owned buffers until transfer; raw APDU responses are cleared through their owner's `Clear()` method.
   Clearing reaches that response's owned copy, including status bytes, not its constructor source, transport staging,
   earlier chained fragments or SCP/provider intermediates. Each has a separate owner. TLV values alias their owner;

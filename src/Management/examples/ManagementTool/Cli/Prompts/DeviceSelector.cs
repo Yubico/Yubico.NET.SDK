@@ -19,6 +19,4 @@ public static class DeviceSelector
     public static Task<DeviceSelection?> SelectDeviceAsync(CancellationToken cancellationToken = default) =>
         Selector.SelectDeviceAsync(cancellationToken);
 
-    /// <summary>Formats form factor; current Core product-flag retention can produce unnamed enum values.</summary>
-    public static string FormatFormFactor(FormFactor formFactor) => FormFactorFormatter.Format(formFactor);
 }

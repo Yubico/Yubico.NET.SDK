@@ -231,13 +231,14 @@ and follow your credential-rotation policy. Gitignored output is not secret stor
 
 ## Documentation QA
 
-Run `dotnet toolchain.cs -- docs-qa` to validate bounded active documentation hygiene.
+Run `dotnet toolchain.cs -- docs-qa` to check active Markdown, the migration map, and package READMEs.
 
 The target scans:
 
 - root `*.md` files
 - top-level `docs/*.md`
 - `docs/usage/**`, `docs/troubleshooting/**`, and `docs/architecture/**`
+- top-level `docs/migration/*.md`, including the historical gaps baseline for Markdown hygiene only
 - module `src/**/README.md` and `src/**/CLAUDE.md`
 - agent guidance: root `CLAUDE.md` and `AGENTS.md`, `src/**/CLAUDE.md`, `.claude/**/*.md`, `.github/*.md`, `.github/prompts/*.md` and `.agent/rules/*.md`
 
@@ -248,6 +249,12 @@ Current checks:
 - fenced code blocks (```` ``` ```` or `~~~`, closed by the same character at least as long) are balanced; the link and provenance checks skip their content, while the stale-pattern and agent-file checks also scan code examples
 - local markdown links outside fenced code examples resolve to existing files or directories
 - stale FIDO2 user-presence trait examples that do not use `Category=RequiresUserPresence` are rejected
+- `docs/migration/v1-to-v2-map.yml` must parse as YAML with a non-empty `mappings` sequence and unique lowercase kebab-case IDs
+- in the migration guide and migration prompts, a code span whose text starts with `map:` must contain
+  exactly a lowercase kebab-case map ID after the prefix, for example `map:core-find-first-discovery-helpers`.
+  Unmarked code spans are ignored. CommonMark rules allow matching backtick runs (including double
+  backticks) and remove one surrounding space when present on both sides. Fenced code blocks opened
+  with three or more backticks or tildes, and indented code blocks, are ignored for reference checking.
 - human-facing docs (`README.md`, `PACKAGE_README.md` and `docs/usage/**`) do not reference the agent instruction files `CLAUDE.md` or `AGENTS.md`
 - package readmes (`src/<Module>/PACKAGE_README.md` and the root `PACKAGE_README.md`) use absolute https links, and every repository link names the `YubiKitDocsBranch` branch from `Directory.Build.props`
 - package-facing docs (root `README.md` and `PACKAGE_README.md`, `src/<Module>/README.md`, `src/<Module>/PACKAGE_README.md` and `docs/usage/**`), outside fenced code blocks, have no links into internal `docs/research/` material and no GitHub links pinned to a commit SHA (`blob`, `tree`, `commit` and `raw.githubusercontent.com`). A pinned link freezes a package reader on a revision that no longer matches the package and carries review provenance that belongs in the PR or commit; branch and tag links still pass. See `docs/WRITING-STYLE.md`

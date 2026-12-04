@@ -11,10 +11,24 @@ namespace Yubico.YubiKit.Piv.Examples.PivTool.Cli.Prompts;
 /// <summary>PIV's banner shape omits the transport suffix used by the shared selection result.</summary>
 public record DeviceSelection(IYubiKey Device, int? SerialNumber, FormFactor FormFactor, string FirmwareVersion)
 {
-    /// <summary>Gets the device display name.</summary>
-    public string DisplayName => SerialNumber.HasValue
-        ? $"YubiKey {FormFactorFormatter.Format(FormFactor)} - S/N: {SerialNumber}"
-        : $"YubiKey {FormFactorFormatter.Format(FormFactor)}";
+    /// <summary>Gets or initializes the product name to display for the selected device, or null when no name is known.</summary>
+    /// <remarks>
+    ///     <see cref="DeviceSelector.SelectDeviceAsync"/> copies this from the shared selection: the device's
+    ///     <see cref="IYubiKey.Name"/> or, when that is null, the name the device reports in the metadata read at
+    ///     selection. It is the name captured when the device was selected and stays the same if the device's
+    ///     metadata changes later.
+    ///     A selection created with the constructor has a null name, and <see cref="DisplayName"/> then uses "YubiKey"
+    ///     in its place; set this property to show a name.
+    /// </remarks>
+    public string? DeviceName { get; init; }
+
+    /// <summary>
+    ///     Gets the device display name: the name and serial number separated by " · ", for example
+    ///     "YubiKey 5 NFC - Enhanced PIN · S/N 125", or only the name when the serial number is unknown.
+    /// </summary>
+    public string DisplayName => SerialNumber is { } serial
+        ? $"{DeviceName ?? "YubiKey"} · S/N {serial}"
+        : DeviceName ?? "YubiKey";
 }
 
 /// <summary>SmartCard-only selection for the PIV menus.</summary>
@@ -28,9 +42,10 @@ public static class DeviceSelector
     {
         var selection = await Selector.SelectDeviceAsync(cancellationToken);
         return selection is null ? null : new DeviceSelection(
-            selection.Device, selection.SerialNumber, selection.FormFactor, selection.FirmwareVersion);
+            selection.Device, selection.SerialNumber, selection.FormFactor, selection.FirmwareVersion)
+        {
+            DeviceName = selection.DeviceName
+        };
     }
 
-    /// <summary>Formats form factor for display.</summary>
-    public static string FormatFormFactor(FormFactor formFactor) => FormFactorFormatter.Format(formFactor);
 }

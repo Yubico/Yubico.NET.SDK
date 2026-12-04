@@ -233,7 +233,7 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     Deletes keys matching the supplied reference.
     /// </summary>
     /// <param name="keyReference">KID/KVN filter. A zero field omits that filter; both must not be zero.</param>
-    /// <param name="deleteLast">Sets the device flag permitting deletion of the last key; not a host-side safety check.</param>
+    /// <param name="deleteLastKey">Sets the device flag permitting deletion of the last key; not a host-side safety check.</param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <remarks>
     ///     Requires device-accepted administrative authority. A filter may match multiple keys. SCP03
@@ -246,7 +246,7 @@ public interface ISecurityDomainSession : IApplicationSession
     /// <exception cref="ArgumentException">Both filter fields are zero, or the KID is an SCP03 component and KVN is zero.</exception>
     Task DeleteKeyAsync(
         KeyReference keyReference,
-        bool deleteLast = false,
+        bool deleteLastKey = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>

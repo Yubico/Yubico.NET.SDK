@@ -61,7 +61,7 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
             new("Set Config", 5, 0, 0);
 
         /// <summary>
-        ///     Setting <see cref="DeviceConfig.NfcRestricted"/> to <see langword="true"/>, from firmware 5.7.0.
+        ///     Setting <see cref="DeviceConfig.IsNfcRestricted"/> to <see langword="true"/>, from firmware 5.7.0.
         /// </summary>
         /// <remarks>The device must also have NFC hardware; the gate checks only the firmware version.</remarks>
         public static Feature NfcRestriction { get; } =
@@ -87,7 +87,7 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
     private readonly ProtocolConfiguration? _configuration;
     private readonly FirmwareVersion? _firmwareVersionOverride;
     private readonly ScpKeyParameters? _scpKeyParameters;
-    private bool _endingAfterRefreshFailure;
+    private bool _isEndingAfterRefreshFailure;
 
     private ManagementSession(IConnection connection, SessionCreationOptions? options)
         : base(EnsureSupportedConnection(connection))
@@ -159,7 +159,7 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
             cancellationToken);
 
     private async Task InitializeAsync(
-        CancellationToken cancellationToken, DeviceInfo? cachedDeviceInfo = null, bool afterReset = false)
+        CancellationToken cancellationToken, DeviceInfo? cachedDeviceInfo = null, bool isAfterReset = false)
     {
         if (IsInitialized)
             return;
@@ -175,7 +175,7 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
             _ => throw new NotSupportedException("Unsupported Management protocol.")
         };
 
-        var liveInfo = afterReset
+        var liveInfo = isAfterReset
             ? await DeviceInfoReader.ReadAsync(protocol, null, cancellationToken).ConfigureAwait(false)
             : await TryReadInitialDeviceInfoAsync(protocol, cancellationToken).ConfigureAwait(false);
         _version = liveInfo?.FirmwareVersion ?? fallbackVersion;
@@ -217,7 +217,7 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
         ThrowIfDisposed();
         EnsureSupports(Features.SetConfig);
         ArgumentNullException.ThrowIfNull(config);
-        if (config.NfcRestricted == true)
+        if (config.IsNfcRestricted == true)
             EnsureSupports(Features.NfcRestriction);
 
         bool reboot = options?.Reboot ?? false;
@@ -275,12 +275,12 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
                 oldProtocol?.Dispose();
 
             // After confirmation, caller cancellation cannot undo the reset or strand the refresh.
-            await InitializeSessionAsync(token => InitializeAsync(token, afterReset: true), CancellationToken.None)
+            await InitializeSessionAsync(token => InitializeAsync(token, isAfterReset: true), CancellationToken.None)
                 .ConfigureAwait(false);
         }
         catch (Exception exception)
         {
-            _endingAfterRefreshFailure = true;
+            _isEndingAfterRefreshFailure = true;
             await DisposeAsync().ConfigureAwait(false);
             throw new InvalidOperationException("Management reset was confirmed, but session refresh failed and the session ended.", exception);
         }
@@ -292,7 +292,7 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
         {
             await base.DisposeAsyncCore().ConfigureAwait(false);
         }
-        catch (Exception exception) when (_endingAfterRefreshFailure)
+        catch (Exception exception) when (_isEndingAfterRefreshFailure)
         {
             try
             {

@@ -24,7 +24,7 @@ public sealed record DeviceInfoResult
     /// <summary>
     /// Gets whether the device info query succeeded.
     /// </summary>
-    public bool Success { get; init; }
+    public bool IsSuccess { get; init; }
 
     /// <summary>
     /// Gets the device information.
@@ -41,11 +41,11 @@ public sealed record DeviceInfoResult
     /// Creates a successful device info result.
     /// </summary>
     public static DeviceInfoResult Succeeded(DeviceInfo info) =>
-        new() { Success = true, DeviceInfo = info };
+        new() { IsSuccess = true, DeviceInfo = info };
 
     /// <summary>
     /// Creates a failed device info result.
     /// </summary>
     public static DeviceInfoResult Failed(string error) =>
-        new() { Success = false, ErrorMessage = error };
+        new() { IsSuccess = false, ErrorMessage = error };
 }

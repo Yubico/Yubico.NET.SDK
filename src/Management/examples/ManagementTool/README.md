@@ -104,7 +104,7 @@ be disabled; assigning a timeout does not set the flag automatically.
 
 The configuration wrappers request reboot by default for capabilities, timeouts and flags. End old
 scopes after reboot, then rediscover the intended key and open a fresh session. The result property
-`RebootRequired` currently carries the requested reboot flag; it is not an observed pending-reboot state
+`IsRebootRequired` currently carries the requested reboot flag; it is not an observed pending-reboot state
 or confirmation that re-enumeration has finished. Readback of persisted values does not prove active
 interfaces have already changed.
 

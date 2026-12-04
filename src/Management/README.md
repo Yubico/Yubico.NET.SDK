@@ -25,7 +25,7 @@ rejected without sending a reset command.
 | Feature | Minimum firmware | Transport | Gate |
 |---------|------------------|-----------|------|
 | Write device configuration | 5.0.0 | SmartCard, HID FIDO, HID OTP | `ManagementSession.Features.SetConfig` |
-| Set `DeviceConfig.NfcRestricted` to `true` | 5.7.0 | SmartCard, HID FIDO, HID OTP | `ManagementSession.Features.NfcRestriction` |
+| Set `DeviceConfig.IsNfcRestricted` to `true` | 5.7.0 | SmartCard, HID FIDO, HID OTP | `ManagementSession.Features.NfcRestriction` |
 | Bio Multi-protocol Edition combined reset (`ResetDeviceAsync`) | 5.6.0 SDK gate | SmartCard (CCID) only | `ManagementSession.Features.DeviceReset` |
 
 Reads, writes and reset check the effective session firmware before sending a command; to check a gate
@@ -124,7 +124,7 @@ reboot, select the same intended key from fresh discovery results before opening
 order and a fixed delay do not establish device identity or readiness.
 
 `DeviceConfig` is a record with settings corresponding to `DeviceInfo`: `UsbEnabled`, `NfcEnabled`, `AutoEjectTimeout`,
-`ChallengeResponseTimeout`, `DeviceFlags` and `NfcRestricted`. Leave a property `null` to keep the device's
+`ChallengeResponseTimeout`, `DeviceFlags` and `IsNfcRestricted`. Leave a property `null` to keep the device's
 current value, so deriving from what the key reports is a one-liner:
 `new DeviceConfig { UsbEnabled = info.UsbEnabled & ~DeviceCapabilities.Otp }`. At least one USB capability must
 remain enabled. The SDK rejects `DeviceCapabilities.None` for USB and values outside the wire widths
@@ -140,7 +140,7 @@ Auto-eject zero disables automatic ejection. Nonzero auto-eject controls CCID in
 with `DeviceFlags.TouchEject` in CCID-only mode. Setting the timeout does not set that flag. Challenge-response
 zero requests the device default (normally 15 seconds). A non-null `DeviceFlags` replaces the entire flag set.
 
-On NFC-capable keys with firmware 5.7 or later, `new DeviceConfig { NfcRestricted = true }` requests temporary
+On NFC-capable keys with firmware 5.7 or later, `new DeviceConfig { IsNfcRestricted = true }` requests temporary
 NFC restriction. The configured NDEF URL remains readable. To remove the restriction, supply USB power for
 three seconds; a charger is sufficient, with no touch or authenticated USB operation required. This differs
 from changing `NfcEnabled`. `null` omits the restriction field; `false` encodes a zero-valued request, but

@@ -29,7 +29,7 @@ public static class LockCodeMenu
         await using var session = await selection.Device.CreateManagementSessionAsync(cancellationToken: cancellationToken);
 
         var infoResult = await DeviceInfoQuery.GetDeviceInfoAsync(session, cancellationToken);
-        if (!infoResult.Success || !infoResult.DeviceInfo.HasValue)
+        if (!infoResult.IsSuccess || !infoResult.DeviceInfo.HasValue)
         {
             OutputHelpers.WriteError(infoResult.ErrorMessage ?? "Failed to get device info");
             return;
@@ -119,7 +119,7 @@ public static class LockCodeMenu
                 newLockCode,
                 cancellationToken);
 
-            if (result.Success)
+            if (result.IsSuccess)
             {
                 OutputHelpers.WriteSuccess("Lock code set successfully");
                 OutputHelpers.WriteWarning("Remember this lock code! You will need it to change configuration.");
@@ -174,7 +174,7 @@ public static class LockCodeMenu
                 newLockCode,
                 cancellationToken);
 
-            if (result.Success)
+            if (result.IsSuccess)
             {
                 OutputHelpers.WriteSuccess("Lock code changed successfully");
             }
@@ -224,7 +224,7 @@ public static class LockCodeMenu
                 currentLockCode,
                 cancellationToken);
 
-            if (result.Success)
+            if (result.IsSuccess)
             {
                 OutputHelpers.WriteSuccess("Lock code removed successfully");
                 OutputHelpers.WriteInfo("Device configuration is now unlocked.");

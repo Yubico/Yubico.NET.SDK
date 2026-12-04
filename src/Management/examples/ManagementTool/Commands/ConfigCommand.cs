@@ -27,7 +27,7 @@ public static class ConfigCommand
 
         var result = await DeviceInfoQuery.GetDeviceInfoAsync(session, cancellationToken);
 
-        if (!result.Success || !result.DeviceInfo.HasValue)
+        if (!result.IsSuccess || !result.DeviceInfo.HasValue)
         {
             Console.Error.WriteLine(result.ErrorMessage ?? "Failed to get device info");
             return 1;

@@ -106,7 +106,7 @@ public class ManagementSessionCapabilityTests
             try
             {
                 // Enable NFC restricted mode
-                var config = new DeviceConfig { NfcRestricted = true };
+                var config = new DeviceConfig { IsNfcRestricted = true };
 
                 await mgmt.SetDeviceConfigAsync(config);
 
@@ -119,7 +119,7 @@ public class ManagementSessionCapabilityTests
             {
                 // Attempt to restore the cached value; no readback or NFC-access check follows.
                 // Direct false-write behavior is not established here; USB power is the documented activation route.
-                var restoreConfig = new DeviceConfig { NfcRestricted = originalNfcRestricted };
+                var restoreConfig = new DeviceConfig { IsNfcRestricted = originalNfcRestricted };
 
                 await mgmt.SetDeviceConfigAsync(restoreConfig);
             }

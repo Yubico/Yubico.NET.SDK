@@ -19,7 +19,7 @@
       ],
       "disableGitFeatures": true,
       "disableDefaultFilter": false,
-      "namespaceLayout": "flattened",
+      "namespaceLayout": "nested",
       "memberLayout": "samePage",
       "properties": {
         "TargetFramework": "net10.0"

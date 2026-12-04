@@ -50,6 +50,24 @@ public sealed class ManagementAuditReproTests
         Assert.Equal(expected, config.GetBytes().Span);
     }
 
+    [Theory]
+    [InlineData(0x03, nameof(DeviceConfig.UsbEnabled))]
+    [InlineData(0x0E, nameof(DeviceConfig.NfcEnabled))]
+    public void GetBytes_RejectsReportedCapabilityBitsAboveWriteWidth(int tag, string parameterName)
+    {
+        using var field = new Yubico.YubiKit.Core.Utilities.Tlv(tag, [0x01, 0x00, 0x10]);
+        var info = DeviceInfo.CreateFromTlvs([field], new FirmwareVersion(5, 7, 0));
+        var reported = tag == 0x03 ? info.UsbEnabled : info.NfcEnabled;
+        Assert.Equal((DeviceCapabilities)0x10010, reported);
+        var config = tag == 0x03
+            ? new DeviceConfig { UsbEnabled = reported }
+            : new DeviceConfig { NfcEnabled = reported };
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => config.GetBytes());
+
+        Assert.Equal(parameterName, exception.ParamName);
+    }
+
     [Fact]
     public void GetBytes_PreservesInWidthUnknownMaskAndFlagBits()
     {

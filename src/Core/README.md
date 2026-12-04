@@ -3,7 +3,7 @@
 Core is the foundation every other module builds on. It discovers YubiKeys, opens and owns connections
 over SmartCard (PC/SC) and HID, runs the ISO 7816-4 APDU pipeline with automatic command chaining,
 implements Secure Channel Protocol (SCP03 and SCP11), and supplies shared device metadata, cryptography,
-and TLV types. Core has no applet of its own; installing an applet module also installs Core.
+and TLV types. Install the applet package for applet operations; it brings in Core as a dependency.
 
 > The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
 > constraints.
@@ -26,6 +26,7 @@ Install Core directly for discovery, raw sessions, or SCP key parameters without
 ## Getting started
 
 ```csharp
+using System;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
@@ -44,6 +45,7 @@ foreach (var each in await YubiKeyManager.FindAllAsync())
 ```
 
 Run the later fragments independently with these imports, a discovered `device`, and the named inputs.
+Where a fragment uses `cancellationToken`, supply a token for the operation.
 
 ## Common operations
 
@@ -58,8 +60,8 @@ var fidoViews = await YubiKeyManager.FindAllAsync(
 ```
 
 `FindFirstAsync` throws `InvalidOperationException` if nothing matches; `FindFirstOrDefaultAsync` returns
-`null`. Like `FindAllAsync`, each performs one fresh discovery operation, without using a shared cache or
-affecting existing monitors. It does not wait for insertion; discovery order is not stable.
+`null`. Like `FindAllAsync`, each performs one fresh scan independently of any monitor. Use `WatchAsync`
+for later insertions and select by a predicate, such as a known serial, when the choice matters.
 
 `interfaces` limits enumeration, probes, and returned connection slots. To keep all composite slots,
 discover `All` and filter locally. HID-only skips PC/SC and SmartCard-only skips HID; FIDO and OTP share HID
@@ -103,16 +105,17 @@ if (device.CachedDeviceInfo is { } info)
 `null` means unavailable, including for custom `IYubiKey` implementations using the default property.
 Discovery populates it; a monitor replaces changed metadata on the retained device and emits `DeviceUpdated`.
 Failed reads preserve the last successful snapshot, which may be stale after configuration changes or
-disconnect. Use `ManagementSession.GetDeviceInfoAsync` for a live read; it does not promise to update the
-cache. The independent `device.SerialNumber` can retain a known serial even if the latest snapshot omits it.
+disconnect. When you need current metadata, use the result of `ManagementSession.GetDeviceInfoAsync`
+for that workflow. Discovery maintains `CachedDeviceInfo` independently of live Management reads. Use
+`device.SerialNumber` for identity; it can retain a known serial even if the latest snapshot omits it.
 
 - `ChallengeResponseTimeout` is a nullable `byte`. A reported value is independent of the input TLV storage;
-  `null` means unreported, rather than zero or the hardware default.
+  handle `null` as an unreported value and preserve a reported zero.
 - `DeviceCapabilities` is a `uint`-backed flags enum. USB/NFC and reset-blocked masks preserve all 32 bits,
   including unnamed bits, and accept leading zero bytes. Nonzero overflow fails with `BadResponseException`.
   Management configuration writes still use two-byte masks.
-- The decoder rejects repeated known fields. It ignores well-formed unknown fields, including repeats,
-  without retaining them or relaxing TLV encoding checks.
+- The decoder rejects repeated known top-level fields. Expect the snapshot to contain only recognized
+  fields; unknown fields still require valid TLV encoding.
 
 Firmware, enabled capabilities, and transport presence answer different questions. Check the operation's
 prerequisites. See [cached device metadata](../../docs/usage/device-discovery.md#cached-device-metadata).
@@ -144,16 +147,17 @@ For several long-lived consumers, have the host own one `YubiKeyMonitor`, create
 `await YubiKeyManager.CreateMonitorAsync(cancellationToken)` and disposed with `await using`. Consumers call
 `monitor.WatchAsync` with their own tokens. Canceling a subscription leaves the monitor running. The creation
 token controls initialization only; the factory waits for the first publication, including empty success.
-Initial, listener-triggered, and five-second fallback scans run sequentially. There is no global monitor,
-manual refresh, or restart; dispose the monitor and create a new one after a terminal failure.
+Initial, listener-triggered, and five-second fallback scans run sequentially. Use a separate one-shot Find
+for a fresh lookup. After a terminal failure, await disposal of the failed monitor to stop listeners and
+retire discovery, then create a new monitor.
 
 On first iteration, a subscription captures membership and subscribes atomically. Replay uses no space in the
 256-change buffer, but live changes can overflow it during replay. Overflow faults only that subscriber.
 **Clear its projection and re-enumerate the same monitor** to rebuild it. Enumerations can overlap each other
 and disposal; serialize calls to monitor disposal. Sessions and connections keep their own lifetimes.
 
-Unlike one-shot Find, monitoring does not publish an enumeration-timeout partial result. A timeout on the
-first scan fails creation; later timeouts leave the previous snapshot until a scan succeeds. Listener hints
+On an enumeration timeout, one-shot Find can return partial results. A monitor requires its first scan to
+complete and keeps its last snapshot on later timeouts. Listener hints
 can lag or be missed. See [device monitoring](../../docs/usage/device-discovery.md#device-monitoring) for
 picker and host examples and [troubleshooting](../../docs/usage/device-discovery.md#technical-troubleshooting).
 Use Management for current configuration, even when a monitor supplied the selected device.
@@ -167,9 +171,9 @@ await using var piv = await device.CreatePivSessionAsync(cancellationToken: canc
 ```
 
 Each applet documents its transport order and supported overrides in `SessionCreationOptions`. The device
-extension chooses one transport, opens a connection it owns, and selects the applet; open or initialization
-failure does not try another transport. A direct applet factory borrows your existing connection and detaches
-on initialization failure without disposing it. Dispose the session before reusing or disposing the connection.
+extension chooses one transport, opens a connection it owns, and selects the applet. If you want to retry
+a failed open or initialization on another transport, select it explicitly. A direct applet factory borrows
+your connection, even if initialization fails. Dispose the session before reusing or disposing the connection.
 
 Applet factories prepare FIDO HID channels before applet discovery. SCP requires PC/SC SmartCard; a HID
 request with SCP fails before initialization commands. The channel is established after applet selection and
@@ -177,8 +181,8 @@ firmware discovery. `IsInitialized` indicates that the full initializer finished
 the same readiness boundary on reinitialization.
 
 Use `IApplicationSession.IsSupported(feature)` for optional known-firmware compatibility hints. Major-zero
-versions, including `0.0.0`, pass optimistic feature checks. Operations enforce their own prerequisites;
-the query does not describe runtime authentication, device configuration, or guaranteed command success.
+versions, including `0.0.0`, pass optimistic feature checks. Use applet APIs to check authentication and
+configuration, and handle errors from the operation itself.
 
 Each applet session lists its firmware gates in a nested `Features` class. For example, use
 `session.IsSupported(PivSession.Features.MoveKey)` to decide whether to offer the move-key option.
@@ -189,42 +193,52 @@ constant such as `UserPresenceOperations.Ctap2.GetAssertion`. Wrap the call in
 `UserPresenceIntent.BeginScope("approve the transfer")` to pass your reason as `UserPresenceContext.Intent`.
 See [user interaction](../../docs/usage/user-interaction.md) for applet-specific prompt behavior.
 
-`ConsoleCredentialReader` checks cancellation even when keys are queued. It cannot interrupt an active
-redirected line read; see [acquiring credentials](../../docs/usage/user-interaction.md#acquiring-credentials).
+`ConsoleCredentialReader` checks cancellation even when keys are queued. For redirected input, allow the
+active line read to return before expecting cancellation; see
+[acquiring credentials](../../docs/usage/user-interaction.md#acquiring-credentials).
 
 ### Use a secure channel
 
-Pass caller-owned SCP parameters to the applet factory:
+Pass caller-owned SCP parameters to the applet factory. This fragment takes three caller-owned 16-byte
+arrays (`encKey`, `macKey`, and `dekKey`) that it can clear after use:
 
 ```csharp
-using var scp = new Scp03KeyParameters(
-    KeyReference.Default, new StaticKeys(encKey, macKey, dekKey));
+using System.Security.Cryptography;
 
-await using var session = await device.CreatePivSessionAsync(
-    new SessionCreationOptions { ScpKeyParameters = scp });
-// Perform supported PIV operations here. Session disposal precedes parameter disposal.
+try
+{
+    using var scp = new Scp03KeyParameters(
+        KeyReference.Default, new StaticKeys(encKey, macKey, dekKey));
+    await using var session = await device.CreatePivSessionAsync(
+        new SessionCreationOptions { ScpKeyParameters = scp }, cancellationToken);
+    // Perform supported PIV operations here.
+}
+finally
+{
+    CryptographicOperations.ZeroMemory(encKey);
+    CryptographicOperations.ZeroMemory(macKey);
+    CryptographicOperations.ZeroMemory(dekKey);
+}
 ```
 
 `Scp03KeyParameters.Default` carries the well-known factory keys for test devices. Manage the keys on the
 device with [Security Domain](../SecurityDomain/README.md).
 
-The snippet assumes three application-supplied 16-byte key buffers. `StaticKeys` clones them; clear them
-separately, including on failure. `Scp03KeyParameters` retains and disposes that exact object.
+`StaticKeys` clones the source arrays. `Scp03KeyParameters` retains and disposes that exact object.
 `Scp11KeyParameters` copies the certificate collection and retains the supplied keys and certificates. It
 disposes the OCE private key and certificates, leaving the SD public key intact. Record `with` copies share
 these owners. Keep one disposal owner and keep parameters alive through every operation that may reuse them.
 
-SCP protects channel traffic and supplies no applet PIN, UV, or management authorization. SCP11b authenticates
-the card to the host. `IsAuthenticated` describes protocol setup; it supplies no evidence of host authorization
-or a later device-side authentication phase. Use applet factories for selection before SCP. Raw `SelectAsync`
-after SCP sends a plain SELECT and retains the configured channel; do not use it to recover or reauthenticate.
+SCP protects channel traffic. Authenticate separately for applet operations that require PIN, user
+verification, or management authorization. SCP11b authenticates the card to the host. Use `IsAuthenticated`
+to check protocol setup only. Use applet factories to select before SCP setup, and reopen the session to
+recover or reauthenticate. A raw `SelectAsync` after SCP sends a plain SELECT and retains the existing channel.
 
 ### PC/SC sharing
 
 Built-in PC/SC connections default to strict `SmartCardSharing.Exclusive`. Contention fails the open with
 `ConnectionInUseException` without a shared retry. Close the other smart-card client or opt into coexistence.
-Set a default **before discovery or monitoring**; factories snapshot it when constructed and changes do not
-reconfigure existing factories or connections.
+Set a default before discovery or monitoring. Each factory captures the policy at construction.
 
 ```csharp
 SmartCardConnectionFactory.DefaultSharing = SmartCardSharing.ExclusiveWithSharedFallback;
@@ -240,19 +254,19 @@ If discovery ran during contention, a PC/SC-only key may have no serial. With se
 no topology evidence, PC/SC interfaces can remain separate from serial-bearing HID interfaces. A serial match
 without SmartCard support can give `NotSupportedException` opening PIV even when the key supports PIV.
 After closing competing clients, repeat Find to retry metadata (or wait for a successful monitor refresh),
-reacquire the device by serial, and check `SupportsConnection(ConnectionType.SmartCard)`. A fresh result
-does not guarantee a serial; old device objects do not gain remerged connection slots.
+reacquire the device by serial, and check `SupportsConnection(ConnectionType.SmartCard)`. Use a fresh view
+for its observed connection slots and handle a missing serial even after rescanning.
 
 With shared access, another handle or a discovery read can select a different applet and disturb card-wide
-security state. `IsExclusive` reports the acquired mode, not PIN authorization. All built-in modes
-request `SCARD_UNPOWER_CARD` on release; this proves neither a physical power cycle nor cleared PIN state.
-The PC/SC policy governs other PC/SC opens, including from other processes, and does not isolate HID or custom
-transports. Physical release and cross-process PIV state require device/platform evidence.
+security state. Use `IsExclusive` to inspect the acquired PC/SC mode and the applet to check authorization.
+Built-in modes request `SCARD_UNPOWER_CARD` on release; verify card state separately if your workflow depends
+on a power cycle or cleared PIN. PC/SC sharing applies across PC/SC processes; coordinate HID and custom
+connections separately.
 
 ### Cryptographic metadata
 
 `CryptographicDefinitions` is the thread-safe catalog for concrete `Keys`, mathematical `Curves`, and
-operation `Algorithms`. No registration is needed. A key object exposes the same metadata via `IKeyBase.KeyInfo`.
+operation `Algorithms`. Look up entries directly, or use `IKeyBase.KeyInfo` on a key you already have.
 
 ```csharp
 using Yubico.YubiKit.Core.Cryptography;
@@ -271,22 +285,22 @@ Each route's `All` is immutable and deterministically ordered. `Get`/`GetBy` thr
 requires exactly one construction; use `Keys.FindByCurve` when several may share a curve. Use `DisplayName`
 for display, and avoid persisting enum `ToString()` output.
 
-**Keep identifier domains separate.** A named-curve OID identifies a curve; id-ecPublicKey also needs that
-curve as a parameter. RSA's key OID does not select a modulus size. X25519 and Ed25519 ASN.1 identifiers
+Use named-curve OIDs to identify curves. The id-ecPublicKey identifier also needs the curve as a parameter.
+Use the modulus to determine RSA size. X25519 and Ed25519 ASN.1 identifiers
 have absent parameters. Operation OIDs belong to `Algorithms`; COSE `kty`/`crv` are separate from `alg`.
 Use applet mappings for wire IDs; [OpenPGP](../OpenPgp/README.md) provides `keyInfo.GetOpenPgpInfo()`.
 
-**Applicability is structural.** `FindForKey` supplies neither a default or recommendation nor evidence of
-provider, device, applet, slot, or profile support. ES256 itself does not restrict the curve to P-256.
-The catalog includes historical algorithms such as SHA-1 and Triple DES to describe existing behavior.
+Use `FindForKey` to find structurally compatible algorithms. Choose an algorithm under your security policy
+and check support in the provider, device, applet, slot, and protocol profile you use. For ES256, check the
+profile's curve requirements separately.
 `KeySizeBytes` gives RSA modulus, ordinary EC coordinate, or symmetric/25519 storage width; `KeySizeBits`
-is nominal size (including Triple DES parity), not security strength. Use `Curve.FieldSizeBits`/`OrderSizeBits`
+is nominal size (including Triple DES parity). Assess security strength separately. Use `Curve.FieldSizeBits`/`OrderSizeBits`
 for mathematics (25519 stores 32 bytes but has a 255-bit field) and `PrivateValueLengthBytes`/`PublicValueLengthBytes`
 for encoded widths. Ordinary EC points use uncompressed `04 || X || Y`.
 
 `RSAPrivateKey.CreateFromParameters` sizes the key from the modulus byte width, ignoring leading zero
-bytes. Short or zero-padded CRT components neither change `KeyInfo` nor cause a supported size to be
-rejected. The factory checks component consistency and copies and pads private arrays, preserving any
+bytes. Use the resulting `KeyInfo` for size metadata even when CRT components are short or zero-padded.
+The factory checks component consistency and copies and pads private arrays, preserving any
 caller-supplied padding in stored parameters. A host provider may still reject the key on import.
 
 ### TLV
@@ -309,55 +323,61 @@ padding; unused pad bits need not be zero.
 
 The span overload rejects overlapping byte ranges with `ArgumentException` and an encoded byte length beyond
 `Int32.MaxValue` with `OverflowException`, leaving both spans unchanged in either case. After admission, malformed
-text or insufficient space clears the **entire destination**. Borrowed source text is never changed; an
-immutable encoded string cannot be cleared by the decoder.
+text or insufficient space clears the entire destination. Use clearable source storage if you need to
+erase the encoded secret; the decoder leaves source text untouched.
 
 ## Advanced: raw access
 
 ### Send raw APDUs
 
 Raw sessions retain framing, sequencing, and session ownership guards. The caller supplies payload semantics
-and applet checks. This example uses a firmware version read via Management and caller-supplied `requestData`:
+and applet checks. This example uses a firmware version read via Management and takes ownership of the
+caller-supplied `byte[] requestData` so it can clear it:
 
 ```csharp
-await using ISmartCardConnection connection = await device.ConnectAsync<ISmartCardConnection>();
-await using RawSmartCardSession raw = await RawSmartCardSession.CreateAsync(connection);
+using System.Security.Cryptography;
 
-raw.Configure(firmwareVersion); // Configure APDU formatting before selecting the applet.
-await raw.SelectAsync(ApplicationIds.Piv);
-ApduResponse response = await raw.TransmitAndReceiveAsync(
-    new ApduCommand(0x00, 0xCB, 0x3F, 0xFF, requestData), throwOnError: false);
 try
 {
-    Console.WriteLine($"SW={response.SW:X4}, {response.Data.Length} bytes");
-    // Consume response.Data here before clearing its owner.
+    await using ISmartCardConnection connection = await device.ConnectAsync<ISmartCardConnection>();
+    await using RawSmartCardSession raw = await RawSmartCardSession.CreateAsync(connection);
+
+    raw.Configure(firmwareVersion);
+    await raw.SelectAsync(ApplicationIds.Piv);
+    ApduResponse response = await raw.TransmitAndReceiveAsync(
+        new ApduCommand(0x00, 0xCB, 0x3F, 0xFF, requestData), throwOnError: false);
+    try
+    {
+        Console.WriteLine($"SW={response.SW:X4}, {response.Data.Length} bytes");
+        // Consume response.Data here before clearing its owner.
+    }
+    finally
+    {
+        response.Clear();
+    }
 }
 finally
 {
-    response.Clear();
+    CryptographicOperations.ZeroMemory(requestData);
 }
 ```
 
-`ApduResponse` is a sealed reference-type owner. Constructors copy input; `Data` and `RawData` are read-only
-aliases of that copy. Check status before calling `Clear()`: it zeroes the entire copy (including status) and
-affects all its views without changing constructor input. There is no default empty value or synthesized value
-equality. Core clears consumed chained fragments and the live assembly buffer, leaving the returned response
-intact. Retired assembly arrays, transport staging, and separate decrypted temporaries are outside that cleanup.
-Clear caller-owned copies separately.
+`ApduResponse` owns a copy of the input. Read `Data`, `RawData`, and status before calling `Clear()`: it
+zeroes that copy, including status and the storage used by existing views. Clear sensitive constructor inputs
+and any other caller-owned copies separately.
 
 ### Open raw HID sessions
 
 `device.CreateRawCtapHidSessionAsync()` and `device.CreateRawOtpHidSessionAsync()` own their hidden connections.
 `Raw*Session.CreateAsync(connection)` borrows an open connection; dispose each session before creating the
-next on a healthy connection. Raw CTAP HID initializes its channel on the first exchange. `ProtocolFactory`
-and the `IProtocol` family are internal.
+next on a healthy connection. Raw CTAP HID initializes its channel on the first exchange.
 
 `RawCtapHidSession` exchanges CTAPHID commands rather than CTAP2 operations. `ConnectionType.HidFido` identifies the transport;
 `ApplicationIds.Fido` selects the shared FIDO applet (`FidoU2f` is a same-AID alias). FIDO2 application
 identifiers use `DeviceCapabilities.Fido2` and `UserPresenceApplications.Fido2`; CTAP2 operations use
 `UserPresenceOperations.Ctap2` constants of the form `Ctap2.Method`.
 
-Cancellation is not rollback. FIDO HID can send `CTAPHID_CANCEL` during keep-alives and drains a valid terminal
+After cancellation, account for commands the device already received. FIDO HID can send `CTAPHID_CANCEL` during keep-alives and drains a valid terminal
 response; OTP HID can send a dummy-report reset after touch-wait cancellation. After a failed partial SmartCard
 chain or failed OTP reset, dispose and reopen the connection. See [raw access tiers](../../docs/architecture/raw-access-tiers.md).
 
@@ -368,7 +388,7 @@ a session, and reopen after an interrupted exchange. Direct SmartCard takes a pr
 selection or chaining. Built-in PC/SC refuses overlapping native calls rather than queuing them. For all
 direct I/O, keep caller-owned input unchanged until the returned task finishes or the synchronous call
 returns, then clear sensitive buffers. Built-in macOS/Linux/Windows HID sends copy before native dispatch;
-custom connections need not copy and can block before returning a task.
+check a custom provider's copy and blocking behavior before relying on either.
 
 `FindYubiKeys` and `FindHidInterfaces` are sealed. You can implement `IFindYubiKeys` or `IFindHidInterfaces`
 for application-owned discovery, without registering a backend with SDK discovery. `FindHidInterfaces`
@@ -382,8 +402,9 @@ Typed FIDO and OTP `ReceiveAsync` transfer independent caller-owned `byte[]` rep
 after use. Logical raw-session responses follow their own [buffer contracts](../../docs/architecture/raw-access-tiers.md#sensitive-buffers).
 See [typed HID receive ownership](../../docs/MEMORY-MANAGEMENT.md#typed-hid-receive-ownership).
 
-`BeginTransactionAsync` returns `IDisposable`. The built-in scope also implements `IAsyncDisposable`; custom
-scopes need not. End the transaction before disposing the connection:
+`BeginTransactionAsync` returns `IDisposable`. End it before disposing the connection. Use async disposal
+when the scope implements `IAsyncDisposable`, as the built-in scope does. This fragment assumes a
+preformatted `commandBytes` buffer:
 
 ```csharp
 await using ISmartCardConnection connection = await device.ConnectAsync<ISmartCardConnection>();
@@ -402,12 +423,12 @@ finally
 }
 ```
 
-Built-in async begin does not block the caller on native work. Synchronous begin and synchronous scope disposal wait;
-native completion has no fixed deadline. The default async begin on a custom connection runs synchronous
+Use built-in async begin and scope disposal to await native work without blocking the calling thread.
+Synchronous begin and synchronous scope disposal can block indefinitely. The default async begin on a custom connection runs synchronous
 begin **before returning a task**. A custom override must supply its own responsiveness and drain behavior.
-On a built-in transaction-end failure, the connection closes admission and scope end logs the failure;
-later connection disposal reports the stored error. Scope-disposal completion alone does not establish
-success, disconnect, context release, or safe reopen.
+Built-in scope disposal waits for the transaction end attempt and can return normally after a native
+end failure. The connection closes admission and saves the error. To learn whether the transaction ended
+cleanly, await connection disposal, which reports any saved end failure. Handle its outcome before reopening.
 
 ### Platform behavior
 
@@ -419,40 +440,37 @@ Built-in typed HID opens are asynchronous. Direct HID report calls and disposal 
 | Windows | Pre-dispatch cancellation submits nothing. FIDO requests targeted cancellation and waits for retirement; native success can win. OTP waits for dispatched calls and may succeed. | Descriptor payload sizes exclude the report ID. SET requires the exact output or feature payload size. |
 | Linux | FIDO receive cancellation can detach the reader; dispatched output must return. OTP drains admitted GET/SET. Unknown close retains the claim; EINTR/EIO can report a diagnostic after proven release. | IO reads can wait indefinitely and EOF is terminal. Feature GET is eight bytes; direct SET supports caller lengths within native bounds. |
 
-Typed reports are 64 bytes for FIDO and eight for OTP. A timeout or cancellation does not prove native
-release; see [Constraints](#constraints) and
+Typed reports are 64 bytes for FIDO and eight for OTP. Await the actual disposal outcome before attempting
+to reopen after a timeout or cancellation; see [Constraints](#constraints) and
 [retained synchronous compatibility paths](../../docs/architecture/raw-access-tiers.md#retained-synchronous-compatibility-paths).
 
 ## Constraints
 
 - Use `ConnectAsync<TConnection>()` to choose an interface. The parameterless overload throws on composite keys.
-- One live connection across a grouped key's known interfaces, and one live session per connection. The
-  process-local connection guard rejects a second live holder with `ConnectionInUseException`; it supplies no
-  cross-process guarantee.
+- Open one connection across a grouped key's known interfaces and one session per connection. The SDK
+  rejects a second live holder in the process with `ConnectionInUseException`; coordinate other processes separately.
 - Built-in SmartCard and macOS/Linux/Windows HID owners retain the physical-interface claim if native release
   cannot be proven. A later managed open throws `UnrecoveredConnectionException` instead of reporting ordinary
-  contention. Custom connections do not inherit these native-release guarantees.
-- Whoever creates a connection disposes it; prefer `await using`. Applet and raw-session device extensions own
-  their hidden connections. Built-in SmartCard finalization requests shutdown, but is not deterministic disposal.
-  Native work has no guaranteed completion time, so disposal can wait indefinitely.
+  contention. For a custom connection, follow its provider's native-release contract.
+- Dispose the connection you created with `await using`. For applet and raw-session device extensions,
+  dispose the session to release its hidden connection. Plan for disposal to remain pending if native work stalls.
 - Await the whole public workflow before starting another or disposing the session. Guards refuse overlapping
-  logical exchanges and drain an admitted exchange, not later exchanges, parsing, or callbacks. Cancellation
-  does not interrupt constituent I/O after admission; FIDO and OTP have the protocol handling above.
+  logical exchanges and drain the admitted exchange only. Allow its I/O to finish after cancellation;
+  FIDO and OTP also have the protocol handling above.
 - Built-in SmartCard cancellation before dispatch prevents the native call. Once dispatched, it keeps the task
   pending and input borrowed until the native call returns. Async disposal drains accepted work and transaction
   end, then disconnects and releases the context without blocking the caller; synchronous disposal waits.
 
 ## Security notes
 
-- `KeyReference` compares by KID and KVN and encodes them into a new two-byte buffer. `default(KeyReference)`
-  encodes `00 00`; the named factory reference `KeyReference.Default` is `01 FF`.
-- Dispose SCP parameters and their contained owners; clear source buffers separately. SCP03 clears derived
-  session keys on failure after derivation and before state handoff, which does not clear supplied static keys.
+- Use `KeyReference.Default` to select the factory reference (`01 FF`); `default(KeyReference)` encodes `00 00`.
+- Dispose SCP parameters and their contained owners, and clear the source buffers separately, including
+  after a failed setup.
 - Keep keys and credentials out of diagnostics. Ordinary APDU trace templates record headers and lengths;
-  SELECT records caller-supplied identifier bytes, and exception text has its own provenance. Review providers
+  SELECT records caller-supplied identifier bytes. Review exception text, providers,
   and destinations before enabling diagnostics; see [logging](../../docs/LOGGING.md).
 - `ApduCommand` borrows your data. Keep it unchanged until the original exchange task is terminal, then clear
-  sensitive input. Canceling an outer `WaitAsync` does not end the borrow. Dispose outside callbacks after the
+  sensitive input. After canceling an outer `WaitAsync`, still await the original exchange. Dispose outside callbacks after the
   whole workflow finishes: disposing from a callback the operation awaits can deadlock its drain.
 
 ## Example

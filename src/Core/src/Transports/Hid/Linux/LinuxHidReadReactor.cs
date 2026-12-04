@@ -28,20 +28,20 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
     private const short TerminalFlags = NativeMethods.POLLERR | NativeMethods.POLLHUP | NativeMethods.POLLNVAL;
     private const int BatchSize = 32;
     private static readonly Lazy<LinuxHidReadReactor> SharedInstance = new(() => new());
-    [ThreadStatic] private static bool _onReactorThread;
+    [ThreadStatic] private static bool _isOnReactorThread;
     private readonly Lock _gate = new();
     private readonly ILinuxHidReadinessNative _native;
     // Quiescent tokens stay rooted here until the owner's worker releases their references.
     private readonly List<Registration> _registrations = [];
     private Run? _run;
-    private bool _shutdown;
+    private bool _isShutdown;
     private Exception? _failure;
     private Task? _shutdownTask;
 
     /// <summary>Gets the process-shared lazy reactor; its poller exists only while a run needs service.</summary>
     internal static LinuxHidReadReactor Shared => SharedInstance.Value;
     /// <summary>Gets whether this thread is executing any reactor instance, for owner self-drain guards.</summary>
-    internal static bool IsReactorThread => _onReactorThread;
+    internal static bool IsReactorThread => _isOnReactorThread;
 
     /// <summary>Creates an idle reactor using the borrowed injected syscall seam or the production libc implementation.</summary>
     internal LinuxHidReadReactor(ILinuxHidReadinessNative? native = null) =>
@@ -53,18 +53,18 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
     {
         ArgumentNullException.ThrowIfNull(onReady);
         ArgumentNullException.ThrowIfNull(onTerminal);
-        if (_onReactorThread)
+        if (_isOnReactorThread)
             throw new InvalidOperationException("Register on the native owner worker, not a reactor thread.");
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_shutdown, this);
+            ObjectDisposedException.ThrowIf(_isShutdown, this);
             if (_failure is not null)
                 throw new IOException("The read reactor has failed.", _failure);
             using var lease = new LinuxDescriptorLease(handle);
             int descriptor = lease.Descriptor;
             if (_registrations.Any(item => item.Descriptor == descriptor))
                 throw new InvalidOperationException("The descriptor is already registered (or its reference is still retained).");
-            bool start = _run is null;
+            bool shouldStart = _run is null;
             var run = _run ?? new Run(_native.CreateWake());
             Registration registration;
             try
@@ -73,7 +73,7 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
             }
             catch
             {
-                if (start)
+                if (shouldStart)
                     _ = RetireWake(run); // unpublished, local eventfd; no device/reference release
                 throw;
             }
@@ -81,9 +81,9 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
             _run = run;
             // From publication onward the caller always receives this token. In particular,
             // failed wake outcome and eventual native quiescence must remain independently observable.
-            if (start)
+            if (shouldStart)
                 StartRun(run);
-            else if (!run.Retiring)
+            else if (!run.IsRetiring)
             {
                 var error = TrySignal(run);
                 if (error is not null)
@@ -121,10 +121,10 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
         {
             if (_shutdownTask is not null)
                 return new ValueTask(_shutdownTask);
-            _shutdown = true;
+            _isShutdown = true;
             foreach (var registration in _registrations)
-                registration.Removing = true;
-            if (_run is { Retiring: false } run)
+                registration.IsRemoving = true;
+            if (_run is { IsRetiring: false } run)
                 _ = TrySignal(run);
             _shutdownTask = _failure is not null ? Task.FromException(_failure)
                 : Task.WhenAll(_registrations.Select(item => item.Quiescence)
@@ -137,8 +137,8 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
     {
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(registration.Removing, registration);
-            Exception? error = _run is { Retiring: false } run ? TrySignal(run) : _failure;
+            ObjectDisposedException.ThrowIf(registration.IsRemoving, registration);
+            Exception? error = _run is { IsRetiring: false } run ? TrySignal(run) : _failure;
             if (error is not null)
                 throw new IOException("Read reactor wake failed; quiescence is not acknowledged.", error);
         }
@@ -148,11 +148,11 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
     {
         lock (_gate)
         {
-            if (!registration.RemovalRequested)
+            if (!registration.IsRemovalRequested)
             {
-                registration.RemovalRequested = true;
-                registration.Removing = true;
-                registration.RemovalError = _run is { Retiring: false } run ? TrySignal(run) : _failure;
+                registration.IsRemovalRequested = true;
+                registration.IsRemoving = true;
+                registration.RemovalError = _run is { IsRetiring: false } run ? TrySignal(run) : _failure;
             }
             return registration.RemovalError; // stable outcome, separate from late actual quiescence
         }
@@ -160,7 +160,7 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
 
     private void Release(Registration registration)
     {
-        if (_onReactorThread || !registration.Quiescence.IsCompletedSuccessfully)
+        if (_isOnReactorThread || !registration.Quiescence.IsCompletedSuccessfully)
             throw new InvalidOperationException("Release the registration reference on its owner worker after quiescence, never on a reactor.");
         int previous = Interlocked.CompareExchange(ref registration.ReleaseState, 1, 0);
         if (previous == 2)
@@ -211,21 +211,21 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
 
     private void Loop(Run run)
     {
-        _onReactorThread = true;
+        _isOnReactorThread = true;
         try
         {
-            bool restart;
+            bool shouldRestart;
             do
             {
                 Exception? failure = null;
                 try { PollLoop(run); }
                 catch (Exception error) { failure = error; }
-                restart = FinishTurn(run, failure);
-            } while (restart);
+                shouldRestart = FinishTurn(run, failure);
+            } while (shouldRestart);
         }
         finally
         {
-            _onReactorThread = false;
+            _isOnReactorThread = false;
         }
     }
 
@@ -241,10 +241,10 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
                 QuiesceRemoved();
                 if (_failure is not null)
                     throw new IOException("Read reactor failed.", _failure);
-                snapshot = [.. _registrations.Where(item => !item.Removing)];
-                if (_shutdown || snapshot.Length == 0)
+                snapshot = [.. _registrations.Where(item => !item.IsRemoving)];
+                if (_isShutdown || snapshot.Length == 0)
                 {
-                    run.Retiring = true;
+                    run.IsRetiring = true;
                     return;
                 }
                 foreach (var registration in snapshot)
@@ -299,9 +299,9 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
             short flags = descriptors[index + 1].revents;
             lock (_gate)
             {
-                if (_shutdown || _failure is not null)
+                if (_isShutdown || _failure is not null)
                     return;
-                if (registration.Removing || flags == 0)
+                if (registration.IsRemoving || flags == 0)
                     continue;
             }
             dispatched++;
@@ -322,7 +322,7 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
         catch (Exception error)
         {
             lock (_gate)
-                registration.Removing = true;
+                registration.IsRemoving = true;
             NotifyTerminal(registration, error);
         }
     }
@@ -335,7 +335,7 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
 
     private void QuiesceRemoved()
     {
-        foreach (var registration in _registrations.Where(item => item.Removing && !item.Quiescence.IsCompleted))
+        foreach (var registration in _registrations.Where(item => item.IsRemoving && !item.Quiescence.IsCompleted))
         {
             _ = registration.Activated.TrySetResult(_failure ?? new ObjectDisposedException("Read registration removed before activation."));
             _ = registration.Quiesced.TrySetResult();
@@ -347,17 +347,17 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
         lock (_gate)
         {
             _failure ??= failure;
-            run.Retiring = true;
+            run.IsRetiring = true;
         }
         // A private eventfd is a local notification object, not a hidraw/device-driver
         // close. Retire on this one poller after poll exits (see source evidence in L2 doc).
-        bool released = RetireWake(run);
+        bool wasReleased = RetireWake(run);
         lock (_gate)
         {
             QuiesceRemoved();
-            if (_failure is null && !_shutdown && RestartWakeIfNeeded(run))
+            if (_failure is null && !_isShutdown && RestartWakeIfNeeded(run))
                 return true;
-            if (_failure is null && !_shutdown)
+            if (_failure is null && !_isShutdown)
             {
                 _run = null;
                 _ = run.Completion.TrySetResult();
@@ -367,7 +367,7 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
         StopRegistrations();
         lock (_gate)
         {
-            if (released)
+            if (wasReleased)
                 _run = null;
             if (_failure is null)
                 _ = run.Completion.TrySetResult();
@@ -379,12 +379,12 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
 
     private bool RestartWakeIfNeeded(Run run)
     {
-        if (!_registrations.Any(item => !item.Removing))
+        if (!_registrations.Any(item => !item.IsRemoving))
             return false;
         try
         {
             run.SetWake(_native.CreateWake());
-            run.Retiring = false;
+            run.IsRetiring = false;
             return true; // reuse this thread; never overlap old/new eventfd retirement
         }
         catch (Exception error)
@@ -412,9 +412,9 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
         Registration[] terminal;
         lock (_gate)
         {
-            terminal = _failure is null ? [] : [.. _registrations.Where(item => !item.Removing)];
+            terminal = _failure is null ? [] : [.. _registrations.Where(item => !item.IsRemoving)];
             foreach (var registration in terminal)
-                registration.Removing = true;
+                registration.IsRemoving = true;
         }
         foreach (var registration in terminal)
             NotifyTerminal(registration, _failure ?? new IOException("Read reactor stopped."));
@@ -436,7 +436,7 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
         /// <summary>Gets the eventfd number used in this run's poll snapshots.</summary>
         internal int Descriptor { get; private set; }
         /// <summary>Gets or sets whether poll has exited and admissions must await eventfd retirement.</summary>
-        internal bool Retiring { get; set; }
+        internal bool IsRetiring { get; set; }
         /// <summary>Gets the asynchronously continued outcome of run retirement, independent of owner device release.</summary>
         internal TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         /// <summary>Installs the initial wake or a replacement only after prior notification-resource retirement.</summary>
@@ -456,8 +456,8 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
         internal Registration(LinuxHidReadReactor owner, LinuxFileSafeHandle handle, int descriptor,
             long generation, Action<long, short> onReady, Action<Exception> onTerminal)
         {
-            bool retained = false;
-            handle.DangerousAddRef(ref retained);
+            bool wasRetained = false;
+            handle.DangerousAddRef(ref wasRetained);
             Handle = handle;
             Descriptor = descriptor;
             Generation = generation;
@@ -481,9 +481,9 @@ internal sealed class LinuxHidReadReactor : ILinuxHidReadReactor
         /// <summary>Gets the contained terminal notification whose return is part of quiescence.</summary>
         internal Action<Exception> OnTerminal { get; }
         /// <summary>Gets or sets removal eligibility under the reactor lock; this flag alone is not drain acknowledgement.</summary>
-        internal bool Removing { get; set; }
+        internal bool IsRemoving { get; set; }
         /// <summary>Gets or sets whether an explicit removal request has captured its stable wake outcome.</summary>
-        internal bool RemovalRequested { get; set; }
+        internal bool IsRemovalRequested { get; set; }
         /// <summary>Gets or sets the first explicit removal wake error, independently of late quiescence.</summary>
         internal Exception? RemovalError { get; set; }
         /// <summary>Exactly-once reference-release state: 0 not started, 1 in progress, 2 completed, 3 failed without retry.</summary>

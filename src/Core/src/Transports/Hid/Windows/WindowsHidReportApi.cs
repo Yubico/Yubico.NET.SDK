@@ -41,10 +41,10 @@ internal sealed class WindowsHidReportApi : IWindowsHidReportApi
     private ThreadPoolBoundHandle? _binding;
     private WindowsHidOverlappedOperation? _activeOperation;
     private nint _preparsedData;
-    private bool _opened;
-    private bool _handleAcquired;
-    private bool _handleReference;
-    private bool _closeStarted;
+    private bool _isOpen;
+    private bool _wasHandleAcquired;
+    private bool _hasHandleReference;
+    private bool _wasCloseStarted;
     private WindowsHidRelease _release;
 
     // Runtime verification may supply descriptor metadata for an owned byte-mode pipe. This
@@ -58,25 +58,25 @@ internal sealed class WindowsHidReportApi : IWindowsHidReportApi
             throw new PlatformNotSupportedException();
         }
 
-        if (_opened || _closeStarted)
+        if (_isOpen || _wasCloseStarted)
         {
             throw new InvalidOperationException("The HID native resources cannot be reopened.");
         }
 
-        _opened = true;
+        _isOpen = true;
         nint value = Kernel.CreateHidFile(devicePath,
             Kernel.DESIRED_ACCESS.GENERIC_READ | Kernel.DESIRED_ACCESS.GENERIC_WRITE,
             Kernel.FILE_SHARE.ALL, 0, Kernel.CREATION_DISPOSITION.OPEN_EXISTING,
             Kernel.FILE_FLAG.NORMAL | Kernel.FILE_FLAG.OVERLAPPED, 0);
         int error = Marshal.GetLastPInvokeError();
         _handle.Initialize(value);
-        _handleAcquired = !_handle.IsInvalid;
-        if (!_handleAcquired)
+        _wasHandleAcquired = !_handle.IsInvalid;
+        if (!_wasHandleAcquired)
         {
             ThrowWin32Failure("CreateFile", error, $"Failed to open HID device '{devicePath}'.");
         }
 
-        _handle.DangerousAddRef(ref _handleReference);
+        _handle.DangerousAddRef(ref _hasHandleReference);
         WindowsHidReportMetadata metadata = _knownMetadata ?? ReadMetadata(value);
         _binding = ThreadPoolBoundHandle.BindHandle(_handle);
         return metadata;
@@ -112,7 +112,7 @@ internal sealed class WindowsHidReportApi : IWindowsHidReportApi
         }
 
         ThreadPoolBoundHandle binding = _binding ?? throw new InvalidOperationException("HID handle is not bound.");
-        if (_closeStarted || _activeOperation is not null || operation.RetirementStarted)
+        if (_wasCloseStarted || _activeOperation is not null || operation.WasRetirementStarted)
         {
             throw new InvalidOperationException("HID submission does not own an available native slot.");
         }
@@ -151,7 +151,7 @@ internal sealed class WindowsHidReportApi : IWindowsHidReportApi
 
     public unsafe uint Cancel(WindowsHidOverlappedOperation operation)
     {
-        if (!ReferenceEquals(_activeOperation, operation) || operation.NativeOverlapped is null || operation.RetirementStarted)
+        if (!ReferenceEquals(_activeOperation, operation) || operation.NativeOverlapped is null || operation.WasRetirementStarted)
         {
             throw new InvalidOperationException("Cancellation requires the exact live HID request.");
         }
@@ -168,7 +168,7 @@ internal sealed class WindowsHidReportApi : IWindowsHidReportApi
             throw new PlatformNotSupportedException();
         }
 
-        if (operation.RetirementStarted)
+        if (operation.WasRetirementStarted)
         {
             return;
         }
@@ -178,7 +178,7 @@ internal sealed class WindowsHidReportApi : IWindowsHidReportApi
             throw new InvalidOperationException("Retirement requires this API's native request.");
         }
 
-        operation.RetirementStarted = true;
+        operation.WasRetirementStarted = true;
         if (operation.NativeOverlapped is not null)
         {
             ThreadPoolBoundHandle binding = _binding ?? throw new InvalidOperationException("HID binding was lost.");
@@ -201,12 +201,12 @@ internal sealed class WindowsHidReportApi : IWindowsHidReportApi
             throw new PlatformNotSupportedException();
         }
 
-        if (_closeStarted)
+        if (_wasCloseStarted)
         {
             return _release;
         }
 
-        _closeStarted = true;
+        _wasCloseStarted = true;
         if (_activeOperation is not null)
         {
             return _release; // No native release attempt while request storage is live.
@@ -215,14 +215,14 @@ internal sealed class WindowsHidReportApi : IWindowsHidReportApi
         WindowsHidRelease metadataRelease = ReleasePreparsedData();
         _binding?.Dispose();
         _binding = null;
-        if (_handleReference)
+        if (_hasHandleReference)
         {
-            _handleReference = false;
+            _hasHandleReference = false;
             _handle.DangerousRelease();
         }
 
         WindowsHidRelease handleRelease = _handle.CloseOnce();
-        _release = new WindowsHidRelease(metadataRelease.NativeReleaseProven && (!_handleAcquired || handleRelease.NativeReleaseProven),
+        _release = new WindowsHidRelease(metadataRelease.NativeReleaseProven && (!_wasHandleAcquired || handleRelease.NativeReleaseProven),
             metadataRelease.ErrorCode != 0 ? metadataRelease.ErrorCode : handleRelease.ErrorCode);
         return _release;
     }

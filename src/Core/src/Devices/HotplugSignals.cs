@@ -30,7 +30,7 @@ internal sealed class HotplugSignals : IDisposable
             AllowSynchronousContinuations = false,
             FullMode = BoundedChannelFullMode.DropWrite
         });
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>Attempts to create and start transport listeners in order.</summary>
     /// <remarks>
@@ -96,9 +96,9 @@ internal sealed class HotplugSignals : IDisposable
     /// </remarks>
     public void Dispose()
     {
-        if (_disposed)
+        if (_isDisposed)
             return;
-        _disposed = true;
+        _isDisposed = true;
 
         foreach (var (transport, listener) in _listeners)
             BestEffort(() => listener.Changed = null, $"clear {transport} listener callback");

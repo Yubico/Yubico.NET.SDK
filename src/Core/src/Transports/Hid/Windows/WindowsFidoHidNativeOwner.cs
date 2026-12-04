@@ -24,8 +24,8 @@ internal sealed class WindowsFidoHidNativeOwner
     private GCHandle _root;
     private Request? _request;
     private Exception? _failure;
-    private bool _stopping;
-    private bool _signalRetired;
+    private bool _isStopping;
+    private bool _isSignalRetired;
     private int _workerId;
 
     private WindowsFidoHidNativeOwner(IWindowsHidReportApi reportApi, IDisposable? physicalClaim)
@@ -75,8 +75,8 @@ internal sealed class WindowsFidoHidNativeOwner
         {
             // Success publication ends opening-token ownership, even before the factory resumes.
             if (_opened.Task.IsCompleted) return;
-            _stopping = true;
-            if (!_signalRetired) _signal.Set();
+            _isStopping = true;
+            if (!_isSignalRetired) _signal.Set();
         }
     }
 
@@ -92,7 +92,7 @@ internal sealed class WindowsFidoHidNativeOwner
         catch (Exception error)
         {
             // Thread.Start failed, so no native acquisition occurred and no API call is needed.
-            lock (_sync) _stopping = true;
+            lock (_sync) _isStopping = true;
             FinishRelease(error);
             RetireSignal();
             _opened.TrySetException(error);
@@ -110,7 +110,7 @@ internal sealed class WindowsFidoHidNativeOwner
             lock (_sync)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ObjectDisposedException.ThrowIf(_stopping, this);
+                ObjectDisposedException.ThrowIf(_isStopping, this);
                 _opened.TrySetResult();
             }
         }
@@ -136,26 +136,26 @@ internal sealed class WindowsFidoHidNativeOwner
     }
 
     /// <summary>Returns the actual operation TCS task; successful payload storage escapes independently.</summary>
-    internal Task<ReadOnlyMemory<byte>> ReceiveAsync(bool typed, CancellationToken cancellationToken)
+    internal Task<ReadOnlyMemory<byte>> ReceiveAsync(bool isTyped, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (typed && Metadata.InputReportByteLength != 65)
+        if (isTyped && Metadata.InputReportByteLength != 65)
             throw new IOException("FIDO input reports must contain exactly 64 payload bytes.");
-        return Admit(WindowsHidReportDirection.Input, default, typed, cancellationToken);
+        return Admit(WindowsHidReportDirection.Input, default, isTyped, cancellationToken);
     }
 
     private Task<ReadOnlyMemory<byte>> Admit(WindowsHidReportDirection direction, ReadOnlyMemory<byte> payload,
-        bool typed, CancellationToken cancellationToken)
+        bool isTyped, CancellationToken cancellationToken)
     {
         lock (_sync)
         {
-            ObjectDisposedException.ThrowIf(_stopping, this);
+            ObjectDisposedException.ThrowIf(_isStopping, this);
             if (_request is not null) throw new InvalidOperationException("Another raw Windows FIDO operation is active.");
             int length = direction == WindowsHidReportDirection.Input
                 ? Metadata.InputReportByteLength : Metadata.OutputReportByteLength;
             var report = new byte[length];
             payload.Span.CopyTo(report.AsSpan(1));
-            var request = new Request(this, new WindowsHidOverlappedOperation(direction, report, RecordCompletion), cancellationToken, typed);
+            var request = new Request(this, new WindowsHidOverlappedOperation(direction, report, RecordCompletion), cancellationToken, isTyped);
             try
             {
                 request.Registration = cancellationToken.UnsafeRegister(static state =>
@@ -174,8 +174,8 @@ internal sealed class WindowsFidoHidNativeOwner
     {
         lock (_sync)
         {
-            request.CancellationRequested = true;
-            if (!_signalRetired) _signal.Set();
+            request.IsCancellationRequested = true;
+            if (!_isSignalRetired) _signal.Set();
         }
     }
 
@@ -187,7 +187,7 @@ internal sealed class WindowsFidoHidNativeOwner
             request.NativeCompletion = completion;
             // Resource-last-use publication: after signaling, neither this recorder nor its native
             // caller may touch request storage, pointer or handle. Runtime epilogue is BCL-owned.
-            if (!_signalRetired) _signal.Set();
+            if (!_isSignalRetired) _signal.Set();
         }
     }
 
@@ -201,7 +201,7 @@ internal sealed class WindowsFidoHidNativeOwner
         }
         catch (Exception error)
         {
-            lock (_sync) { _stopping = true; _failure ??= error; }
+            lock (_sync) { _isStopping = true; _failure ??= error; }
             if (_request is { Operation.PreparationFailedBeforeNativeDispatch: true } preparation)
             {
                 FailPreparation(preparation, error);
@@ -227,7 +227,7 @@ internal sealed class WindowsFidoHidNativeOwner
             lock (_sync)
             {
                 request = _request;
-                if (request is null && _stopping) break;
+                if (request is null && _isStopping) break;
             }
             if (request is not null && Advance(request)) continue;
             _signal.WaitOne();
@@ -248,41 +248,41 @@ internal sealed class WindowsFidoHidNativeOwner
 
     private bool Advance(Request request)
     {
-        if (!request.DispatchStarted)
+        if (!request.WasDispatchStarted)
         {
             lock (_sync)
             {
-                if (request.CancellationRequested || _stopping)
+                if (request.IsCancellationRequested || _isStopping)
                 {
-                    request.PreDispatch = true;
+                    request.IsPreDispatch = true;
                 }
-                else request.DispatchStarted = true;
+                else request.WasDispatchStarted = true;
             }
-            if (request.PreDispatch) { CompleteRequest(request, null); return true; }
+            if (request.IsPreDispatch) { CompleteRequest(request, null); return true; }
             var submission = _reportApi.Submit(request.Operation);
             request.SubmissionError = submission.ErrorCode;
-            request.SubmitReturned = true;
+            request.WasSubmitReturned = true;
         }
 
         WindowsHidCompletion? completion;
-        bool cancel;
+        bool shouldCancel;
         lock (_sync)
         {
             completion = request.NativeCompletion;
-            cancel = !completion.HasValue && !request.CancelIssued && (request.CancellationRequested || _stopping);
+            shouldCancel = !completion.HasValue && !request.WasCancelIssued && (request.IsCancellationRequested || _isStopping);
         }
         if (request.SubmissionError != 0 || completion.HasValue)
         {
             CompleteRequest(request, completion);
             return true;
         }
-        if (cancel)
+        if (shouldCancel)
         {
-            request.CancelIssued = true;
+            request.WasCancelIssued = true;
             uint error = _reportApi.Cancel(request.Operation);
             if (error is not (0 or 1168))
             {
-                lock (_sync) { _stopping = true; _failure ??= NativeError("CancelIoEx", error); }
+                lock (_sync) { _isStopping = true; _failure ??= NativeError("CancelIoEx", error); }
             }
         }
         return false;
@@ -293,26 +293,26 @@ internal sealed class WindowsFidoHidNativeOwner
         // No lock is held while unregistering: a running recorder may need _sync to finish.
         request.Registration.Dispose();
         Exception? error = null;
-        bool canceled = request.PreDispatch && request.CancellationToken.IsCancellationRequested;
+        bool wasCancelled = request.IsPreDispatch && request.CancellationToken.IsCancellationRequested;
         ReadOnlyMemory<byte> payload = default;
-        if (!request.PreDispatch)
+        if (!request.IsPreDispatch)
         {
             uint nativeError = request.SubmissionError != 0 ? request.SubmissionError : completion.GetValueOrDefault().ErrorCode;
-            canceled = nativeError == 995 && request.CancellationToken.IsCancellationRequested;
-            if (nativeError != 0 && !canceled) error = NativeError("HID report", nativeError);
+            wasCancelled = nativeError == 995 && request.CancellationToken.IsCancellationRequested;
+            if (nativeError != 0 && !wasCancelled) error = NativeError("HID report", nativeError);
             if (nativeError == 0) error = ValidateCompletion(request, completion.GetValueOrDefault());
             // Mark first, so an unexpected Retire exception never triggers a second retirement.
-            request.RetirementStarted = true;
+            request.WasRetirementStarted = true;
             _reportApi.Retire(request.Operation);
-            if (error is null && !canceled && request.Operation.Direction == WindowsHidReportDirection.Input)
+            if (error is null && !wasCancelled && request.Operation.Direction == WindowsHidReportDirection.Input)
                 payload = request.Operation.NativeReport.AsSpan(1).ToArray();
         }
-        else if (!canceled) error = new ObjectDisposedException(nameof(WindowsFidoHidNativeOwner));
+        else if (!wasCancelled) error = new ObjectDisposedException(nameof(WindowsFidoHidNativeOwner));
         CryptographicOperations.ZeroMemory(request.Operation.NativeReport);
         lock (_sync)
         {
-            if (error is not null) _stopping = true;
-            if (canceled) request.Completion.TrySetCanceled(request.CancellationToken);
+            if (error is not null) _isStopping = true;
+            if (wasCancelled) request.Completion.TrySetCanceled(request.CancellationToken);
             else if (error is not null) request.Completion.TrySetException(error);
             else request.Completion.TrySetResult(payload);
             _request = null; // Actual public completion and slot release share admission lock.
@@ -322,7 +322,7 @@ internal sealed class WindowsFidoHidNativeOwner
     private static Exception? ValidateCompletion(Request request, WindowsHidCompletion completion)
     {
         byte[] report = request.Operation.NativeReport;
-        return completion.BytesTransferred != report.Length || report[0] != 0 || (request.Typed && report.Length != 65)
+        return completion.BytesTransferred != report.Length || report[0] != 0 || (request.IsTyped && report.Length != 65)
             ? new IOException("Windows HID report has an invalid byte count or report ID.") : null;
     }
 
@@ -348,8 +348,8 @@ internal sealed class WindowsFidoHidNativeOwner
     {
         lock (_sync)
         {
-            _stopping = true;
-            if (!_signalRetired) _signal.Set();
+            _isStopping = true;
+            if (!_isSignalRetired) _signal.Set();
             return _closed.Task;
         }
     }
@@ -392,21 +392,21 @@ internal sealed class WindowsFidoHidNativeOwner
 
     private void RetireSignal()
     {
-        lock (_sync) { _signalRetired = true; _signal.Dispose(); }
+        lock (_sync) { _isSignalRetired = true; _signal.Dispose(); }
     }
 
     private sealed class Request(WindowsFidoHidNativeOwner owner, WindowsHidOverlappedOperation operation,
-        CancellationToken cancellationToken, bool typed)
+        CancellationToken cancellationToken, bool isTyped)
     {
         internal WindowsFidoHidNativeOwner Owner { get; } = owner;
         internal WindowsHidOverlappedOperation Operation { get; } = operation;
         internal CancellationToken CancellationToken { get; } = cancellationToken;
-        internal bool Typed { get; } = typed;
+        internal bool IsTyped { get; } = isTyped;
         internal TaskCompletionSource<ReadOnlyMemory<byte>> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal CancellationTokenRegistration Registration;
         internal WindowsHidCompletion? NativeCompletion;
-        internal bool CancellationRequested, DispatchStarted, SubmitReturned, CancelIssued, PreDispatch, RetirementStarted;
+        internal bool IsCancellationRequested, WasDispatchStarted, WasSubmitReturned, WasCancelIssued, IsPreDispatch, WasRetirementStarted;
         internal uint SubmissionError;
-        internal bool CanDrainAfterFailure => !RetirementStarted && (!DispatchStarted || SubmitReturned);
+        internal bool CanDrainAfterFailure => !WasRetirementStarted && (!WasDispatchStarted || WasSubmitReturned);
     }
 }

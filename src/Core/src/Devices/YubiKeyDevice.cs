@@ -39,7 +39,7 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
         IYubiKeyConnectionSlot? hidFido,
         IYubiKeyConnectionSlot? hidOtp,
         DeviceInfo? deviceInfo,
-        bool identityReadBudgetConsumedThisScan = false)
+        bool wasIdentityReadBudgetConsumedThisScan = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(deviceId);
         if (smartCard is null && hidFido is null && hidOtp is null)
@@ -54,7 +54,7 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
         _hidFido = hidFido;
         _hidOtp = hidOtp;
         DeviceInfo = deviceInfo;
-        IdentityReadBudgetConsumedThisScan = identityReadBudgetConsumedThisScan;
+        WasIdentityReadBudgetConsumedThisScan = wasIdentityReadBudgetConsumedThisScan;
         InterfaceIds = [.. Slots()
             .Select(slot => slot.InterfaceId)
             .OrderBy(id => id, StringComparer.Ordinal)];
@@ -112,7 +112,7 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
     /// </summary>
     public int? SerialNumber => (int?)Volatile.Read(ref _serialNumber);
 
-    internal bool IdentityReadBudgetConsumedThisScan { get; }
+    internal bool WasIdentityReadBudgetConsumedThisScan { get; }
 
     /// <summary>
     ///     Returns the internal interface-set identity for production devices and a one-DeviceId encoding
@@ -148,14 +148,14 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
         var ownership = await DeviceConnectionRegistry
             .AcquireConnectionAsync(InterfaceIds, cancellationToken)
             .ConfigureAwait(false);
-        var ownershipTransferred = TransfersOwnership(requested, slot);
+        var wasOwnershipTransferred = TransfersOwnership(requested, slot);
         try
         {
-            var raw = await OpenSlotAsync(slot, requested, ownership, ownershipTransferred, cancellationToken)
+            var raw = await OpenSlotAsync(slot, requested, ownership, wasOwnershipTransferred, cancellationToken)
                 .ConfigureAwait(false);
             try
             {
-                var registered = RegisterRawConnection(raw, slot, requested, ownership, ownershipTransferred);
+                var registered = RegisterRawConnection(raw, slot, requested, ownership, wasOwnershipTransferred);
                 return (TConnection)(object)registered;
             }
             catch
@@ -166,7 +166,7 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
         }
         catch (Exception ex)
         {
-            if (!ownershipTransferred)
+            if (!wasOwnershipTransferred)
                 ReleaseFailedOwnership(ownership, ex);
             throw;
         }
@@ -184,13 +184,13 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
         IYubiKeyConnectionSlot slot,
         ConnectionType requested,
         IDisposable ownership,
-        bool ownershipTransferred,
+        bool wasOwnershipTransferred,
         CancellationToken cancellationToken) =>
         slot switch
         {
-            PcscConnectionSlot pcsc when ownershipTransferred =>
+            PcscConnectionSlot pcsc when wasOwnershipTransferred =>
                 await pcsc.OpenRegisteredConnectionAsync(ownership, cancellationToken).ConfigureAwait(false),
-            HidConnectionSlot hid when ownershipTransferred =>
+            HidConnectionSlot hid when wasOwnershipTransferred =>
                 await hid.OpenRegisteredConnectionAsync(ownership, cancellationToken).ConfigureAwait(false),
             _ => await slot.OpenRawConnectionAsync(requested, cancellationToken).ConfigureAwait(false)
         };
@@ -200,15 +200,15 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
         IYubiKeyConnectionSlot slot,
         ConnectionType requested,
         IDisposable ownership,
-        bool ownershipTransferred) =>
+        bool wasOwnershipTransferred) =>
         (requested, raw) switch
         {
             (ConnectionType.SmartCard, ISmartCardConnection smartCard) =>
-                ownershipTransferred ? smartCard : new RegisteredSmartCardConnection(smartCard, ownership),
+                wasOwnershipTransferred ? smartCard : new RegisteredSmartCardConnection(smartCard, ownership),
             (ConnectionType.HidFido, IFidoHidConnection fido) =>
-                ownershipTransferred ? fido : new RegisteredFidoHidConnection(fido, ownership),
+                wasOwnershipTransferred ? fido : new RegisteredFidoHidConnection(fido, ownership),
             (ConnectionType.HidOtp, IOtpHidConnection otp) =>
-                ownershipTransferred ? otp : new RegisteredOtpHidConnection(otp, ownership),
+                wasOwnershipTransferred ? otp : new RegisteredOtpHidConnection(otp, ownership),
             _ => throw new InvalidOperationException(
                 $"The {slot.GetType().Name} slot returned an unexpected connection for {requested}.")
         };

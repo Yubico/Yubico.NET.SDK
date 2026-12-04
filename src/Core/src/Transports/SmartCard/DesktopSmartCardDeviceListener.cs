@@ -45,7 +45,7 @@ public sealed class DesktopSmartCardDeviceListener : IDeviceChangeListener
     private Thread? _listenerThread;
     private HashSet<string>? _knownReaders;
     private volatile bool _shouldStop;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <inheritdoc />
     public Action? Changed { get; set; }
@@ -177,17 +177,17 @@ public sealed class DesktopSmartCardDeviceListener : IDeviceChangeListener
         }
 
         // Wait for the listener thread to exit
-        var listenerStopped = true;
+        var wasListenerStopped = true;
         if (listenerThread is not null && listenerThread.IsAlive)
         {
             if (!listenerThread.Join(MaxDisposalWaitTime))
             {
                 Logger.LogWarning("SmartCard listener thread did not exit within timeout");
-                listenerStopped = false;
+                wasListenerStopped = false;
             }
         }
 
-        if (!listenerStopped)
+        if (!wasListenerStopped)
         {
             // The listener may still be using the native context. Retain it rather than dispose an active
             // handle. This stop attempt has timed out; it proves neither thread exit nor safe restart.
@@ -452,12 +452,12 @@ public sealed class DesktopSmartCardDeviceListener : IDeviceChangeListener
     {
         GC.SuppressFinalize(this);
 
-        if (_disposed)
+        if (_isDisposed)
         {
             return;
         }
 
-        _disposed = true;
+        _isDisposed = true;
         StopListening();
 
         lock (_syncLock)

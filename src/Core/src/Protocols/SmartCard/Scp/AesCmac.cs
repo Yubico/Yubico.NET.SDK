@@ -15,7 +15,7 @@ internal sealed class AesCmac : IDisposable
     private readonly byte[] _subkey1 = GC.AllocateUninitializedArray<byte>(BlockSize, true);
     private readonly byte[] _subkey2 = GC.AllocateUninitializedArray<byte>(BlockSize, true);
     private int _bufferOffset;
-    private bool _disposed;
+    private bool _isDisposed;
 
     public AesCmac(ReadOnlySpan<byte> key)
     {
@@ -40,7 +40,7 @@ internal sealed class AesCmac : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_isDisposed) return;
 
         _aes.Dispose();
         CryptographicOperations.ZeroMemory(_keyBuffer);
@@ -48,13 +48,13 @@ internal sealed class AesCmac : IDisposable
         CryptographicOperations.ZeroMemory(_subkey2);
         CryptographicOperations.ZeroMemory(_buffer);
         CryptographicOperations.ZeroMemory(_cbcState);
-        _disposed = true;
+        _isDisposed = true;
     }
 
 
     public void AppendData(ReadOnlySpan<byte> data)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         var offset = 0;
 
@@ -90,7 +90,7 @@ internal sealed class AesCmac : IDisposable
 
     internal byte[] GetHashAndReset(Func<int, byte[]> resultBufferFactory)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         Span<byte> lastBlock = stackalloc byte[BlockSize];
         byte[]? result = null;

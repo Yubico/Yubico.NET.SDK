@@ -104,7 +104,7 @@ internal sealed class LinuxHidReportApi(ILinuxHidNativeApi native) : ILinuxHidRe
 
     /// <inheritdoc />
     public void Write(LinuxFileSafeHandle handle, ReadOnlySpan<byte> payload) =>
-        SendFramedReport(handle, payload, feature: false);
+        SendFramedReport(handle, payload, isFeatureReport: false);
 
     /// <inheritdoc />
     public void GetFeature(LinuxFileSafeHandle handle, Span<byte> payload)
@@ -129,14 +129,14 @@ internal sealed class LinuxHidReportApi(ILinuxHidNativeApi native) : ILinuxHidRe
 
     /// <inheritdoc />
     public void SetFeature(LinuxFileSafeHandle handle, ReadOnlySpan<byte> payload) =>
-        SendFramedReport(handle, payload, feature: true);
+        SendFramedReport(handle, payload, isFeatureReport: true);
 
-    private void SendFramedReport(LinuxFileSafeHandle handle, ReadOnlySpan<byte> payload, bool feature)
+    private void SendFramedReport(LinuxFileSafeHandle handle, ReadOnlySpan<byte> payload, bool isFeatureReport)
     {
         // Direct synchronous facades historically forward the caller's payload length.
         // Typed FIDO/OTP connections enforce 64/8 separately; this seam supplies only bounded
         // native framing. Feature length must also fit the ioctl's 14-bit size field.
-        int maxNativeSize = feature ? MaxNativeFeatureSize : MaxNativeReportSize;
+        int maxNativeSize = isFeatureReport ? MaxNativeFeatureSize : MaxNativeReportSize;
         ArgumentOutOfRangeException.ThrowIfGreaterThan(payload.Length, maxNativeSize - 1);
         int framedLength = payload.Length + 1;
         byte[]? rented = null;
@@ -147,7 +147,7 @@ internal sealed class LinuxHidReportApi(ILinuxHidNativeApi native) : ILinuxHidRe
         {
             framed[0] = 0;
             payload.CopyTo(framed[1..]);
-            if (feature)
+            if (isFeatureReport)
             {
                 nuint request = (nuint)NativeMethods.HIDIOCSFEATURE | ((nuint)framedLength << 16);
                 RequireComplete(native.Ioctl(handle, request, framed), framedLength, "ioctl(HIDIOCSFEATURE)");

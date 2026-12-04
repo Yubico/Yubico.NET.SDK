@@ -15,10 +15,10 @@ internal sealed class MacOSOtpHidConnection : IOtpHidConnection
     internal int OutputReportSize => _owner.OutputReportSize;
 
     internal static async Task<MacOSOtpHidConnection> OpenAsync(long entryId, IMacOSHidReportApi reportApi,
-        CancellationToken cancellationToken, IDisposable? physicalClaim = null, bool featureMetadata = false)
+        CancellationToken cancellationToken, IDisposable? physicalClaim = null, bool readFeatureMetadata = false)
     {
         MacOSOtpHidNativeOwner owner;
-        try { owner = new MacOSOtpHidNativeOwner(entryId, reportApi, physicalClaim, featureMetadata); }
+        try { owner = new MacOSOtpHidNativeOwner(entryId, reportApi, physicalClaim, readFeatureMetadata); }
         catch { physicalClaim?.Dispose(); throw; }
         try
         {
@@ -41,10 +41,10 @@ internal sealed class MacOSOtpHidConnection : IOtpHidConnection
 
     public Task SendAsync(ReadOnlyMemory<byte> report, CancellationToken cancellationToken = default) =>
         _owner.SendAsync(report, cancellationToken);
-    internal Task SendReportAsync(ReadOnlyMemory<byte> report) => _owner.SendAsync(report, CancellationToken.None, expert: true);
+    internal Task SendReportAsync(ReadOnlyMemory<byte> report) => _owner.SendAsync(report, CancellationToken.None, useExpertMode: true);
     public Task<ReadOnlyMemory<byte>> ReceiveAsync(CancellationToken cancellationToken = default) =>
         _owner.ReceiveAsync(cancellationToken);
-    internal Task<ReadOnlyMemory<byte>> GetReportAsync() => _owner.ReceiveAsync(CancellationToken.None, expert: true);
+    internal Task<ReadOnlyMemory<byte>> GetReportAsync() => _owner.ReceiveAsync(CancellationToken.None, useExpertMode: true);
     public void Dispose()
     {
         if (_owner.IsWorkerThread)

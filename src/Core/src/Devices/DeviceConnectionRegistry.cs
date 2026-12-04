@@ -163,7 +163,7 @@ internal static class DeviceConnectionRegistry
         private readonly Lock _sync = new();
         private int _connectionCount;
         private int _waitingConnections;
-        private bool _discoveryActive;
+        private bool _isDiscoveryActive;
         private TaskCompletionSource? _discoveryReleased;
         private Exception? _unrecoveredFailure;
         private TaskCompletionSource? _recoveryCompletion;
@@ -187,7 +187,7 @@ internal static class DeviceConnectionRegistry
                 lock (_sync)
                 {
                     ThrowIfUnrecovered();
-                    return !_discoveryActive && _connectionCount == 0 && _waitingConnections == 0;
+                    return !_isDiscoveryActive && _connectionCount == 0 && _waitingConnections == 0;
                 }
             }
         }
@@ -201,7 +201,7 @@ internal static class DeviceConnectionRegistry
             {
                 ThrowIfUnrecovered();
 
-                if (!_discoveryActive)
+                if (!_isDiscoveryActive)
                     return Claim(deviceId);
 
                 _waitingConnections++;
@@ -223,7 +223,7 @@ internal static class DeviceConnectionRegistry
             lock (_sync)
             {
                 _waitingConnections--;
-                if (_discoveryActive)
+                if (_isDiscoveryActive)
                     throw new InvalidOperationException("Discovery ownership was reacquired ahead of a waiting connection.");
 
                 ThrowIfUnrecovered();
@@ -262,7 +262,7 @@ internal static class DeviceConnectionRegistry
                 _unrecoveredFailure ??= failure;
                 _recoveryCompletion ??= new TaskCompletionSource(
                     TaskCreationOptions.RunContinuationsAsynchronously);
-                releaseSignal = _discoveryActive ? _discoveryReleased : null;
+                releaseSignal = _isDiscoveryActive ? _discoveryReleased : null;
                 if (releaseSignal is not null)
                     waitingFailure = CreateUnrecoveredFailure();
             }
@@ -285,10 +285,10 @@ internal static class DeviceConnectionRegistry
             lock (_sync)
             {
                 ThrowIfUnrecovered();
-                if (_discoveryActive || _connectionCount > 0 || _waitingConnections > 0)
+                if (_isDiscoveryActive || _connectionCount > 0 || _waitingConnections > 0)
                     return null;
 
-                _discoveryActive = true;
+                _isDiscoveryActive = true;
                 _discoveryReleased = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 return new Registration(this, LeaseKind.Discovery, nativeAdmission);
             }
@@ -325,10 +325,10 @@ internal static class DeviceConnectionRegistry
                     return;
                 }
 
-                if (!_discoveryActive)
+                if (!_isDiscoveryActive)
                     throw new InvalidOperationException("Discovery ownership was released without a matching acquisition.");
 
-                _discoveryActive = false;
+                _isDiscoveryActive = false;
                 _unrecoveredFailure = null;
                 recoverySignal = _recoveryCompletion;
                 _recoveryCompletion = null;

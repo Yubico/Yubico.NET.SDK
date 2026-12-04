@@ -67,16 +67,16 @@ internal sealed class WindowsDeviceTopologyResolver(IWindowsTopologyNativeOps na
 
         try
         {
-            var resolved = connection == ConnectionType.SmartCard
+            var wasResolved = connection == ConnectionType.SmartCard
                 ? TryResolveSmartCard(device.ReaderName, out var containerId)
                 : nativeOps.TryGetContainerIdByDevicePath(device.ReaderName, out containerId);
 
-            if (!resolved || containerId == Guid.Empty)
+            if (!wasResolved || containerId == Guid.Empty)
             {
                 Logger.LogDebug(
                     "Topology unknown for interface over {Connection} (resolved: {Resolved}); falling back to serial/PID evidence.",
                     connection,
-                    resolved);
+                    wasResolved);
                 return false;
             }
 

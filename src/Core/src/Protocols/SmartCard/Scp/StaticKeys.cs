@@ -42,7 +42,7 @@ public sealed class StaticKeys : IDisposable
         [0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F];
 
     private readonly byte[]? _dek;
-    private bool _disposed;
+    private bool _isDisposed;
 
     private readonly byte[]? _enc;
     private readonly byte[]? _mac;
@@ -87,13 +87,13 @@ public sealed class StaticKeys : IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_isDisposed) return;
 
         CryptographicOperations.ZeroMemory(_enc);
         CryptographicOperations.ZeroMemory(_mac);
         CryptographicOperations.ZeroMemory(_dek);
 
-        _disposed = true;
+        _isDisposed = true;
     }
 
 
@@ -126,7 +126,7 @@ public sealed class StaticKeys : IDisposable
     {
         try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
 
             if (context.Length != ContextLength)
                 throw new ArgumentException($"Context must be {ContextLength} bytes", nameof(context));

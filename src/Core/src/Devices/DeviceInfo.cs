@@ -45,6 +45,7 @@ public readonly record struct DeviceInfo
     private const int TAG_NFC_RESTRICTED = 0x17;
     private const int TAG_RESET_BLOCKED = 0x18;
     private const int TAG_VERSION_QUALIFIER = 0x19;
+    private const int TAG_NAME = 0x1B;
     private const int TAG_FPS_VERSION = 0x20;
     private const int TAG_STM_VERSION = 0x21;
 
@@ -81,6 +82,12 @@ public readonly record struct DeviceInfo
     public required bool HasPinComplexity { get; init; }
     /// <summary>The UTF-8 part number, or null when absent, empty, or invalid UTF-8.</summary>
     public required string? PartNumber { get; init; }
+    /// <summary>The product name the device reports, or null when it reports none.</summary>
+    /// <remarks>
+    ///     Not every key reports a name. To get a name to display for any key, use
+    ///     <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/>.
+    /// </remarks>
+    public string? Name { get; init; }
     /// <summary>Whether the NFC-restriction field equals 1; false when absent.</summary>
     public required bool IsNfcRestricted { get; init; }
     /// <summary>The CCID inactivity timeout in seconds, decoded from two big-endian bytes; zero when absent.</summary>
@@ -95,8 +102,12 @@ public readonly record struct DeviceInfo
     public required ReadOnlyMemory<byte> ChallengeResponseTimeout { get; init; }
     /// <summary>The reported device-wide configuration flags, or <see cref="DeviceFlags.None"/> when absent.</summary>
     public required DeviceFlags DeviceFlags { get; init; }
-    /// <summary>The effective firmware version used for compatibility checks.</summary>
-    /// <remarks>A non-final qualifier supplies this version; otherwise the supplied default or reported firmware is used.</remarks>
+    /// <summary>The firmware version the SDK uses to check which features the key supports.</summary>
+    /// <remarks>
+    ///     On keys whose release qualifier is not final, such as alpha and beta keys, this is the version from the
+    ///     qualifier, because their regular version field can hold a placeholder. On other keys it is the version the
+    ///     key reports, unless a version was passed to <see cref="CreateFromTlvs"/>, in which case that version is used.
+    /// </remarks>
     public required FirmwareVersion FirmwareVersion { get; init; }
     /// <summary>The decoded release qualifier, or a final qualifier with iteration zero for the effective default version.</summary>
     public required VersionQualifier VersionQualifier { get; init; }
@@ -104,6 +115,12 @@ public readonly record struct DeviceInfo
     public FirmwareVersion? FpsVersion { get; init; }
     /// <summary>The reported STM component version, or null when absent or 0.0.0.</summary>
     public FirmwareVersion? StmVersion { get; init; }
+
+    // Inputs that only naming uses. NamingBaseFirmwareVersion is the reported tag 0x05 version (the default
+    // version only when that tag is absent). A present NFC-supported tag counts as NFC support, even when zero.
+    internal FirmwareVersion? NamingBaseFirmwareVersion { get; init; }
+    internal bool HasNfcSupportedTag { get; init; }
+    internal bool HasNfcSupportedTransport => HasNfcSupportedTag || NfcSupported != DeviceCapabilities.None;
 
     /// <summary>The firmware's three-part version for a final release, otherwise the qualifier's formatted version.</summary>
     public string VersionName => VersionQualifier.Type == VersionQualifierType.Final
@@ -117,6 +134,8 @@ public readonly record struct DeviceInfo
     ///     to publish <see cref="DeviceUpdated"/> only when metadata actually changed.
     ///     Equality and hashing read the current timeout bytes; keep their backing storage unchanged while
     ///     comparing values or using a value as a hash-collection key.
+    ///     Values that compare equal give the same calculated product name in
+    ///     <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/>.
     /// </remarks>
     public bool Equals(DeviceInfo other) =>
         IsSky == other.IsSky &&
@@ -129,16 +148,19 @@ public readonly record struct DeviceInfo
         UsbSupported == other.UsbSupported &&
         NfcEnabled == other.NfcEnabled &&
         NfcSupported == other.NfcSupported &&
+        HasNfcSupportedTransport == other.HasNfcSupportedTransport &&
         ResetBlocked == other.ResetBlocked &&
         FipsCapabilities == other.FipsCapabilities &&
         FipsApproved == other.FipsApproved &&
         HasPinComplexity == other.HasPinComplexity &&
         PartNumber == other.PartNumber &&
+        string.Equals(Name, other.Name, StringComparison.Ordinal) &&
         IsNfcRestricted == other.IsNfcRestricted &&
         AutoEjectTimeout == other.AutoEjectTimeout &&
         ChallengeResponseTimeout.Span.SequenceEqual(other.ChallengeResponseTimeout.Span) &&
         DeviceFlags == other.DeviceFlags &&
         Equals(FirmwareVersion, other.FirmwareVersion) &&
+        Equals(NamingBaseFirmwareVersion ?? FirmwareVersion, other.NamingBaseFirmwareVersion ?? other.FirmwareVersion) &&
         Equals(VersionQualifier, other.VersionQualifier) &&
         Equals(FpsVersion, other.FpsVersion) &&
         Equals(StmVersion, other.StmVersion);
@@ -157,16 +179,19 @@ public readonly record struct DeviceInfo
         hash.Add(UsbSupported);
         hash.Add(NfcEnabled);
         hash.Add(NfcSupported);
+        hash.Add(HasNfcSupportedTransport);
         hash.Add(ResetBlocked);
         hash.Add(FipsCapabilities);
         hash.Add(FipsApproved);
         hash.Add(HasPinComplexity);
         hash.Add(PartNumber);
+        hash.Add(Name, StringComparer.Ordinal);
         hash.Add(IsNfcRestricted);
         hash.Add(AutoEjectTimeout);
         hash.AddBytes(ChallengeResponseTimeout.Span);
         hash.Add(DeviceFlags);
         hash.Add(FirmwareVersion);
+        hash.Add(NamingBaseFirmwareVersion ?? FirmwareVersion);
         hash.Add(VersionQualifier);
         hash.Add(FpsVersion);
         hash.Add(StmVersion);
@@ -178,8 +203,8 @@ public readonly record struct DeviceInfo
     ///     Absent optional fields use false, zero, null, or empty-memory defaults. A supplied firmware version takes precedence
     ///     over tag 0x05, but a present firmware field must still have a valid encoding.
     ///     A qualifier whose type differs from <see cref="VersionQualifierType.Final"/> supplies the effective
-    ///     firmware version, including an unnamed qualifier type. The returned timeout memory borrows its
-    ///     input TLV storage; keep that storage alive and unchanged while using the result.
+    ///     firmware version, including an unnamed qualifier type.
+    ///     The returned timeout memory borrows its input TLV storage; keep that storage alive and unchanged while using the result.
     /// </remarks>
     /// <param name="tlvs">Decoded device-information fields. Unknown tags are ignored; duplicate tags are rejected.</param>
     /// <param name="defaultVersion">Version used in preference to tag 0x05, or null to use that tag.</param>
@@ -212,7 +237,11 @@ public readonly record struct DeviceInfo
 
         string? partNumber = null;
         if (tlvDict.TryGetSpan(TAG_PART_NUMBER, out var partNumberBytes))
-            partNumber = GetPartNumber(partNumberBytes);
+            partNumber = GetUtf8String(partNumberBytes);
+
+        string? name = null;
+        if (tlvDict.TryGetSpan(TAG_NAME, out var nameBytes))
+            name = GetUtf8String(nameBytes);
 
         var autoEjectBytes = ReadFixedField(tlvDict, TAG_AUTO_EJECT_TIMEOUT, 2);
         var autoEjectTimeout = autoEjectBytes.IsEmpty ? (ushort)0 : BinaryPrimitives.ReadUInt16BigEndian(autoEjectBytes.Span);
@@ -223,6 +252,7 @@ public readonly record struct DeviceInfo
         var stmVersion = ReadComponentVersion(tlvDict, TAG_STM_VERSION);
 
         var reportedVersion = ReadFirmwareVersion(tlvDict, TAG_FIRMWARE_VERSION);
+        var namingBaseFirmwareVersion = reportedVersion ?? defaultVersion;
         defaultVersion ??= reportedVersion ?? throw new BadResponseException($"Missing device info tag 0x{TAG_FIRMWARE_VERSION:X2}.");
         var (firmwareVersion, versionQualifier) = DetermineFirmwareVersion(tlvDict, defaultVersion);
 
@@ -243,11 +273,14 @@ public readonly record struct DeviceInfo
             FipsApproved = fipsApprovedCapabilities,
             HasPinComplexity = hasPinComplexity,
             PartNumber = partNumber,
+            Name = name,
             IsNfcRestricted = isNfcRestricted,
             AutoEjectTimeout = autoEjectTimeout,
             ChallengeResponseTimeout = challengeResponseTimeout,
             DeviceFlags = deviceFlags,
             FirmwareVersion = firmwareVersion,
+            NamingBaseFirmwareVersion = namingBaseFirmwareVersion,
+            HasNfcSupportedTag = tlvDict.ContainsKey(TAG_NFC_SUPPORTED),
             VersionQualifier = versionQualifier,
             FpsVersion = fpsVersion,
             StmVersion = stmVersion
@@ -369,19 +402,19 @@ public readonly record struct DeviceInfo
         return iteration;
     }
 
-    private static string? GetPartNumber(ReadOnlySpan<byte> valueSpan)
+    private static string? GetUtf8String(ReadOnlySpan<byte> valueSpan)
     {
         if (valueSpan.Length == 0) return null;
         try
         {
             // .NET defaults to decode without error detection, this is to detect an error in the decoding when
-            // invalid bytes are found and allows us to return null, similar to the other Yubikey SDK's
+            // invalid bytes are found and allows us to return null, similar to the other YubiKey SDKs.
             var encoding = new UTF8Encoding(false, true);
             return encoding.GetString(valueSpan);
         }
         catch (DecoderFallbackException)
         {
-            // Handle similar to other SDK's by setting the unparseable part number to null
+            // Treat invalid optional text as absent, as the other SDKs do.
             return null;
         }
     }

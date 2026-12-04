@@ -660,6 +660,49 @@ and identity contract remain unchanged, even if a newer metadata snapshot omits 
 coverage is in `YubiKeyDeviceTests` (no connection on access, snapshot replacement, default implementations,
 serial independence) and `SnapshotDiffTests` (retention and replacement isolation).
 
+`IYubiKey.Name` is a default interface member that calls `DeviceNameFormatter.Format(CachedDeviceInfo)` on
+every read, and `YubiKeyDevice.Name` does the same from `DeviceInfo` (internal callers holding the concrete type
+cannot see the default member). There is no name cache or latch: the name follows the current snapshot and can
+change on `DeviceUpdated`. Getters perform no I/O. `DeviceInfo.Name` holds only the tag 0x1B text. There is no
+public calculated-name helper; keep the naming types internal. Discovery assigns metadata only from a Management
+read that returned every announced page.
+
+Naming lives in `Devices/Naming/` (namespace `Yubico.YubiKit.Core.Devices.Naming`). `DeviceNameFormatter` is
+only a dispatcher: it resolves the naming firmware version and one `switch` picks one era class. Each era class
+has no shared base or registry and never calls another era. Device facts that several eras read live in the
+internal `DeviceInfoNamingExtensions` extension block (`NamingUsbCapabilities`, `IsFidoOnlyOverUsb`, `IsBio`,
+`IsNano`, `IsSecurityKey(namingVersion)`); the naming words (series, family, connector, form, edition) stay in
+each era class.
+
+| Naming version | Class | Rules |
+| --- | --- | --- |
+| null | none | Returns null. |
+| 6.0 and later | `YubiKey6AndLaterNameFormatter` | Reported tag 0x1B text when nonempty, otherwise `"{YubiKey or Security Key} {major} (details)"` with connector, Nano, Bio, NFC and FIPS details and no edition names. |
+| 5.1 up to 6.0 | `YubiKey5NameFormatter` | YubiKey 5, Security Key and Bio catalog names, matching the Rust yubikit crate's `get_name`. |
+| below 5.1 | `LegacyNameFormatter` | Historical names (NEO, YubiKey 4, Edge, FIPS 4 Series, early Security Keys, `YubiKey 5` for 5.0.x). |
+
+Only firmware 6 and later reports a name, so only that era reads `DeviceInfo.Name`; firmware does not require
+the tag, which is why that era has a standard fallback. Rust and Android name such keys with YubiKey 5 rules.
+Naming version: the reported tag 0x05 version (the default version only when absent), replaced by the
+qualifier's version only for Alpha/Beta, because alpha and beta firmware can report a placeholder such as 0.0.1
+in tag 0x05; unknown qualifier types name as Final. Compare versions with property patterns, not the
+`FirmwareVersion` operators, which sort major-zero versions after every release. The 4.2.4 USB correction
+(`NamingUsbCapabilities`) keys on the reported version, before the qualifier, so it also applies when an alpha or
+beta qualifier gives a 5.x naming version; `IsFidoOnlyOverUsb` reads the corrected capabilities. Naming uses the
+low 16 USB capability bits, including unnamed bits, and the presence of the NFC-supported tag (present with zero
+counts). Corrections stay local to naming; never rewrite reported flags, masks or feature gates. Names for
+pre-5.0 firmware do not change the 5.0 firmware floor. Names describe the product, not its configuration (a
+YubiKey 5 NFC with NFC disabled is still "YubiKey 5 NFC"), and a calculated name is never empty. The reported
+text is returned unchanged; Core does not sanitize it, and the CLI example tools print it as is, escaping Spectre
+markup where they use markup.
+Equality and hashing include ordinal `Name`, `HasNfcSupportedTransport`, and
+`NamingBaseFirmwareVersion ?? FirmwareVersion`; with `VersionQualifier` and the other compared fields, equal
+values give equal names, so a change that affects only the name still emits `DeviceUpdated`.
+Tests: `Devices/Naming/*Tests` (one per class, including `DeviceInfoNamingExtensionsTests`; `DeviceNameFormatterTests` holds routing, qualifier and recorded
+payloads, including a YubiKey 6 beta), `DeviceInfoTests`, `YubiKeyDeviceTests`, `SnapshotDiffTests`, the PublicApi
+`DeviceInfoNamingContractTests`, and Management's
+`ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo` case.
+
 Snapshot replacement preserves previously returned scalar fields, but `ChallengeResponseTimeout` currently
 aliases an input TLV's memory. Read-only access is not independent ownership or post-clear stability.
 Successful serial-less metadata can remain cached; unchanged scans need not retry it. Identity-cache

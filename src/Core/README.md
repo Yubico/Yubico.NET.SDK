@@ -166,6 +166,18 @@ remain per attempt, and cancellation does not prove native work drained. See
 [independent scoped scans](../../docs/usage/device-discovery.md#independent-scoped-scans) for scope,
 metadata, identity, and lifetime bounds.
 
+### Display a product name
+
+```csharp
+// Assumes a discovered `device`.
+Console.WriteLine(device.Name ?? "YubiKey");
+```
+
+`Name` is the product name to show for a discovered device, such as "YubiKey 5C NFC". It is null until
+discovery has read the device information, so show a placeholder such as "YubiKey", and it can change when a
+monitor refreshes the metadata. Use the name only as a display label; use `SerialNumber` to identify a device.
+See [product names](../../docs/usage/device-discovery.md#product-names).
+
 ### Read last-known device metadata without I/O
 
 ```csharp

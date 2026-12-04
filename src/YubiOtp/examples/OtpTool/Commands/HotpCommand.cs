@@ -34,7 +34,7 @@ public static class HotpCommand
 
         byte[] hmacKey;
 
-        if (options.Generate)
+        if (options.GenerateHmacKey)
         {
             hmacKey = RandomNumberGenerator.GetBytes(20);
         }
@@ -49,12 +49,12 @@ public static class HotpCommand
         {
             OutputHelper.ValidateAccessCode(accessCode);
             using var config = new HotpSlotConfiguration(hmacKey, options.Imf ?? 0);
-            if (options.Generate && !options.Json)
+            if (options.GenerateHmacKey && !options.UseJson)
             {
                 OutputHelper.WriteHex("Generated HMAC key", hmacKey);
             }
 
-            if (!options.Force && !options.Json)
+            if (!options.Force && !options.UseJson)
             {
                 if (!AnsiConsole.Confirm(
                         $"Program slot {FormatSlot(slot)} with HOTP?",
@@ -75,7 +75,7 @@ public static class HotpCommand
             await session.PutConfigurationAsync(slot, config, options.DeleteAccessCode ? default : accessCode,
                 accessCode, ct);
 
-            if (options.Json)
+            if (options.UseJson)
             {
                 OutputHelper.WriteJson(new
                 {

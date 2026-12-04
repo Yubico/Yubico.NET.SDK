@@ -141,7 +141,7 @@ internal sealed class SmartCardBackend : IYubiOtpBackend
         Exception? primaryException = null;
         var outcome = UserPresenceOutcome.Failed;
         ReadOnlyMemory<byte> responseData = default;
-        var responseTransferred = false;
+        var wasResponseTransferred = false;
 
         try
         {
@@ -173,7 +173,7 @@ internal sealed class SmartCardBackend : IYubiOtpBackend
                 CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(responseData[expectedLength..]).Span);
             }
 
-            responseTransferred = true;
+            wasResponseTransferred = true;
             return responseData[..expectedLength];
         }
         catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
@@ -190,7 +190,7 @@ internal sealed class SmartCardBackend : IYubiOtpBackend
         finally
         {
             await userPresenceNotification.ResolveAsync(outcome, primaryException).ConfigureAwait(false);
-            if (!responseTransferred && !responseData.IsEmpty)
+            if (!wasResponseTransferred && !responseData.IsEmpty)
             {
                 CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(responseData).Span);
             }
@@ -227,9 +227,9 @@ internal sealed class SmartCardBackend : IYubiOtpBackend
         var newProgSeq = statusBytes[3];
 
         var expectedProgSeq = (byte)((_lastProgSeq + 1) & 0xFF);
-        bool legacyWindow = _firmwareVersion >= Firmware500 && _firmwareVersion < Firmware543;
+        bool isLegacyWindow = _firmwareVersion >= Firmware500 && _firmwareVersion < Firmware543;
         bool acceptReset = newProgSeq == 0 && _lastProgSeq > 0 &&
-                           ((statusBytes[4] & 0x1F) == 0 || legacyWindow);
+                           ((statusBytes[4] & 0x1F) == 0 || isLegacyWindow);
 
         if (newProgSeq != expectedProgSeq && !acceptReset)
         {

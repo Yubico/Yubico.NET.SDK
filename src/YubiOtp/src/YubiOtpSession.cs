@@ -237,9 +237,9 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
         var protocolVersion = version.IsAlphaOrBeta
             ? initialization.ProtocolVersion ?? initialization.FirmwareVersion
             : version;
-        bool prerelease = cachedVersion is not null &&
+        bool isPrerelease = cachedVersion is not null &&
                           cachedDeviceInfo?.VersionQualifier?.Type is { } type && type != VersionQualifierType.Final;
-        return (protocolVersion, version.IsAlphaOrBeta || prerelease);
+        return (protocolVersion, version.IsAlphaOrBeta || isPrerelease);
     }
 
     /// <inheritdoc />

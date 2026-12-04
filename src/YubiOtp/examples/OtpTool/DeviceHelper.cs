@@ -18,11 +18,11 @@ namespace Yubico.YubiKit.YubiOtp.Examples.OtpTool;
 public static class DeviceHelper
 {
     /// <summary>Finds a YubiKey and opens an OTP session, preferring OTP HID for calculation.</summary>
-    public static async Task<YubiOtpSession> CreateSessionAsync(CancellationToken cancellationToken, bool calculate = false)
+    public static async Task<YubiOtpSession> CreateSessionAsync(CancellationToken cancellationToken, bool isCalculation = false)
     {
         var selection = await SelectDeviceAsync(cancellationToken)
             ?? throw new InvalidOperationException("No YubiKey selected. Insert a YubiKey and try again.");
-        var type = calculate && selection.Device.AvailableConnections.HasFlag(ConnectionType.HidOtp)
+        var type = isCalculation && selection.Device.AvailableConnections.HasFlag(ConnectionType.HidOtp)
             ? ConnectionType.HidOtp
             : (ConnectionType?)null;
         return await selection.Device.CreateYubiOtpSessionAsync(

@@ -38,7 +38,7 @@ public static class NdefCommand
 
         try
         {
-            if (!options.Force && !options.Json)
+            if (!options.Force && !options.UseJson)
             {
                 if (!AnsiConsole.Confirm(
                         $"Configure NDEF on slot {FormatSlot(slot)}?",
@@ -60,7 +60,7 @@ public static class NdefCommand
                 await session.DisableNdefAsync(slot, accessCode, ct);
             }
 
-            if (options.Json)
+            if (options.UseJson)
             {
                 OutputHelper.WriteJson(new
                 {

@@ -60,7 +60,7 @@ Yubico.YubiKit.YubiOtp.HmacSha1SlotConfiguration.RequireTouch(bool enable = true
 Yubico.YubiKit.YubiOtp.HmacSha1SlotConfiguration.UseShortChallenge(bool enable = true) -> Yubico.YubiKit.YubiOtp.HmacSha1SlotConfiguration!
 Yubico.YubiKit.YubiOtp.HotpSlotConfiguration
 Yubico.YubiKit.YubiOtp.HotpSlotConfiguration.HotpSlotConfiguration(System.ReadOnlySpan<byte> hmacKey, int imf = 0) -> void
-Yubico.YubiKit.YubiOtp.HotpSlotConfiguration.TokenId(System.ReadOnlySpan<byte> tokenId, bool fixedModhex1 = false, bool fixedModhex2 = false) -> Yubico.YubiKit.YubiOtp.HotpSlotConfiguration!
+Yubico.YubiKit.YubiOtp.HotpSlotConfiguration.TokenId(System.ReadOnlySpan<byte> tokenId, bool useFixedModhex1 = false, bool useFixedModhex2 = false) -> Yubico.YubiKit.YubiOtp.HotpSlotConfiguration!
 Yubico.YubiKit.YubiOtp.HotpSlotConfiguration.Use8Digits(bool enable = true) -> Yubico.YubiKit.YubiOtp.HotpSlotConfiguration!
 Yubico.YubiKit.YubiOtp.IYubiKeyExtensions
 Yubico.YubiKit.YubiOtp.IYubiKeyExtensions.extension(Yubico.YubiKit.Core.Abstractions.IYubiKey!)

@@ -33,11 +33,11 @@ public static class ChalRespCommand
 
         byte[] hmacKey;
 
-        if (options.Generate)
+        if (options.GenerateHmacKey)
         {
             hmacKey = RandomNumberGenerator.GetBytes(20);
 
-            if (!options.Json)
+            if (!options.UseJson)
             {
                 OutputHelper.WriteHex("Generated HMAC key", hmacKey);
             }
@@ -52,7 +52,7 @@ public static class ChalRespCommand
         try
         {
             using var config = new HmacSha1SlotConfiguration(hmacKey);
-            if (!options.Force && !options.Json)
+            if (!options.Force && !options.UseJson)
             {
                 if (!AnsiConsole.Confirm(
                         $"Program slot {FormatSlot(slot)} with HMAC-SHA1 challenge-response?",
@@ -73,7 +73,7 @@ public static class ChalRespCommand
             await session.PutConfigurationAsync(slot, config, options.DeleteAccessCode ? default : accessCode,
                 accessCode, ct);
 
-            if (options.Json)
+            if (options.UseJson)
             {
                 OutputHelper.WriteJson(new
                 {

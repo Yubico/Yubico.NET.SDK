@@ -33,7 +33,7 @@ public static class DeviceInfoMenu
 
                 var result = await DeviceInfoQuery.GetDeviceInfoAsync(session, cancellationToken);
 
-                if (!result.Success || !result.DeviceInfo.HasValue)
+                if (!result.IsSuccess || !result.DeviceInfo.HasValue)
                 {
                     OutputHelpers.WriteError(result.ErrorMessage ?? "Failed to get device info");
                     return;

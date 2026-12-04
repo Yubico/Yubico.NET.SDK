@@ -175,7 +175,7 @@ public class CompositeDeviceMergerTests
                 Usb("pcsc:cc", ConnectionType.SmartCard, null, serial: 103),
                 Usb("hid:otp", ConnectionType.HidOtp, FullKeyPid, serial: 103)
             ],
-            pidCorrelationUntrusted: true);
+            isPidCorrelationUntrusted: true);
 
         var composite = Assert.Single(merged);
         Assert.Equal(ConnectionType.SmartCard | ConnectionType.HidOtp, composite.AvailableConnections);

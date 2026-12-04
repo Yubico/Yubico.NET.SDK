@@ -278,14 +278,14 @@ public sealed class Ctap2Session : ApplicationSession, ICtap2Session
                 Operation = UserPresenceOperations.Ctap2.Reset
             }
             : null);
-        bool confirmed = false;
+        bool wasConfirmed = false;
         Exception? notificationFailure = null;
         try
         {
             await _backend.SendCborAsync(new byte[] { CtapCommand.Reset }, notification, cancellationToken,
-                onSuccess: () => confirmed = true).ConfigureAwait(false);
+                onSuccess: () => wasConfirmed = true).ConfigureAwait(false);
         }
-        catch (Exception ex) when (confirmed)
+        catch (Exception ex) when (wasConfirmed)
         {
             // A logger or terminal callback can fail after the successful CTAP status is known.
             notificationFailure = ex;

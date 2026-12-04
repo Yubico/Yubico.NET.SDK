@@ -377,7 +377,7 @@ The returned writable `LargeBlob.Blob` is caller-owned; clear its span after las
 sensitive data. This does not change `credBlob` or the authenticator data needed for RP verification.
 
 `MinPinLength` reports the existing policy in Unicode code points only when the RP is authorized on
-the authenticator; it does not set a PIN policy. Null and `Requested = false` both omit the request.
+the authenticator; it does not set a PIN policy. Null and `IsRequested = false` both omit the request.
 
 ### Evaluate experimental signing
 

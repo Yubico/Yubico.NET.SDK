@@ -58,7 +58,7 @@ public static class ResetMenu
             {
                 var result = await Reset.ResetPivApplicationAsync(session, cancellationToken);
 
-                if (result.Success)
+                if (result.IsSuccess)
                 {
                     OutputHelpers.WriteSuccess("PIV application has been reset to factory defaults");
                     AnsiConsole.WriteLine();

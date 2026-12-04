@@ -169,7 +169,7 @@ internal class SafeEvpCmacCtx : SafeHandle
 internal sealed class CmacPrimitivesOpenSsl : IDisposable
 {
     private readonly SafeEvpCmacCtx _cmacCtx;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     ///     Build a new OpenSSL CMAC Primitives object setting the algorithm to
@@ -193,10 +193,10 @@ internal sealed class CmacPrimitivesOpenSsl : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_isDisposed) return;
 
         _cmacCtx.Dispose();
-        _disposed = true;
+        _isDisposed = true;
     }
 
 

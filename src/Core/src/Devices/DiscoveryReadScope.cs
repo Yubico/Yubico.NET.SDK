@@ -27,14 +27,14 @@ internal sealed class DiscoveryReadScope
     private readonly ConcurrentDictionary<DiscoveryReadKey, SharedDeviceInfoRead> _inFlightReads = new();
     private readonly ConcurrentDictionary<string, IReadOnlyList<SemaphoreSlim>> _usbReadGates = new();
     private TransportEpoch _currentEpoch = new(generation: 0);
-    private bool _retired;
+    private bool _isRetired;
 
     internal bool TryCaptureEpoch(out TransportEpoch epoch)
     {
         lock (_gate)
         {
             epoch = _currentEpoch;
-            return !_retired;
+            return !_isRetired;
         }
     }
 
@@ -53,7 +53,7 @@ internal sealed class DiscoveryReadScope
     internal bool IsCurrent(TransportEpoch epoch)
     {
         lock (_gate)
-            return !_retired && ReferenceEquals(_currentEpoch, epoch);
+            return !_isRetired && ReferenceEquals(_currentEpoch, epoch);
     }
 
     /// <summary>
@@ -68,7 +68,7 @@ internal sealed class DiscoveryReadScope
         TransportEpoch retired;
         lock (_gate)
         {
-            if (_retired)
+            if (_isRetired)
                 return;
 
             retired = _currentEpoch;
@@ -83,10 +83,10 @@ internal sealed class DiscoveryReadScope
         TransportEpoch retired;
         lock (_gate)
         {
-            if (_retired)
+            if (_isRetired)
                 return;
 
-            _retired = true;
+            _isRetired = true;
             retired = _currentEpoch;
         }
 

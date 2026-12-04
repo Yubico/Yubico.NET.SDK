@@ -22,7 +22,7 @@ public sealed record VerificationResult
     /// <summary>
     /// Gets whether the verification operation completed without errors.
     /// </summary>
-    public bool Success { get; init; }
+    public bool IsSuccess { get; init; }
 
     /// <summary>
     /// Gets whether the signature is valid (only meaningful when Success is true).
@@ -43,17 +43,17 @@ public sealed record VerificationResult
     /// Creates a result indicating a valid signature.
     /// </summary>
     public static VerificationResult Valid(long elapsedMs) =>
-        new() { Success = true, IsValid = true, ElapsedMilliseconds = elapsedMs };
+        new() { IsSuccess = true, IsValid = true, ElapsedMilliseconds = elapsedMs };
 
     /// <summary>
     /// Creates a result indicating an invalid signature.
     /// </summary>
     public static VerificationResult Invalid(long elapsedMs) =>
-        new() { Success = true, IsValid = false, ElapsedMilliseconds = elapsedMs };
+        new() { IsSuccess = true, IsValid = false, ElapsedMilliseconds = elapsedMs };
 
     /// <summary>
     /// Creates a failed verification result.
     /// </summary>
     public static VerificationResult Failed(string error) =>
-        new() { Success = false, ErrorMessage = error };
+        new() { IsSuccess = false, ErrorMessage = error };
 }

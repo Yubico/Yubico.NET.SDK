@@ -113,7 +113,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     private readonly FirmwareVersion? _firmwareOverride;
     private readonly Func<DeviceInfo?>? _readCachedDeviceInfo;
     private readonly ScpKeyParameters? _scpKeyParameters;
-    private bool _endingAfterRefreshFailure;
+    private bool _isEndingAfterRefreshFailure;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     private HsmAuthSession(
@@ -270,7 +270,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 
             var algorithm = (HsmAuthAlgorithm)value[0];
             var touchByte = value[1];
-            bool? touchRequired = touchByte switch
+            bool? isTouchRequired = touchByte switch
             {
                 0x00 => false,
                 0x01 => true,
@@ -280,7 +280,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
             var retriesRemaining = value[^1];
             var label = DecodeListedLabel(labelBytes);
 
-            credentials.Add(new HsmAuthCredential(label, algorithm, retriesRemaining, touchRequired));
+            credentials.Add(new HsmAuthCredential(label, algorithm, retriesRemaining, isTouchRequired));
         }
 
         return credentials;
@@ -305,7 +305,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         ReadOnlyMemory<byte> keyEnc,
         ReadOnlyMemory<byte> keyMac,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -334,7 +334,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                 new Tlv(TagKeyEnc, keyEnc.Span),
                 new Tlv(TagKeyMac, keyMac.Span),
                 new Tlv(TagCredentialPassword, credPwBytes),
-                new Tlv(TagTouch, [touchRequired ? (byte)0x01 : (byte)0x00]));
+                new Tlv(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]));
 
             var command = new ApduCommand { Ins = InsPut, Data = data };
             await TransmitWithRetryCheckAsync(
@@ -353,7 +353,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         string label,
         ReadOnlyMemory<byte> derivationPassword,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -373,7 +373,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                     derivedKey.AsMemory(0, 16),
                     derivedKey.AsMemory(16, 16),
                     credentialPassword,
-                    touchRequired,
+                    requireTouch,
                     cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -531,7 +531,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         }
         catch
         {
-            _endingAfterRefreshFailure = true;
+            _isEndingAfterRefreshFailure = true;
             await DisposeAsync().ConfigureAwait(false);
             throw;
         }
@@ -544,7 +544,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         {
             await base.DisposeAsyncCore().ConfigureAwait(false);
         }
-        catch when (_endingAfterRefreshFailure)
+        catch when (_isEndingAfterRefreshFailure)
         {
             // Do not cache a cleanup failure in the disposal gate or mask the refresh error.
         }
@@ -557,7 +557,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         {
             base.Dispose(disposing);
         }
-        catch when (_endingAfterRefreshFailure)
+        catch when (_isEndingAfterRefreshFailure)
         {
             // The refresh exception is the primary error, including for implicit disposal.
         }
@@ -670,7 +670,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         string label,
         ReadOnlyMemory<byte> privateKey,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -694,7 +694,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                 new Tlv(TagAlgorithm, [(byte)HsmAuthAlgorithm.EcP256YubicoAuthentication]),
                 new Tlv(TagPrivateKey, privateKey.Span),
                 new Tlv(TagCredentialPassword, credPwBytes),
-                new Tlv(TagTouch, [touchRequired ? (byte)0x01 : (byte)0x00]));
+                new Tlv(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]));
 
             var command = new ApduCommand { Ins = InsPut, Data = data };
             await TransmitWithRetryCheckAsync(
@@ -712,7 +712,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         ReadOnlyMemory<byte> managementKey,
         string label,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -732,7 +732,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                 new Tlv(TagAlgorithm, [(byte)HsmAuthAlgorithm.EcP256YubicoAuthentication]),
                 new Tlv(TagPrivateKey, ReadOnlySpan<byte>.Empty),
                 new Tlv(TagCredentialPassword, credPwBytes),
-                new Tlv(TagTouch, [touchRequired ? (byte)0x01 : (byte)0x00]));
+                new Tlv(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]));
 
             var command = new ApduCommand { Ins = InsPut, Data = data };
             await TransmitWithRetryCheckAsync(
@@ -923,7 +923,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         if (credential is null)
             return null;
 
-        UserPresenceBasis? basis = credential.TouchRequired switch
+        UserPresenceBasis? basis = credential.IsTouchRequired switch
         {
             true => UserPresenceBasis.PolicyRequires,
             false => null,

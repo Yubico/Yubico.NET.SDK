@@ -183,11 +183,11 @@ internal sealed class PrfProcessor : IRegistrationExtensionProcessor, IAuthentic
     }
 
     public void PrepareInputs(ExtensionBuilder builder, PublicKeyCredentialDescriptor? selected, PinUvAuthTokenSession? token)
-        => PrepareAssertionInputs(builder, selected, omit: false);
+        => PrepareAssertionInputs(builder, selected, omitInputs: false);
 
-    internal void PrepareAssertionInputs(ExtensionBuilder builder, PublicKeyCredentialDescriptor? selected, bool omit)
+    internal void PrepareAssertionInputs(ExtensionBuilder builder, PublicKeyCredentialDescriptor? selected, bool omitInputs)
     {
-        var ev = omit ? null : SelectInputs(_input, selected);
+        var ev = omitInputs ? null : SelectInputs(_input, selected);
         if (ev is null)
         {
             // A previous rejected chunk may have needed key agreement. An assertion that carries no

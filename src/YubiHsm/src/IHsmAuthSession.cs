@@ -58,7 +58,7 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="credentialPassword">
     ///     The borrowed credential password. The caller disposes it after the operation completes.
     /// </param>
-    /// <param name="touchRequired">Whether touch is required to use this credential.</param>
+    /// <param name="requireTouch">Whether touch is required to use this credential.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <remarks>
     ///     Provision the same K-ENC and K-MAC in the intended YubiHSM 2 authentication-key object through
@@ -77,7 +77,7 @@ public interface IHsmAuthSession : IApplicationSession
         ReadOnlyMemory<byte> keyEnc,
         ReadOnlyMemory<byte> keyMac,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -100,7 +100,7 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="credentialPassword">
     ///     The borrowed credential password. The caller disposes it after the operation completes.
     /// </param>
-    /// <param name="touchRequired">Whether touch is required to use this credential.</param>
+    /// <param name="requireTouch">Whether touch is required to use this credential.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="HsmAuthRetryException">
     ///     The management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
@@ -111,7 +111,7 @@ public interface IHsmAuthSession : IApplicationSession
         string label,
         ReadOnlyMemory<byte> derivationPassword,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -290,7 +290,7 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="credentialPassword">
     ///     The borrowed credential password. The caller disposes it after the operation completes.
     /// </param>
-    /// <param name="touchRequired">Whether touch is required to use this credential.</param>
+    /// <param name="requireTouch">Whether touch is required to use this credential.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="HsmAuthRetryException">
     ///     The management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
@@ -301,7 +301,7 @@ public interface IHsmAuthSession : IApplicationSession
         string label,
         ReadOnlyMemory<byte> privateKey,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -315,7 +315,7 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="credentialPassword">
     ///     The borrowed credential password. The caller disposes it after the operation completes.
     /// </param>
-    /// <param name="touchRequired">Whether touch is required to use this credential.</param>
+    /// <param name="requireTouch">Whether touch is required to use this credential.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="HsmAuthRetryException">
     ///     The management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
@@ -325,7 +325,7 @@ public interface IHsmAuthSession : IApplicationSession
         ReadOnlyMemory<byte> managementKey,
         string label,
         CredentialPassword credentialPassword,
-        bool touchRequired = false,
+        bool requireTouch = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>

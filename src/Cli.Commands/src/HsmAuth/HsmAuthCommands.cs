@@ -50,7 +50,7 @@ public sealed class HsmAuthCredentialsAddSettings : GlobalSettings
 
     [CommandOption("--touch")]
     [Description("Require touch for credential use.")]
-    public bool Touch { get; init; }
+    public bool RequireTouch { get; init; }
 
     [CommandOption("--derivation-password <PASSWORD>")]
     [Description("Derive symmetric keys via PBKDF2 instead of random generation.")]
@@ -88,7 +88,7 @@ public sealed class HsmAuthCredentialsGenerateSettings : GlobalSettings
 
     [CommandOption("--touch")]
     [Description("Require touch for credential use.")]
-    public bool Touch { get; init; }
+    public bool RequireTouch { get; init; }
 }
 
 // ── Helper ──────────────────────────────────────────────────────────────────
@@ -135,7 +135,7 @@ public static class HsmAuthHelpers
                 _ => cred.Algorithm.ToString()
             };
 
-            var touch = cred.TouchRequired switch
+            var touch = cred.IsTouchRequired switch
             {
                 true => "[yellow]Required[/]",
                 false => "[grey]No[/]",
@@ -305,7 +305,7 @@ public sealed class HsmAuthCredentialsAddCommand : YkCommandBase<HsmAuthCredenti
 
                 await session.PutCredentialDerivedAsync(
                     mgmtKey, settings.Label, derivationPassword.Memory,
-                    password, settings.Touch);
+                    password, settings.RequireTouch);
 
                 OutputHelpers.WriteSuccess($"Derived credential '{settings.Label}' stored successfully.");
             }
@@ -318,7 +318,7 @@ public sealed class HsmAuthCredentialsAddCommand : YkCommandBase<HsmAuthCredenti
                 {
                     await session.PutCredentialSymmetricAsync(
                         mgmtKey, settings.Label, keyEnc, keyMac,
-                        password, settings.Touch);
+                        password, settings.RequireTouch);
 
                     OutputHelpers.WriteSuccess($"Symmetric credential '{settings.Label}' stored.");
                     OutputHelpers.WriteHex("K-ENC (generated)", keyEnc);
@@ -406,7 +406,7 @@ public sealed class HsmAuthCredentialsGenerateCommand : YkCommandBase<HsmAuthCre
             await using var session = await deviceContext.Device.CreateHsmAuthSessionAsync();
 
             await session.GenerateCredentialAsymmetricAsync(
-                mgmtKey, settings.Label, password, settings.Touch);
+                mgmtKey, settings.Label, password, settings.RequireTouch);
 
             OutputHelpers.WriteSuccess($"Asymmetric credential '{settings.Label}' generated on device.");
             OutputHelpers.WriteInfo("Private key was generated on-device and never leaves the YubiKey.");

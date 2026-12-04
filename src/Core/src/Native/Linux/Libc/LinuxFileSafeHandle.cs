@@ -61,10 +61,10 @@ internal class LinuxFileSafeHandle : SafeHandle
             // Linux releases the descriptor even on EINTR/EIO. Never retry close: the fd
             // number may already belong to another owner. EBADF is an ownership violation,
             // not release proof; all other errors are conservative unknown-release outcomes.
-            bool released = result.Result == 0 || (result.Result == -1 && result.Error is 4 or 5);
-            _releaseOutcome = new LinuxReleaseOutcome(true, released, result.Result, result.Error);
+            bool wasReleased = result.Result == 0 || (result.Result == -1 && result.Error is 4 or 5);
+            _releaseOutcome = new LinuxReleaseOutcome(true, wasReleased, result.Result, result.Error);
             Volatile.Write(ref _releaseRecorded, 1);
-            return released;
+            return wasReleased;
         }
         catch
         {

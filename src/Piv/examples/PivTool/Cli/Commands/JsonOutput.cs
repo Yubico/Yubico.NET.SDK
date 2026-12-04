@@ -36,7 +36,7 @@ internal static class JsonOutput
     {
         var node = new JsonObject
         {
-            ["success"] = result.Success,
+            ["success"] = result.IsSuccess,
             ["retriesRemaining"] = result.RetriesRemaining,
             ["error"] = result.ErrorMessage
         };
@@ -47,7 +47,7 @@ internal static class JsonOutput
     {
         var node = new JsonObject
         {
-            ["success"] = result.Success,
+            ["success"] = result.IsSuccess,
             ["error"] = result.ErrorMessage
         };
         Console.WriteLine(node.ToJsonString(Options));
@@ -57,7 +57,7 @@ internal static class JsonOutput
     {
         var node = new JsonObject
         {
-            ["success"] = result.Success,
+            ["success"] = result.IsSuccess,
             ["isValid"] = result.IsValid,
             ["elapsedMs"] = result.ElapsedMilliseconds,
             ["error"] = result.ErrorMessage
@@ -69,7 +69,7 @@ internal static class JsonOutput
     {
         var node = new JsonObject
         {
-            ["success"] = result.Success,
+            ["success"] = result.IsSuccess,
             ["pinRetriesRemaining"] = result.PinRetriesRemaining,
             ["pukRetriesRemaining"] = result.PukRetriesRemaining,
             ["error"] = result.ErrorMessage
@@ -98,7 +98,7 @@ internal static class JsonOutput
     {
         var node = new JsonObject
         {
-            ["success"] = result.Success,
+            ["success"] = result.IsSuccess,
             ["slot"] = result.Slot.ToString(),
             ["keyType"] = result.KeyType.ToString(),
             ["publicKeyBase64"] = result.PublicKey.Length > 0
@@ -113,7 +113,7 @@ internal static class JsonOutput
     {
         var node = new JsonObject
         {
-            ["success"] = result.Success,
+            ["success"] = result.IsSuccess,
             ["signatureBase64"] = result.Signature.Length > 0
                 ? Convert.ToBase64String(result.Signature.Span)
                 : null,
@@ -130,7 +130,7 @@ internal static class JsonOutput
     {
         var node = new JsonObject
         {
-            ["success"] = result.Success,
+            ["success"] = result.IsSuccess,
             ["decryptedBase64"] = result.DecryptedData.Length > 0
                 ? Convert.ToBase64String(result.DecryptedData.Span)
                 : null,
@@ -144,7 +144,7 @@ internal static class JsonOutput
     {
         var node = new JsonObject
         {
-            ["success"] = result.Success,
+            ["success"] = result.IsSuccess,
             ["attestationCertificate"] = SerializeCert(result.AttestationCertificate),
             ["intermediateCertificate"] = SerializeCert(result.IntermediateCertificate),
             ["error"] = result.ErrorMessage
@@ -156,7 +156,7 @@ internal static class JsonOutput
     {
         var node = new JsonObject
         {
-            ["success"] = result.Success,
+            ["success"] = result.IsSuccess,
             ["certificate"] = SerializeCert(result.Certificate),
             ["csrPem"] = result.CsrPem,
             ["error"] = result.ErrorMessage
@@ -197,7 +197,7 @@ internal static class JsonOutput
 
         var node = new JsonObject
         {
-            ["success"] = result.Success,
+            ["success"] = result.IsSuccess,
             ["slots"] = slots,
             ["error"] = result.ErrorMessage
         };

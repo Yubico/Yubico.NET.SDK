@@ -32,12 +32,12 @@ namespace Yubico.YubiKit.YubiHsm;
 ///     authentication as decrementing the counter and successful authentication before deletion as
 ///     restoring it to eight. Refresh the list to observe later changes.
 /// </param>
-/// <param name="TouchRequired">Whether touch is required to use this credential, or <c>null</c> if unknown.</param>
+/// <param name="IsTouchRequired">Whether touch is required to use this credential, or <c>null</c> if unknown.</param>
 public sealed record HsmAuthCredential(
     string Label,
     HsmAuthAlgorithm Algorithm,
     int RetriesRemaining,
-    bool? TouchRequired) : IComparable<HsmAuthCredential>
+    bool? IsTouchRequired) : IComparable<HsmAuthCredential>
 {
     /// <summary>
     ///     Compares labels using ordinal, case-insensitive ordering. A non-null credential sorts after null.

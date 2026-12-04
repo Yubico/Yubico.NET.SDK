@@ -96,7 +96,7 @@ internal sealed class SmartCardBackend : ICtap2Backend
         Exception? primaryException = null;
         var outcome = UserPresenceOutcome.Failed;
         ReadOnlyMemory<byte> responseData = default;
-        var responseTransferred = false;
+        var wasResponseTransferred = false;
         try
         {
             await userPresenceNotification.RequestAsync(cancellationToken).ConfigureAwait(false);
@@ -146,7 +146,7 @@ internal sealed class SmartCardBackend : ICtap2Backend
             await userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed).ConfigureAwait(false);
 
             // Transfer after notification resolution; success here does not guarantee typed decoding.
-            responseTransferred = true;
+            wasResponseTransferred = true;
             return (status, responseData[1..]);
         }
         catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
@@ -168,7 +168,7 @@ internal sealed class SmartCardBackend : ICtap2Backend
             }
             finally
             {
-                if (!responseTransferred && !responseData.IsEmpty)
+                if (!wasResponseTransferred && !responseData.IsEmpty)
                     CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(responseData).Span);
             }
         }

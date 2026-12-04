@@ -102,7 +102,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     private readonly bool _admitUnverifiedFirmware;
     private ISmartCardProtocol? _protocol;
     private ISecurityDomainBackend? _backend;
-    private bool _endingAfterResetFailure;
+    private bool _isEndingAfterResetFailure;
 
     // Per-session test seam for observing real certificate lifetimes without replacing the loader.
     internal Action<X509Certificate2>? CertificateLoadedObserver { get; set; }
@@ -560,7 +560,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     /// <inheritdoc />
     public Task DeleteKeyAsync(
         KeyReference keyReference,
-        bool deleteLast = false,
+        bool deleteLastKey = false,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -572,12 +572,12 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
             Cla = ClaGlobalPlatform,
             Ins = InsDelete,
             P1 = 0x00,
-            P2 = deleteLast ? DeleteLastFlag : (byte)0x00,
+            P2 = deleteLastKey ? DeleteLastFlag : (byte)0x00,
             Data = payload
         };
 
         _logger.LogDebug("Deleting keys matching {KeyRef}{Suffix}",
-            keyReference, deleteLast ? " (allow delete last)" : string.Empty);
+            keyReference, deleteLastKey ? " (allow delete last)" : string.Empty);
 
         return TransmitAndGetResponseDataAsync(command, cancellationToken);
     }
@@ -876,7 +876,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         }
         catch
         {
-            _endingAfterResetFailure = true;
+            _isEndingAfterResetFailure = true;
             await DisposeAsync().ConfigureAwait(false);
             throw;
         }
@@ -1032,7 +1032,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         {
             await base.DisposeAsyncCore().ConfigureAwait(false);
         }
-        catch when (_endingAfterResetFailure)
+        catch when (_isEndingAfterResetFailure)
         {
             // Do not cache a cleanup failure in the disposal gate: an enclosing await using
             // must not replay it over the primary reset or refresh failure.

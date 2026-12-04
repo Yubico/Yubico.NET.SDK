@@ -4,10 +4,10 @@ Yubico.YubiKit.Piv.DataObjects.AdminData
 Yubico.YubiKit.Piv.DataObjects.AdminData.Encode() -> System.ReadOnlyMemory<byte>
 Yubico.YubiKit.Piv.DataObjects.AdminData.Equals(Yubico.YubiKit.Piv.DataObjects.AdminData other) -> bool
 Yubico.YubiKit.Piv.DataObjects.AdminData.IsEmpty.get -> bool
+Yubico.YubiKit.Piv.DataObjects.AdminData.IsPinProtected.get -> bool
+Yubico.YubiKit.Piv.DataObjects.AdminData.IsPukBlocked.get -> bool
 Yubico.YubiKit.Piv.DataObjects.AdminData.PinLastUpdated.get -> System.DateTimeOffset?
-Yubico.YubiKit.Piv.DataObjects.AdminData.PinProtected.get -> bool
 Yubico.YubiKit.Piv.DataObjects.AdminData.AdminData() -> void
-Yubico.YubiKit.Piv.DataObjects.AdminData.PukBlocked.get -> bool
 Yubico.YubiKit.Piv.DataObjects.AdminData.Salt.get -> System.ReadOnlyMemory<byte>?
 Yubico.YubiKit.Piv.DataObjects.CardCapabilityContainer
 Yubico.YubiKit.Piv.DataObjects.CardCapabilityContainer.ApplicationIdentifier.get -> System.ReadOnlyMemory<byte>
@@ -305,7 +305,7 @@ override Yubico.YubiKit.Piv.ManagementKeyMetadata.GetHashCode() -> int
 override Yubico.YubiKit.Piv.PinMetadata.GetHashCode() -> int
 override Yubico.YubiKit.Piv.PukMetadata.GetHashCode() -> int
 override Yubico.YubiKit.Piv.SlotMetadata.GetHashCode() -> int
-static Yubico.YubiKit.Piv.DataObjects.AdminData.Create(bool pukBlocked, bool pinProtected, System.ReadOnlyMemory<byte>? salt = null, System.DateTimeOffset? pinLastUpdated = null) -> Yubico.YubiKit.Piv.DataObjects.AdminData
+static Yubico.YubiKit.Piv.DataObjects.AdminData.Create(bool isPukBlocked, bool isPinProtected, System.ReadOnlyMemory<byte>? salt = null, System.DateTimeOffset? pinLastUpdated = null) -> Yubico.YubiKit.Piv.DataObjects.AdminData
 static Yubico.YubiKit.Piv.DataObjects.AdminData.Empty.get -> Yubico.YubiKit.Piv.DataObjects.AdminData
 static Yubico.YubiKit.Piv.DataObjects.AdminData.TryDecode(System.ReadOnlyMemory<byte> encodedData, out Yubico.YubiKit.Piv.DataObjects.AdminData value) -> bool
 static Yubico.YubiKit.Piv.DataObjects.AdminData.operator !=(Yubico.YubiKit.Piv.DataObjects.AdminData left, Yubico.YubiKit.Piv.DataObjects.AdminData right) -> bool

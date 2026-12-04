@@ -608,7 +608,7 @@ public class SecurityDomainSessionTests
 
         await session.DeleteKeyAsync(
             new KeyReference(0x01, 0xFF),
-            deleteLast: true,
+            deleteLastKey: true,
             cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal([0x80, 0xE4, 0x00, 0x01, 0x03, 0xD2, 0x01, 0xFF, 0x00],
@@ -627,7 +627,7 @@ public class SecurityDomainSessionTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<ArgumentException>(() => session.DeleteKeyAsync(
-            new KeyReference(kid, 0), deleteLast: true, cancellationToken: TestContext.Current.CancellationToken));
+            new KeyReference(kid, 0), deleteLastKey: true, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Single(connection.TransmittedCommands);
     }

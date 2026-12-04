@@ -48,8 +48,8 @@ public static class CredentialsMenu
         OutputHelpers.WriteActiveDevice(selection.DisplayName);
 
         // Check feature support
-        var supported = await CredentialManagementExample.IsSupported(selection.Device, cancellationToken);
-        if (!supported)
+        var isSupported = await CredentialManagementExample.IsSupported(selection.Device, cancellationToken);
+        if (!isSupported)
         {
             OutputHelpers.WriteError(
                 "Credential management is not supported on this device (requires firmware 5.2+).");
@@ -98,7 +98,7 @@ public static class CredentialsMenu
             .StartAsync("Querying credential metadata...", async _ =>
                 await CredentialManagementExample.GetMetadataAsync(device, pinOwner.Memory, cancellationToken));
 
-        if (!result.Success)
+        if (!result.IsSuccess)
         {
             OutputHelpers.WriteError(result.ErrorMessage!);
             return;
@@ -126,7 +126,7 @@ public static class CredentialsMenu
                 await CredentialManagementExample.EnumerateRelyingPartiesAsync(
                     device, pinOwner.Memory, cancellationToken));
 
-        if (!rpResult.Success)
+        if (!rpResult.IsSuccess)
         {
             OutputHelpers.WriteError(rpResult.ErrorMessage!);
             return;
@@ -156,7 +156,7 @@ public static class CredentialsMenu
             using var credResult = await CredentialManagementExample.EnumerateCredentialsAsync(
                 device, pinOwner.Memory, rp.RpIdHash, cancellationToken);
 
-            if (!credResult.Success)
+            if (!credResult.IsSuccess)
             {
                 OutputHelpers.WriteError($"    Failed to list credentials: {credResult.ErrorMessage}");
                 continue;
@@ -203,7 +203,7 @@ public static class CredentialsMenu
                 await CredentialManagementExample.DeleteCredentialAsync(
                     device, pinOwner.Memory, credentialId, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("Credential deleted successfully.");
         }
@@ -254,7 +254,7 @@ public static class CredentialsMenu
                 await CredentialManagementExample.UpdateUserInfoAsync(
                     device, pinOwner.Memory, credentialId, userName, displayName, userId, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("User information updated successfully.");
         }

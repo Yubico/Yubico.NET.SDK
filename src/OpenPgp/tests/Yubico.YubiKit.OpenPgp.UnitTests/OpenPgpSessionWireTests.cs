@@ -1381,7 +1381,7 @@ public sealed class OpenPgpSessionWireTests
         var token = TestContext.Current.CancellationToken;
         await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
 
-        await session.VerifyPinAsync("123456"u8.ToArray(), extended: true, cancellationToken: token);
+        await session.VerifyPinAsync("123456"u8.ToArray(), useExtendedMode: true, cancellationToken: token);
 
         byte[] command = LastCommand(connection);
         Assert.Equal([0x00, 0x20, 0x00, 0x82], command[..4]);

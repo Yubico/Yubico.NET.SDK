@@ -32,15 +32,15 @@ public static class GetAuthenticatorInfo
     /// </summary>
     public sealed record AuthenticatorInfoResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
         public AuthenticatorInfo? Info { get; init; }
 
         public static AuthenticatorInfoResult Succeeded(AuthenticatorInfo info) =>
-            new() { Success = true, Info = info };
+            new() { IsSuccess = true, Info = info };
 
         public static AuthenticatorInfoResult Failed(string error) =>
-            new() { Success = false, ErrorMessage = error };
+            new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>

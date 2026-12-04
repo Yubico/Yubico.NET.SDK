@@ -293,11 +293,11 @@ public sealed class FingerprintBioEnrollment
         if (previewTimeout is int milliseconds)
             request.WithInt(6, milliseconds);
 
-        bool authenticated = command == CtapCommand.BioEnrollment
+        bool isAuthenticated = command == CtapCommand.BioEnrollment
             ? subCommand is not (BioEnrollmentSubCommand.EnrollCancel or
                 BioEnrollmentSubCommand.GetFingerprintSensorInfo)
             : subCommand != 4;
-        return authenticated
+        return isAuthenticated
             ? BuildAuthenticatedRequest(request, command, subCommand, templateId, friendlyName, timeout)
             : request.Build();
     }
@@ -311,10 +311,10 @@ public sealed class FingerprintBioEnrollment
         byte[]? tag = null;
         try
         {
-            bool standard = command == CtapCommand.BioEnrollment;
-            int prefixLength = standard ? 2 : 1;
+            bool isStandard = command == CtapCommand.BioEnrollment;
+            int prefixLength = isStandard ? 2 : 1;
             message = new byte[prefixLength + parameters.Length];
-            if (standard) message[0] = FingerprintModality.Fingerprint;
+            if (isStandard) message[0] = FingerprintModality.Fingerprint;
             message[prefixLength - 1] = subCommand;
             parameters.CopyTo(message.AsSpan(prefixLength));
             tag = _protocol.Authenticate(_pinUvAuthToken.Span, message);

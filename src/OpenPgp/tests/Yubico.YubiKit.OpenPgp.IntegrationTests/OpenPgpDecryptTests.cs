@@ -37,7 +37,7 @@ public class OpenPgpDecryptTests
                 var ciphertext = rsa.Encrypt(plaintext, RSAEncryptionPadding.Pkcs1);
 
                 // Decrypt on the YubiKey
-                await session.VerifyPinAsync(DefaultUserPin, extended: true);
+                await session.VerifyPinAsync(DefaultUserPin, useExtendedMode: true);
                 var decrypted = await session.DecryptAsync(ciphertext);
 
                 Assert.Equal(plaintext, decrypted.ToArray());
@@ -69,7 +69,7 @@ public class OpenPgpDecryptTests
                 ephemeralParams.Q.Y.CopyTo(ephemeralPubKey, 1 + ephemeralParams.Q.X.Length);
 
                 // The card returns the shared x-coordinate, which must equal what the host derives with the same two keys.
-                await session.VerifyPinAsync(DefaultUserPin, extended: true);
+                await session.VerifyPinAsync(DefaultUserPin, useExtendedMode: true);
                 var sharedSecret = await session.DecryptAsync(ephemeralPubKey);
                 Assert.Equal(ephemeral.DeriveRawSecretAgreement(ecdh.PublicKey), sharedSecret.ToArray());
             });

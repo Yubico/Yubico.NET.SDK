@@ -51,7 +51,7 @@ public abstract class SlotConfiguration : IDisposable
     protected ExtendedFlag _extFlags = ExtendedFlag.SerialApiVisible | ExtendedFlag.AllowUpdate;
     protected TicketFlag _tktFlags;
     protected ConfigFlag _cfgFlags;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     /// Gets the minimum firmware version required for this configuration type.
@@ -342,7 +342,7 @@ public abstract class SlotConfiguration : IDisposable
     }
 
     protected void ThrowIfDisposed() =>
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
     public void Dispose()
     {
@@ -352,7 +352,7 @@ public abstract class SlotConfiguration : IDisposable
 
     protected virtual void Dispose(bool disposing)
     {
-        if (_disposed)
+        if (_isDisposed)
         {
             return;
         }
@@ -364,6 +364,6 @@ public abstract class SlotConfiguration : IDisposable
             CryptographicOperations.ZeroMemory(_key);
         }
 
-        _disposed = true;
+        _isDisposed = true;
     }
 }

@@ -735,7 +735,7 @@ cached version, unless the caller overrides it. Do not pass synthetic feature fi
 
 `Features.DeviceInfo` enforces the 4.1.0 minimum before public reads, not during the factory's best-effort
 probe. The generic write check does not enforce device-supported masks. A separate 5.7 feature gate applies to
-`NfcRestricted = true` only; do not infer NFC hardware support or add a read before a write.
+`IsNfcRestricted = true` only; do not infer NFC hardware support or add a read before a write.
 Reset's firmware check is not a family check: the documented operation resets Bio MPE's FIDO/PIV
 applications and shared PIN, retaining the F9 attestation slot. It does not establish Management lock
 recovery. After a confirmed response retire the old protocol, clear ready/authenticated state, reselect,

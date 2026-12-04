@@ -73,7 +73,7 @@ internal sealed class HidBackend : ICtap2Backend
         var outcome = UserPresenceOutcome.Failed;
         Exception? primaryException = null;
         ReadOnlyMemory<byte> response = default;
-        var responseTransferred = false;
+        var wasResponseTransferred = false;
         Action? confirmDrain = onSuccess is null ? null : () =>
         {
             outcome = UserPresenceOutcome.Completed;
@@ -116,7 +116,7 @@ internal sealed class HidBackend : ICtap2Backend
             await userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed).ConfigureAwait(false);
 
             // Transfer the status-stripped view after notification resolution; typed decode follows later.
-            responseTransferred = true;
+            wasResponseTransferred = true;
             return (status, response[1..]);
         }
         catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested && outcome != UserPresenceOutcome.Completed)
@@ -138,7 +138,7 @@ internal sealed class HidBackend : ICtap2Backend
             }
             finally
             {
-                if (!responseTransferred && !response.IsEmpty)
+                if (!wasResponseTransferred && !response.IsEmpty)
                     CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(response).Span);
             }
         }

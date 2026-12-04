@@ -295,7 +295,7 @@ public sealed class SecureCredential : IMemoryOwner<byte>
         CredentialReader readCredential)
     {
         var buffer = pool.Rent(maxByteLength);
-        var ownershipTransferred = false;
+        var wasOwnershipTransferred = false;
 
         try
         {
@@ -306,12 +306,12 @@ public sealed class SecureCredential : IMemoryOwner<byte>
             }
 
             var credential = new SecureCredential(buffer, length, pool);
-            ownershipTransferred = true;
+            wasOwnershipTransferred = true;
             return credential;
         }
         finally
         {
-            if (!ownershipTransferred)
+            if (!wasOwnershipTransferred)
             {
                 ClearAndReturn(buffer, pool);
             }

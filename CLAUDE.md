@@ -85,6 +85,14 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 
 > Deep dive: `docs/CSHARP-PATTERNS.md` (load when designing new types, choosing property accessors, writing switch expressions, or using primary constructors / records).
 
+**Naming:**
+- ✅ ALWAYS name boolean values (fields, properties, locals, parameters) so they read as a true/false statement or an instruction: `isSorted`, `hasSerial`, `canRetry`, `wasCancelled`, `useLegacy`, `shouldTrustPolicy`, `allowWorkaround`
+- ❌ NEVER use a bare noun, adjective or participle: `sorted` → `isSorted`, `closed` → `isClosed`, `ccid` → `hasCcid`
+- Public API may be renamed to follow the rule. Names fixed by a protocol or spec (WebAuthn `BackedUp`, `UserPresent`) and overrides of contracts outside the repo (`Dispose(bool disposing)`) stay as they are.
+- Inputs use the instruction form (`requireTouch`), state read back uses `Is…` (`IsTouchRequired`); setters, verbs, `out bool` and the other cases are in the deep dive.
+
+> Deep dive: `docs/CSHARP-PATTERNS.md` § Boolean Names (load when naming a `bool` field, property, local or parameter, or reviewing such names).
+
 **Native Interop — `LibraryImport`, never `DllImport`:**
 - ✅ ALWAYS declare new native entry points with `[LibraryImport]` on an `internal static partial` method in a `partial` class
 - ✅ ALWAYS set `[DefaultDllImportSearchPaths]`: `System32` for direct imports from Windows operating-system DLLs; `SafeDirectories` for packaged shims and existing non-Windows imports

@@ -35,9 +35,9 @@ public sealed class OathToolServices(
     public async ValueTask<bool> Confirm(string prompt, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        bool confirmed = await confirmAsync(prompt, cancellationToken);
+        bool wasConfirmed = await confirmAsync(prompt, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return confirmed;
+        return wasConfirmed;
     }
 
     private static async Task<IOathSession?> OpenSessionAsync(CancellationToken cancellationToken)

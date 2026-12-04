@@ -557,7 +557,7 @@ public class CompositeDeviceMergerVectorTests
         [
             Descriptor("ccid-old", ConnectionType.SmartCard, 0x0407, serial: 500),
             Descriptor("ccid-new", ConnectionType.SmartCard, 0x0407, serial: 500)
-        ], pidCorrelationUntrusted: true);
+        ], isPidCorrelationUntrusted: true);
 
         Assert.Equal(2, result.Count);
         Assert.All(result, device => Assert.Single(InterfaceIdsOf(device)));

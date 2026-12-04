@@ -12,15 +12,15 @@ Yubico.YubiKit.Oath.Code.Value.get -> string!
 Yubico.YubiKit.Oath.Code.Value.init -> void
 Yubico.YubiKit.Oath.Credential
 Yubico.YubiKit.Oath.Credential.CompareTo(Yubico.YubiKit.Oath.Credential? other) -> int
-Yubico.YubiKit.Oath.Credential.Credential(string! deviceId, System.ReadOnlyMemory<byte> id, string? issuer, string! name, Yubico.YubiKit.Oath.OathType oathType, int period, bool? touchRequired) -> void
+Yubico.YubiKit.Oath.Credential.Credential(string! deviceId, System.ReadOnlyMemory<byte> id, string? issuer, string! name, Yubico.YubiKit.Oath.OathType oathType, int period, bool? isTouchRequired) -> void
 Yubico.YubiKit.Oath.Credential.DeviceId.get -> string!
 Yubico.YubiKit.Oath.Credential.Equals(Yubico.YubiKit.Oath.Credential? other) -> bool
 Yubico.YubiKit.Oath.Credential.Id.get -> System.ReadOnlyMemory<byte>
+Yubico.YubiKit.Oath.Credential.IsTouchRequired.get -> bool?
 Yubico.YubiKit.Oath.Credential.Issuer.get -> string?
 Yubico.YubiKit.Oath.Credential.Name.get -> string!
 Yubico.YubiKit.Oath.Credential.OathType.get -> Yubico.YubiKit.Oath.OathType
 Yubico.YubiKit.Oath.Credential.Period.get -> int
-Yubico.YubiKit.Oath.Credential.TouchRequired.get -> bool?
 Yubico.YubiKit.Oath.CredentialData
 Yubico.YubiKit.Oath.CredentialData.Counter.get -> int
 Yubico.YubiKit.Oath.CredentialData.Counter.init -> void

@@ -27,10 +27,10 @@ internal sealed class WindowsHidFeatureReportApi : IWindowsHidFeatureReportApi
         "or this environment may require running the process elevated as Administrator to open YubiKey HID reports.";
     private readonly WindowsHidSafeHandle _handle;
     private nint _preparsedData;
-    private bool _handleReference;
-    private bool _openStarted;
-    private bool _ready;
-    private bool _closeStarted;
+    private bool _hasHandleReference;
+    private bool _wasOpenStarted;
+    private bool _isReady;
+    private bool _wasCloseStarted;
     private ushort _featureLength;
     private WindowsHidRelease _release;
 
@@ -45,12 +45,12 @@ internal sealed class WindowsHidFeatureReportApi : IWindowsHidFeatureReportApi
             throw new PlatformNotSupportedException();
         }
 
-        if (_openStarted || _closeStarted)
+        if (_wasOpenStarted || _wasCloseStarted)
         {
             throw new InvalidOperationException("The HID native resources cannot be reopened.");
         }
 
-        _openStarted = true;
+        _wasOpenStarted = true;
         nint value = Kernel.CreateHidFile(devicePath, Kernel.DESIRED_ACCESS.NONE,
             Kernel.FILE_SHARE.ALL, 0, Kernel.CREATION_DISPOSITION.OPEN_EXISTING,
             Kernel.FILE_FLAG.NORMAL, 0);
@@ -61,7 +61,7 @@ internal sealed class WindowsHidFeatureReportApi : IWindowsHidFeatureReportApi
             ThrowWin32Failure("CreateFile", error, $"Failed to open HID device '{devicePath}'.");
         }
 
-        _handle.DangerousAddRef(ref _handleReference);
+        _handle.DangerousAddRef(ref _hasHandleReference);
         // Store even a partially returned resource before inspecting success. Failed Open is
         // cleaned up by the same owner's CloseOnce, with no hidden retry or replacement handle.
         byte result = HidNative.GetHidPreparsedData(value, out _preparsedData);
@@ -79,7 +79,7 @@ internal sealed class WindowsHidFeatureReportApi : IWindowsHidFeatureReportApi
         }
 
         _featureLength = unchecked((ushort)capabilities.FeatureReportByteLength);
-        _ready = true;
+        _isReady = true;
         return new WindowsHidFeatureReportMetadata(unchecked((ushort)capabilities.UsagePage),
             unchecked((ushort)capabilities.Usage), _featureLength);
     }
@@ -98,7 +98,7 @@ internal sealed class WindowsHidFeatureReportApi : IWindowsHidFeatureReportApi
 
     private void EnsureReport(byte[] nativeReport)
     {
-        if (!_ready || _closeStarted)
+        if (!_isReady || _wasCloseStarted)
         {
             throw new InvalidOperationException("The HID feature handle is not open.");
         }
@@ -112,10 +112,10 @@ internal sealed class WindowsHidFeatureReportApi : IWindowsHidFeatureReportApi
     internal static WindowsHidFeatureResult Transfer(WindowsHidSafeHandle handle, byte[] report,
         Func<nint, byte[], uint, byte> call)
     {
-        bool reference = false;
+        bool hasReference = false;
         try
         {
-            handle.DangerousAddRef(ref reference);
+            handle.DangerousAddRef(ref hasReference);
             byte result = call(handle.DangerousGetHandle(), report, (uint)report.Length);
             uint error = result == 0 ? unchecked((uint)Marshal.GetLastPInvokeError()) : 0;
             // Unlike overlapped IO, ERROR_IO_PENDING is a failure here. FALSE/error zero must
@@ -124,7 +124,7 @@ internal sealed class WindowsHidFeatureReportApi : IWindowsHidFeatureReportApi
         }
         finally
         {
-            if (reference)
+            if (hasReference)
             {
                 handle.DangerousRelease();
             }
@@ -133,33 +133,33 @@ internal sealed class WindowsHidFeatureReportApi : IWindowsHidFeatureReportApi
 
     public WindowsHidRelease CloseOnce()
     {
-        if (_closeStarted)
+        if (_wasCloseStarted)
         {
             return _release;
         }
 
         // Publish before any fallible release. An exception leaves cached lack of proof, and
         // pending SafeHandle references never become permission to retry or revise this outcome.
-        _closeStarted = true;
-        _release = ReleaseResources(_handle, ref _handleReference, ref _preparsedData, HidNative.FreeHidPreparsedData);
+        _wasCloseStarted = true;
+        _release = ReleaseResources(_handle, ref _hasHandleReference, ref _preparsedData, HidNative.FreeHidPreparsedData);
         return _release;
     }
 
-    internal static WindowsHidRelease ReleaseResources(WindowsHidSafeHandle handle, ref bool reference,
+    internal static WindowsHidRelease ReleaseResources(WindowsHidSafeHandle handle, ref bool hasReference,
         ref nint preparsedData, Func<nint, byte> free)
     {
-        bool metadataReleased = preparsedData == 0;
+        bool wasMetadataReleased = preparsedData == 0;
         uint error = 0;
-        bool handleAcquired = !handle.IsInvalid;
+        bool wasHandleAcquired = !handle.IsInvalid;
         WindowsHidRelease handleRelease;
         try
         {
-            if (!metadataReleased)
+            if (!wasMetadataReleased)
             {
                 byte result = free(preparsedData);
                 error = result == 0 ? unchecked((uint)Marshal.GetLastPInvokeError()) : 0;
-                metadataReleased = result != 0;
-                if (metadataReleased)
+                wasMetadataReleased = result != 0;
+                if (wasMetadataReleased)
                 {
                     preparsedData = 0;
                 }
@@ -171,9 +171,9 @@ internal sealed class WindowsHidFeatureReportApi : IWindowsHidFeatureReportApi
             // failure can prove full release, even when the handle itself closes successfully.
             try
             {
-                if (reference)
+                if (hasReference)
                 {
-                    reference = false;
+                    hasReference = false;
                     handle.DangerousRelease();
                 }
             }
@@ -183,7 +183,7 @@ internal sealed class WindowsHidFeatureReportApi : IWindowsHidFeatureReportApi
             }
         }
 
-        return new WindowsHidRelease(metadataReleased && (!handleAcquired || handleRelease.NativeReleaseProven),
+        return new WindowsHidRelease(wasMetadataReleased && (!wasHandleAcquired || handleRelease.NativeReleaseProven),
             error != 0 ? error : handleRelease.ErrorCode);
     }
 

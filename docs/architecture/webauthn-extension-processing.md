@@ -247,7 +247,7 @@ client errors can propagate, while decoder CBOR/invalid-operation failures may o
 experimental signing API requires the handle argument and sends it as a byte string under CTAP key 2,
 including when empty. An empty handle relies on the selected credential and authenticator-held state,
 not a global default key. Nonempty TBS and one complete CBOR `COSE_Sign_Args` map when args are present
-are still required. MinPinLength requests disclosure only with Requested=true on an authenticator
+are still required. MinPinLength requests disclosure only with IsRequested=true on an authenticator
 that advertises it.
 
 GetInfo and token CTAP statuses use the general mapper, separately from the main command's retry

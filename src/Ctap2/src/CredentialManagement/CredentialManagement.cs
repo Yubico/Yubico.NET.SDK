@@ -53,7 +53,7 @@ namespace Yubico.YubiKit.Ctap2.CredentialManagement;
 /// </remarks>
 public sealed class CredentialManagement : IDisposable
 {
-    private bool _disposed;
+    private bool _isDisposed;
 
     private readonly ICtap2Session _session;
     private readonly IPinUvAuthProtocol _protocol;
@@ -99,7 +99,7 @@ public sealed class CredentialManagement : IDisposable
     public async Task<CredentialMetadata> GetCredentialsMetadataAsync(
         CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         var request = BuildCommandRequest(CredManagementSubCommand.GetCredsMetadata);
         var response = await SendCredentialManagementCommandAsync(request, cancellationToken)
             .ConfigureAwait(false);
@@ -123,7 +123,7 @@ public sealed class CredentialManagement : IDisposable
     public async Task<RelyingPartyEnumerationResult> EnumerateRelyingPartiesAsync(
         CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         var results = new List<RelyingPartyInfo>();
 
         // Begin enumeration
@@ -178,7 +178,7 @@ public sealed class CredentialManagement : IDisposable
         ReadOnlyMemory<byte> rpIdHash,
         CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         if (rpIdHash.Length != SHA256.HashSizeInBytes)
             throw new ArgumentException("The RP ID hash must be exactly 32 bytes.", nameof(rpIdHash));
         var results = new List<StoredCredentialInfo>();
@@ -246,7 +246,7 @@ public sealed class CredentialManagement : IDisposable
         PublicKeyCredentialDescriptor credentialId,
         CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         var request = BuildDeleteCredentialRequest(credentialId);
         await SendCredentialManagementCommandAsync(request, cancellationToken)
             .ConfigureAwait(false);
@@ -272,7 +272,7 @@ public sealed class CredentialManagement : IDisposable
         PublicKeyCredentialUserEntity user,
         CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         var request = BuildUpdateUserRequest(credentialId, user);
         await SendCredentialManagementCommandAsync(request, cancellationToken)
             .ConfigureAwait(false);
@@ -288,12 +288,12 @@ public sealed class CredentialManagement : IDisposable
     /// </remarks>
     public void Dispose()
     {
-        if (_disposed)
+        if (_isDisposed)
             return;
 
         // _pinUvAuthToken is caller-provided — the caller retains zeroing responsibility.
         // Clearing borrowed memory here would invalidate other caller-held views.
-        _disposed = true;
+        _isDisposed = true;
     }
 
     private async Task<ReadOnlyMemory<byte>> SendCredentialManagementCommandAsync(

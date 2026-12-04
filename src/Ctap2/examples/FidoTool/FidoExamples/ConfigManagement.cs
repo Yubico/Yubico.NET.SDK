@@ -36,11 +36,11 @@ public static class ConfigManagement
     /// </summary>
     public sealed record ConfigResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
 
-        public static ConfigResult Succeeded() => new() { Success = true };
-        public static ConfigResult Failed(string error) => new() { Success = false, ErrorMessage = error };
+        public static ConfigResult Succeeded() => new() { IsSuccess = true };
+        public static ConfigResult Failed(string error) => new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>
@@ -116,12 +116,12 @@ public static class ConfigManagement
 
             var config = new AuthenticatorConfig(session, protocol, pinToken);
             var info = await session.GetInfoAsync(cancellationToken);
-            if (!info.Options.TryGetValue("alwaysUv", out bool current))
+            if (!info.Options.TryGetValue("alwaysUv", out bool isEnabled))
             {
                 return ConfigResult.Failed("The authenticator does not advertise always-UV support.");
             }
 
-            await config.SetAlwaysUvAsync(!current, cancellationToken);
+            await config.SetAlwaysUvAsync(!isEnabled, cancellationToken);
 
             return ConfigResult.Succeeded();
         }
@@ -210,7 +210,7 @@ public static class ConfigManagement
             await using var session = await yubiKey.CreateCtap2SessionAsync(
                 cancellationToken: cancellationToken);
             var info = await session.GetInfoAsync(cancellationToken);
-            return info.Options.TryGetValue("authnrCfg", out var supported) && supported;
+            return info.Options.TryGetValue("authnrCfg", out var isSupported) && isSupported;
         }
         catch
         {

@@ -279,8 +279,8 @@ Several current v2 return shapes changed before release. Migrate callers as foll
 |---|---|
 | `IReadOnlyList<RelyingPartyInfo> rps = await credentialManagement.EnumerateRelyingPartiesAsync()` | `RelyingPartyEnumerationResult result = ...`; read `result.RelyingParties` and the first response's optional total from `result.ReportedTotal`. |
 | `IReadOnlyList<StoredCredentialInfo> credentials = await credentialManagement.EnumerateCredentialsAsync(rpIdHash)` | `using CredentialEnumerationResult result = await ...`; read `result.Credentials` and `result.ReportedTotal` within that lifetime. No credentials produces an empty collection and a null total. The result disposes its entries, whose complete raw response clones can contain secret fields. Direct `StoredCredentialInfo.Decode` callers must dispose the returned entry. |
-| `(pinRetries, powerCycleRequired) = await clientPin.GetPinRetriesAsync()` | Store the returned `PinRetryStatus`, then read `RetriesRemaining` and `PowerCycleRequired`. |
-| `(uvRetries, powerCycleRequired) = await clientPin.GetUvRetriesAsync()` | Store the returned `UserVerificationRetryStatus`, then read `RetriesRemaining` and `PowerCycleRequired`. |
+| `(pinRetries, powerCycleRequired) = await clientPin.GetPinRetriesAsync()` | Store the returned `PinRetryStatus`, then read `RetriesRemaining` and `IsPowerCycleRequired`. |
+| `(uvRetries, powerCycleRequired) = await clientPin.GetUvRetriesAsync()` | Store the returned `UserVerificationRetryStatus`, then read `RetriesRemaining` and `IsPowerCycleRequired`. |
 | `GetAlgorithmInformationAsync()` returning `(KeyRef, AlgorithmAttributes)` tuples | `GetSupportedAlgorithmsAsync()` returning `SupportedAlgorithm` entries with `KeyRef` and `Attributes`. Treat it as an ordered list: a key slot can occur more than once. |
 | Positional construction of `RegistrationExtensionOutputs` or `AuthenticationExtensionOutputs` | Use parameterless construction with named object-initializer properties. All members remain optional and default to null. |
 | `MatchedCredential.RequiresSelection` | Removed. Inspect the `IReadOnlyList<MatchedCredential>.Count`; call `SelectAsync` on the chosen item. |

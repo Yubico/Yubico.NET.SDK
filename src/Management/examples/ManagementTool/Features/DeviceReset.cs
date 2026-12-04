@@ -73,7 +73,7 @@ public static class DeviceReset
     /// // Prerequisite: caller confirmed Bio MPE and authorized reset; session uses SmartCard.
     /// // Metadata below supplies the helper's firmware check, not a product-family check.
     /// var infoResult = await DeviceInfoQuery.GetDeviceInfoAsync(session, ct);
-    /// if (!infoResult.Success || !infoResult.DeviceInfo.HasValue)
+    /// if (!infoResult.IsSuccess || !infoResult.DeviceInfo.HasValue)
     /// {
     ///     Console.WriteLine("Failed to get device info");
     ///     return;
@@ -85,7 +85,7 @@ public static class DeviceReset
     ///     infoResult.DeviceInfo.Value, 
     ///     ct);
     /// 
-    /// if (resetResult.Success)
+    /// if (resetResult.IsSuccess)
     /// {
     ///     Console.WriteLine("Device reset successfully");
     /// }

@@ -367,7 +367,7 @@ public sealed class KdfIterSaltedS2k : Kdf
 
     internal static KdfIterSaltedS2k ParseData(IDictionary<int, ReadOnlyMemory<byte>> data)
     {
-        var hashId = ReadField(data, 0x82, 1, required: true).GetValueOrDefault();
+        var hashId = ReadField(data, 0x82, 1, isRequired: true).GetValueOrDefault();
         var algorithm = (KdfHashAlgorithm)hashId.Span[0];
         int digestLength = algorithm switch
         {
@@ -375,10 +375,10 @@ public sealed class KdfIterSaltedS2k : Kdf
             KdfHashAlgorithm.Sha512 => 64,
             _ => throw new NotSupportedException("Unsupported OpenPGP KDF hash algorithm."),
         };
-        var iterations = ReadField(data, 0x83, 4, required: true).GetValueOrDefault();
+        var iterations = ReadField(data, 0x83, 4, isRequired: true).GetValueOrDefault();
         // RFC 4880 iterated-and-salted S2K uses eight salt octets. Optional per-PW salts
         // may be omitted, in which case derivation uses the User salt.
-        var user = ReadField(data, 0x84, 8, required: true).GetValueOrDefault();
+        var user = ReadField(data, 0x84, 8, isRequired: true).GetValueOrDefault();
         var reset = ReadField(data, 0x85, 8);
         var admin = ReadField(data, 0x86, 8);
         var userHash = ReadField(data, 0x87, digestLength);
@@ -396,11 +396,11 @@ public sealed class KdfIterSaltedS2k : Kdf
     }
 
     private static ReadOnlyMemory<byte>? ReadField(
-        IDictionary<int, ReadOnlyMemory<byte>> data, int tag, int width, bool required = false)
+        IDictionary<int, ReadOnlyMemory<byte>> data, int tag, int width, bool isRequired = false)
     {
         if (data.TryGetValue(tag, out var value) && value.Length == width)
             return value;
-        if (!required && !data.ContainsKey(tag))
+        if (!isRequired && !data.ContainsKey(tag))
             return null;
         throw new FormatException($"Missing or malformed OpenPGP KDF field 0x{tag:X2}.");
     }

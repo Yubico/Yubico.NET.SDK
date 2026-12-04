@@ -22,7 +22,7 @@ public sealed record ResetResult
     /// <summary>
     /// Gets whether the reset operation succeeded.
     /// </summary>
-    public bool Success { get; init; }
+    public bool IsSuccess { get; init; }
 
     /// <summary>
     /// Gets the error message when the operation failed.
@@ -33,11 +33,11 @@ public sealed record ResetResult
     /// Creates a successful reset result.
     /// </summary>
     public static ResetResult Succeeded() =>
-        new() { Success = true };
+        new() { IsSuccess = true };
 
     /// <summary>
     /// Creates a failed reset result.
     /// </summary>
     public static ResetResult Failed(string error) =>
-        new() { Success = false, ErrorMessage = error };
+        new() { IsSuccess = false, ErrorMessage = error };
 }

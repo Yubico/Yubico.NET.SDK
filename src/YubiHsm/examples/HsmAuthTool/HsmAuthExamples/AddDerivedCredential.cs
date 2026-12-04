@@ -36,14 +36,14 @@ public static class AddDerivedCredential
         if (managementKey is null)
             return;
 
-        var touchRequired = AnsiConsole.Confirm("Require touch?", defaultValue: false);
+        var requireTouch = AnsiConsole.Confirm("Require touch?", defaultValue: false);
 
         await session.PutCredentialDerivedAsync(
             managementKey.Memory,
             label,
             derivationPassword.Memory,
             password,
-            touchRequired,
+            requireTouch,
             cancellationToken);
 
         OutputHelpers.WriteSuccess($"Derived credential '{label}' stored successfully.");

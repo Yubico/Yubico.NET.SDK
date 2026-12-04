@@ -232,9 +232,9 @@ public class EnrollmentSampleResult
     /// <param name="data">The borrowed CBOR response.</param>
     /// <returns>Sample feedback with an owned copy of the response bytes.</returns>
     /// <exception cref="CborContentException">The response lacks valid status or remaining-count fields.</exception>
-    public static EnrollmentSampleResult Decode(ReadOnlyMemory<byte> data) => DecodeSample(data, begin: false);
+    public static EnrollmentSampleResult Decode(ReadOnlyMemory<byte> data) => DecodeSample(data, isBeginResponse: false);
 
-    internal static EnrollmentSampleResult DecodeSample(ReadOnlyMemory<byte> data, bool begin)
+    internal static EnrollmentSampleResult DecodeSample(ReadOnlyMemory<byte> data, bool isBeginResponse)
     {
         ReadOnlyMemory<byte> rawData = data.ToArray();
         var reader = new CborReader(rawData, CborConformanceMode.Ctap2Canonical);
@@ -246,7 +246,7 @@ public class EnrollmentSampleResult
         for (int i = 0; i < count; i++)
         {
             int key = reader.ReadInt32();
-            if (key == 4 && begin) templateId = reader.ReadByteString();
+            if (key == 4 && isBeginResponse) templateId = reader.ReadByteString();
             else if (key == 5) status = reader.ReadInt32();
             else if (key == 6) remaining = reader.ReadInt32();
             else reader.SkipValue();
@@ -255,7 +255,7 @@ public class EnrollmentSampleResult
         if (reader.BytesRemaining != 0 || status is null or < 0 || remaining is null or < 0)
             throw new CborContentException("Incomplete or invalid fingerprint capture response.");
 
-        return begin
+        return isBeginResponse
             ? new EnrollmentBeginResult(rawData, (FingerprintSampleStatus)status.Value, remaining.Value,
                 templateId is { Length: > 0 } ? templateId : throw new CborContentException("Missing enrollment template ID."))
             : new EnrollmentSampleResult(rawData, (FingerprintSampleStatus)status.Value, remaining.Value);
@@ -279,7 +279,7 @@ public sealed class EnrollmentBeginResult : EnrollmentSampleResult
     /// <returns>Sample feedback, template ID and an owned copy of the response bytes.</returns>
     /// <exception cref="CborContentException">The response lacks a valid template ID, status or remaining count.</exception>
     public new static EnrollmentBeginResult Decode(ReadOnlyMemory<byte> data) =>
-        (EnrollmentBeginResult)DecodeSample(data, begin: true);
+        (EnrollmentBeginResult)DecodeSample(data, isBeginResponse: true);
 }
 
 /// <summary>

@@ -111,8 +111,8 @@ Avoid creating immutable strings for production secrets, and clear owned credent
 `OpenPgpCredentialOptions` configures reader lengths in UTF-16 code units before UTF-8 encoding; those counts are
 distinct from card byte limits. The byte-taking PIN methods add no general credential-format/length validation.
 
-The same User PIN (PW1) authorizes two separate card states: `extended: false` selects signature mode (VERIFY P2=81),
-and `extended: true` selects decryption/authentication mode (P2=82). Both use the User KDF salt and retry counter. The Reset Code
+The same User PIN (PW1) authorizes two separate card states: `useExtendedMode: false` selects signature mode (VERIFY P2=81),
+and `useExtendedMode: true` selects decryption/authentication mode (P2=82). Both use the User KDF salt and retry counter. The Reset Code
 is a separate recovery credential, even though its `Pw.Reset` enum value also happens to be 82.
 
 Change a known PIN without prior verification; the command checks the current value. The following method also
@@ -383,7 +383,7 @@ static async Task<bool> SignAndVerifyP256Async(
 
 `PinPolicy.Always` requires User PIN verification for each signature; `Once` retains authorization until the card
 access state ends. `UnverifyPinAsync` clears both User modes using the SDK's 5.6.0 check. For `AuthenticateAsync`,
-verify with `extended: true`, then pass your challenge and verify the result with the Authentication public key.
+verify with `useExtendedMode: true`, then pass your challenge and verify the result with the Authentication public key.
 
 ## Decipher an RSA block or derive an ECDH secret
 
@@ -406,7 +406,7 @@ static async Task DecipherAndConsumeAsync(
     CancellationToken cancellationToken)
 {
     await using var session = await device.CreateOpenPgpSessionAsync(cancellationToken: cancellationToken);
-    await session.VerifyPinAsync(userPin, extended: true, cancellationToken: cancellationToken);
+    await session.VerifyPinAsync(userPin, useExtendedMode: true, cancellationToken: cancellationToken);
     Memory<byte> result = await session.DecryptAsync(rawCiphertextOrPoint, cancellationToken);
     try
     {
@@ -460,7 +460,7 @@ static async Task<byte[]> AttestGeneratedKeyAsync(
     IYubiKey device, KeyRef slot, ReadOnlyMemory<byte> userPin, CancellationToken cancellationToken)
 {
     await using var session = await device.CreateOpenPgpSessionAsync(cancellationToken: cancellationToken);
-    await session.VerifyPinAsync(userPin, extended: false, cancellationToken: cancellationToken);
+    await session.VerifyPinAsync(userPin, useExtendedMode: false, cancellationToken: cancellationToken);
     using var attestation = await session.AttestKeyAsync(slot, cancellationToken);
     return attestation.RawData;
 }

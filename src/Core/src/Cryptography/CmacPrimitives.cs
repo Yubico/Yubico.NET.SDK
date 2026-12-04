@@ -27,11 +27,11 @@ internal static class CmacPrimitives
     private sealed class AesCmacPrimitives : ICmacPrimitives
     {
         private AesCmac? _cmac;
-        private bool _disposed;
+        private bool _isDisposed;
 
         public void CmacInit(ReadOnlySpan<byte> keyData)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
             if (keyData.Length != 16)
             {
                 throw new ArgumentException("Key must be 16 bytes.", nameof(keyData));
@@ -43,13 +43,13 @@ internal static class CmacPrimitives
 
         public void CmacUpdate(ReadOnlySpan<byte> dataToMac)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
             (_cmac ?? throw new InvalidOperationException("CMAC has not been initialized.")).AppendData(dataToMac);
         }
 
         public void CmacFinal(Span<byte> macBuffer)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
             if (macBuffer.Length != 16)
             {
                 throw new ArgumentException("The CMAC output buffer must be 16 bytes.", nameof(macBuffer));
@@ -69,13 +69,13 @@ internal static class CmacPrimitives
 
         public void Dispose()
         {
-            if (_disposed)
+            if (_isDisposed)
             {
                 return;
             }
 
             _cmac?.Dispose();
-            _disposed = true;
+            _isDisposed = true;
         }
     }
 }

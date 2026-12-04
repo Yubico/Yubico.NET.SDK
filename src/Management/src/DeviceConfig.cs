@@ -78,7 +78,7 @@ public sealed record DeviceConfig
     ///     A set bit enables the application; a cleared bit disables it. A <see langword="null" /> value
     ///     leaves the current set unchanged. <see cref="DeviceCapabilities.None" /> requests that all NFC
     ///     applications be disabled. Choose applications supported by <see cref="DeviceInfo.NfcSupported" />.
-    ///     This setting is separate from the temporary restriction controlled by <see cref="NfcRestricted" />.
+    ///     This setting is separate from the temporary restriction controlled by <see cref="IsNfcRestricted" />.
     /// </remarks>
     public DeviceCapabilities? NfcEnabled { get; init; }
 
@@ -144,7 +144,7 @@ public sealed record DeviceConfig
     ///         determines whether the hardware supports restriction.
     ///     </para>
     /// </remarks>
-    public bool? NfcRestricted { get; init; }
+    public bool? IsNfcRestricted { get; init; }
 
     /// <summary>
     ///     Checks request-field widths and rejects an explicitly empty USB capability mask.
@@ -210,8 +210,8 @@ public sealed record DeviceConfig
             if (options?.NewLockCode is { } newLockCode)
                 tlvs.Add(new Tlv(TagConfigurationLock, newLockCode.Span));
 
-            if (NfcRestricted is { } nfcRestricted)
-                tlvs.Add(new Tlv(TagNfcRestricted, [nfcRestricted ? (byte)0x01 : (byte)0x00]));
+            if (IsNfcRestricted is { } isNfcRestricted)
+                tlvs.Add(new Tlv(TagNfcRestricted, [isNfcRestricted ? (byte)0x01 : (byte)0x00]));
 
             var tlvData = TlvHelper.EncodeList([.. tlvs]);
             try

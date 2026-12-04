@@ -39,7 +39,7 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
     private readonly IMacOSHidListenerNative _native;
     private readonly TimeSpan _stopTimeout;
     private Generation? _generation;
-    private bool _disposed;
+    private bool _isDisposed;
 
     public MacOSHidDeviceListener() : this(new MacOSHidListenerNative(), MaxDisposalWaitTime) { }
 
@@ -53,11 +53,11 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
     {
         lock (_syncLock)
         {
-            if (_disposed) return;
+            if (_isDisposed) return;
             if (_generation is { } previous)
             {
-                if (Status == DeviceListenerStatus.Started && !previous.StopRequested && previous.Thread.IsAlive) return;
-                if (previous.Thread.IsAlive || !previous.Cleaned)
+                if (Status == DeviceListenerStatus.Started && !previous.IsStopRequested && previous.Thread.IsAlive) return;
+                if (previous.Thread.IsAlive || !previous.IsCleanedUp)
                 {
                     Logger.LogWarning("macOS HID listener generation has not finished cleanup; cannot restart");
                     Status = DeviceListenerStatus.Error;
@@ -82,7 +82,7 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
             _generation = generation;
             _native.SetDeviceMatching(manager, HidConstants.YubicoVendorId);
             foreach (var entryId in _native.GetInitialEntryIds(manager)) generation.KnownEntryIds.Add(entryId);
-            generation.RegistrationAttempted = true;
+            generation.WasRegistrationAttempted = true;
             _native.RegisterMatching(manager, (nint)(delegate* unmanaged[Cdecl]<nint, int, nint, nint, void>)&Arrived, generation.Context);
             _native.RegisterRemoval(manager, (nint)(delegate* unmanaged[Cdecl]<nint, int, nint, nint, void>)&Removed, generation.Context);
             Status = DeviceListenerStatus.Started;
@@ -94,7 +94,7 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
             Status = DeviceListenerStatus.Error;
             // A failed registration may still have installed a native callback. Keep its
             // context rooted rather than claiming quiescence we cannot establish.
-            if (generation is not null && !generation.RegistrationAttempted && !generation.Thread.IsAlive) Cleanup(generation);
+            if (generation is not null && !generation.WasRegistrationAttempted && !generation.Thread.IsAlive) Cleanup(generation);
         }
     }
 
@@ -105,12 +105,12 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
         {
             generation = _generation;
             if (generation is null) { Status = DeviceListenerStatus.Stopped; return; }
-            generation.StopRequested = true;
+            generation.IsStopRequested = true;
             // Cleanup and this wake serialize under _syncLock; a stop before scheduling
             // is also observed by the run-loop polling condition.
-            if (generation.RunLoop != 0 && !generation.TimedOut) _native.StopRunLoop(generation.RunLoop);
+            if (generation.RunLoop != 0 && !generation.HasTimedOut) _native.StopRunLoop(generation.RunLoop);
             // A callback may stop itself; external callers share one monotonic wait budget.
-            if (Thread.CurrentThread == generation.Thread || generation.TimedOut || !generation.Thread.IsAlive) return;
+            if (Thread.CurrentThread == generation.Thread || generation.HasTimedOut || !generation.Thread.IsAlive) return;
             if (generation.WaitStartedAt == 0) generation.WaitStartedAt = Stopwatch.GetTimestamp();
         }
 
@@ -123,9 +123,9 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
         if (remaining > TimeSpan.Zero && generation.Thread.Join(remaining)) return;
         lock (_syncLock)
         {
-            if (!generation.Cleaned && !generation.TimedOut)
+            if (!generation.IsCleanedUp && !generation.HasTimedOut)
             {
-                generation.TimedOut = true;
+                generation.HasTimedOut = true;
                 if (ReferenceEquals(_generation, generation)) Status = DeviceListenerStatus.Error;
                 Logger.LogError("macOS HID listener thread did not exit within timeout; retaining native generation until callback drain");
             }
@@ -142,7 +142,7 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
             generation.Mode = _native.CreateRunLoopMode();
             if (generation.Mode == 0) throw new InvalidOperationException("Failed to create macOS HID run loop mode");
             _native.Schedule(generation.Manager, generation.RunLoop, generation.Mode);
-            generation.Scheduled = true;
+            generation.IsScheduled = true;
             OpenManager(generation);
             Run(generation);
         }
@@ -151,7 +151,7 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
             LogWorkerFailure(ex, "macOS HID listener thread encountered an error");
             lock (_syncLock)
             {
-                if (ReferenceEquals(_generation, generation) && !generation.StopRequested) Status = DeviceListenerStatus.Error;
+                if (ReferenceEquals(_generation, generation) && !generation.IsStopRequested) Status = DeviceListenerStatus.Error;
             }
         }
         finally
@@ -159,8 +159,8 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
             lock (_syncLock)
             {
                 Cleanup(generation);
-                if (ReferenceEquals(_generation, generation) && generation.Cleaned)
-                    Status = generation.StopRequested ? DeviceListenerStatus.Stopped : DeviceListenerStatus.Error;
+                if (ReferenceEquals(_generation, generation) && generation.IsCleanedUp)
+                    Status = generation.IsStopRequested ? DeviceListenerStatus.Stopped : DeviceListenerStatus.Error;
             }
         }
     }
@@ -168,16 +168,16 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
     private void OpenManager(Generation generation)
     {
         // A thrown native call may have opened the manager without returning.
-        generation.OpenAttempted = true;
+        generation.WasOpenAttempted = true;
         int result = _native.Open(generation.Manager);
-        generation.Opened = true;
+        generation.IsOpen = true;
         if (result != 0)
             LogManagerDeviceError("IOHIDManagerOpen", result);
     }
 
     private void Run(Generation generation)
     {
-        while (!generation.StopRequested)
+        while (!generation.IsStopRequested)
         {
             var result = _native.Run(generation.Mode, CheckForChangesWaitTime.TotalSeconds);
             if (result is CFNativeMethods.kCFRunLoopRunStopped or CFNativeMethods.kCFRunLoopRunFinished) break;
@@ -193,7 +193,7 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
         try
         {
             // An open that did not return has no known quiescence outcome.
-            if (generation.OpenAttempted && !generation.Opened)
+            if (generation.WasOpenAttempted && !generation.IsOpen)
             {
                 if (ReferenceEquals(_generation, generation)) Status = DeviceListenerStatus.Error;
                 return;
@@ -201,7 +201,7 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
             // Close only after the run loop has returned from every admitted callback.
             // A thrown close leaves the manager and callback context rooted: no release proof.
             CloseManager(generation);
-            if (generation.Scheduled) _native.Unschedule(generation.Manager, generation.RunLoop, generation.Mode);
+            if (generation.IsScheduled) _native.Unschedule(generation.Manager, generation.RunLoop, generation.Mode);
             if (generation.Mode != 0)
             {
                 _native.Release(generation.Mode);
@@ -213,7 +213,7 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
                 generation.RunLoop = 0;
             }
             _native.Release(generation.Manager);
-            generation.Cleaned = true;
+            generation.IsCleanedUp = true;
             generation.Root.Free();
         }
         catch (Exception ex)
@@ -226,7 +226,7 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
 
     private void CloseManager(Generation generation)
     {
-        if (!generation.Opened) return;
+        if (!generation.IsOpen) return;
         int result = _native.Close(generation.Manager);
         if (result != 0)
             LogManagerDeviceError("IOHIDManagerClose", result);
@@ -268,7 +268,7 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
 
     private void OnNativeEvent(Generation generation, HidDeviceChangeKind kind, nint device)
     {
-        if (generation.StopRequested) return;
+        if (generation.IsStopRequested) return;
         if (kind == HidDeviceChangeKind.Added && device == 0) return;
         try
         {
@@ -286,7 +286,7 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
 
     private void Deliver(Generation generation, HidDeviceRescanHint hint)
     {
-        if (!generation.StopRequested) OnDeviceEvent(hint);
+        if (!generation.IsStopRequested) OnDeviceEvent(hint);
     }
 
     private static bool TrackEntry(Generation generation, HidDeviceChangeKind kind, long entryId)
@@ -301,20 +301,20 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
 
     protected override void Dispose(bool disposing)
     {
-        bool first;
+        bool isFirstDispose;
         lock (_syncLock)
         {
-            first = !_disposed;
-            _disposed = true;
+            isFirstDispose = !_isDisposed;
+            _isDisposed = true;
             if (!disposing && _generation is { } generation)
             {
                 // A live native callback roots this generation; finalization cannot free it.
-                generation.StopRequested = true;
+                generation.IsStopRequested = true;
             }
         }
 
         if (disposing) Stop();
-        if (first) base.Dispose(disposing);
+        if (isFirstDispose) base.Dispose(disposing);
     }
 
     ~MacOSHidDeviceListener() => Dispose(disposing: false);
@@ -329,14 +329,14 @@ internal sealed unsafe class MacOSHidDeviceListener : HidDeviceListener
         public readonly nint Context;
         public nint RunLoop;
         public nint Mode;
-        public bool Scheduled;
-        public bool OpenAttempted;
-        public bool Opened;
-        public bool RegistrationAttempted;
-        public volatile bool StopRequested;
-        public bool TimedOut;
+        public bool IsScheduled;
+        public bool WasOpenAttempted;
+        public bool IsOpen;
+        public bool WasRegistrationAttempted;
+        public volatile bool IsStopRequested;
+        public bool HasTimedOut;
         public long WaitStartedAt;
-        public bool Cleaned;
+        public bool IsCleanedUp;
 
         public Generation(MacOSHidDeviceListener owner, nint manager)
         {

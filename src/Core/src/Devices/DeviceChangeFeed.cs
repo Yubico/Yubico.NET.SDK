@@ -35,7 +35,7 @@ internal sealed class DeviceChangeFeed
     // gate so subscribers see a snapshot and its entire tail; channel writes never run consumer code.
     private readonly Lock _gate = new();
     private Exception? _fault;
-    private bool _completed;
+    private bool _isCompleted;
 
     /// <summary>Applies one complete observed scan; throws if monitoring has ended.</summary>
     internal void Apply(IReadOnlyList<IYubiKey> observed)
@@ -45,7 +45,7 @@ internal sealed class DeviceChangeFeed
         lock (_gate)
         {
             ThrowIfFaulted();
-            if (_completed)
+            if (_isCompleted)
                 throw new InvalidOperationException("Device monitoring has completed.");
             _snapshot = next;
             _revision = revision;
@@ -70,7 +70,7 @@ internal sealed class DeviceChangeFeed
         Subscription subscription;
         lock (_gate)
         {
-            if (_completed)
+            if (_isCompleted)
                 yield break;
             ThrowIfFaulted();
             cancellationToken.ThrowIfCancellationRequested();
@@ -99,7 +99,7 @@ internal sealed class DeviceChangeFeed
     {
         lock (_gate)
         {
-            if (_completed || _fault is not null)
+            if (_isCompleted || _fault is not null)
                 return;
             _fault = error;
             var failure = new InvalidOperationException("Device monitoring terminated unexpectedly.", error);
@@ -119,9 +119,9 @@ internal sealed class DeviceChangeFeed
     {
         lock (_gate)
         {
-            if (_completed)
+            if (_isCompleted)
                 return;
-            _completed = true;
+            _isCompleted = true;
             foreach (var subscriber in _subscribers)
                 subscriber.Complete();
         }
@@ -153,13 +153,13 @@ internal sealed class DeviceChangeFeed
                 AllowSynchronousContinuations = false,
                 FullMode = BoundedChannelFullMode.Wait
             });
-        private bool _terminated;
+        private bool _isTerminated;
 
         internal ChannelReader<DeviceChange> Reader => _channel.Reader;
 
         internal void Deliver(DeviceChange change)
         {
-            if (_terminated || _channel.Writer.TryWrite(change))
+            if (_isTerminated || _channel.Writer.TryWrite(change))
                 return;
             Complete(new InvalidOperationException(
                 $"The WatchAsync subscriber's {BufferCapacity}-change buffer was full and the " +
@@ -169,7 +169,7 @@ internal sealed class DeviceChangeFeed
 
         internal void Complete(Exception? error = null)
         {
-            _terminated = true;
+            _isTerminated = true;
             _ = _channel.Writer.TryComplete(error);
         }
 

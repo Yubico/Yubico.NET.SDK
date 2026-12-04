@@ -124,7 +124,7 @@ public sealed class ManagementAuditReproTests
             AutoEjectTimeout = 30,
             ChallengeResponseTimeout = 15,
             DeviceFlags = DeviceFlags.RemoteWakeup,
-            NfcRestricted = true,
+            IsNfcRestricted = true,
         };
         var lockCode = Enumerable.Repeat((byte)0xA5, 16).ToArray();
 

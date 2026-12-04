@@ -32,7 +32,7 @@ public abstract class PrivateKey : IPrivateKey, IDisposable
     /// <inheritdoc />
     public abstract KeyInfo KeyInfo { get; }
 
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <inheritdoc /> 
     public abstract KeyType KeyType { get; }
@@ -48,10 +48,10 @@ public abstract class PrivateKey : IPrivateKey, IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (!_disposed)
+        if (!_isDisposed)
         {
             Clear();
-            _disposed = true;
+            _isDisposed = true;
         }
 
         GC.SuppressFinalize(this);
@@ -70,7 +70,7 @@ public abstract class PrivateKey : IPrivateKey, IDisposable
     /// </remarks>
     protected void ThrowIfDisposed()
     {
-        if (_disposed)
+        if (_isDisposed)
         {
             throw new ObjectDisposedException(GetType().Name);
         }

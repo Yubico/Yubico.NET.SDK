@@ -9,11 +9,11 @@ Yubico.YubiKit.Management.DeviceConfig.ChallengeResponseTimeout.init -> void
 Yubico.YubiKit.Management.DeviceConfig.DeviceConfig() -> void
 Yubico.YubiKit.Management.DeviceConfig.DeviceFlags.get -> Yubico.YubiKit.Core.Devices.DeviceFlags?
 Yubico.YubiKit.Management.DeviceConfig.DeviceFlags.init -> void
+Yubico.YubiKit.Management.DeviceConfig.IsNfcRestricted.get -> bool?
+Yubico.YubiKit.Management.DeviceConfig.IsNfcRestricted.init -> void
 Yubico.YubiKit.Management.DeviceConfig.NfcEnabled.get -> Yubico.YubiKit.Core.Devices.DeviceCapabilities?
 Yubico.YubiKit.Management.DeviceConfig.NfcEnabled.init -> void
 Yubico.YubiKit.Management.DeviceConfig.Equals(Yubico.YubiKit.Management.DeviceConfig? other) -> bool
-Yubico.YubiKit.Management.DeviceConfig.NfcRestricted.get -> bool?
-Yubico.YubiKit.Management.DeviceConfig.NfcRestricted.init -> void
 Yubico.YubiKit.Management.DeviceConfig.UsbEnabled.get -> Yubico.YubiKit.Core.Devices.DeviceCapabilities?
 Yubico.YubiKit.Management.DeviceConfig.UsbEnabled.init -> void
 Yubico.YubiKit.Management.DeviceConfig.Validate() -> void

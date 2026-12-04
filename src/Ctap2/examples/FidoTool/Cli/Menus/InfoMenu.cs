@@ -43,7 +43,7 @@ public static class InfoMenu
             .StartAsync("Querying authenticator...", async _ =>
                 await GetAuthenticatorInfo.QueryAsync(selection.Device, cancellationToken));
 
-        if (!result.Success)
+        if (!result.IsSuccess)
         {
             OutputHelpers.WriteError(result.ErrorMessage!);
             return;
@@ -91,10 +91,10 @@ public static class InfoMenu
         {
             AnsiConsole.WriteLine();
             AnsiConsole.MarkupLine("  [green]Options:[/]");
-            foreach (var (key, value) in info.Options)
+            foreach (var (key, isEnabled) in info.Options)
             {
-                var color = value ? "green" : "grey";
-                AnsiConsole.MarkupLine($"    [{color}]{Markup.Escape(key)}: {value}[/]");
+                var color = isEnabled ? "green" : "grey";
+                AnsiConsole.MarkupLine($"    [{color}]{Markup.Escape(key)}: {isEnabled}[/]");
             }
         }
 

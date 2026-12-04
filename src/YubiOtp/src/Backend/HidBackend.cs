@@ -87,7 +87,7 @@ internal sealed class HidBackend : IYubiOtpBackend
         Exception? primaryException = null;
         var outcome = UserPresenceOutcome.Failed;
         ReadOnlyMemory<byte> response = default;
-        var responseTransferred = false;
+        var wasResponseTransferred = false;
         try
         {
             response = await _protocol.SendAndReceiveAsync(
@@ -117,7 +117,7 @@ internal sealed class HidBackend : IYubiOtpBackend
                 CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(response[expectedLength..]).Span);
             }
 
-            responseTransferred = true;
+            wasResponseTransferred = true;
             return response[..expectedLength];
         }
         catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
@@ -140,7 +140,7 @@ internal sealed class HidBackend : IYubiOtpBackend
         finally
         {
             await userPresenceNotification.ResolveAsync(outcome, primaryException).ConfigureAwait(false);
-            if (!responseTransferred && !response.IsEmpty)
+            if (!wasResponseTransferred && !response.IsEmpty)
             {
                 CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(response).Span);
             }

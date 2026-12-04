@@ -25,7 +25,7 @@ namespace Yubico.YubiKit.WebAuthn.Client;
 internal sealed class PinUvSharedSecret : IDisposable
 {
     private readonly byte[] _sharedSecret;
-    private bool _disposed;
+    private bool _isDisposed;
 
     internal PinUvSharedSecret(IReadOnlyDictionary<int, object?> keyAgreement, byte[] sharedSecret)
     {
@@ -40,17 +40,17 @@ internal sealed class PinUvSharedSecret : IDisposable
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
             return _sharedSecret;
         }
     }
 
     public void Dispose()
     {
-        if (!_disposed)
+        if (!_isDisposed)
         {
             CryptographicOperations.ZeroMemory(_sharedSecret);
-            _disposed = true;
+            _isDisposed = true;
         }
     }
 }

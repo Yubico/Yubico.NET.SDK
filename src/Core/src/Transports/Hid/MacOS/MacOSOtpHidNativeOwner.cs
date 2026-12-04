@@ -16,7 +16,7 @@ internal sealed class MacOSOtpHidNativeOwner
     private readonly long _entryId;
     private readonly IMacOSHidReportApi _reportApi;
     private readonly IDisposable? _physicalClaim;
-    private readonly bool _featureMetadata;
+    private readonly bool _readFeatureMetadata;
     private readonly Lock _sync = new();
     private readonly AutoResetEvent _signal = new(false);
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -25,20 +25,20 @@ internal sealed class MacOSOtpHidNativeOwner
     private Action? _work;
     private Action<Exception>? _pendingFailure;
     private nint _device;
-    private bool _opened;
-    private bool _active;
-    private bool _stopping;
+    private bool _isOpen;
+    private bool _isActive;
+    private bool _isStopping;
     private int _workerId;
 
     internal int InputReportSize { get; private set; }
     internal int OutputReportSize { get; private set; }
 
-    internal MacOSOtpHidNativeOwner(long entryId, IMacOSHidReportApi reportApi, IDisposable? physicalClaim, bool featureMetadata)
+    internal MacOSOtpHidNativeOwner(long entryId, IMacOSHidReportApi reportApi, IDisposable? physicalClaim, bool readFeatureMetadata)
     {
         _entryId = entryId;
         _reportApi = reportApi;
         _physicalClaim = physicalClaim;
-        _featureMetadata = featureMetadata;
+        _readFeatureMetadata = readFeatureMetadata;
         _root = GCHandle.Alloc(this);
     }
 
@@ -57,7 +57,7 @@ internal sealed class MacOSOtpHidNativeOwner
                 _worker = null;
                 _work = null;
                 _pendingFailure = null;
-                _stopping = true;
+                _isStopping = true;
                 Exception? releaseFailure = null;
                 try { _physicalClaim?.Dispose(); }
                 catch (Exception ex) { releaseFailure = ex; }
@@ -109,7 +109,7 @@ internal sealed class MacOSOtpHidNativeOwner
 
     private bool HasMoreWork()
     {
-        lock (_sync) return !_stopping || _work is not null;
+        lock (_sync) return !_isStopping || _work is not null;
     }
 
     private void FailWorker(Exception ex, Action<Exception>? runningFailure)
@@ -117,7 +117,7 @@ internal sealed class MacOSOtpHidNativeOwner
         Action<Exception>? queuedFailure;
         lock (_sync)
         {
-            _stopping = true;
+            _isStopping = true;
             queuedFailure = _pendingFailure;
             _pendingFailure = null;
             _work = null;
@@ -157,10 +157,10 @@ internal sealed class MacOSOtpHidNativeOwner
                     if (_device == 0) throw new InvalidOperationException("IOHIDDeviceCreate returned null.");
                     var status = _reportApi.OpenDeviceResult(_device);
                     // Apple's IOHIDDeviceClass marks both success and exclusive-access as opened.
-                    _opened = status == 0 || status == unchecked((int)0xE00002C5);
+                    _isOpen = status == 0 || status == unchecked((int)0xE00002C5);
                     if (status != 0)
                         throw new PlatformApiException("IOHIDDeviceOpen", status, "Failed to open OTP HID device.");
-                    if (_featureMetadata)
+                    if (_readFeatureMetadata)
                     {
                         InputReportSize = _reportApi.GetIntProperty(_device, IOKitHidConstants.MaxInputReportSize);
                         OutputReportSize = _reportApi.GetIntProperty(_device, IOKitHidConstants.MaxOutputReportSize);
@@ -175,25 +175,25 @@ internal sealed class MacOSOtpHidNativeOwner
         return result.Task;
     }
 
-    internal Task SendAsync(ReadOnlyMemory<byte> report, CancellationToken cancellationToken, bool expert = false)
+    internal Task SendAsync(ReadOnlyMemory<byte> report, CancellationToken cancellationToken, bool useExpertMode = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!expert && report.Length != FeatureReportLength) throw new ArgumentException("OTP feature report must be exactly 8 bytes.", nameof(report));
+        if (!useExpertMode && report.Length != FeatureReportLength) throw new ArgumentException("OTP feature report must be exactly 8 bytes.", nameof(report));
         var result = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_sync)
         {
             Admit();
             byte[] copy = report.ToArray(); // The caller can mutate/zero its buffer after dispatch.
-            _active = true;
+            _isActive = true;
             try
             {
                 ScheduleLocked(() =>
                 {
                     Exception? error = null;
-                    bool cancelled = cancellationToken.IsCancellationRequested;
+                    bool wasCancelled = cancellationToken.IsCancellationRequested;
                     try
                     {
-                        if (!cancelled)
+                        if (!wasCancelled)
                         {
                             var status = _reportApi.SetFeatureReport(_device, copy);
                             if (status != 0) throw new PlatformApiException("IOHIDDeviceSetReport", status, "Failed to set OTP feature report.");
@@ -203,9 +203,9 @@ internal sealed class MacOSOtpHidNativeOwner
                     finally
                     {
                         CryptographicOperations.ZeroMemory(copy);
-                        lock (_sync) _active = false;
+                        lock (_sync) _isActive = false;
                     }
-                    if (cancelled) result.TrySetCanceled(cancellationToken);
+                    if (wasCancelled) result.TrySetCanceled(cancellationToken);
                     else if (error is not null) result.TrySetException(error);
                     else result.TrySetResult();
                 }, ex =>
@@ -217,14 +217,14 @@ internal sealed class MacOSOtpHidNativeOwner
             catch
             {
                 CryptographicOperations.ZeroMemory(copy);
-                _active = false;
+                _isActive = false;
                 throw;
             }
         }
         return result.Task;
     }
 
-    internal Task<ReadOnlyMemory<byte>> ReceiveAsync(CancellationToken cancellationToken, bool expert = false)
+    internal Task<ReadOnlyMemory<byte>> ReceiveAsync(CancellationToken cancellationToken, bool useExpertMode = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var result = new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -232,22 +232,22 @@ internal sealed class MacOSOtpHidNativeOwner
         lock (_sync)
         {
             Admit();
-            _active = true;
+            _isActive = true;
             try
             {
                 ScheduleLocked(() =>
             {
                 Exception? error = null;
-                bool cancelled = cancellationToken.IsCancellationRequested;
+                bool wasCancelled = cancellationToken.IsCancellationRequested;
                 try
                 {
-                    if (!cancelled)
+                    if (!wasCancelled)
                     {
                         report = new byte[FeatureReportLength];
                         long length = report.Length;
                         var status = _reportApi.GetFeatureReport(_device, report, ref length);
                         if (status != 0) throw new PlatformApiException("IOHIDDeviceGetReport", status, "Failed to get OTP feature report.");
-                        ValidateReportLength(length, expert);
+                        ValidateReportLength(length, useExpertMode);
                     }
                 }
                 catch (Exception ex) { error = ex; }
@@ -255,9 +255,9 @@ internal sealed class MacOSOtpHidNativeOwner
                 {
                     if (error is not null && report is not null)
                         CryptographicOperations.ZeroMemory(report);
-                    lock (_sync) _active = false;
+                    lock (_sync) _isActive = false;
                 }
-                CompleteReceive(result, report, error, cancelled, cancellationToken);
+                CompleteReceive(result, report, error, wasCancelled, cancellationToken);
             }, ex =>
             {
                 if (report is not null) CryptographicOperations.ZeroMemory(report);
@@ -266,23 +266,23 @@ internal sealed class MacOSOtpHidNativeOwner
             }
             catch
             {
-                _active = false;
+                _isActive = false;
                 throw;
             }
         }
         return result.Task;
     }
 
-    private static void ValidateReportLength(long length, bool expert)
+    private static void ValidateReportLength(long length, bool useExpertMode)
     {
-        if (expert ? length is < 0 or > FeatureReportLength : length != FeatureReportLength)
+        if (useExpertMode ? length is < 0 or > FeatureReportLength : length != FeatureReportLength)
             throw new InvalidOperationException($"Expected 8-byte OTP feature report, got {length} bytes.");
     }
 
     private static void CompleteReceive(TaskCompletionSource<ReadOnlyMemory<byte>> result, byte[]? report,
-        Exception? error, bool cancelled, CancellationToken cancellationToken)
+        Exception? error, bool wasCancelled, CancellationToken cancellationToken)
     {
-        if (cancelled) result.TrySetCanceled(cancellationToken);
+        if (wasCancelled) result.TrySetCanceled(cancellationToken);
         else if (error is not null) result.TrySetException(error);
         else if (report is null) result.TrySetException(new InvalidOperationException("Native GET returned no report."));
         else result.TrySetResult(report);
@@ -290,17 +290,17 @@ internal sealed class MacOSOtpHidNativeOwner
 
     private void Admit()
     {
-        if (_stopping) throw new ObjectDisposedException(nameof(MacOSOtpHidConnection));
-        if (_active) throw new InvalidOperationException("Another raw OTP operation is active.");
+        if (_isStopping) throw new ObjectDisposedException(nameof(MacOSOtpHidConnection));
+        if (_isActive) throw new InvalidOperationException("Another raw OTP operation is active.");
     }
 
     internal Task ShutdownAsync()
     {
         lock (_sync)
         {
-            if (!_stopping)
+            if (!_isStopping)
             {
-                _stopping = true;
+                _isStopping = true;
                 if (_worker is null) ScheduleLocked(static () => { });
                 else _signal.Set();
             }
@@ -314,7 +314,7 @@ internal sealed class MacOSOtpHidNativeOwner
         {
             if (_device != 0)
             {
-                if (_opened && !_reportApi.CloseDeviceChecked(_device))
+                if (_isOpen && !_reportApi.CloseDeviceChecked(_device))
                     throw new InvalidOperationException("OTP native close was not proven.");
                 _reportApi.ReleaseCFObject(_device);
                 _device = 0;

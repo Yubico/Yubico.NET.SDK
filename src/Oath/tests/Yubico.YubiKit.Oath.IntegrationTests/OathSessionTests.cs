@@ -340,7 +340,7 @@ public class OathSessionTests
             Assert.Single(results);
             var entry = results.First();
             Assert.Null(entry.Value);
-            Assert.True(entry.Key.TouchRequired);
+            Assert.True(entry.Key.IsTouchRequired);
         }, cancellationToken: NewToken());
 
     public sealed class BetaSerial103Filter : IYubiKeyFilter

@@ -60,7 +60,7 @@ internal sealed class CeremonyDeadline : IDisposable
     /// True when the timeout elapsed and the caller did not cancel. Caller cancellation prevents
     /// timeout wrapping of a resulting <see cref="OperationCanceledException"/>.
     /// </summary>
-    public bool Expired => _timer?.IsCancellationRequested == true && !_caller.IsCancellationRequested;
+    public bool IsExpired => _timer?.IsCancellationRequested == true && !_caller.IsCancellationRequested;
 
     public void Dispose()
     {

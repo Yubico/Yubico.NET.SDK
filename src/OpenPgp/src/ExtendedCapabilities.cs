@@ -61,12 +61,12 @@ public sealed class ExtendedCapabilities
     /// <summary>
     ///     Whether PIN block 2 format is supported.
     /// </summary>
-    public bool PinBlock2Format { get; init; }
+    public bool SupportsPinBlock2Format { get; init; }
 
     /// <summary>
     ///     Whether the MSE (MANAGE SECURITY ENVIRONMENT) command is supported.
     /// </summary>
-    public bool MseCommand { get; init; }
+    public bool SupportsMseCommand { get; init; }
 
     /// <summary>
     ///     Parses extended capabilities from the encoded 10-byte data.
@@ -85,8 +85,8 @@ public sealed class ExtendedCapabilities
             ChallengeMaxLength = BinaryPrimitives.ReadUInt16BigEndian(encoded[2..4]),
             CertificateMaxLength = BinaryPrimitives.ReadUInt16BigEndian(encoded[4..6]),
             SpecialDoMaxLength = BinaryPrimitives.ReadUInt16BigEndian(encoded[6..8]),
-            PinBlock2Format = encoded[8] == 1,
-            MseCommand = encoded[9] == 1,
+            SupportsPinBlock2Format = encoded[8] == 1,
+            SupportsMseCommand = encoded[9] == 1,
         };
     }
 }

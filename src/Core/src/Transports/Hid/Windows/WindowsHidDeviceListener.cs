@@ -44,7 +44,7 @@ internal sealed class WindowsHidDeviceListener : HidDeviceListener
     private GCHandle _marshalableThisPtr;
     private NativeMethods.CM_NOTIFY_CALLBACK? _callbackDelegate;
     private IntPtr _notificationHandle;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     /// Creates a new instance. The listener does not start automatically - call <see cref="Start"/>
@@ -279,13 +279,13 @@ internal sealed class WindowsHidDeviceListener : HidDeviceListener
 
     protected override void Dispose(bool disposing)
     {
-        if (_disposed)
+        if (_isDisposed)
         {
             base.Dispose(disposing);
             return;
         }
 
-        _disposed = true;
+        _isDisposed = true;
 
         if (disposing)
         {

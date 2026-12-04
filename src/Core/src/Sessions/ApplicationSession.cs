@@ -51,7 +51,7 @@ public abstract class ApplicationSession : IApplicationSession, IAsyncDisposable
     private int _disposalStarted;
     private bool _isInitialized;
     private bool _isAuthenticated;
-    private bool _disposed;
+    private bool _isDisposed;
     private int _released;
     private bool _ownsConnection;
     private readonly IUserPresencePrompt? _userPresencePrompt;
@@ -491,7 +491,7 @@ public abstract class ApplicationSession : IApplicationSession, IAsyncDisposable
 
     protected virtual void Dispose(bool disposing)
     {
-        if (_disposed)
+        if (_isDisposed)
             return;
 
         // A disposed session has no usable protocol or authenticated channel, even when teardown fails.
@@ -514,7 +514,7 @@ public abstract class ApplicationSession : IApplicationSession, IAsyncDisposable
         finally
         {
             // A failed teardown is still terminal; DisposalGate shares that failed completion with every caller.
-            _disposed = true;
+            _isDisposed = true;
         }
     }
 

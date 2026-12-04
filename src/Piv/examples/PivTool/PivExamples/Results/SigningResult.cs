@@ -22,7 +22,7 @@ public sealed record SigningResult
     /// <summary>
     /// Gets whether the signing operation succeeded.
     /// </summary>
-    public bool Success { get; init; }
+    public bool IsSuccess { get; init; }
 
     /// <summary>
     /// Gets the signature bytes when successful.
@@ -43,11 +43,11 @@ public sealed record SigningResult
     /// Creates a successful signing result.
     /// </summary>
     public static SigningResult Succeeded(ReadOnlyMemory<byte> signature, long elapsedMs) =>
-        new() { Success = true, Signature = signature, ElapsedMilliseconds = elapsedMs };
+        new() { IsSuccess = true, Signature = signature, ElapsedMilliseconds = elapsedMs };
 
     /// <summary>
     /// Creates a failed signing result.
     /// </summary>
     public static SigningResult Failed(string error) =>
-        new() { Success = false, ErrorMessage = error };
+        new() { IsSuccess = false, ErrorMessage = error };
 }

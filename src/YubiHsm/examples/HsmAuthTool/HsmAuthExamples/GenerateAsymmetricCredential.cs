@@ -26,13 +26,13 @@ public static class GenerateAsymmetricCredential
         if (managementKey is null)
             return;
 
-        var touchRequired = AnsiConsole.Confirm("Require touch?", defaultValue: false);
+        var requireTouch = AnsiConsole.Confirm("Require touch?", defaultValue: false);
 
         await session.GenerateCredentialAsymmetricAsync(
             managementKey.Memory,
             label,
             password,
-            touchRequired,
+            requireTouch,
             cancellationToken);
 
         OutputHelpers.WriteSuccess($"Asymmetric credential '{label}' generated on device.");

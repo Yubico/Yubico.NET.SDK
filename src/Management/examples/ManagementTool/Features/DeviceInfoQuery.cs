@@ -42,7 +42,7 @@ public static class DeviceInfoQuery
     /// await using var session = await ManagementSession.CreateAsync(connection, cancellationToken: ct);
     /// 
     /// var result = await DeviceInfoQuery.GetDeviceInfoAsync(session, ct);
-    /// if (result.Success &amp;&amp; result.DeviceInfo.HasValue)
+    /// if (result.IsSuccess &amp;&amp; result.DeviceInfo.HasValue)
     /// {
     ///     var info = result.DeviceInfo.Value;
     ///     Console.WriteLine($"Serial: {info.SerialNumber}");

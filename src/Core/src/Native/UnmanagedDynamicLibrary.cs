@@ -28,7 +28,7 @@ namespace Yubico.YubiKit.Core.Native;
 internal abstract class UnmanagedDynamicLibrary : IDisposable
 {
     protected readonly SafeLibraryHandle _handle;
-    private bool disposedValue;
+    private bool _isDisposed;
 
     protected UnmanagedDynamicLibrary(SafeLibraryHandle handle)
     {
@@ -70,11 +70,11 @@ internal abstract class UnmanagedDynamicLibrary : IDisposable
 
     private void Dispose(bool disposing)
     {
-        if (!disposedValue)
+        if (!_isDisposed)
         {
             if (disposing) _handle.Dispose();
 
-            disposedValue = true;
+            _isDisposed = true;
         }
     }
 }

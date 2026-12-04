@@ -157,9 +157,9 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
 
             // Reader-name drift: if any USB CCID reader name failed to parse to a known PID, PID correlation
             // is untrustworthy this scan; degrade to serial-based merge for all USB interfaces (ISC-11).
-            var pidCorrelationUntrusted = interfaces.Any(i =>
+            var isPidCorrelationUntrusted = interfaces.Any(i =>
                 i is { IsUsb: true, Connection: ConnectionType.SmartCard, Pid: null });
-            if (pidCorrelationUntrusted)
+            if (isPidCorrelationUntrusted)
             {
                 Logger.LogWarning(
                     "A USB CCID reader name did not parse to a known YubiKey PID; falling back to serial-based " +
@@ -172,7 +172,7 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
             var descriptors = await Task.WhenAll(interfaces.Select(async iface =>
             {
                 var needsSerial = iface.IsUsb &&
-                    (pidCorrelationUntrusted
+                    (isPidCorrelationUntrusted
                         || (iface.Pid is { } pid && pidCounts.GetValueOrDefault(pid) > 1)
                         || NeedsSerialForAmbiguousPartialPid(interfaces, iface));
 
@@ -183,7 +183,7 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
                 return iface.ToDescriptor(info, needsSerial);
             })).ConfigureAwait(false);
 
-            var merged = CompositeDeviceMerger.Merge(descriptors, pidCorrelationUntrusted);
+            var merged = CompositeDeviceMerger.Merge(descriptors, isPidCorrelationUntrusted);
             await PopulateMetadataAsync(evidence, merged, interfaces, cancellationToken).ConfigureAwait(false);
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -221,8 +221,8 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var reused = outstanding.Task is { IsCompleted: false };
-        var enumeration = reused ? outstanding.Task! : enumerate(cancellationToken);
+        var wasReused = outstanding.Task is { IsCompleted: false };
+        var enumeration = wasReused ? outstanding.Task! : enumerate(cancellationToken);
         outstanding.Task = enumeration;
         try
         {
@@ -232,11 +232,11 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            if (!reused)
+            if (!wasReused)
                 _ = ObserveAbandonedEnumerationAsync(enumeration, transport);
             throw;
         }
-        catch (OperationCanceledException) when (reused)
+        catch (OperationCanceledException) when (wasReused)
         {
             // The reused enumeration honoured an earlier caller's cancellation; nothing is outstanding now.
             outstanding.Task = null;
@@ -245,7 +245,7 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
         }
         catch (TimeoutException)
         {
-            if (!reused)
+            if (!wasReused)
                 _ = ObserveAbandonedEnumerationAsync(enumeration, transport);
             cancellationToken.ThrowIfCancellationRequested();
             if (!tolerateTimeout)
@@ -453,7 +453,7 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
             // Identity disambiguation already consumed this scan's bounded device-info budget, potentially
             // while waiting for worker admission before native open. Do not stack a metadata budget onto it;
             // a failed identity read is retried on the next scan.
-            if (device.IdentityReadBudgetConsumedThisScan)
+            if (device.WasIdentityReadBudgetConsumedThisScan)
                 return;
 
             var info = await CompositeMetadataReader
@@ -527,7 +527,7 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
     {
         public DeviceInterfaceDescriptor ToDescriptor(
             DeviceInfo? info,
-            bool identityReadBudgetConsumed = false) =>
+            bool wasIdentityReadBudgetConsumed = false) =>
             new(
                 Device,
                 Connection,
@@ -536,7 +536,7 @@ public class FindYubiKeys : IFindYubiKeys, IMonitoredDiscovery
                 info?.SerialNumber,
                 info,
                 TopologyKey,
-                identityReadBudgetConsumed);
+                wasIdentityReadBudgetConsumed);
     }
 
     // Only successful metadata reads are cached, so Info is always present.

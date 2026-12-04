@@ -30,7 +30,7 @@ public static class ResetMenu
         await using var session = await selection.Device.CreateManagementSessionAsync(cancellationToken: cancellationToken);
 
         var infoResult = await DeviceInfoQuery.GetDeviceInfoAsync(session, cancellationToken);
-        if (!infoResult.Success || !infoResult.DeviceInfo.HasValue)
+        if (!infoResult.IsSuccess || !infoResult.DeviceInfo.HasValue)
         {
             OutputHelpers.WriteError(infoResult.ErrorMessage ?? "Failed to get device info");
             return;
@@ -72,7 +72,7 @@ public static class ResetMenu
 
         var result = await DeviceReset.ResetDeviceAsync(session, info, cancellationToken);
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             AnsiConsole.WriteLine();
             OutputHelpers.WriteSuccess("Bio MPE FIDO and PIV reset confirmed, including the shared PIN.");

@@ -36,7 +36,7 @@ internal sealed class LinuxUdevHidEventSource : ILinuxHidEventSource
     private LinuxUdevMonitorSafeHandle? _monitorHandle;
     private LinuxEventFdSafeHandle? _shutdownEventHandle;
     private LibcNativeMethods.PollFd[]? _pollFds;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <inheritdoc />
     public bool Initialize()
@@ -232,12 +232,12 @@ internal sealed class LinuxUdevHidEventSource : ILinuxHidEventSource
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed)
+        if (_isDisposed)
         {
             return;
         }
 
-        _disposed = true;
+        _isDisposed = true;
         _pollFds = null;
 
         _shutdownEventHandle?.Dispose();

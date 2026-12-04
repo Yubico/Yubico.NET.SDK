@@ -251,7 +251,7 @@ public class HsmAuthSessionByteLevelTests
             Sequence(0x20, 16),
             Sequence(0x30, 16),
             password,
-            touchRequired: true,
+            requireTouch: true,
             TestContext.Current.CancellationToken);
 
         var command = LastCommand(connection);

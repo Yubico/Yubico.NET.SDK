@@ -42,7 +42,7 @@ internal sealed class LinuxHidDeviceListener : HidDeviceListener
     private readonly Lock _syncLock = new();
     private readonly Func<ILinuxHidEventSource> _eventSourceFactory;
     private ListenerSession? _session;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     /// Creates a new instance. The listener does not start automatically - call <see cref="Start"/>
@@ -156,7 +156,7 @@ internal sealed class LinuxHidDeviceListener : HidDeviceListener
         }
         catch (Exception ex)
         {
-            if (!session.Cancelled)
+            if (!session.IsCancelled)
             {
                 Logger.LogError(ex, "Linux HID listener thread encountered an error");
                 SetErrorStatus(session);
@@ -170,11 +170,11 @@ internal sealed class LinuxHidDeviceListener : HidDeviceListener
 
     private void RunEventLoop(ListenerSession session)
     {
-        while (!session.Cancelled)
+        while (!session.IsCancelled)
         {
             var outcome = session.Source.WaitForEvent();
 
-            if (session.Cancelled)
+            if (session.IsCancelled)
             {
                 return;
             }
@@ -211,7 +211,7 @@ internal sealed class LinuxHidDeviceListener : HidDeviceListener
     /// </summary>
     private void SetErrorStatus(ListenerSession session)
     {
-        if (!session.Cancelled)
+        if (!session.IsCancelled)
         {
             Status = DeviceListenerStatus.Error;
         }
@@ -288,7 +288,7 @@ internal sealed class LinuxHidDeviceListener : HidDeviceListener
             {
                 await Task.Delay(HidrawReadinessFallbackDelay).ConfigureAwait(false);
 
-                if (session.Cancelled || Status != DeviceListenerStatus.Started)
+                if (session.IsCancelled || Status != DeviceListenerStatus.Started)
                 {
                     return;
                 }
@@ -304,13 +304,13 @@ internal sealed class LinuxHidDeviceListener : HidDeviceListener
 
     protected override void Dispose(bool disposing)
     {
-        if (_disposed)
+        if (_isDisposed)
         {
             base.Dispose(disposing);
             return;
         }
 
-        _disposed = true;
+        _isDisposed = true;
 
         if (disposing)
         {
@@ -342,7 +342,7 @@ internal sealed class LinuxHidDeviceListener : HidDeviceListener
     /// </summary>
     private sealed class ListenerSession
     {
-        private volatile bool _cancelled;
+        private volatile bool _isCancelled;
 
         public ListenerSession(ILinuxHidEventSource source)
         {
@@ -353,8 +353,8 @@ internal sealed class LinuxHidDeviceListener : HidDeviceListener
 
         public Thread? Thread { get; set; }
 
-        public bool Cancelled => _cancelled;
+        public bool IsCancelled => _isCancelled;
 
-        public void Cancel() => _cancelled = true;
+        public void Cancel() => _isCancelled = true;
     }
 }

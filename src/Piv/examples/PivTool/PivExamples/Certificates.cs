@@ -52,7 +52,7 @@ public static class Certificates
     /// 
     /// var result = await Certificates.GetCertificateAsync(session, Slot.Authentication, ct);
     /// using var certificate = result.Certificate;
-    /// if (result.Success &amp;&amp; certificate is not null)
+    /// if (result.IsSuccess &amp;&amp; certificate is not null)
     /// {
     ///     Console.WriteLine($"Subject: {certificate.Subject}");
     /// }
@@ -84,7 +84,7 @@ public static class Certificates
     /// <param name="session">An authenticated PIV session (management key verified).</param>
     /// <param name="slot">The target slot.</param>
     /// <param name="certificateData">Certificate data in PEM or DER format.</param>
-    /// <param name="compress">True forces GZip; false selects SDK Automatic compression (GZip above 1856 DER bytes).</param>
+    /// <param name="useCompression">True forces GZip; false selects SDK Automatic compression (GZip above 1856 DER bytes).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Result indicating success or error.</returns>
     /// <example>
@@ -94,7 +94,7 @@ public static class Certificates
     /// 
     /// var certData = await File.ReadAllBytesAsync("certificate.pem", ct);
     /// var result = await Certificates.ImportCertificateAsync(
-    ///     session, Slot.Authentication, certData, compress: false, cancellationToken: ct);
+    ///     session, Slot.Authentication, certData, useCompression: false, cancellationToken: ct);
     /// using var certificate = result.Certificate;
     /// </code>
     /// </example>
@@ -102,7 +102,7 @@ public static class Certificates
         IPivSession session,
         Slot slot,
         ReadOnlyMemory<byte> certificateData,
-        bool compress = false,
+        bool useCompression = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -117,7 +117,7 @@ public static class Certificates
             await session.StoreCertificateAsync(
                 slot,
                 cert,
-                compress ? CertificateCompression.Always : CertificateCompression.Automatic,
+                useCompression ? CertificateCompression.Always : CertificateCompression.Automatic,
                 cancellationToken);
             return CertificateResult.Stored();
         }
@@ -144,7 +144,7 @@ public static class Certificates
     /// 
     /// var result = await Certificates.ExportCertificatePemAsync(session, Slot.Authentication, ct);
     /// using var certificate = result.Certificate;
-    /// if (result.Success &amp;&amp; certificate is not null)
+    /// if (result.IsSuccess &amp;&amp; certificate is not null)
     /// {
     ///     var pem = certificate.ExportCertificatePem();
     ///     await File.WriteAllTextAsync("certificate.pem", pem, ct);
@@ -340,7 +340,7 @@ public static class Certificates
     ///     session, Slot.Authentication, "CN=Test User", ct);
     /// 
     /// using var certificate = result.Certificate;
-    /// if (result.Success &amp;&amp; result.CsrPem is { } csrPem)
+    /// if (result.IsSuccess &amp;&amp; result.CsrPem is { } csrPem)
     /// {
     ///     await File.WriteAllTextAsync("request.csr", csrPem, ct);
     /// }

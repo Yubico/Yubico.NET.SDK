@@ -114,7 +114,7 @@ public class CoreScpAuditReproTests
         await Assert.ThrowsAsync<BadResponseException>(() => processor.TransmitAsync(
             new ApduCommand(0x00, 0xCA, 0x00, 0x00, new byte[] { 0x01 }),
             useScp: true,
-            encrypt: false,
+            encryptData: false,
             TestContext.Current.CancellationToken));
     }
 

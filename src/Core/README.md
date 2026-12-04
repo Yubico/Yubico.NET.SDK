@@ -33,7 +33,6 @@ using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 using Yubico.YubiKit.Core.Sessions;
 using Yubico.YubiKit.Core.Transports.SmartCard;
-using Yubico.YubiKit.Piv;
 
 IYubiKey device = await YubiKeyManager.FindFirstAsync();
 Console.WriteLine($"Serial {device.SerialNumber}: {device.AvailableConnections}");
@@ -45,7 +44,6 @@ foreach (var each in await YubiKeyManager.FindAllAsync())
 ```
 
 Run the later fragments independently with these imports, a discovered `device`, and the named inputs.
-The PIV package is used for the applet examples only.
 
 ## Common operations
 
@@ -161,6 +159,8 @@ picker and host examples and [troubleshooting](../../docs/usage/device-discovery
 Use Management for current configuration, even when a monitor supplied the selected device.
 
 ### Open an application session
+
+For the PIV examples below, install `Yubico.YubiKit.Piv` and add `using Yubico.YubiKit.Piv;`.
 
 ```csharp
 await using var piv = await device.CreatePivSessionAsync(cancellationToken: cancellationToken);

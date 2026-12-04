@@ -282,7 +282,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
         while (stopwatch.ElapsedMilliseconds < timeLimitMs)
         {
             var report = await ReadFeatureReportAsync(exchangeToken).ConfigureAwait(false);
-            var transferred = false;
+            var wasTransferred = false;
             try
             {
                 var statusByte = report[OtpConstants.FeatureReportDataSize];
@@ -304,7 +304,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
                 if ((statusByte & OtpConstants.ResponsePendingFlag) != 0)
                 {
                     _logger.LogDebug("ReadPending flag detected, data ready");
-                    transferred = true;
+                    wasTransferred = true;
                     return (report, true);
                 }
 
@@ -322,7 +322,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
                     {
                         _logger.LogDebug("Sequence updated from {OldSeq} to {NewSeq}, no data response",
                             programmingSequence, nextSeq);
-                        transferred = true;
+                        wasTransferred = true;
                         return (report, false);
                     }
 
@@ -334,7 +334,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
             }
             finally
             {
-                if (!transferred)
+                if (!wasTransferred)
                     CryptographicOperations.ZeroMemory(report);
             }
         }
@@ -437,13 +437,13 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
             await Task.Delay(250, exchangeToken).ConfigureAwait(false);
 
             var report = await ReadFeatureReportAsync(exchangeToken).ConfigureAwait(false);
-            var transferred = false;
+            var wasTransferred = false;
             try
             {
                 if ((report[OtpConstants.FeatureReportDataSize] & OtpConstants.ResponseTimeoutWaitFlag) == 0)
                 {
                     _logger.LogDebug("Touch completed after {Ms}ms", stopwatch.ElapsedMilliseconds);
-                    transferred = true;
+                    wasTransferred = true;
                     return report;
                 }
 
@@ -451,7 +451,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
             }
             finally
             {
-                if (!transferred)
+                if (!wasTransferred)
                     CryptographicOperations.ZeroMemory(report);
             }
         }

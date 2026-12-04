@@ -241,20 +241,20 @@ public static class TlvHelper
         while (!buffer.IsEmpty)
         {
             var (currentTag, _, currentValue) = Tlv.ParseData(ref buffer);
-            var transferred = false;
+            var wasTransferred = false;
             try
             {
                 observeValue?.Invoke(currentValue);
                 if (currentTag == tag)
                 {
                     value = currentValue;
-                    transferred = true;
+                    wasTransferred = true;
                     return true;
                 }
             }
             finally
             {
-                if (!transferred)
+                if (!wasTransferred)
                     CryptographicOperations.ZeroMemory(currentValue);
             }
         }

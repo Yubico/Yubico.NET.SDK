@@ -317,10 +317,6 @@ Replace static Start/Stop/Watch/Shutdown calls with an owned monitor and `Dispos
 selected full-device results; the new `interfaces` restricts discovery, so retain All plus local filtering
 where later operations need composite connection slots. No compatibility aliases retain the old cache behavior.
 
-For two-key read-only validation of the public factory, replay, snapshots, lifetime, and metadata, see the
-[targeted discovery hardware checks](../../docs/usage/device-discovery.md#read-only-scoped-discovery-hardware-checks).
-Those unattended tests do not satisfy the separate attended removal/reinsertion acceptance gate.
-
 ### Send raw APDUs
 
 When no application module models what you need, a raw session gives you framing, ownership, and
@@ -747,12 +743,6 @@ metadata is available through `keyInfo.GetOpenPgpInfo()` when the OpenPgp packag
   disposing from a callback that the operation awaits can deadlock its own drain.
 
 ## Related
-
-For repeatable `FindAllAsync`/`CachedDeviceInfo` hardware validation, use the
-[targeted read-only discovery checks](../../docs/usage/device-discovery.md#read-only-scoped-discovery-hardware-checks).
-They cover every attached authorized serial-bearing USB key, use sequential connections only, and keep the
-live-read Management dependency in its integration project. Scope exclusion and disjoint ownership limits
-are checked deterministically rather than by racing native hardware connections.
 
 - Application modules: [Management](../Management/README.md), [PIV](../Piv/README.md),
   [CTAP2](../Ctap2/README.md), [WebAuthn](../WebAuthn/README.md), [OATH](../Oath/README.md),

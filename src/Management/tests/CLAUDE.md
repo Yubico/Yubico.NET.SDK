@@ -14,13 +14,48 @@ For Management-specific test patterns, device filtering, and test state utilitie
 - `Yubico.YubiKit.Management.UnitTests` - Unit tests for Management module (xUnit v3)
 - `Yubico.YubiKit.Management.IntegrationTests` - Integration tests requiring YubiKey hardware (xUnit v2)
 
-`ScopedDiscoveryReadinessTests` is hardware-free despite living beside the read-only hardware suite. It injects
-scan results and an allow list into that suite's actual reference-scan path, including metadata readiness retries.
-Complete serial-less bystanders are allowed; missing metadata on any view remains incomplete readiness.
-`OwnedMonitorReadOnlyTests` requires two attached allowed serial-bearing USB fixtures, asserts immediate
-initialized snapshots/replay and owned lifetimes, and performs sequential live reads only after monitor
-disposal. Use the explicit [read-only filter](../../../docs/usage/device-discovery.md#read-only-scoped-discovery-hardware-checks),
-not a broad Management project run, for unattended discovery work. Attended hotplug acceptance is separate.
+## Discovery hardware tests
+
+Three classes in `Yubico.YubiKit.Management.IntegrationTests` check Core's public discovery API. They live here
+because they compare `IYubiKey.CachedDeviceInfo` with independent live `ManagementSession.GetDeviceInfoAsync`
+reads; Core itself takes no Management dependency.
+
+| Class | Fixtures | What it checks |
+|---|---|---|
+| `ScopedDiscoveryReadOnlyTests` | Every attached allow-listed serial-bearing USB key | Eight cases: `FindAllAsync` with SmartCard, HidFido, HidOtp, Hid, SmartCard+HidOtp, SmartCard+HidFido and All, plus the default scope against explicit All. Each checks in-scope connection sets, serial-based `SameDeviceAs` against a full reference scan, retained `CachedDeviceInfo` snapshots, and cached/live agreement on serial, firmware, form factor and USB/NFC supported/enabled. Each concrete connection is opened, read and disposed before the next. |
+| `OwnedMonitorReadOnlyTests` | At least two allow-listed keys; fewer fails the prerequisite assertion rather than skipping | Four cases: `CreateMonitorAsync` returns with both keys in the initial replay up to `SnapshotComplete` (never polled into readiness), stable object identity across subscriptions, subscriber-local cancellation, a factory token that does not own the initialized monitor, disposal completing streams, recreation, `FindFirstAsync`/`FindFirstOrDefaultAsync` with combined interfaces, and the throw/null no-match contracts. Live reads run only after the monitor is disposed. |
+| `ScopedDiscoveryReadinessTests` | None | Injects scans and an allow list into the read-only suite's reference-scan loop: a metadata-complete serial-less bystander does not block readiness; any view without metadata exhausts the retries. |
+
+Run them from the repository root with these filters only:
+
+```bash
+# Unattended read-only hardware checks
+dotnet toolchain.cs -- test --integration --project Management.IntegrationTests --filter "(FullyQualifiedName~OwnedMonitorReadOnlyTests|FullyQualifiedName~ScopedDiscoveryReadOnlyTests)&Category!=RequiresUserPresence"
+
+# Hardware-free readiness regressions
+dotnet toolchain.cs -- test --integration --project Management.IntegrationTests --filter "FullyQualifiedName~ScopedDiscoveryReadinessTests"
+```
+
+| Rule | Detail |
+|---|---|
+| Use the explicit filter | Never substitute a broad Management integration run: other cases in this project reset the key or change its configuration. |
+| Read-only | The filtered cases never reset, write configuration or credentials, request touch, UV or UP, or need a key unplugged. Keep them that way. |
+| Allow list | Configure `YubiKeyTests:AllowedSerialNumbers` first. The tests read every allow-listed key and hard-code no serial or key count. |
+| Idle fixtures | No other monitor, application or client may probe the same keys. Contention shows up as missing metadata or `ConnectionInUseException`; resolve it before treating a failure as an SDK bug. |
+| Two keys for the monitor cases | `OwnedMonitorReadOnlyTests` fails with one usable key; a one-key run is not two-key coverage. |
+| Skips and failures | A scoped case skips when no allow-listed key exposes its scope. Missing expected interfaces or metadata after the retries fail, with diagnostic output. Check executed and skipped totals. |
+| Retries and timeouts | Metadata readiness: up to three scans, 250 ms apart. Connecting: retries only `ConnectionInUseException`, up to three attempts. `TransientScanRetry` also retries discovery-worker saturation. Each case requests cancellation after 60 seconds; that is not a hard completion bound. |
+| Sequential connections | Never open connections from disjoint scopes at the same time, or overlap a monitor's lifetime with live reads. Excluded-backend calls, disjoint ownership bounds, cancellation and queued-read retirement are pinned by Core's deterministic `FindYubiKeysScopeTests`; the hardware run does not prove them. |
+| No machine data in commits | For detailed output, temporarily enable `showLiveOutput` in this project's `xunit.runner.json`. Do not commit serials or hardware logs. |
+
+Physical removal and reinsertion are covered by `DeviceEventHotPlugTests` and `HotPlugIdentityContractTests` in
+`Yubico.YubiKit.Core.IntegrationTests` (`RequiresUserPresence`). Run them only with a person present, as a
+separate attended pass; skipped or unexecuted cases do not count as a pass, and the read-only filter above does not
+replace them:
+
+```bash
+dotnet toolchain.cs -- test --integration --project Core.IntegrationTests --filter "FullyQualifiedName~DeviceEventHotPlugTests|FullyQualifiedName~HotPlugIdentityContractTests"
+```
 
 ## Advanced Device Filtering
 

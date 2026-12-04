@@ -694,13 +694,10 @@ known member-ID sets overlap; disjoint CCID/FIDO views remain uncoordinated even
 `FindYubiKeysScopeTests` pins filtering, partial same-PID grouping, evidence isolation, retirement, and
 the ownership bound; `YubiKeyManagerStaticTests` pins no initialization/publication/monitor interference.
 `FindAllAsync_ReturnedViewCanConnectSequentiallyAfterDiscoveryScopeRetires` additionally pins that retiring
-one-shot discovery does not retire the returned view's public connection slots. The public hardware
-companion is `ScopedDiscoveryReadOnlyTests` in Management's integration project (the appropriate place
-for its live-read dependency), not Core's unit tests. It uses all attached authorized serial-bearing USB
-fixtures, permits conservative fragments, and compares metadata over sequential concrete connections.
-Keep native disjoint-view races out of hardware coverage; use the deterministic ownership vectors above.
-Fixture requirements and the explicit read-only filter are in
-[device discovery testing](../../docs/usage/device-discovery.md#read-only-scoped-discovery-hardware-checks).
+one-shot discovery does not retire the returned view's public connection slots. Keep native disjoint-view races
+out of hardware coverage; use the deterministic ownership vectors above. The hardware companions, which need
+Management for live reads, are described in
+[Management tests § Discovery hardware tests](../Management/tests/CLAUDE.md#discovery-hardware-tests).
 
 Pre-merge candidates are raw internal `PcscConnectionSlot`/`HidConnectionSlot` instances over live enumerated PC/SC or HID
 handles; they are not `IYubiKey` objects. Only `YubiKeyDevice` is published by production discovery.
@@ -888,14 +885,11 @@ Assert.Single(fakeConnection.TransmittedCommands);
 
 ### Discovery hardware contracts
 
-Management's `OwnedMonitorReadOnlyTests` uses Core's public factory and stream with at least two
-attached allow-listed serial-bearing USB fixtures. It reads initial replay through `SnapshotComplete`
-after return, without polling away partial discovery, then checks object retention, subscriber
-cancellation, disposal/recreate, convenience selection/no-match, and sequential live metadata comparisons
-only after monitor disposal. `ScopedDiscoveryReadOnlyTests` covers concrete/combined scopes independently;
-its complete serial-less-bystander readiness behavior must remain intact. No prompts, UV/UP, hotplug,
-resets, or writes are in this unattended filter. Required attended removal/reinsertion/event-lifetime acceptance remains separate and pending until
-the user is present. See the [explicit test filters](../../docs/usage/device-discovery.md#read-only-scoped-discovery-hardware-checks).
+Management's integration project holds the read-only hardware checks of Core's public discovery API
+(`ScopedDiscoveryReadOnlyTests`, `OwnedMonitorReadOnlyTests`) and the hardware-free
+`ScopedDiscoveryReadinessTests`. Their filters, fixture requirements and safety rules, and the attended pass for
+Core's `DeviceEventHotPlugTests` and `HotPlugIdentityContractTests`, are in
+[Management tests § Discovery hardware tests](../Management/tests/CLAUDE.md#discovery-hardware-tests).
 
 ### Integration Test Base
 

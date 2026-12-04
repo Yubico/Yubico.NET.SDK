@@ -80,6 +80,18 @@ and omits the affected transport for that call. Cancellation ends the wait, whil
 and clean up independently; late results and failures are observed in Debug logs. Identity-read budgets
 apply per attempt. See [independent scoped scans](../../docs/usage/device-discovery.md#independent-scoped-scans).
 
+### Display a product name
+
+```csharp
+// Assumes a discovered `device`.
+Console.WriteLine(device.Name ?? "YubiKey");
+```
+
+`Name` is the product name to show for a discovered device, such as "YubiKey 5C NFC". It is null until
+discovery has read the device information, so show a placeholder such as "YubiKey", and it can change when a
+monitor refreshes the metadata. Use the name only as a display label; use `SerialNumber` to identify a device.
+See [product names](../../docs/usage/device-discovery.md#product-names).
+
 ### Read cached device metadata
 
 ```csharp

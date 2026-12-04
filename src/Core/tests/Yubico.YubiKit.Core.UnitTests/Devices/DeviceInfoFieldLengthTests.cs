@@ -1,3 +1,4 @@
+using System.Text;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Utilities;
 
@@ -5,6 +6,54 @@ namespace Yubico.YubiKit.Core.UnitTests.Devices;
 
 public class DeviceInfoFieldLengthTests
 {
+    [Theory]
+    [InlineData(128)]
+    [InlineData(300)]
+    public void CreateFromTlvs_NameWithBerLongLength_PreservesEntireText(int length)
+    {
+        var name = new string('K', length);
+        using var tlvs = DecodeFixture(0x1B, Encoding.UTF8.GetBytes(name));
+
+        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+
+        Assert.Equal(name, info.Name);
+    }
+
+    [Fact]
+    public void CreateFromTlvs_NameWithoutFirmware_StillRejectsMissingRequiredVersion()
+    {
+        using var name = new Tlv(0x1B, "Key"u8);
+
+        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.CreateFromTlvs([name], null));
+
+        Assert.Contains("tag 0x05", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("4B6579")]
+    [InlineData("C328")]
+    public void CreateFromTlvs_DuplicateName_RejectsEvenEmptyOrInvalidText(string hex)
+    {
+        using var first = new Tlv(0x1B, "Key"u8);
+        using var second = new Tlv(0x1B, Convert.FromHexString(hex));
+
+        Assert.Throws<ArgumentException>(() => DeviceInfo.CreateFromTlvs([first, second], new FirmwareVersion(5, 7, 0)));
+    }
+
+    [Fact]
+    public void CreateFromTlvs_RepeatedUnknownFieldsDoNotHideDuplicateName()
+    {
+        using var unknown = new Tlv(0x7E, [1]);
+        using var first = new Tlv(0x1B, "Key"u8);
+        using var second = new Tlv(0x1B, "Other"u8);
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            DeviceInfo.CreateFromTlvs([unknown, first, unknown, second], new FirmwareVersion(6, 0, 0)));
+
+        Assert.Contains("0x1B", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(0x01, FormFactor.UsbAKeychain, false, false)]
     [InlineData(0x81, FormFactor.UsbAKeychain, true, false)]

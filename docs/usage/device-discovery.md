@@ -137,6 +137,27 @@ Identity reads have a two-second budget per attempt (up to three attempts); meta
 budget. These are discovery budgets, not a hard end-to-end wall-clock bound. On scan exit, queued identity reads are retired so they cannot open later; already-open reads keep
 their registry claim and worker admission until background teardown. Cancellation is not proof of native drain.
 
+## Product names
+
+`device.Name` is the product name to show for a discovered YubiKey, such as "YubiKey 5C NFC". It is null
+until discovery has read the device information, so show a placeholder such as "YubiKey" until then:
+
+```csharp
+// Assumes a discovered `device`.
+Console.WriteLine(device.Name ?? "YubiKey");
+```
+
+Discovery reads the device information through the Management application. If that read fails, `Name` stays
+null; a monitor retries on later scans and emits `DeviceUpdated` when a read succeeds. The name is computed
+from the device's current `CachedDeviceInfo`, so it reflects the latest device information a monitor has read. `DeviceUpdated`
+is the point to refresh a label you show.
+
+`DeviceInfo.Name` is the name a key reports about itself, or null when it reports none. Not every key reports a
+name; `IYubiKey.Name` gives a name to display for any key.
+
+Use the name only as a display label. To identify a device, use `SerialNumber`; to check what it supports, use
+`CachedDeviceInfo` or a live Management read.
+
 ## Cached device metadata
 
 `IYubiKey.CachedDeviceInfo` returns the last successfully observed Core `DeviceInfo` snapshot without
@@ -219,11 +240,19 @@ device is found, only an interactive caller is offered a retry. Discovery order 
 requiring a particular physical device should use `--serial` where supported. PivTool's argument-driven CLI
 always disables prompts, even on a terminal, and requires `--serial` when more than one device remains eligible.
 
-Labels and returned `DeviceSelection.Info` reuse `CachedDeviceInfo`. Missing metadata gets at most one
+Selection metadata (`DeviceSelection.Info`) reuses `CachedDeviceInfo`. Missing metadata gets at most one
 best-effort live fallback per device reference per selection invocation, including retries. Reads are sequential
 because two listed YubiKeys may be the same physical key seen through different interfaces. Neither successful nor failed fallback results
 are retained by selector singletons across invocations, and cancellation propagates rather than becoming a
 missing device. These bounds describe selection enrichment, not discovery's own metadata probes.
+
+Each selection captures the product name once, when the selector creates it: `DeviceSelection.DeviceName` is
+the device's `Name` or, when that is null, the name the device reports in the selection's metadata
+(`DeviceInfo.Name`). When discovery had no metadata and the selector read it live, a device that reports no
+name is shown as "YubiKey". Pickers, banners and Device Name rows show the name, with "YubiKey" in its place
+when it is null. The captured name stays the same if discovery sets or refreshes the device's metadata later; a new selection picks up the change.
+A `DeviceSelection` you construct yourself, in the shared library or PivTool, starts with a null `DeviceName`;
+set it to show a name.
 
 Unified `YkCommandBase` carries this metadata into the context and banner without opening Management again.
 PIV info uses it only for firmware/identity display. Management info and config explicitly request live
@@ -260,6 +289,9 @@ await foreach (var change in YubiKeyManager.WatchAsync(ct))
     });
 }
 ```
+
+Each change carries the device object itself, not a copy of its metadata. If you show `Name`, read it when you
+handle the change: it can still be null on a `DeviceAdded`, and a `DeviceUpdated` is the point to refresh the label.
 
 Creation is lazy, on the first `MoveNextAsync`. Each enumeration starts independent listeners and scans.
 Completion, cancellation, an exception, or `break` disposes its private monitor. Cancellation throws

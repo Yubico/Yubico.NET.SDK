@@ -57,6 +57,32 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
     public Task InitializeAsync() => Task.CompletedTask;
     public Task DisposeAsync() => Task.CompletedTask;
 
+    [SkippableFact]
+    public async Task FindAllAsync_Name_MatchesNameForManagementDeviceInfo()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
+        // Discover once without retrying: a key whose metadata cannot be read fails the test.
+        var scanned = await YubiKeyManager.FindAllAsync(cancellationToken: token);
+        Assert.All(scanned, view => Assert.NotNull(view.CachedDeviceInfo));
+        var views = Authorized(scanned);
+        Skip.If(views.Count == 0, "No authorized serial-bearing USB fixture found.");
+
+        foreach (var view in views)
+        {
+            var cached = Assert.IsType<DeviceInfo>(view.CachedDeviceInfo);
+            var type = ConcreteTypes.First(view.SupportsConnection);
+            // Returns only after disposing its own session and borrowed connection.
+            var live = await AssertLiveReadAsync(view, type, cached, token);
+            IYubiKey liveMetadata = new MetadataOnlyKey(live);
+            var name = Assert.IsType<string>(view.Name);
+
+            Assert.Equal(liveMetadata.Name, name);
+            _output.WriteLine($"Serial {view.SerialNumber}: name=\"{name}\"; reported=\"{live.Name ?? "<absent>"}\"; " +
+                $"firmware={live.VersionName}; read over {type}.");
+        }
+    }
+
     [SkippableTheory]
     [InlineData(ConnectionType.SmartCard)]
     [InlineData(ConnectionType.HidFido)]
@@ -181,7 +207,7 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
         return scan;
     }
 
-    internal async Task AssertLiveReadAsync(IYubiKey view, ConnectionType type, DeviceInfo cached, CancellationToken token)
+    internal async Task<DeviceInfo> AssertLiveReadAsync(IYubiKey view, ConnectionType type, DeviceInfo cached, CancellationToken token)
     {
         // The helper returns only after disposing both the borrowed session and its connection.
         // Never scan or connect through a different scoped view while either is held.
@@ -194,6 +220,7 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
         AssertMetadataMatches(cached, live);
         AssertMetadataMatches(cached, Assert.IsType<DeviceInfo>(view.CachedDeviceInfo));
         _output.WriteLine($"{type}: cached/live firmware {live.FirmwareVersion}, {live.FormFactor}, USB {live.UsbEnabled}; serial correlation passed.");
+        return live;
     }
 
     private async Task<IConnection> ConnectWithRetryAsync(IYubiKey view, ConnectionType type, CancellationToken token)
@@ -229,5 +256,17 @@ public class ScopedDiscoveryReadOnlyTests : IAsyncLifetime
         Assert.Equal(expected.UsbEnabled, actual.UsbEnabled);
         Assert.Equal(expected.NfcSupported, actual.NfcSupported);
         Assert.Equal(expected.NfcEnabled, actual.NfcEnabled);
+    }
+
+    // Carries metadata read live so the test can compare the name IYubiKey.Name gives for it.
+    private sealed class MetadataOnlyKey(DeviceInfo info) : IYubiKey
+    {
+        public string DeviceId => "live-management-metadata";
+        public ConnectionType AvailableConnections => ConnectionType.Unknown;
+        public DeviceInfo? CachedDeviceInfo => info;
+
+        public Task<TConnection> ConnectAsync<TConnection>(CancellationToken cancellationToken = default)
+            where TConnection : class, IConnection =>
+            throw new NotSupportedException("This metadata holder has no connections.");
     }
 }

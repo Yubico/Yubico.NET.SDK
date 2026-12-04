@@ -1,5 +1,6 @@
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
+using Yubico.YubiKit.Core.Devices.Naming;
 using Yubico.YubiKit.Core.Protocols.Fido.Hid;
 using Yubico.YubiKit.Core.Protocols.Otp.Hid;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
@@ -10,6 +11,133 @@ namespace Yubico.YubiKit.Core.UnitTests.Devices;
 
 public class DeviceInfoReaderTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ProtocolDeviceInfo_ReadAsync_NamesReportedFirmwareWithFinalOrUnknownQualifier(bool unknownQualifier, bool usbC)
+    {
+        using var fields = DeviceInfoFixtures.ParsedFields([5, 7, 0], [5, 2, 2], unknownQualifier ? 3 : 2, usbC, nfc: usbC);
+        using var connection = new FakeSmartCardConnection();
+        connection.EnqueueResponse(new byte[] { 0x90, 0x00 });
+        var encoded = TlvHelper.EncodeList([.. fields]);
+        byte[] response = [(byte)encoded.Length, .. encoded.Span, 0x90, 0x00];
+        connection.EnqueueResponse(response);
+
+        var info = await ProtocolDeviceInfo.ReadAsync(connection, TestContext.Current.CancellationToken);
+
+        Assert.Equal(usbC ? "YubiKey 5C NFC" : "YubiKey 5A", DeviceNameFormatter.Format(info));
+        Assert.Equal(new FirmwareVersion(5, unknownQualifier ? 2 : 7, unknownQualifier ? 2 : 0), info.FirmwareVersion);
+    }
+
+    [Theory]
+    [InlineData(ConnectionType.SmartCard)]
+    [InlineData(ConnectionType.HidFido)]
+    [InlineData(ConnectionType.HidOtp)]
+    public async Task ReadAsync_FourPagesWithMoreDataOnlyOnPageZero_ParsesFinalNameAndQualifier(ConnectionType transport)
+    {
+        // Page 0 parses on its own and announces three more pages; the reader must read pages 1 to 3 before returning.
+        var script = new PageScript(
+            BuildPage(new Tlv(0x05, [0, 0, 1]), new Tlv(0x02, [1, 2, 3, 4]), new Tlv(0x10, [3])),
+            BuildPage(new Tlv(0x19, [0x01, 3, 6, 0, 0, 0x02, 1, 1, 0x03, 4, 0, 0, 0, 42])),
+            BuildPage(new Tlv(0x70, [0xDE, 0xAD])),
+            BuildPage(new Tlv(0x1B, "Beta YubiKey PQC C NFC"u8)));
+        using var protocol = CreateProtocol(transport, script);
+
+        var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal([0, 1, 2, 3], script.RequestedPages);
+        Assert.Equal("Beta YubiKey PQC C NFC", info.Name);
+        Assert.Equal("Beta YubiKey PQC C NFC", DeviceNameFormatter.Format(info));
+        Assert.Equal(new FirmwareVersion(6, 0, 0), info.FirmwareVersion);
+        Assert.Equal(VersionQualifierType.Beta, info.VersionQualifier.Type);
+        Assert.Equal(42, info.VersionQualifier.Iteration);
+        Assert.Equal(0x01020304, info.SerialNumber);
+    }
+
+    public static TheoryData<ConnectionType, string> LaterPageFailures
+    {
+        get
+        {
+            var cases = new TheoryData<ConnectionType, string>();
+            foreach (var transport in new[] { ConnectionType.SmartCard, ConnectionType.HidFido, ConnectionType.HidOtp })
+                foreach (var failure in new[] { "transport", "length", "tlv", "duplicate-name" })
+                    cases.Add(transport, failure);
+            return cases;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(LaterPageFailures))]
+    public async Task ReadAsync_LaterPageFails_ThrowsInsteadOfReturningEarlierPages(ConnectionType transport, string failure)
+    {
+        byte[] secondPage = failure switch
+        {
+            "length" => [2, 0x01],
+            "tlv" => [3, 0x01, 2, 0xFF],
+            "duplicate-name" => BuildPage(new Tlv(0x1B, "Other"u8)),
+            _ => []
+        };
+        var script = new PageScript(UsefulFirstPage(), secondPage)
+        {
+            FailurePage = failure == "transport" ? (byte)1 : null
+        };
+        using var protocol = CreateProtocol(transport, script);
+        var expectedException = failure switch
+        {
+            "transport" => typeof(IOException),
+            "length" => typeof(BadResponseException),
+            _ => typeof(ArgumentException)
+        };
+
+        await Assert.ThrowsAsync(expectedException, () =>
+            DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken));
+
+        Assert.Equal([0, 1], script.RequestedPages);
+    }
+
+    [Theory]
+    [InlineData(ConnectionType.SmartCard)]
+    [InlineData(ConnectionType.HidFido)]
+    [InlineData(ConnectionType.HidOtp)]
+    public async Task ReadAsync_CanceledWhileLaterPageBlocked_ThrowsInsteadOfReturningEarlierPages(ConnectionType transport)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var script = new PageScript(UsefulFirstPage()) { BlockPage = 1 };
+        using var protocol = CreateProtocol(transport, script);
+        var read = DeviceInfoReader.ReadAsync(protocol, null, cancellation.Token);
+        try
+        {
+            await script.BlockEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.False(read.IsCompleted);
+            await cancellation.CancelAsync();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+            Assert.Equal([0, 1], script.RequestedPages);
+        }
+        finally
+        {
+            await cancellation.CancelAsync();
+            // Drain the fake before protocol teardown, even if the runner has canceled the test.
+            _ = await Record.ExceptionAsync(() => read.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
+        }
+    }
+
+    [Fact]
+    public async Task ReadAsync_OtpLaterPageHasInvalidCrc_ThrowsInsteadOfReturningEarlierPages()
+    {
+        var secondFrame = BuildOtpFrame(BuildPage(new Tlv(0x70, [1])));
+        secondFrame[^1] ^= 0xFF;
+        using var protocol = new FakeOtpHidProtocol(BuildOtpFrame(UsefulFirstPage()), secondFrame);
+
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
+            DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken));
+
+        Assert.Contains("CRC", ex.Message, StringComparison.Ordinal);
+        Assert.Equal([0, 1], protocol.RequestedPages);
+    }
+
     [Fact]
     public async Task ReadAsync_EmptyConfigLockedValue_ThrowsFieldAwareBadResponse()
     {
@@ -293,6 +421,40 @@ public class DeviceInfoReaderTests
         Assert.Equal(defaultVersion, info.FirmwareVersion);
     }
 
+    private static byte[] UsefulFirstPage() => BuildPage(
+        new Tlv(0x05, [5, 7, 0]), new Tlv(0x02, [1, 2, 3, 4]),
+        new Tlv(0x1B, "Prefix"u8), new Tlv(0x10, [1]));
+
+    private static IProtocol CreateProtocol(ConnectionType transport, PageScript script) => transport switch
+    {
+        ConnectionType.SmartCard => new FakeSmartCardProtocol { Script = script },
+        ConnectionType.HidFido => new FakeFidoHidProtocol { Script = script },
+        ConnectionType.HidOtp => new FakeOtpHidProtocol { Script = script, FramePages = true },
+        _ => throw new ArgumentOutOfRangeException(nameof(transport))
+    };
+
+    private sealed class PageScript(params byte[][] pages)
+    {
+        private readonly Queue<byte[]> _pages = new(pages);
+        public List<byte> RequestedPages { get; } = [];
+        public byte? FailurePage { get; init; }
+        public byte? BlockPage { get; init; }
+        public TaskCompletionSource BlockEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<byte[]> ReadAsync(byte page, CancellationToken cancellationToken)
+        {
+            RequestedPages.Add(page);
+            if (page == FailurePage)
+                throw new IOException("Scripted later-page failure.");
+            if (page == BlockPage)
+            {
+                BlockEntered.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+            return _pages.Dequeue();
+        }
+    }
+
     private static byte[] BuildPage(params Tlv[] tlvs)
     {
         var encoded = TlvHelper.EncodeAndDisposeList(tlvs);
@@ -338,18 +500,17 @@ public class DeviceInfoReaderTests
 
     private sealed class FakeSmartCardProtocol(params byte[][] pages) : ISmartCardProtocol
     {
-        private readonly Queue<byte[]> _pages = new(pages);
+        public PageScript Script { get; init; } = new(pages);
 
-        public List<byte> RequestedPages { get; } = [];
+        public List<byte> RequestedPages => Script.RequestedPages;
 
-        public Task<ApduResponse> TransmitAndReceiveAsync(
+        public async Task<ApduResponse> TransmitAndReceiveAsync(
             ApduCommand command,
             bool throwOnError = true,
             CancellationToken cancellationToken = default)
         {
-            RequestedPages.Add(command.P1);
-            var page = _pages.Dequeue();
-            return Task.FromResult(new ApduResponse(page, unchecked((short)0x9000)));
+            var page = await Script.ReadAsync(command.P1, cancellationToken);
+            return new ApduResponse(page, unchecked((short)0x9000));
         }
 
         public Task<ReadOnlyMemory<byte>> SelectAsync(
@@ -364,9 +525,9 @@ public class DeviceInfoReaderTests
 
     private sealed class FakeFidoHidProtocol(params byte[][] pages) : IFidoHidProtocol
     {
-        private readonly Queue<byte[]> _pages = new(pages);
+        public PageScript Script { get; init; } = new(pages);
 
-        public List<byte> RequestedPages { get; } = [];
+        public List<byte> RequestedPages => Script.RequestedPages;
 
         public bool IsChannelInitialized => true;
 
@@ -375,14 +536,13 @@ public class DeviceInfoReaderTests
         public Task InitializeAsync(CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 
-        public Task<ReadOnlyMemory<byte>> SendCommandAsync(
+        public async Task<ReadOnlyMemory<byte>> SendCommandAsync(
             byte command,
             ReadOnlyMemory<byte> data,
             global::Yubico.YubiKit.Core.Credentials.UserPresenceNotification userPresenceNotification,
             CancellationToken cancellationToken = default)
         {
-            RequestedPages.Add(data.Span[0]);
-            return Task.FromResult<ReadOnlyMemory<byte>>(_pages.Dequeue());
+            return await Script.ReadAsync(data.Span[0], cancellationToken);
         }
 
         public void Configure(FirmwareVersion version, ProtocolConfiguration? configuration = null) { }
@@ -392,19 +552,20 @@ public class DeviceInfoReaderTests
 
     private sealed class FakeOtpHidProtocol(params byte[][] frames) : IOtpHidProtocol
     {
-        private readonly Queue<byte[]> _frames = new(frames);
+        public PageScript Script { get; init; } = new(frames);
+        public bool FramePages { get; init; }
 
-        public List<byte> RequestedPages { get; } = [];
+        public List<byte> RequestedPages => Script.RequestedPages;
 
         public FirmwareVersion? FirmwareVersion => null;
 
-        public Task<ReadOnlyMemory<byte>> SendAndReceiveAsync(
+        public async Task<ReadOnlyMemory<byte>> SendAndReceiveAsync(
             byte slot,
             ReadOnlyMemory<byte> data,
             CancellationToken cancellationToken = default)
         {
-            RequestedPages.Add(data.Length == 0 ? (byte)0 : data.Span[0]);
-            return Task.FromResult<ReadOnlyMemory<byte>>(_frames.Dequeue());
+            var response = await Script.ReadAsync(data.Length == 0 ? (byte)0 : data.Span[0], cancellationToken);
+            return FramePages ? BuildOtpFrame(response) : response;
         }
 
         public Task<ReadOnlyMemory<byte>> ReadStatusAsync(CancellationToken cancellationToken = default) =>

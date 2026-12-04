@@ -47,12 +47,12 @@ internal partial class ScpState(SessionKeys keys, byte[] macChain, ILogger<ScpSt
     // and its response (Amd D §6.2.6).
     private int _encCounter = 1;
     private byte[] _macChain = macChain;
-    private bool _disposed;
+    private bool _isDisposed;
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (_isDisposed) return;
+        _isDisposed = true;
         keys.Dispose();
         CryptographicOperations.ZeroMemory(_macChain);
     }

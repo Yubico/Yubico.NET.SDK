@@ -41,6 +41,11 @@ Unit test projects use xUnit v3 on the Microsoft Testing Platform, which the VS 
 yet discover; run them from the CLI. Integration test projects remain on xUnit v2 and appear in Test
 Explorer.
 
+Module-specific test setup and safety rules are in the module's `CLAUDE.md` and, where present, its
+`tests/CLAUDE.md`. The read-only discovery
+hardware tests, their only safe filters and the separate attended hot-plug pass are in
+[`src/Management/tests/CLAUDE.md`](../src/Management/tests/CLAUDE.md#discovery-hardware-tests).
+
 ## IDE Configuration Notes
 
 - Rider: enable **Editor → Code Style → General → Read settings from .editorconfig**. Use the shared `.DotSettings` file only for features that `.editorconfig` cannot express (e.g., custom cleanup profiles that invoke "Apply .editorconfig rules").

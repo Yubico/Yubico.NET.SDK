@@ -159,7 +159,7 @@ internal static class CliRunner
                 Console.WriteLine($"NFC Supported:    {deviceInfo.NfcSupported}");
                 Console.WriteLine($"NFC Enabled:      {deviceInfo.NfcEnabled}");
             }
-            if (result.Success)
+            if (result.IsSuccess)
             {
                 Console.WriteLine($"PIN Retries:      {result.PinRetriesRemaining}");
                 Console.WriteLine($"PUK Retries:      {result.PukRetriesRemaining}");
@@ -308,7 +308,7 @@ internal static class CliRunner
         {
             await using var session = await device.CreatePivSessionAsync(cancellationToken: ct);
             var authResult = await PinManagement.AuthenticateAsync(session, key, ct);
-            if (!authResult.Success)
+            if (!authResult.IsSuccess)
             {
                 if (useJson) JsonOutput.Write(authResult);
                 else Console.Error.WriteLine($"Error: {authResult.ErrorMessage}");
@@ -343,7 +343,7 @@ internal static class CliRunner
         {
             await using var session = await device.CreatePivSessionAsync(cancellationToken: ct);
             var authResult = await PinManagement.AuthenticateAsync(session, key, ct);
-            if (!authResult.Success)
+            if (!authResult.IsSuccess)
             {
                 if (useJson) JsonOutput.Write(authResult);
                 else Console.Error.WriteLine($"Error: {authResult.ErrorMessage}");
@@ -359,17 +359,17 @@ internal static class CliRunner
             }
             else
             {
-                Console.WriteLine($"Success:    {result.Success}");
+                Console.WriteLine($"Success:    {result.IsSuccess}");
                 Console.WriteLine($"Slot:       {result.Slot}");
                 Console.WriteLine($"Key type:  {result.KeyType}");
                 if (result.PublicKey.Length > 0)
                 {
                     Console.WriteLine($"Public Key: {Convert.ToBase64String(result.PublicKey.Span)}");
                 }
-                if (!result.Success) Console.Error.WriteLine($"Error: {result.ErrorMessage}");
+                if (!result.IsSuccess) Console.Error.WriteLine($"Error: {result.ErrorMessage}");
             }
 
-            return result.Success ? 0 : 1;
+            return result.IsSuccess ? 0 : 1;
         }
         finally
         {
@@ -394,7 +394,7 @@ internal static class CliRunner
         {
             JsonOutput.Write(result);
         }
-        else if (result.Success && result.Certificate is not null)
+        else if (result.IsSuccess && result.Certificate is not null)
         {
             Console.WriteLine($"Subject:    {result.Certificate.Subject}");
             Console.WriteLine($"Issuer:     {result.Certificate.Issuer}");
@@ -408,7 +408,7 @@ internal static class CliRunner
             Console.Error.WriteLine($"Error: {result.ErrorMessage}");
         }
 
-        return result.Success ? 0 : 1;
+        return result.IsSuccess ? 0 : 1;
     }
 
     private static async Task<int> HandleCertExportAsync(
@@ -425,7 +425,7 @@ internal static class CliRunner
         var result = await PivExamples.Certificates.ExportCertificatePemAsync(session, slot.Value, ct);
         using var certificate = result.Certificate;
 
-        if (!result.Success)
+        if (!result.IsSuccess)
         {
             if (useJson) JsonOutput.Write(result);
             else Console.Error.WriteLine($"Error: {result.ErrorMessage}");
@@ -474,7 +474,7 @@ internal static class CliRunner
             return 1;
         }
 
-        bool compress = DeviceHelper.HasFlag(flags, "compress");
+        bool useCompression = DeviceHelper.HasFlag(flags, "compress");
         var certData = await File.ReadAllBytesAsync(certPath, ct);
 
         var device = await DeviceHelper.GetDeviceAsync(serial, ct);
@@ -484,18 +484,18 @@ internal static class CliRunner
         {
             await using var session = await device.CreatePivSessionAsync(cancellationToken: ct);
             var authResult = await PinManagement.AuthenticateAsync(session, key, ct);
-            if (!authResult.Success)
+            if (!authResult.IsSuccess)
             {
                 if (useJson) JsonOutput.Write(authResult);
                 else Console.Error.WriteLine($"Error: {authResult.ErrorMessage}");
                 return 1;
             }
 
-            var result = await PivExamples.Certificates.ImportCertificateAsync(session, slot.Value, certData, compress, ct);
+            var result = await PivExamples.Certificates.ImportCertificateAsync(session, slot.Value, certData, useCompression, ct);
             if (useJson) JsonOutput.Write(result);
-            else if (result.Success) Console.WriteLine("Certificate imported successfully.");
+            else if (result.IsSuccess) Console.WriteLine("Certificate imported successfully.");
             else Console.Error.WriteLine($"Error: {result.ErrorMessage}");
-            return result.Success ? 0 : 1;
+            return result.IsSuccess ? 0 : 1;
         }
         finally
         {
@@ -522,7 +522,7 @@ internal static class CliRunner
         {
             await using var session = await device.CreatePivSessionAsync(cancellationToken: ct);
             var authResult = await PinManagement.AuthenticateAsync(session, key, ct);
-            if (!authResult.Success)
+            if (!authResult.IsSuccess)
             {
                 if (useJson) JsonOutput.Write(authResult);
                 else Console.Error.WriteLine($"Error: {authResult.ErrorMessage}");
@@ -530,7 +530,7 @@ internal static class CliRunner
             }
 
             var pinResult = await PinManagement.VerifyPinAsync(session, pin, ct);
-            if (!pinResult.Success)
+            if (!pinResult.IsSuccess)
             {
                 if (useJson) JsonOutput.Write(pinResult);
                 else Console.Error.WriteLine($"Error: {pinResult.ErrorMessage}");
@@ -540,9 +540,9 @@ internal static class CliRunner
             var result = await PivExamples.Certificates.GenerateSelfSignedAsync(session, slot.Value, subject, validityDays, ct);
             using var certificate = result.Certificate;
             if (useJson) JsonOutput.Write(result);
-            else if (result.Success) Console.WriteLine("Self-signed certificate generated successfully.");
+            else if (result.IsSuccess) Console.WriteLine("Self-signed certificate generated successfully.");
             else Console.Error.WriteLine($"Error: {result.ErrorMessage}");
-            return result.Success ? 0 : 1;
+            return result.IsSuccess ? 0 : 1;
         }
         finally
         {
@@ -571,7 +571,7 @@ internal static class CliRunner
         {
             await using var session = await device.CreatePivSessionAsync(cancellationToken: ct);
             var pinResult = await PinManagement.VerifyPinAsync(session, pin, ct);
-            if (!pinResult.Success)
+            if (!pinResult.IsSuccess)
             {
                 if (useJson) JsonOutput.Write(pinResult);
                 else Console.Error.WriteLine($"Error: {pinResult.ErrorMessage}");
@@ -580,7 +580,7 @@ internal static class CliRunner
 
             var result = await PivExamples.Certificates.GenerateCsrAsync(session, slot.Value, subject, ct);
 
-            if (!result.Success)
+            if (!result.IsSuccess)
             {
                 if (useJson) JsonOutput.Write(result);
                 else Console.Error.WriteLine($"Error: {result.ErrorMessage}");
@@ -618,7 +618,7 @@ internal static class CliRunner
         {
             await using var session = await device.CreatePivSessionAsync(cancellationToken: ct);
             var authResult = await PinManagement.AuthenticateAsync(session, key, ct);
-            if (!authResult.Success)
+            if (!authResult.IsSuccess)
             {
                 if (useJson) JsonOutput.Write(authResult);
                 else Console.Error.WriteLine($"Error: {authResult.ErrorMessage}");
@@ -627,9 +627,9 @@ internal static class CliRunner
 
             var result = await PivExamples.Certificates.DeleteCertificateAsync(session, slot.Value, ct);
             if (useJson) JsonOutput.Write(result);
-            else if (result.Success) Console.WriteLine("Certificate deleted.");
+            else if (result.IsSuccess) Console.WriteLine("Certificate deleted.");
             else Console.Error.WriteLine($"Error: {result.ErrorMessage}");
-            return result.Success ? 0 : 1;
+            return result.IsSuccess ? 0 : 1;
         }
         finally
         {
@@ -675,7 +675,7 @@ internal static class CliRunner
         {
             await using var session = await device.CreatePivSessionAsync(cancellationToken: ct);
             var pinResult = await PinManagement.VerifyPinAsync(session, pin, ct);
-            if (!pinResult.Success)
+            if (!pinResult.IsSuccess)
             {
                 if (useJson) JsonOutput.Write(pinResult);
                 else Console.Error.WriteLine($"Error: {pinResult.ErrorMessage}");
@@ -684,21 +684,21 @@ internal static class CliRunner
 
             var result = await Signing.SignDataAsync(session, slot.Value, dataToSign, hashAlgorithm, ct);
 
-            if (outputPath is not null && result.Success)
+            if (outputPath is not null && result.IsSuccess)
             {
                 await File.WriteAllBytesAsync(outputPath, result.Signature.ToArray(), ct);
                 if (!useJson) Console.WriteLine($"Signature written to: {outputPath}");
             }
 
             if (useJson) JsonOutput.Write(result);
-            else if (result.Success)
+            else if (result.IsSuccess)
             {
                 Console.WriteLine($"Signature: {Convert.ToHexString(result.Signature.Span)}");
                 Console.WriteLine($"Elapsed:   {result.ElapsedMilliseconds}ms");
             }
             else Console.Error.WriteLine($"Error: {result.ErrorMessage}");
 
-            return result.Success ? 0 : 1;
+            return result.IsSuccess ? 0 : 1;
         }
         finally
         {
@@ -738,7 +738,7 @@ internal static class CliRunner
         {
             await using var session = await device.CreatePivSessionAsync(cancellationToken: ct);
             var pinResult = await PinManagement.VerifyPinAsync(session, pin, ct);
-            if (!pinResult.Success)
+            if (!pinResult.IsSuccess)
             {
                 if (useJson) JsonOutput.Write(pinResult);
                 else Console.Error.WriteLine($"Error: {pinResult.ErrorMessage}");
@@ -747,14 +747,14 @@ internal static class CliRunner
 
             var result = await Decryption.DecryptDataAsync(session, slot.Value, encryptedData, cancellationToken: ct);
 
-            if (outputPath is not null && result.Success)
+            if (outputPath is not null && result.IsSuccess)
             {
                 await File.WriteAllBytesAsync(outputPath, result.DecryptedData.ToArray(), ct);
                 if (!useJson) Console.WriteLine($"Decrypted data written to: {outputPath}");
             }
 
             if (useJson) JsonOutput.Write(result);
-            else if (result.Success)
+            else if (result.IsSuccess)
             {
                 if (outputPath is null)
                 {
@@ -764,7 +764,7 @@ internal static class CliRunner
             }
             else Console.Error.WriteLine($"Error: {result.ErrorMessage}");
 
-            return result.Success ? 0 : 1;
+            return result.IsSuccess ? 0 : 1;
         }
         finally
         {
@@ -804,10 +804,10 @@ internal static class CliRunner
         {
             Console.WriteLine($"Valid:   {result.IsValid}");
             Console.WriteLine($"Elapsed: {result.ElapsedMilliseconds}ms");
-            if (!result.Success) Console.Error.WriteLine($"Error: {result.ErrorMessage}");
+            if (!result.IsSuccess) Console.Error.WriteLine($"Error: {result.ErrorMessage}");
         }
 
-        return result.Success ? 0 : 1;
+        return result.IsSuccess ? 0 : 1;
     }
 
     private static async Task<int> HandleAttestAsync(
@@ -826,7 +826,7 @@ internal static class CliRunner
         using var attested = result.AttestationCertificate;
         using var intermediate = result.IntermediateCertificate;
 
-        if (!result.Success)
+        if (!result.IsSuccess)
         {
             if (useJson) JsonOutput.Write(result);
             else Console.Error.WriteLine($"Error: {result.ErrorMessage}");
@@ -866,7 +866,7 @@ internal static class CliRunner
         using var certificate = result.AttestationCertificate;
         using var intermediate = result.IntermediateCertificate;
 
-        if (!result.Success)
+        if (!result.IsSuccess)
         {
             if (useJson) JsonOutput.Write(result);
             else Console.Error.WriteLine($"Error: {result.ErrorMessage}");
@@ -939,7 +939,7 @@ internal static class CliRunner
                 slot.Certificate?.Dispose();
         }
 
-        return result.Success ? 0 : 1;
+        return result.IsSuccess ? 0 : 1;
     }
 
     private static async Task<int> HandleResetAsync(
@@ -974,10 +974,10 @@ internal static class CliRunner
         var result = await Reset.ResetPivApplicationAsync(session, ct);
 
         if (useJson) JsonOutput.Write(result);
-        else if (result.Success) Console.WriteLine("PIV application reset to factory defaults.");
+        else if (result.IsSuccess) Console.WriteLine("PIV application reset to factory defaults.");
         else Console.Error.WriteLine($"Error: {result.ErrorMessage}");
 
-        return result.Success ? 0 : 1;
+        return result.IsSuccess ? 0 : 1;
     }
 
     private static async Task<IPivSession?> OpenResetSessionAsync(int? serial, CancellationToken ct)
@@ -1061,7 +1061,7 @@ internal static class CliRunner
         {
             JsonOutput.Write(result);
         }
-        else if (result.Success)
+        else if (result.IsSuccess)
         {
             Console.WriteLine(result.RetriesRemaining.HasValue
                 ? $"Success. Retries remaining: {result.RetriesRemaining}"
@@ -1072,7 +1072,7 @@ internal static class CliRunner
             Console.Error.WriteLine($"Error: {result.ErrorMessage}");
         }
 
-        return result.Success ? 0 : 1;
+        return result.IsSuccess ? 0 : 1;
     }
 
     private static void ZeroAndReturn(params byte[]?[] buffers)

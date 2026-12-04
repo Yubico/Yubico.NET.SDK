@@ -48,7 +48,7 @@ dotnet run --project src/Piv/examples/PivTool/PivTool.csproj -- sign --slot 9a -
 dotnet run --project src/Piv/examples/PivTool/PivTool.csproj -- verify-signature --slot 9a --data message.bin --signature signature.bin --hash sha256 --json
 ```
 
-Check both `Success` and `IsValid` for verification. A successful verification operation can report an
+Check both `IsSuccess` and `IsValid` for verification. A successful verification operation can report an
 invalid signature. The helper verifies using the stored certificate; enrollment must establish that it
 belongs to the intended slot key. Self-signed certificates demonstrate device signing through an external
 `X509SignatureGenerator`, rather than a production identity or certificate trust policy.

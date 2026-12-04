@@ -40,7 +40,7 @@ public class PivToolTests
         int exitCode = await CliRunner.RunWithCancellationExitAsync(async () =>
         {
             var result = await DeviceInfoQuery.GetPivRetryInfoAsync(session, token);
-            return result.Success ? 0 : 1;
+            return result.IsSuccess ? 0 : 1;
         }, errors);
 
         Assert.Equal(130, exitCode);
@@ -64,7 +64,7 @@ public class PivToolTests
 
         var result = await DeviceInfoQuery.GetPivRetryInfoAsync(session, token);
 
-        Assert.True(result.Success);
+        Assert.True(result.IsSuccess);
         Assert.Equal(pinQueryFails ? (int?)null : 2, result.PinRetriesRemaining);
         Assert.Equal(pinQueryFails ? 1 : (int?)null, result.PukRetriesRemaining);
     }
@@ -106,7 +106,7 @@ public class PivToolTests
 
         var result = await Signing.SignDataAsync(session, Slot.Signature, message, HashAlgorithmName.SHA256, token);
 
-        Assert.True(result.Success, result.ErrorMessage);
+        Assert.True(result.IsSuccess, result.ErrorMessage);
         Assert.True(key.VerifyData(message, result.Signature.Span, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
     }
 
@@ -126,11 +126,11 @@ public class PivToolTests
         byte[] message = [0x72];
 
         var result = await Signing.SignDataAsync(session, Slot.Signature, message, default, token);
-        Assert.True(result.Success, result.ErrorMessage);
+        Assert.True(result.IsSuccess, result.ErrorMessage);
         Assert.Equal(signature, result.Signature.ToArray());
 
         var rejected = await Signing.SignDataAsync(session, Slot.Signature, message, HashAlgorithmName.SHA256, token);
-        Assert.False(rejected.Success);
+        Assert.False(rejected.IsSuccess);
         await session.Received(1).SignOrDecryptAsync(Slot.Signature, KeyType.Ed25519, Arg.Any<ReadOnlyMemory<byte>>(), token);
     }
 
@@ -276,7 +276,7 @@ public class PivToolTests
 
         var result = await SlotInfoQuery.GetAllSlotsInfoAsync(session, token);
 
-        Assert.Equal(!failLater, result.Success);
+        Assert.Equal(!failLater, result.IsSuccess);
         if (failLater)
         {
             Assert.Empty(result.Slots);

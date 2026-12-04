@@ -92,7 +92,7 @@ public static class KeyGenerationMenu
         }
 
         var authResult = await PinManagement.AuthenticateAsync(session, mgmtKey.Memory, cancellationToken);
-        if (!authResult.Success)
+        if (!authResult.IsSuccess)
         {
             OutputHelpers.WriteError(authResult.ErrorMessage ?? "Failed to authenticate");
             return;
@@ -105,7 +105,7 @@ public static class KeyGenerationMenu
                 var result = await KeyGeneration.GenerateKeyAsync(
                     session, slot, keyType, pinPolicy, touchPolicy, cancellationToken);
 
-                if (result.Success)
+                if (result.IsSuccess)
                 {
                     OutputHelpers.WriteSuccess($"Key generated in slot {result.Slot}");
                     OutputHelpers.WriteKeyValue("Key type", result.KeyType.ToString());

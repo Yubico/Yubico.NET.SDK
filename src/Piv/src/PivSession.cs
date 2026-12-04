@@ -554,7 +554,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         var pinPolicy = options?.PinPolicy ?? PinPolicy.Default;
         var touchPolicy = options?.TouchPolicy ?? TouchPolicy.Default;
 
-        EnsureKeyOperationSupported(keyType, pinPolicy, touchPolicy, generate: true);
+        EnsureKeyOperationSupported(keyType, pinPolicy, touchPolicy, isGenerating: true);
         await EnsureBiometricPolicySupportedAsync(pinPolicy, cancellationToken).ConfigureAwait(false);
         EnsureManagementKeyAuthenticated();
         return await KeyProtocol.GenerateKeyAsync(_backend, slot, keyType, pinPolicy, touchPolicy, cancellationToken)
@@ -575,7 +575,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         var touchPolicy = options?.TouchPolicy ?? TouchPolicy.Default;
 
         ArgumentNullException.ThrowIfNull(privateKey);
-        EnsureKeyOperationSupported(privateKey.KeyType, pinPolicy, touchPolicy, generate: false);
+        EnsureKeyOperationSupported(privateKey.KeyType, pinPolicy, touchPolicy, isGenerating: false);
         await EnsureBiometricPolicySupportedAsync(pinPolicy, cancellationToken).ConfigureAwait(false);
         EnsureManagementKeyAuthenticated();
         await KeyProtocol.ImportKeyAsync(_backend, slot, privateKey, pinPolicy, touchPolicy, cancellationToken)
@@ -626,7 +626,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
     {
         EnsureBackend(cancellationToken);
         ValidateSlot(slot);
-        EnsureKeyOperationSupported(keyType, PinPolicy.Default, TouchPolicy.Default, generate: false);
+        EnsureKeyOperationSupported(keyType, PinPolicy.Default, TouchPolicy.Default, isGenerating: false);
 
         UserPresenceNotification userPresenceNotification = CreateUserPresenceNotification(
             await GetUserPresenceContextAsync(slot, UserPresenceOperations.Piv.SignOrDecrypt, cancellationToken).ConfigureAwait(false));
@@ -670,7 +670,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
 
         var slotMetadata = metadata.Value;
         var keyType = slotMetadata.RequireKeyType();
-        EnsureKeyOperationSupported(keyType, PinPolicy.Default, TouchPolicy.Default, generate: false);
+        EnsureKeyOperationSupported(keyType, PinPolicy.Default, TouchPolicy.Default, isGenerating: false);
 
         UserPresenceNotification userPresenceNotification =
             CreateUserPresenceNotification(CreateUserPresenceContext(slot, slotMetadata, UserPresenceOperations.Piv.SignOrDecrypt));
@@ -699,7 +699,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
             CreateUserPresenceNotification(CreateUserPresenceContext(slot, metadata, UserPresenceOperations.Piv.Decrypt));
 
         if (metadata is { } slotMetadata)
-            EnsureKeyOperationSupported(slotMetadata.RequireKeyType(), PinPolicy.Default, TouchPolicy.Default, generate: false);
+            EnsureKeyOperationSupported(slotMetadata.RequireKeyType(), PinPolicy.Default, TouchPolicy.Default, isGenerating: false);
 
         return await RunWithUserPresenceResolutionAsync(
                 userPresenceNotification,
@@ -725,7 +725,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         EnsureBackend(cancellationToken);
         ValidateSlot(slot);
         ArgumentNullException.ThrowIfNull(peerPublicKey);
-        EnsureKeyOperationSupported(peerPublicKey.KeyType, PinPolicy.Default, TouchPolicy.Default, generate: false);
+        EnsureKeyOperationSupported(peerPublicKey.KeyType, PinPolicy.Default, TouchPolicy.Default, isGenerating: false);
 
         UserPresenceNotification userPresenceNotification = CreateUserPresenceNotification(
             await GetUserPresenceContextAsync(slot, UserPresenceOperations.Piv.CalculateSecret, cancellationToken).ConfigureAwait(false));
@@ -1164,7 +1164,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         return known;
     }
 
-    private void EnsureKeyOperationSupported(KeyType keyType, PinPolicy pinPolicy, TouchPolicy touchPolicy, bool generate)
+    private void EnsureKeyOperationSupported(KeyType keyType, PinPolicy pinPolicy, TouchPolicy touchPolicy, bool isGenerating)
     {
         _ = KeyTypeEncoding.EncodeAsymmetric(keyType);
         Feature? feature = keyType switch
@@ -1177,7 +1177,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         if (feature is { } required)
             EnsureSupports(required);
         EnsureKeyPoliciesSupported(pinPolicy, touchPolicy);
-        if (generate && keyType.IsRsa() && !Features.SupportsRsaGeneration(FirmwareVersion))
+        if (isGenerating && keyType.IsRsa() && !Features.SupportsRsaGeneration(FirmwareVersion))
             throw new NotSupportedException("SDK ROCA policy disables on-card RSA generation on firmware from 4.2.0 up to, but not including, 4.3.5.");
         EnsureFipsKeyPolicySupported(keyType, pinPolicy);
     }
@@ -1345,24 +1345,24 @@ public sealed class PivSession : ApplicationSession, IPivSession
 
     private static async Task WritePinOnlyStepAsync(string phase, string? acknowledged, Func<Task> write, CancellationToken cancellationToken)
     {
-        bool invoked = false;
+        bool wasInvoked = false;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            invoked = true;
+            wasInvoked = true;
             await write().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             // Only a completed raw call acknowledges a write. Exceptions from lower layers do not
             // establish whether a command was sent or whether this card applied it.
-            throw PinOnlyStepFailure(phase, acknowledged, invoked, ex, cancellationToken);
+            throw PinOnlyStepFailure(phase, acknowledged, wasInvoked, ex, cancellationToken);
         }
     }
 
-    private static Exception PinOnlyStepFailure(string phase, string? acknowledged, bool writeInvoked, Exception cause, CancellationToken cancellationToken)
+    private static Exception PinOnlyStepFailure(string phase, string? acknowledged, bool wasWriteInvoked, Exception cause, CancellationToken cancellationToken)
     {
-        string outcome = writeInvoked ? "unconfirmed" : "not attempted";
+        string outcome = wasWriteInvoked ? "unconfirmed" : "not attempted";
         string message = $"PIV {phase} failed. Acknowledged persistent writes: {acknowledged ?? "none"}. Current write: {outcome}.";
         return cause is OperationCanceledException
             ? new OperationCanceledException(message, cause, cancellationToken)
@@ -1375,7 +1375,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         Logger.LogDebug("PIV: Attempting to recover PIN-only management key authentication");
 
         var mode = PinOnlyMode.None;
-        var (printed, pinVerified) = await ReadPrintedForRecoveryAsync(pin, cancellationToken).ConfigureAwait(false);
+        var (printed, isPinVerified) = await ReadPrintedForRecoveryAsync(pin, cancellationToken).ConfigureAwait(false);
         using var printedOwner = printed;
         var storedKey = printedOwner?.StoredKey ?? default;
         if (await TryAuthenticateCandidateAsync(storedKey, cancellationToken).ConfigureAwait(false))
@@ -1385,7 +1385,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         using var admin = await PinOnlyMetadata.ReadForRecoveryAsync(_backend, DataObject.AdminData, cancellationToken).ConfigureAwait(false);
         if (admin is { Salt: { IsEmpty: false } salt })
         {
-            if (!pinVerified)
+            if (!isPinVerified)
                 await VerifyPinAsync(pin, cancellationToken).ConfigureAwait(false);
             if (await TryAuthenticateDerivedCandidateAsync(pin, salt, cancellationToken).ConfigureAwait(false))
                 mode |= PinOnlyMode.PinDerived;
@@ -1458,7 +1458,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         var currentAdminRaw = await DataObjectProtocol.GetObjectAsync(_backend, DataObject.AdminData, cancellationToken)
             .ConfigureAwait(false);
         _ = AdminData.TryDecode(currentAdminRaw, out var currentAdmin);
-        var updatedAdmin = AdminData.Create(pukBlocked: true, pinProtected: true, currentAdmin.Salt, currentAdmin.PinLastUpdated);
+        var updatedAdmin = AdminData.Create(isPukBlocked: true, isPinProtected: true, currentAdmin.Salt, currentAdmin.PinLastUpdated);
         EnsureManagementKeyAuthenticated();
         await TypedDataObjectProtocol.SetAdminDataAsync(_backend, updatedAdmin, cancellationToken)
             .ConfigureAwait(false);

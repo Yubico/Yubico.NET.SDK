@@ -47,7 +47,7 @@ public static class Reset
     /// if (userConfirmedReset)
     /// {
     ///     var result = await Reset.ResetPivApplicationAsync(session, ct);
-    ///     if (result.Success)
+    ///     if (result.IsSuccess)
     ///     {
     ///         Console.WriteLine("PIV application reset to factory defaults.");
     ///     }

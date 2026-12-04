@@ -162,8 +162,8 @@ public class PivDataObjectsTests
         Assert.True(AdminData.TryDecode(golden, out var adminData));
 
         Assert.False(adminData.IsEmpty);
-        Assert.True(adminData.PukBlocked);
-        Assert.True(adminData.PinProtected);
+        Assert.True(adminData.IsPukBlocked);
+        Assert.True(adminData.IsPinProtected);
         Assert.Null(adminData.Salt);
         Assert.Null(adminData.PinLastUpdated);
     }
@@ -180,7 +180,7 @@ public class PivDataObjectsTests
     [Fact]
     public void AdminData_WithSalt_RoundTripsExactly()
     {
-        var adminData = AdminData.Create(pukBlocked: true, pinProtected: false, salt: Salt16);
+        var adminData = AdminData.Create(isPukBlocked: true, isPinProtected: false, salt: Salt16);
 
         var encoded = adminData.Encode().ToArray();
 
@@ -189,8 +189,8 @@ public class PivDataObjectsTests
         Assert.Equal(expected, encoded);
 
         Assert.True(AdminData.TryDecode(encoded, out var decoded));
-        Assert.True(decoded.PukBlocked);
-        Assert.False(decoded.PinProtected);
+        Assert.True(decoded.IsPukBlocked);
+        Assert.False(decoded.IsPinProtected);
         Assert.Equal(Salt16, decoded.Salt!.Value.ToArray());
     }
 
@@ -200,7 +200,7 @@ public class PivDataObjectsTests
     public void AdminData_WithPinLastUpdated_RoundTripsV1LittleEndianWireBytes(long seconds, string expected)
     {
         var updated = DateTimeOffset.FromUnixTimeSeconds(seconds);
-        var adminData = AdminData.Create(pukBlocked: false, pinProtected: false, pinLastUpdated: updated);
+        var adminData = AdminData.Create(isPukBlocked: false, isPinProtected: false, pinLastUpdated: updated);
 
         var encoded = adminData.Encode();
         Assert.Equal(expected, Convert.ToHexString(encoded.Span));

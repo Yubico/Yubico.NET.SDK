@@ -53,7 +53,7 @@ public static class Decryption
     ///     encryptedBytes,
     ///     cancellationToken: ct);
     /// 
-    /// if (result.Success)
+    /// if (result.IsSuccess)
     /// {
     ///     var plaintext = result.DecryptedData;
     /// }

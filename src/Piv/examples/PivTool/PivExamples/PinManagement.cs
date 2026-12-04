@@ -48,7 +48,7 @@ public static class PinManagement
     /// try
     /// {
     ///     var result = await PinManagement.VerifyPinAsync(session, pin, ct);
-    ///     if (result.Success)
+    ///     if (result.IsSuccess)
     ///     {
     ///         Console.WriteLine("PIN verified");
     ///     }

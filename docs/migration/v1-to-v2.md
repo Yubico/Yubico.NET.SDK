@@ -260,8 +260,7 @@ Account for these decoder differences when porting metadata code:
 
 Current Management qualifications matter when porting configuration and metadata consumers:
 
-- Public reads check the 4.1.0 firmware minimum; the factory's best-effort metadata probe does not use this gate.
-  Write/reset checks use effective session firmware, including the 5.7.0 gate on `IsNfcRestricted = true`.
+- Write/reset checks use effective session firmware, including the 5.7.0 gate on `IsNfcRestricted = true`.
   NFC restriction also requires NFC-capable hardware. Use USB power for three seconds for documented recovery;
   an encoded false restriction request is not a verified recovery route.
 - `DeviceConfig` uses nullable properties, not a builder. Null omits a field; non-null capability masks
@@ -741,9 +740,8 @@ Migrate v1 `UseTouchNotifier` to `SessionCreationOptions.UserPresencePrompt`. OT
 trigger is not challenge-response `RequireTouch`. Static-password strings have the usual immutable-string cleanup tradeoff; the raw overload needs
 translated scan codes, not UTF-8. OtpTool's static command translates with the selected keyboard layout
 (default `ModHex`). The demo does not generate TOTP codes. HOTP accepts initial counters from 0
-through 1,048,560 in steps of 16;
-nonzero presets require firmware 2.2 or later. Scan-map writes require a complete 45-entry map, or call
-`ResetScanMapAsync` to request the default; both require firmware 3.0.0 or later.
+through 1,048,560 in steps of 16. Scan-map writes require a complete 45-entry map. Call
+`ResetScanMapAsync` to request the default.
 See the [YubiOTP guide](../../src/YubiOtp/README.md#constraints).
 
 ### OpenPGP

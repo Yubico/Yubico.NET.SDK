@@ -43,11 +43,11 @@ public static class ResetAuthenticator
     /// </summary>
     public sealed record ResetResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
 
-        public static ResetResult Succeeded() => new() { Success = true };
-        public static ResetResult Failed(string error) => new() { Success = false, ErrorMessage = error };
+        public static ResetResult Succeeded() => new() { IsSuccess = true };
+        public static ResetResult Failed(string error) => new() { IsSuccess = false, ErrorMessage = error };
     }
 
     // A GetInfo fingerprint is only a consistency check; identical models can report matching fields.

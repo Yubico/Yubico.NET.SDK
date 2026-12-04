@@ -38,15 +38,15 @@ public static class CredentialManagementExample
     /// </summary>
     public sealed record MetadataResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
         public CredentialMetadata? Metadata { get; init; }
 
         public static MetadataResult Succeeded(CredentialMetadata metadata) =>
-            new() { Success = true, Metadata = metadata };
+            new() { IsSuccess = true, Metadata = metadata };
 
         public static MetadataResult Failed(string error) =>
-            new() { Success = false, ErrorMessage = error };
+            new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>
@@ -54,15 +54,15 @@ public static class CredentialManagementExample
     /// </summary>
     public sealed record EnumerateRpsResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
         public IReadOnlyList<RelyingPartyInfo> RelyingParties { get; init; } = [];
 
         public static EnumerateRpsResult Succeeded(IReadOnlyList<RelyingPartyInfo> rps) =>
-            new() { Success = true, RelyingParties = rps };
+            new() { IsSuccess = true, RelyingParties = rps };
 
         public static EnumerateRpsResult Failed(string error) =>
-            new() { Success = false, ErrorMessage = error };
+            new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>
@@ -70,19 +70,19 @@ public static class CredentialManagementExample
     /// </summary>
     public sealed class EnumerateCredentialsResult : IDisposable
     {
-        private bool _disposed;
+        private bool _isDisposed;
 
-        public bool Success { get; }
+        public bool IsSuccess { get; }
         public string? ErrorMessage { get; }
         public CredentialEnumerationResult? Result { get; }
         public IReadOnlyList<StoredCredentialInfo> Credentials => Result?.Credentials ?? [];
 
         private EnumerateCredentialsResult(
-            bool success,
+            bool isSuccess,
             string? errorMessage = null,
             CredentialEnumerationResult? result = null)
         {
-            Success = success;
+            IsSuccess = isSuccess;
             ErrorMessage = errorMessage;
             Result = result;
         }
@@ -95,13 +95,13 @@ public static class CredentialManagementExample
 
         public void Dispose()
         {
-            if (_disposed)
+            if (_isDisposed)
             {
                 return;
             }
 
             Result?.Dispose();
-            _disposed = true;
+            _isDisposed = true;
         }
     }
 
@@ -110,11 +110,11 @@ public static class CredentialManagementExample
     /// </summary>
     public sealed record CredMgmtResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
 
-        public static CredMgmtResult Succeeded() => new() { Success = true };
-        public static CredMgmtResult Failed(string error) => new() { Success = false, ErrorMessage = error };
+        public static CredMgmtResult Succeeded() => new() { IsSuccess = true };
+        public static CredMgmtResult Failed(string error) => new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>
@@ -384,7 +384,7 @@ public static class CredentialManagementExample
             await using var session = await yubiKey.CreateCtap2SessionAsync(
                 cancellationToken: cancellationToken);
             var info = await session.GetInfoAsync(cancellationToken);
-            return info.Options.TryGetValue("credMgmt", out var supported) && supported;
+            return info.Options.TryGetValue("credMgmt", out var isSupported) && isSupported;
         }
         catch
         {

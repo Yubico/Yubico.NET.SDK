@@ -131,7 +131,7 @@ Yubico.YubiKit.Ctap2.Cbor.CtapRequestBuilder.WithValue(int key, System.Action<Sy
 Yubico.YubiKit.Ctap2.Config.AuthenticatorConfig
 Yubico.YubiKit.Ctap2.Config.AuthenticatorConfig.AuthenticatorConfig(Yubico.YubiKit.Ctap2.ICtap2Session! session, Yubico.YubiKit.Ctap2.Pin.IPinUvAuthProtocol! protocol, System.ReadOnlyMemory<byte> pinUvAuthToken) -> void
 Yubico.YubiKit.Ctap2.Config.AuthenticatorConfig.EnableEnterpriseAttestationAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Yubico.YubiKit.Ctap2.Config.AuthenticatorConfig.SetAlwaysUvAsync(bool enabled, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Yubico.YubiKit.Ctap2.Config.AuthenticatorConfig.SetAlwaysUvAsync(bool enable, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.Ctap2.Config.AuthenticatorConfig.SetMinPinLengthAsync(int? newMinPinLength = null, System.Collections.Generic.IReadOnlyList<string!>? rpIds = null, bool? forceChangePin = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.CoseAlgorithm() -> void
@@ -476,11 +476,11 @@ Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput
 Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.ExtensionIds.get -> System.Collections.Generic.IEnumerable<string!>!
 Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.HasExtensions.get -> bool
 Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetCredBlob(out System.ReadOnlyMemory<byte> blob) -> bool
-Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetCredBlobStored(out bool stored) -> bool
+Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetCredBlobStored(out bool isStored) -> bool
 Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetCredProtect(out Yubico.YubiKit.Ctap2.Extensions.CredProtectPolicy policy) -> bool
 Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetHmacSecret(out Yubico.YubiKit.Ctap2.Extensions.HmacSecretOutput? output) -> bool
-Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetHmacSecretRegistration(out bool enabled) -> bool
-Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetLargeBlobSupport(out bool supported) -> bool
+Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetHmacSecretRegistration(out bool isEnabled) -> bool
+Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetLargeBlobSupport(out bool isSupported) -> bool
 Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetMinPinLength(out int minLength) -> bool
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetPreviewSign(out Yubico.YubiKit.Ctap2.Extensions.PreviewSignAuthenticationOutput? output) -> bool
 Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetRawExtension(string! extensionId, out System.ReadOnlyMemory<byte> data) -> bool
@@ -503,9 +503,9 @@ Yubico.YubiKit.Ctap2.Extensions.HmacSecretOutput.Output.init -> void
 Yubico.YubiKit.Ctap2.Extensions.MinPinLengthInput
 Yubico.YubiKit.Ctap2.Extensions.MinPinLengthInput.Encode() -> byte[]!
 Yubico.YubiKit.Ctap2.Extensions.MinPinLengthInput.Encode(System.Formats.Cbor.CborWriter! writer) -> void
+Yubico.YubiKit.Ctap2.Extensions.MinPinLengthInput.IsRequested.get -> bool
+Yubico.YubiKit.Ctap2.Extensions.MinPinLengthInput.IsRequested.init -> void
 Yubico.YubiKit.Ctap2.Extensions.MinPinLengthInput.MinPinLengthInput() -> void
-Yubico.YubiKit.Ctap2.Extensions.MinPinLengthInput.Requested.get -> bool
-Yubico.YubiKit.Ctap2.Extensions.MinPinLengthInput.Requested.init -> void
 Yubico.YubiKit.Ctap2.Extensions.MinPinLengthOutput
 Yubico.YubiKit.Ctap2.Extensions.MinPinLengthOutput.MinPinLength.get -> int
 Yubico.YubiKit.Ctap2.Extensions.MinPinLengthOutput.MinPinLength.init -> void
@@ -603,7 +603,7 @@ Yubico.YubiKit.Ctap2.Pin.IPinUvAuthProtocol.Kdf(System.ReadOnlySpan<byte> z) -> 
 Yubico.YubiKit.Ctap2.Pin.IPinUvAuthProtocol.Verify(System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> message, System.ReadOnlySpan<byte> signature) -> bool
 Yubico.YubiKit.Ctap2.Pin.IPinUvAuthProtocol.Version.get -> int
 Yubico.YubiKit.Ctap2.Pin.PinRetryStatus
-Yubico.YubiKit.Ctap2.Pin.PinRetryStatus.PowerCycleRequired.get -> bool?
+Yubico.YubiKit.Ctap2.Pin.PinRetryStatus.IsPowerCycleRequired.get -> bool?
 Yubico.YubiKit.Ctap2.Pin.PinRetryStatus.RetriesRemaining.get -> int
 Yubico.YubiKit.Ctap2.Pin.PinUvAuthProtocolV1
 Yubico.YubiKit.Ctap2.Pin.PinUvAuthProtocolV1.Authenticate(System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> message) -> byte[]!
@@ -637,7 +637,7 @@ Yubico.YubiKit.Ctap2.Pin.PinUvAuthTokenPermissions.LargeBlobWrite = 16 -> Yubico
 Yubico.YubiKit.Ctap2.Pin.PinUvAuthTokenPermissions.MakeCredential = 1 -> Yubico.YubiKit.Ctap2.Pin.PinUvAuthTokenPermissions
 Yubico.YubiKit.Ctap2.Pin.PinUvAuthTokenPermissions.None = 0 -> Yubico.YubiKit.Ctap2.Pin.PinUvAuthTokenPermissions
 Yubico.YubiKit.Ctap2.Pin.UserVerificationRetryStatus
-Yubico.YubiKit.Ctap2.Pin.UserVerificationRetryStatus.PowerCycleRequired.get -> bool
+Yubico.YubiKit.Ctap2.Pin.UserVerificationRetryStatus.IsPowerCycleRequired.get -> bool
 Yubico.YubiKit.Ctap2.Pin.UserVerificationRetryStatus.RetriesRemaining.get -> int
 Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters
 Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.Algorithm.get -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier

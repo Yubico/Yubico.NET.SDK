@@ -58,7 +58,7 @@ public sealed partial class WebAuthnClient : IAsyncDisposable
     private readonly WebAuthnOrigin _origin;
     private readonly RpIdValidator _rpIdValidator;
     private readonly WebAuthnClientOptions _options;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     /// Initializes a new instance of <see cref="WebAuthnClient"/>.
@@ -102,10 +102,10 @@ public sealed partial class WebAuthnClient : IAsyncDisposable
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
-        if (!_disposed)
+        if (!_isDisposed)
         {
             await _backend.DisposeAsync().ConfigureAwait(false);
-            _disposed = true;
+            _isDisposed = true;
         }
     }
 

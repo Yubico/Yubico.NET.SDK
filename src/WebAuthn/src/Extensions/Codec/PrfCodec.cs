@@ -43,8 +43,8 @@ internal static class PrfCodec
 
         var reader = new CborReader(rawValue, CborConformanceMode.Lax);
         // Only a CBOR true enables; anything else (false, or a value of another type) reports disabled.
-        bool enabled = reader.PeekState() == CborReaderState.Boolean && reader.ReadBoolean();
-        return new PrfRegistrationOutput(enabled);
+        bool isEnabled = reader.PeekState() == CborReaderState.Boolean && reader.ReadBoolean();
+        return new PrfRegistrationOutput(isEnabled);
     }
 
     /// <summary>

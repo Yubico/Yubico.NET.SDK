@@ -38,7 +38,7 @@ public static class MakeCredential
     /// </summary>
     public sealed record MakeCredentialResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
         public MakeCredentialResponse? Credential { get; init; }
         public ReadOnlyMemory<byte> ClientDataHash { get; init; }
@@ -48,13 +48,13 @@ public static class MakeCredential
             ReadOnlyMemory<byte> clientDataHash) =>
             new()
             {
-                Success = true,
+                IsSuccess = true,
                 Credential = credential,
                 ClientDataHash = clientDataHash
             };
 
         public static MakeCredentialResult Failed(string error) =>
-            new() { Success = false, ErrorMessage = error };
+            new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>

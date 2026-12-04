@@ -35,7 +35,7 @@ namespace Yubico.YubiKit.WebAuthn.Client;
 internal sealed class PinUvAuthTokenSession : IDisposable
 {
     private readonly byte[] _token;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     /// Gets the PIN/UV auth protocol instance.
@@ -50,7 +50,7 @@ internal sealed class PinUvAuthTokenSession : IDisposable
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
             return _token;
         }
     }
@@ -78,10 +78,10 @@ internal sealed class PinUvAuthTokenSession : IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (!_disposed)
+        if (!_isDisposed)
         {
             CryptographicOperations.ZeroMemory(_token);
-            _disposed = true;
+            _isDisposed = true;
         }
         GC.SuppressFinalize(this);
     }
@@ -92,7 +92,7 @@ internal sealed class PinUvAuthTokenSession : IDisposable
     /// </summary>
     ~PinUvAuthTokenSession()
     {
-        if (!_disposed)
+        if (!_isDisposed)
         {
             CryptographicOperations.ZeroMemory(_token);
         }

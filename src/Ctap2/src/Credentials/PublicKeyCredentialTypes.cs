@@ -343,7 +343,7 @@ public sealed class PublicKeyCredentialUserEntity
         ReadOnlyMemory<byte> id,
         string? name,
         string? displayName,
-        bool fromParse)
+        bool wasParsed)
     {
         if (id.IsEmpty)
         {
@@ -404,7 +404,7 @@ public sealed class PublicKeyCredentialUserEntity
         }
 
         // Use private constructor since name/displayName are optional in GetAssertion responses
-        return new PublicKeyCredentialUserEntity(id, name, displayName, fromParse: true);
+        return new PublicKeyCredentialUserEntity(id, name, displayName, wasParsed: true);
     }
 
     /// <summary>

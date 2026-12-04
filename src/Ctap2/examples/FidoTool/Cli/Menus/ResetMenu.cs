@@ -102,7 +102,7 @@ public static class ResetMenu
             .StartAsync("Resetting FIDO application...", async _ =>
                 await ResetAuthenticator.ResetAsync(preflight, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             AnsiConsole.WriteLine();
             OutputHelpers.WriteSuccess("FIDO application has been factory reset.");

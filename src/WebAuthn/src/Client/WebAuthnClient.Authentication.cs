@@ -83,7 +83,7 @@ public sealed partial class WebAuthnClient
         ReadOnlyMemory<byte>? pinBytes = null,
         CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         ArgumentNullException.ThrowIfNull(options);
 
         // Validate before the timer starts (WebAuthn L3 §5.1.4 orders the checks before lifetimeTimer).
@@ -97,7 +97,7 @@ public sealed partial class WebAuthnClient
         {
             return await GetAssertionCoreAsync(options, pinBytes, deadline.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException ex) when (deadline.Expired)
+        catch (OperationCanceledException ex) when (deadline.IsExpired)
         {
             throw CeremonyTimedOut(deadline.EffectiveTimeout, ex);
         }
@@ -179,7 +179,7 @@ public sealed partial class WebAuthnClient
                     // retry with the supplied PIN if every eligible candidate would evaluate PRF.
                     ct.ThrowIfCancellationRequested();
                     preference = UserVerificationPreference.Required;
-                    decision = UvDecisionLogic.Decide(info, preference, auth.PinAvailable, permissions);
+                    decision = UvDecisionLogic.Decide(info, preference, auth.IsPinAvailable, permissions);
                     await AcquireCeremonyTokenAsync(auth, decision, ct).ConfigureAwait(false);
                     selected = await ProbeCredentialsAsync(options.RpId, candidates, info, auth, decision, remintPermissions: null, ct)
                         .ConfigureAwait(false);
@@ -193,7 +193,7 @@ public sealed partial class WebAuthnClient
                 preference = UserVerificationPreference.Required;
                 if (!decision.UseToken && !decision.UseUv)
                 {
-                    decision = UvDecisionLogic.Decide(info, preference, auth.PinAvailable, permissions);
+                    decision = UvDecisionLogic.Decide(info, preference, auth.IsPinAvailable, permissions);
                     await AcquireCeremonyTokenAsync(auth, decision, ct).ConfigureAwait(false);
                 }
             }
@@ -292,21 +292,21 @@ public sealed partial class WebAuthnClient
         IReadOnlyList<PublicKeyCredentialDescriptor> candidates, CeremonyAuth auth, ReadOnlyMemory<byte>? callerPinBytes)
     {
         if (auth.Token is not null || callerPinBytes is null || options.Extensions?.Prf is not { } prf
-            || !context.Info.Options.TryGetValue("clientPin", out bool configured) || !configured)
+            || !context.Info.Options.TryGetValue("clientPin", out bool isConfigured) || !isConfigured)
             return false;
 
         // Use the same ID eligibility rule as CredentialFilter. A mixed eligible list cannot prove
         // the hidden credential has an applicable PRF input, so it retains ordinary ceremony policy.
-        bool eligible = false;
+        bool isEligible = false;
         foreach (var candidate in candidates)
         {
             if (context.Info.MaxCredentialIdLength is { } max && candidate.Id.Length > max)
                 continue;
             if (!PrfProcessor.RequiresVerifiedAssertionEvaluation(prf, context, candidate))
                 return false;
-            eligible = true;
+            isEligible = true;
         }
-        return eligible;
+        return isEligible;
     }
 
     private static async Task<IReadOnlyList<MatchedCredential>> BuildMatchedResponsesAsync(
@@ -315,7 +315,7 @@ public sealed partial class WebAuthnClient
     {
         var results = new List<MatchedCredential>(matches.Count);
         var prepared = new List<AuthenticationResponse>(matches.Count);
-        bool published = false;
+        bool wasPublished = false;
         try
         {
             foreach (var (credentialId, user, response) in matches)
@@ -325,12 +325,12 @@ public sealed partial class WebAuthnClient
                 prepared.Add(authenticationResponse);
                 results.Add(new MatchedCredential(credentialId, user, _ => Task.FromResult(authenticationResponse)));
             }
-            published = true;
+            wasPublished = true;
             return results;
         }
         finally
         {
-            ClearAssertionBuffers(matches, prepared, published);
+            ClearAssertionBuffers(matches, prepared, wasPublished);
         }
     }
 
@@ -387,11 +387,11 @@ public sealed partial class WebAuthnClient
 
     private static void ClearAssertionBuffers(
         IReadOnlyList<(ReadOnlyMemory<byte> Id, PublicKeyCredentialUserEntity? User, GetAssertionResponse Response)> matches,
-        IReadOnlyList<AuthenticationResponse> prepared, bool published)
+        IReadOnlyList<AuthenticationResponse> prepared, bool wasPublished)
     {
         foreach (var (id, _, response) in matches)
         {
-            if (!published)
+            if (!wasPublished)
             {
                 CredentialMatcher.ClearUnreturnedAssertion(response);
                 if (response.Credential is null)
@@ -400,7 +400,7 @@ public sealed partial class WebAuthnClient
             else if (response.LargeBlobKey is { } key)
                 System.Security.Cryptography.CryptographicOperations.ZeroMemory(key.Span);
         }
-        if (published)
+        if (wasPublished)
             return;
         foreach (var response in prepared)
         {

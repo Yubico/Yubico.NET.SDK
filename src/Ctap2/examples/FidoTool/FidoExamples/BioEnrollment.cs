@@ -37,15 +37,15 @@ public static class BioEnrollmentExample
     /// </summary>
     public sealed record SensorInfoResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
         public FingerprintSensorInfo? SensorInfo { get; init; }
 
         public static SensorInfoResult Succeeded(FingerprintSensorInfo info) =>
-            new() { Success = true, SensorInfo = info };
+            new() { IsSuccess = true, SensorInfo = info };
 
         public static SensorInfoResult Failed(string error) =>
-            new() { Success = false, ErrorMessage = error };
+            new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>
@@ -53,15 +53,15 @@ public static class BioEnrollmentExample
     /// </summary>
     public sealed record EnumerateResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
         public IReadOnlyList<TemplateInfo> Templates { get; init; } = [];
 
         public static EnumerateResult Succeeded(IReadOnlyList<TemplateInfo> templates) =>
-            new() { Success = true, Templates = templates };
+            new() { IsSuccess = true, Templates = templates };
 
         public static EnumerateResult Failed(string error) =>
-            new() { Success = false, ErrorMessage = error };
+            new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>
@@ -69,11 +69,11 @@ public static class BioEnrollmentExample
     /// </summary>
     public sealed record BioResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
 
-        public static BioResult Succeeded() => new() { Success = true };
-        public static BioResult Failed(string error) => new() { Success = false, ErrorMessage = error };
+        public static BioResult Succeeded() => new() { IsSuccess = true };
+        public static BioResult Failed(string error) => new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>
@@ -81,15 +81,15 @@ public static class BioEnrollmentExample
     /// </summary>
     public sealed record EnrollResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
         public ReadOnlyMemory<byte> TemplateId { get; init; }
 
         public static EnrollResult Succeeded(ReadOnlyMemory<byte> templateId) =>
-            new() { Success = true, TemplateId = templateId };
+            new() { IsSuccess = true, TemplateId = templateId };
 
         public static EnrollResult Failed(string error) =>
-            new() { Success = false, ErrorMessage = error };
+            new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>

@@ -118,7 +118,7 @@ static async Task<int> RunInfoVerbAsync(int? serialNumber, CancellationToken can
 
     var result = await GetAuthenticatorInfo.QueryAsync(selection.Device, cancellationToken);
 
-    if (!result.Success)
+    if (!result.IsSuccess)
     {
         OutputHelpers.WriteError(result.ErrorMessage!);
         return 1;
@@ -167,7 +167,7 @@ static async Task<int> RunResetVerbAsync(string[] args, int? serialNumber, Cance
     AnsiConsole.MarkupLine("[yellow]Follow the selected device's touch instructions.[/]");
     var result = await ResetAuthenticator.ResetAsync(preflight, cancellationToken);
 
-    if (result.Success)
+    if (result.IsSuccess)
     {
         OutputHelpers.WriteSuccess("FIDO application has been factory reset.");
         return 0;
@@ -202,7 +202,7 @@ static async Task<int> RunAccessVerbAsync(string[] args, int? serialNumber, Canc
                 if (newPinOwner is null) { OutputHelpers.WriteError("PIN required."); return 1; }
 
                 var result = await PinManagement.SetPinAsync(selection.Device, newPinOwner.Memory, cancellationToken);
-                if (result.Success) { OutputHelpers.WriteSuccess("PIN set successfully."); return 0; }
+                if (result.IsSuccess) { OutputHelpers.WriteSuccess("PIN set successfully."); return 0; }
                 OutputHelpers.WriteError(result.ErrorMessage!);
                 return 1;
             }
@@ -218,7 +218,7 @@ static async Task<int> RunAccessVerbAsync(string[] args, int? serialNumber, Canc
                 var result = await PinManagement.ChangePinAsync(
                     selection.Device, pinOwner.Memory, newPinOwner.Memory, cancellationToken);
 
-                if (result.Success)
+                if (result.IsSuccess)
                 {
                     OutputHelpers.WriteSuccess("PIN changed successfully.");
                     return 0;
@@ -236,7 +236,7 @@ static async Task<int> RunAccessVerbAsync(string[] args, int? serialNumber, Canc
                 var result = await PinManagement.VerifyPinAsync(
                     selection.Device, pinOwner.Memory, cancellationToken);
 
-                if (result.Success)
+                if (result.IsSuccess)
                 {
                     OutputHelpers.WriteSuccess("PIN is correct.");
                     return 0;
@@ -285,7 +285,7 @@ static async Task<int> RunConfigVerbAsync(string[] args, int? serialNumber, Canc
                 var result = await ConfigManagement.ToggleAlwaysUvAsync(
                     selection.Device, pinOwner.Memory, cancellationToken);
 
-                if (result.Success)
+                if (result.IsSuccess)
                 {
                     OutputHelpers.WriteSuccess("Always-UV setting toggled.");
                     return 0;
@@ -303,7 +303,7 @@ static async Task<int> RunConfigVerbAsync(string[] args, int? serialNumber, Canc
                 var result = await ConfigManagement.EnableEnterpriseAttestationAsync(
                     selection.Device, pinOwner.Memory, cancellationToken);
 
-                if (result.Success)
+                if (result.IsSuccess)
                 {
                     OutputHelpers.WriteSuccess("Enterprise attestation enabled.");
                     return 0;
@@ -352,7 +352,7 @@ static async Task<int> RunCredentialsVerbAsync(string[] args, int? serialNumber,
                 var rpResult = await CredentialManagementExample.EnumerateRelyingPartiesAsync(
                     selection.Device, pinOwner.Memory, cancellationToken);
 
-                if (!rpResult.Success)
+                if (!rpResult.IsSuccess)
                 {
                     OutputHelpers.WriteError(rpResult.ErrorMessage!);
                     return 1;
@@ -375,7 +375,7 @@ static async Task<int> RunCredentialsVerbAsync(string[] args, int? serialNumber,
                     using var credResult = await CredentialManagementExample.EnumerateCredentialsAsync(
                         selection.Device, pinOwner.Memory, rp.RpIdHash, cancellationToken);
 
-                    if (credResult.Success)
+                    if (credResult.IsSuccess)
                     {
                         foreach (var cred in credResult.Credentials)
                         {
@@ -427,7 +427,7 @@ static async Task<int> RunCredentialsVerbAsync(string[] args, int? serialNumber,
                 var deleteResult = await CredentialManagementExample.DeleteCredentialAsync(
                     selection.Device, pinOwner.Memory, credentialId, cancellationToken);
 
-                if (deleteResult.Success)
+                if (deleteResult.IsSuccess)
                 {
                     OutputHelpers.WriteSuccess("Credential deleted successfully.");
                     return 0;
@@ -482,7 +482,7 @@ static async Task<int> RunFingerprintsVerbAsync(string[] args, int? serialNumber
                 var result = await BioEnrollmentExample.EnumerateEnrollmentsAsync(
                     selection.Device, pinOwner.Memory, cancellationToken);
 
-                if (!result.Success)
+                if (!result.IsSuccess)
                 {
                     OutputHelpers.WriteError(result.ErrorMessage!);
                     return 1;
@@ -539,7 +539,7 @@ static async Task<int> RunFingerprintsVerbAsync(string[] args, int? serialNumber
                     },
                     cancellationToken);
 
-                if (result.Success)
+                if (result.IsSuccess)
                 {
                     OutputHelpers.WriteSuccess("Fingerprint enrolled successfully.");
                     OutputHelpers.WriteHex("Template ID", result.TemplateId);
@@ -592,7 +592,7 @@ static async Task<int> RunFingerprintsVerbAsync(string[] args, int? serialNumber
                 var result = await BioEnrollmentExample.RemoveEnrollmentAsync(
                     selection.Device, pinOwner.Memory, templateId, cancellationToken);
 
-                if (result.Success)
+                if (result.IsSuccess)
                 {
                     OutputHelpers.WriteSuccess("Fingerprint enrollment removed successfully.");
                     return 0;
@@ -638,7 +638,7 @@ static async Task<int> RunFingerprintsVerbAsync(string[] args, int? serialNumber
                 var result = await BioEnrollmentExample.RenameEnrollmentAsync(
                     selection.Device, pinOwner.Memory, templateId, newName, cancellationToken);
 
-                if (result.Success)
+                if (result.IsSuccess)
                 {
                     OutputHelpers.WriteSuccess("Fingerprint enrollment renamed successfully.");
                     return 0;

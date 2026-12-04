@@ -42,7 +42,7 @@ public sealed class MinPinLengthInput
     /// <remarks>
     /// Set to true to request the minPinLength value from the authenticator.
     /// </remarks>
-    public bool Requested { get; init; } = true;
+    public bool IsRequested { get; init; } = true;
 
     /// <summary>
     /// Encodes this minPinLength input as CBOR.
@@ -53,7 +53,7 @@ public sealed class MinPinLengthInput
         ArgumentNullException.ThrowIfNull(writer);
 
         // Encode the requested boolean; false is not omission of this value.
-        writer.WriteBoolean(Requested);
+        writer.WriteBoolean(IsRequested);
     }
 
     /// <summary>

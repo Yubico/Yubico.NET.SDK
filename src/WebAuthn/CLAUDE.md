@@ -450,7 +450,7 @@ Keep these conditions attached to public guidance when changing extension flow:
   for writes before GetInfo. A requested read preserves the extension with a null Blob on unsupported
   routing, missing key/data, or storage I/O/decoding failure. Empty stored data is present;
   cancellation propagates.
-- Only a minPinLength input with `Requested = true` requests the extension on a supporting key.
+- Only a minPinLength input with `IsRequested = true` requests the extension on a supporting key.
   The value reports existing policy only for authorized RP IDs, not a policy-setting operation.
 - Null input containers yield null result containers; requested containers can yield records with null
   individual outputs. Explicit false enablement/support/write results have their own meanings.

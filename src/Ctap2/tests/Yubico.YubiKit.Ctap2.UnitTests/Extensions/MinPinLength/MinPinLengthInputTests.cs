@@ -22,7 +22,7 @@ public class MinPinLengthInputTests
     [Fact]
     public void MinPinLengthInput_EncodesCorrectly()
     {
-        var input = new MinPinLengthInput { Requested = true };
+        var input = new MinPinLengthInput { IsRequested = true };
 
         var encoded = input.Encode();
 

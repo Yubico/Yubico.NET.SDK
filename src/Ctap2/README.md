@@ -176,7 +176,7 @@ an already configured, known evaluation PIN. It does not set a PIN. If `pinUvAut
 and RP scope. This is not protocol-1 negotiation or a guarantee of administrative authorization.
 
 `GetPinRetriesAsync` and `GetUvRetriesAsync` return `PinRetryStatus` and
-`UserVerificationRetryStatus`. Both require a retry count. PIN `PowerCycleRequired` is nullable:
+`UserVerificationRetryStatus`. Both require a retry count. PIN `IsPowerCycleRequired` is nullable:
 use `is true` to act on an affirmative indication; `null` means the authenticator did not report it.
 CTAP defines no such UV power-cycle field. Stop on blocked states rather than blindly retrying: temporary `PinAuthBlocked`
 differs from exhausted `PinBlocked`. `ClientPin` also exposes PIN set/change operations. PIN bytes must

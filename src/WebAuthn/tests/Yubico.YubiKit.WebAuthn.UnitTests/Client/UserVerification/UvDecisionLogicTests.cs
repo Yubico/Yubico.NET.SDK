@@ -82,7 +82,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            pinAvailable: true,
+            isPinAvailable: true,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -107,7 +107,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            pinAvailable: true,
+            isPinAvailable: true,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -126,7 +126,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            pinAvailable: true,
+            isPinAvailable: true,
             GetAssertionPermissions);
 
         Assert.False(decision.UseToken);
@@ -143,7 +143,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            pinAvailable: true,
+            isPinAvailable: true,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -160,7 +160,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            pinAvailable: true,
+            isPinAvailable: true,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -178,7 +178,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            pinAvailable: true,
+            isPinAvailable: true,
             LargeBlobWritePermissions);
 
         Assert.True(decision.UseToken);
@@ -195,7 +195,7 @@ public class UvDecisionLogicTests
         var error = Assert.Throws<WebAuthnClientError>(() => UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            pinAvailable: true,
+            isPinAvailable: true,
             LargeBlobWritePermissions));
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
@@ -213,7 +213,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            pinAvailable: true,
+            isPinAvailable: true,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -235,7 +235,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Preferred,
-            pinAvailable: true,
+            isPinAvailable: true,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -252,7 +252,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Preferred,
-            pinAvailable: true,
+            isPinAvailable: true,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -273,7 +273,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Preferred,
-            pinAvailable: false,
+            isPinAvailable: false,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -290,7 +290,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Preferred,
-            pinAvailable: false,
+            isPinAvailable: false,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -314,7 +314,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Required,
-            pinAvailable: true,
+            isPinAvailable: true,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -356,7 +356,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Required,
-            pinAvailable: false,
+            isPinAvailable: false,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -384,7 +384,7 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            pinAvailable: false,
+            isPinAvailable: false,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -396,6 +396,6 @@ public class UvDecisionLogicTests
         Assert.Throws<ArgumentNullException>(() => UvDecisionLogic.Decide(
             info: null!,
             UserVerificationPreference.Preferred,
-            pinAvailable: true,
+            isPinAvailable: true,
             MakeCredentialPermissions));
 }

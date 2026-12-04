@@ -21,7 +21,7 @@ internal static class MacOSHidEnumeration
         {
             manager = createManager();
             if (manager == 0)
-                throw new PlatformApiException("IOHIDManagerCreate returned no manager.");
+                throw new PlatformApiException("HID discovery could not create the macOS HID manager.");
 
             setMatching(manager);
             deviceSet = copyDevices(manager);

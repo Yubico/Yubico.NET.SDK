@@ -98,7 +98,7 @@ internal partial class ScpState
                 genCardCryptogram);
 
             if (!CryptographicOperations.FixedTimeEquals(genCardCryptogram, cardCryptogram))
-                throw new BadResponseException("Wrong SCP03 key set - card cryptogram verification failed");
+                throw new BadResponseException("SCP03 card cryptogram verification failed. Check that the supplied keys match the card's key set.");
 
             Span<byte> hostCryptogramBytes = stackalloc byte[8];
             StaticKeys.DeriveKey(sessionKeys.Smac, DerivationTypeHostCryptogram, context, DerivationContextLength,

@@ -18,8 +18,8 @@ namespace Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 ///     Carries an SCP key ID (KID) and key version number (KVN).
 /// </summary>
 /// <remarks>
-///     Equality and encoding use the current KID and KVN. A zero-initialized reference encodes as 00 00,
-///     not as an empty value or the factory SCP03 reference provided by <see cref="Default"/>.
+///     Equality and encoding use the current KID and KVN. A zero-initialized reference encodes as 00 00.
+///     Use <see cref="Default"/> to select the factory SCP03 reference.
 /// </remarks>
 public readonly record struct KeyReference(byte Kid, byte Kvn)
 {

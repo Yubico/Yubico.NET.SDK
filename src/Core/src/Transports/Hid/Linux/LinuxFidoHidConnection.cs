@@ -71,8 +71,7 @@ internal sealed class LinuxFidoHidConnection : IFidoHidConnection, ITerminalWake
 
     /// <inheritdoc cref="IFidoHidConnection.ReceiveAsync" />
     /// <remarks>
-    ///     Successful receipt transfers the whole independent, unpooled array to the caller; the connection
-    ///     no longer owns or clears it, including on disposal. Clear sensitive contents directly with
+    ///     The caller owns the returned independent, unpooled array. Clear sensitive contents directly with
     ///     <c>CryptographicOperations.ZeroMemory(report)</c> after use. Cancellation detaches only this
     ///     reader; native input remains active. A non-64-byte report terminates input rather than returning
     ///     a partial typed packet.

@@ -59,7 +59,7 @@ internal class OtpHidConnection(IHidConnection connection) : IOtpHidConnection
             throw new InvalidOperationException(
                 $"Expected {FeatureReportSize}-byte report, got {report.Length} bytes");
 
-        // The legacy provider may reuse its array; only the independent copy transfers.
+        // The report provider may reuse its array; transfer an independent copy to the caller.
         return Task.FromResult(report.AsSpan().ToArray());
     }
 

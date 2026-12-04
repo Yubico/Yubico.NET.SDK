@@ -16,7 +16,7 @@ public sealed class MacOSHidEnumerationTests
 
         var error = Assert.Throws<PlatformApiException>(() => Scan(native));
 
-        Assert.Contains("IOHIDManagerCreate", error.Message);
+        Assert.Contains("HID discovery could not create the macOS HID manager", error.Message);
         Assert.Equal(["create"], native.Calls);
     }
 

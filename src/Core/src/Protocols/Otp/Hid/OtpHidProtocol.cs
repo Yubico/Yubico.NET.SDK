@@ -287,7 +287,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
             {
                 var statusByte = report[OtpConstants.FeatureReportDataSize];
 
-                _logger.LogTrace("WaitForReadyToRead: statusByte=0x{Status:X2}, report={ByteCount} bytes",
+                _logger.LogTrace("Polling for an OTP response: status 0x{Status:X2}, report length {ByteCount} bytes",
                     statusByte, report.Length);
 
                 // Check for touch pending before replacing the report.

@@ -70,7 +70,7 @@ internal sealed class LinuxOtpHidConnection : IOtpHidConnection
     /// <inheritdoc cref="IOtpHidConnection.ReceiveAsync" />
     /// <remarks>
     ///     The worker allocates eight bytes for GET. Failed or partial output is cleared; success transfers the
-    ///     whole independent, unpooled array to the caller. Connection disposal does not clear it. Clear sensitive
+    ///     whole independent, unpooled array to the caller. Clear sensitive
     ///     contents directly with <c>CryptographicOperations.ZeroMemory(report)</c> after use. Native framing
     ///     uses nine bytes, including a zero report ID that is not returned. Cancellation after native dispatch
     ///     cannot detach GET.

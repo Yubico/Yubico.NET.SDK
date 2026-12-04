@@ -97,7 +97,7 @@ public readonly record struct DeviceInfo
     /// <remarks>The timeout is meaningful with <see cref="DeviceFlags.TouchEject"/> enabled.</remarks>
     public required ushort AutoEjectTimeout { get; init; }
     /// <summary>The reported OTP challenge-response timeout in seconds, or null when absent.</summary>
-    /// <remarks>A reported byte is preserved as-is, including zero; omission does not imply the hardware default.</remarks>
+    /// <remarks>Preserve a reported zero and handle null as unreported.</remarks>
     public required byte? ChallengeResponseTimeout { get; init; }
     /// <summary>The reported device-wide configuration flags, or <see cref="DeviceFlags.None"/> when absent.</summary>
     public required DeviceFlags DeviceFlags { get; init; }
@@ -128,7 +128,6 @@ public readonly record struct DeviceInfo
 
     /// <summary>Compares every field by value, including the reported timeout and its absence.</summary>
     /// <remarks>
-    ///     Discovery relies on this comparison to publish <see cref="DeviceUpdated"/> only when metadata actually changed.
     ///     Values that compare equal give the same calculated product name in
     ///     <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/>.
     /// </remarks>
@@ -298,7 +297,7 @@ public readonly record struct DeviceInfo
             }
 
             if (!fields.TryAdd(tlv.Tag, tlv.Value))
-                throw new ArgumentException($"Duplicate device info tag 0x{tlv.Tag:X2}.", nameof(tlvs));
+                throw new ArgumentException($"Device information contains more than one field with tag 0x{tlv.Tag:X2}.", nameof(tlvs));
         }
         return fields;
     }

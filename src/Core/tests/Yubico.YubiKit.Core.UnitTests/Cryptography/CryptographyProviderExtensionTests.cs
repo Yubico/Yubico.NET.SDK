@@ -398,7 +398,7 @@ public class CryptographyProviderExtensionTests
         var failure = Assert.Throws<BadResponseException>(
             () => ScpState.CompleteScp03Init(sessionKeys, context, new byte[8]));
 
-        Assert.Equal("Wrong SCP03 key set - card cryptogram verification failed", failure.Message);
+        Assert.Equal("SCP03 card cryptogram verification failed. Check that the supplied keys match the card's key set.", failure.Message);
         AssertClearedSessionKeys(senc, smac, srmac, dek);
     }
 

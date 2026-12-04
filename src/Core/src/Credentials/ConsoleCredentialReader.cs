@@ -43,10 +43,10 @@ namespace Yubico.YubiKit.Core.Credentials;
 /// surrogate input. These input options do not replace the consuming operation's applet-specific checks.
 /// </para>
 /// <para>
-/// Cancellation is checked before prompting, while waiting for keys, around reads, and before returning
-/// a credential. It cannot interrupt a blocking read or undo input already consumed. Unread keys are
-/// not flushed. Empty input that reaches result allocation currently throws because the
-/// pooled byte owner requires a positive size; use a positive minimum and a positive expected hex length.
+/// The reader checks cancellation before prompting, while waiting for keys, around reads, and before returning
+/// a credential. Allow a blocking read to finish before expecting cancellation. Consumed input stays consumed,
+/// and unread keys remain queued. Use a positive minimum text length and, for hex, a positive expected byte length
+/// to reject empty input before result allocation.
 /// </para>
 /// </remarks>
 public sealed class ConsoleCredentialReader : ISecureCredentialReader
@@ -71,6 +71,7 @@ public sealed class ConsoleCredentialReader : ISecureCredentialReader
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentOutOfRangeException">An accepted entry encodes or decodes to zero credential bytes.</exception>
     public IMemoryOwner<byte>? ReadCredential(CredentialReaderOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -86,6 +87,7 @@ public sealed class ConsoleCredentialReader : ISecureCredentialReader
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentOutOfRangeException">An accepted entry or its confirmation encodes or decodes to zero credential bytes.</exception>
     public IMemoryOwner<byte>? ReadCredentialWithConfirmation(CredentialReaderOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);

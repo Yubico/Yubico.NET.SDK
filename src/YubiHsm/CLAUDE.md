@@ -111,7 +111,7 @@ clears the entire final owner including the suffix. Do not assign the extra byte
 boundary; software key extraction establishes no authenticated HSM handshake.
 
 For symmetric and asymmetric CALCULATE operations, a listed credential with
-`TouchRequired=true` maps to `PolicyRequires`; `false` is silent. A missing credential is also silent;
+`IsTouchRequired=true` maps to `PolicyRequires`; `false` is silent. A missing credential is also silent;
 unknown touch values on a found credential and LIST failures map conservatively to `PolicyMayRequire`. Requests use
 `Application="YubiHSM Auth"` and the credential label as scope, occur immediately before the
 CALCULATE APDU, and are resolved once with `CancellationToken.None`. Do not report `TimedOut`

@@ -110,7 +110,7 @@ static async Task EnrollSymmetricAsync(
             cancellationToken: cancellationToken);
         await session.PutCredentialSymmetricAsync(managementKey, label,
             keyMaterial.AsMemory(0, 16), keyMaterial.AsMemory(16, 16), credentialPassword,
-            touchRequired: true, cancellationToken: cancellationToken);
+            requireTouch: true, cancellationToken: cancellationToken);
     }
     finally
     {
@@ -240,7 +240,7 @@ static async Task RotateManagementKeyAsync(
 
 ## User interaction
 
-A credential stored with `touchRequired: true` needs a physical touch during a session-key calculation; no
+A credential stored with `requireTouch: true` needs a physical touch during a session-key calculation; no
 operation needs a PIN. Supply an `IUserPresencePrompt` to be notified around the blocking CALCULATE exchange.
 
 ```csharp
@@ -257,7 +257,7 @@ await using var session = await device.CreateHsmAuthSessionAsync(options);
 ```
 
 The prompt type and session-options block above are **composable fragments**; the latter borrows the
-previously selected `device`. `TouchRequired = true` maps to `UserPresenceBasis.PolicyRequires`; `false` and
+previously selected `device`. `IsTouchRequired = true` maps to `UserPresenceBasis.PolicyRequires`; `false` and
 a missing credential are silent. An unknown touch value or a LIST failure maps to `PolicyMayRequire`, while
 LIST cancellation propagates. A configured prompt causes this policy lookup before CALCULATE; with no prompt
 the session sends CALCULATE directly. Prompt callbacks should return promptly and avoid reentering the session.

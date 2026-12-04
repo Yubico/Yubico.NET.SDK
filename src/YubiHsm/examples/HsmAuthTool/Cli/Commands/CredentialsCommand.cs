@@ -102,18 +102,18 @@ internal static class CredentialsCommand
         }
 
         var algorithmStr = CommandArgs.GetOption(args, "--algorithm") ?? "symmetric";
-        var touchRequired = CommandArgs.HasFlag(args, "--touch");
+        var requireTouch = CommandArgs.HasFlag(args, "--touch");
 
         return algorithmStr.ToLowerInvariant() switch
         {
-            "symmetric" => await AddSymmetricAsync(args, label, touchRequired, cancellationToken),
-            "asymmetric" => await AddAsymmetricAsync(label, touchRequired, cancellationToken),
+            "symmetric" => await AddSymmetricAsync(args, label, requireTouch, cancellationToken),
+            "asymmetric" => await AddAsymmetricAsync(label, requireTouch, cancellationToken),
             _ => PrintInvalidAlgorithm(algorithmStr)
         };
     }
 
     private static async Task<int> AddSymmetricAsync(
-        string[] args, string label, bool touchRequired, CancellationToken cancellationToken)
+        string[] args, string label, bool requireTouch, CancellationToken cancellationToken)
     {
         using var mgmtKey = OutputHelpers.ReadKey("Management key (16 bytes, hex)", 16, cancellationToken);
         if (mgmtKey is null)
@@ -121,9 +121,9 @@ internal static class CredentialsCommand
             return 1;
         }
 
-        var derive = CommandArgs.HasFlag(args, "--derive");
-        var import = CommandArgs.HasFlag(args, "--import-keys");
-        if (derive && import)
+        var deriveKeys = CommandArgs.HasFlag(args, "--derive");
+        var importKeys = CommandArgs.HasFlag(args, "--import-keys");
+        if (deriveKeys && importKeys)
         {
             OutputHelpers.WriteError("Select either --derive or --import-keys.");
             return 1;
@@ -134,8 +134,8 @@ internal static class CredentialsCommand
             return 1;
 
         using var password = CredentialPassword.FromUtf8(credentialPassword.Memory.Span);
-        using var derivationPassword = derive ? OutputHelpers.ReadDerivationPassword(cancellationToken) : null;
-        if (derive && derivationPassword is null)
+        using var derivationPassword = deriveKeys ? OutputHelpers.ReadDerivationPassword(cancellationToken) : null;
+        if (deriveKeys && derivationPassword is null)
             return 1;
 
         var selection = await DeviceSelector.SelectDeviceAsync(cancellationToken);
@@ -144,25 +144,25 @@ internal static class CredentialsCommand
 
         await using var session = await selection.Device.CreateHsmAuthSessionAsync(cancellationToken: cancellationToken);
         if (derivationPassword is null)
-            return await StoreSymmetricAsync(session, mgmtKey.Memory, label, password, touchRequired, import, cancellationToken);
+            return await StoreSymmetricAsync(session, mgmtKey.Memory, label, password, requireTouch, importKeys, cancellationToken);
 
-        await session.PutCredentialDerivedAsync(mgmtKey.Memory, label, derivationPassword.Memory, password, touchRequired, cancellationToken);
+        await session.PutCredentialDerivedAsync(mgmtKey.Memory, label, derivationPassword.Memory, password, requireTouch, cancellationToken);
         OutputHelpers.WriteSuccess($"Derived credential '{label}' stored successfully.");
         return 0;
     }
 
     private static async Task<int> StoreSymmetricAsync(
         IHsmAuthSession session, ReadOnlyMemory<byte> managementKey, string label, CredentialPassword password,
-        bool touchRequired, bool import, CancellationToken cancellationToken)
+        bool requireTouch, bool importKeys, CancellationToken cancellationToken)
     {
-        if (import)
+        if (importKeys)
         {
             using var enc = OutputHelpers.ReadKey("Encryption key (16 bytes, hex)", 16, cancellationToken);
             using var mac = OutputHelpers.ReadKey("MAC key (16 bytes, hex)", 16, cancellationToken);
             if (enc is null || mac is null)
                 return 1;
 
-            await session.PutCredentialSymmetricAsync(managementKey, label, enc.Memory, mac.Memory, password, touchRequired, cancellationToken);
+            await session.PutCredentialSymmetricAsync(managementKey, label, enc.Memory, mac.Memory, password, requireTouch, cancellationToken);
         }
         else
         {
@@ -170,7 +170,7 @@ internal static class CredentialsCommand
             var keyMac = RandomNumberGenerator.GetBytes(16);
             try
             {
-                await session.PutCredentialSymmetricAsync(managementKey, label, keyEnc, keyMac, password, touchRequired, cancellationToken);
+                await session.PutCredentialSymmetricAsync(managementKey, label, keyEnc, keyMac, password, requireTouch, cancellationToken);
                 OutputHelpers.WriteHex("K-ENC (generated, demo only)", keyEnc);
                 OutputHelpers.WriteHex("K-MAC (generated, demo only)", keyMac);
             }
@@ -186,7 +186,7 @@ internal static class CredentialsCommand
     }
 
     private static async Task<int> AddAsymmetricAsync(
-        string label, bool touchRequired, CancellationToken cancellationToken)
+        string label, bool requireTouch, CancellationToken cancellationToken)
     {
         using var mgmtKey = OutputHelpers.ReadKey("Management key (16 bytes, hex)", 16, cancellationToken);
         if (mgmtKey is null)
@@ -221,7 +221,7 @@ internal static class CredentialsCommand
             label,
             privateKey.Memory,
             password,
-            touchRequired,
+            requireTouch,
             cancellationToken);
 
         OutputHelpers.WriteSuccess($"Asymmetric credential '{label}' stored successfully.");
@@ -284,7 +284,7 @@ internal static class CredentialsCommand
             return 1;
         }
 
-        var touchRequired = CommandArgs.HasFlag(args, "--touch");
+        var requireTouch = CommandArgs.HasFlag(args, "--touch");
 
         using var mgmtKey = OutputHelpers.ReadKey("Management key (16 bytes, hex)", 16, cancellationToken);
         if (mgmtKey is null)
@@ -314,7 +314,7 @@ internal static class CredentialsCommand
             mgmtKey.Memory,
             label,
             password,
-            touchRequired,
+            requireTouch,
             cancellationToken);
 
         OutputHelpers.WriteSuccess(

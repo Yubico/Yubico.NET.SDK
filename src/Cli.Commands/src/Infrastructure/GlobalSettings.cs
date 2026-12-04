@@ -22,5 +22,5 @@ public class GlobalSettings : CommandSettings
 
     [CommandOption("-i|--interactive")]
     [Description("Launch the interactive menu for this applet instead of running a command.")]
-    public bool Interactive { get; set; }
+    public bool UseInteractiveMenu { get; set; }
 }

@@ -411,24 +411,6 @@ public async Task MyTest(YubiKeyTestState state) =>
 
 ### 1. Read-Only Device Information Tests
 
-`ScopedDiscoveryReadOnlyTests` exercises Core's public `FindAllAsync` and `CachedDeviceInfo` contracts with
-independent live Management reads. Unlike `[WithYubiKey]`'s first-match binding, it loops over all attached
-allow-listed serial-bearing USB fixtures. It owns no background monitor: monitoring can probe disjoint
-sibling interfaces while a scoped connection is held. The applet test base likewise no longer starts tracking. Finish scans
-before opening any live connection, then asynchronously dispose each borrowed session and connection
-before the next one. Its bounded retries report missing metadata and connection contention without
-swallowing unrelated errors. Excluded native call counts and disjoint ownership limits belong in Core's
-deterministic scope tests, not concurrent hardware experiments. The canonical read-only filter and fixture
-requirements are in [device discovery testing](../../docs/usage/device-discovery.md#read-only-scoped-discovery-hardware-checks).
-
-`OwnedMonitorReadOnlyTests` additionally requires at least two attached allowed keys and exercises the public
-initialized factory, immediate snapshot, initial replay, subscriber-local cancellation, factory-token
-independence, disposal/recreate, and combined-interface conveniences/no-match predicates. It reuses the
-scoped suite's readiness/authorization and semantic metadata/live-read helpers, not its background lifetime
-(there is none). Incomplete initial snapshots fail immediately. It disposes every monitor before explicit
-live comparisons; do not introduce monitor/live-read overlap to shorten the tests. Read-only operations
-need neither UP nor UV, and these cases never mutate key state or satisfy attended hotplug acceptance.
-
 ```csharp
 [SkippableTheory]
 [WithYubiKey]
@@ -442,6 +424,11 @@ public async Task GetDeviceInfo_ReturnsValidData(YubiKeyTestState state) =>
         Assert.Equal(state.FirmwareVersion, info.FirmwareVersion);
     });
 ```
+
+`[WithYubiKey]` binds the first matching key. The discovery suites that read every allow-listed key
+(`ScopedDiscoveryReadOnlyTests`, `OwnedMonitorReadOnlyTests`, and the hardware-free
+`ScopedDiscoveryReadinessTests`) are described, with the only filters to use and their safety rules, in
+[tests/CLAUDE.md § Discovery hardware tests](tests/CLAUDE.md#discovery-hardware-tests).
 
 ### 2. Firmware Version-Specific Tests
 

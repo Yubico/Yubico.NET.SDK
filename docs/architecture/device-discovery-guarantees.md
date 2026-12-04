@@ -149,8 +149,8 @@ Management's `ScopedDiscoveryReadOnlyTests`: YubiKeys from scoped and full calls
 compared with sequential live reads on every exposed concrete connection, and default/explicit All use
 independent objects. It accepts conservative fragmentation rather than equating view count with key count.
 These idle-fixture checks do not prove exclusion of native calls or safety of disjoint simultaneous access;
-those scope and ownership boundaries remain pinned by deterministic tests above. See the
-[targeted read-only command and fixture requirements](../usage/device-discovery.md#read-only-scoped-discovery-hardware-checks).
+those scope and ownership boundaries remain pinned by deterministic tests above. The command and fixture
+requirements are in [Management tests § Discovery hardware tests](../../src/Management/tests/CLAUDE.md#discovery-hardware-tests).
 
 ### Owned monitoring and replayed membership
 

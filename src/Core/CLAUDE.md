@@ -112,8 +112,8 @@ Within `KeyApplicability`, all fields are AND constraints; `AlgorithmInfo.Applic
 Fully specified Ed25519/X25519 constrain concrete `KeyType`; generic families/forms stay generic.
 An absent `HashAlgorithm` is not proof of a generic operation: Ed25519 has intrinsic hashing.
 Generic ECDSA can leave its hash unspecified; CBC has no hash parameter. COSE AES-CBC identifiers
-are metadata, not a codec: RFC 9459 still specifies PKCS#7 padding, IV handling, and companion
-integrity protection. Generic CBC metadata selects none of those inputs.
+identify the algorithm. Apply RFC 9459's PKCS#7 padding, IV handling, and companion integrity protection
+in the caller's codec.
 
 `CoseKeyInfo` in `Core.Cryptography.Cose` contains kty/crv, never an intrinsic alg. Only verified IANA mappings
 are present (secp256k1 = 8; Brainpool P256/P384/P512 = 256/258/259). Active `Ctap2.Cose.CoseKey` remains open-valued and preserves
@@ -150,8 +150,8 @@ remains the disposal owner even while applet setup is incomplete.
 
 ### macOS HID enumeration
 
-macOS HID enumeration fails on a null `IOHIDManagerCreate` result and treats a null copied
-device set as empty, not as proof that no physical device is attached. `MacOSHidEnumeration` owns
+Treat a null `IOHIDManagerCreate` result as a failure and a null copied device set as an empty
+enumeration. Use that result only as an observation of the scan. `MacOSHidEnumeration` owns
 both temporary references; its platform-neutral boundary supports managed tests without IOKit.
 
 ### Built-in macOS FIDO lifetime
@@ -378,8 +378,8 @@ read-only native and AOT checks and their limits.
 
 Typed FIDO/OTP `ReceiveAsync` transfers whole independent report arrays under the two-API exception
 in [typed HID receive ownership](../../docs/MEMORY-MANAGEMENT.md#typed-hid-receive-ownership).
-Clear consumed reports, not borrowed legacy provider arrays or published logical results. Keep the
-existing native owner task-completion and drain boundaries when forwarding a report.
+Clear consumed, owned reports. Leave borrowed provider arrays and published logical results with their
+owners. Preserve the native owner's task-completion and drain boundaries when forwarding a report.
 
 ### Listener and Native Retry Loops
 
@@ -511,7 +511,7 @@ Contributor rules:
   returned encoding or a returned encoding used as an intermediate value in nested TLV construction.
 - `DecodeDictionary` and `TryFindValue` return independent writable values. The SDK clears its own
   discarded value copies before return or on failure; callers clear sensitive returned values and their
-  own input separately. This does not change `Tlv.Value` or `Tlv.AsMemory()` borrowing and disposal.
+  own input separately. Use `Tlv.Value` or `Tlv.AsMemory()` only while the `Tlv` remains alive and unchanged.
 - Classify buffers by semantics. For sensitive nested data, clear source buffers plus returned and intermediate
   encodings in `finally`; public or nonsecret encodings do not require special clearing.
 
@@ -772,8 +772,8 @@ factories are not called. Filter HID by concrete type before slot creation/topol
 OTP and FIDO necessarily share OS descriptor enumeration. Ignore undefined scope bits like `Matches`.
 Do not reinterpret partial scope as PID completeness or import sibling slots from prior scans.
 
-`FindYubiKeys` and `FindHidInterfaces` are sealed. Their interfaces can still be implemented for
-application-owned composition or tests, but public SDK discovery does not install custom HID backends.
+`FindYubiKeys` and `FindHidInterfaces` are sealed. Use their interfaces for application-owned composition
+or tests; SDK discovery selects its own HID backends.
 
 One-shot exit terminally retires its read scope in `finally`, including cancellation and budget expiry.
 This cancels queued identity admission and prevents later opens; already-open native work keeps its
@@ -835,8 +835,8 @@ gate; published dictionaries are never mutated. It groups removals before additi
 updates, retaining the original device unless connection flags or contradicting known serials prove
 replacement. `DeviceInfo` has value equality, so equal metadata produces no update notification.
 Ordinary capability fields decode the full unsigned big-endian value into `DeviceCapabilities : uint`.
-Accept leading zeroes and reject nonzero overflow with tag context. This is an SDK read limit, not a
-firmware width rule; FIPS mapping and the Management two-byte write limit are separate.
+Accept leading zeroes and reject nonzero overflow with tag context. Keep the SDK read limit, FIPS mapping,
+and the Management two-byte write limit separate.
 
 `YubiKeyMonitor.WatchAsync` delegates directly to `DeviceChangeFeed.Subscribe`. On first `MoveNextAsync`,
 snapshot capture and subscription registration share the publication gate. Replay happens outside the
@@ -867,7 +867,7 @@ listener's Trace logging; callbacks are diagnostic rescan hints, never physical-
 trigger a rescan rather than being suppressed: they may be the only native signal for a device diff.
 
 Windows HID `Start()` rejects disposed listeners before allocating callback state or calling the native
-registration API. This guard does not change how unregister results are handled or prove callback drain.
+registration API. Evaluate unregister and callback drain separately from the `Start()` guard.
 
 `HotplugSignals` owns listener creation and teardown and carries transport hints in a capacity-one
 drop-write channel into the monitor's single-reader loop. Each listener starts independently. A listener

@@ -471,5 +471,4 @@ for choosing by serial or transport, handling multiple keys, and separating pick
   [user interaction](../../docs/usage/user-interaction.md), and [TLV processing](../../docs/usage/tlv-processing.md).
 - [Logging](../../docs/LOGGING.md): configure `YubiKitLogging.LoggerFactory` once at startup.
 - [Migration guide](../../docs/migration/v1-to-v2.md) and [developer guide](../../docs/DEV-GUIDE.md).
-- Platform verification is bounded; see the [received Windows and macOS evidence and its limits](https://github.com/Yubico/Yubico.NET.SDK/blob/db72706b9ebda1f9ff95fede125e270c755966d0/docs/research/documentation-audit/integrations/windows-upstream-20261113/intake-review/report.md#4-received-execution-evidence-and-its-limits)
-  and the [Linux native and AOT acceptance record](../../docs/research/linux-native-acceptance.md).
+- Platform verification covers selected devices, transports, and runtime configurations.

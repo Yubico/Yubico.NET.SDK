@@ -19,6 +19,7 @@ worked example there, with the bytes and the source lines in each SDK.
 | yubikey-manager 6 (Rust crate, `ykman` CLI, Python bindings) | [rust.md](rust.md) |
 | python-fido2 | [python.md](python.md) |
 | yubikey-manager 6 compared with 5.9.2 | [ykman-6-vs-python.md](ykman-6-vs-python.md) |
+| Where the .NET SDK differs from one or more of the others | [dotnet.md](dotnet.md) |
 
 ## Most likely to affect users
 

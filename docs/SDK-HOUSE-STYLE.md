@@ -278,13 +278,9 @@ The best module tests make protocol flow safer without forcing command classes i
 
 ## Documentation Style
 
-Module documentation should match source reality.
-
-- Keep module `CLAUDE.md` and README files aligned with actual APIs.
-- Document module-specific security ownership rules.
-- Document hardware reset/setup requirements for integration tests.
-- Document protocol gotchas where they explain flat code that might otherwise look odd.
-- Remove stale examples that refer to old v1 shapes or nonexistent APIs.
+Module documentation follows the [writing style guide](WRITING-STYLE.md). It says where security ownership
+rules, hardware reset and setup requirements for integration tests, and protocol gotchas that explain flat code
+belong; start at [Where content belongs](WRITING-STYLE.md#where-content-belongs).
 
 ## Module Consistency Checklist
 

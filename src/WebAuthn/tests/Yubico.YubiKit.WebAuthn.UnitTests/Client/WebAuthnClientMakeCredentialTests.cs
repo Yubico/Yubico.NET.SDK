@@ -51,7 +51,7 @@ public class WebAuthnClientMakeCredentialTests
             Rp = new("example.com", "Example"),
             User = new(new byte[16], "example", "Example"),
             PubKeyCredParams = [CoseAlgorithm.Es256],
-            Extensions = new RegistrationExtensionInputs(MinPinLength: requested is { } value ? new() { Requested = value } : null)
+            Extensions = new RegistrationExtensionInputs(MinPinLength: requested is { } value ? new() { IsRequested = value } : null)
         }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotNull(captured);

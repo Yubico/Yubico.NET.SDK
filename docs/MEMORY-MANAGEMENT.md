@@ -1,6 +1,6 @@
 ---
 name: MemoryManagement
-description: Span/Memory/ArrayPool decision rules and APDU buffer patterns for the YubiKit SDK. READ WHEN allocating byte buffers, working with APDU data, choosing between Span and Memory, sensitive data lifetime, ArrayPool rent/return, stackalloc sizing, zero-allocation hot paths, avoiding ToArray, LINQ on bytes. Cross-references skills/domain-secure-credential-prompt, skills/tool-codemapper.
+description: Span/Memory/ArrayPool decision rules and APDU buffer patterns for the YubiKit SDK. READ WHEN allocating byte buffers, working with APDU data, choosing between Span and Memory, sensitive data lifetime, ArrayPool rent/return, stackalloc sizing, zero-allocation hot paths, avoiding ToArray, LINQ on bytes. Cross-references skills/domain-secure-credential-prompt.
 ---
 
 # Memory Management

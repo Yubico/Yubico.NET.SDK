@@ -41,7 +41,7 @@ public sealed class SessionKeys : IDisposable
     private readonly byte[] _sEnc;
     private readonly byte[] _sMac;
     private readonly byte[] _sRmac;
-    private bool _disposed;
+    private bool _isDisposed;
 
     private SessionKeys(byte[] sEnc, byte[] sMac, byte[] sRmac)
     {
@@ -123,17 +123,17 @@ public sealed class SessionKeys : IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (_disposed)
+        if (_isDisposed)
             return;
 
         CryptographicOperations.ZeroMemory(_sEnc);
         CryptographicOperations.ZeroMemory(_sMac);
         CryptographicOperations.ZeroMemory(_sRmac);
-        _disposed = true;
+        _isDisposed = true;
     }
 
     private void ThrowIfDisposed()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
     }
 }

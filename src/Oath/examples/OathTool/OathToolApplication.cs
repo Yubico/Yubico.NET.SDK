@@ -268,17 +268,17 @@ public sealed class OathInvocation
     private bool ReadArguments(string[] args, int start, string[] allowed, out string? error)
     {
         error = null;
-        bool positionalOnly = false;
+        bool isPositionalOnly = false;
         for (int i = start; i < args.Length; i++)
         {
             string arg = args[i];
-            if (!positionalOnly && arg == "--")
+            if (!isPositionalOnly && arg == "--")
             {
-                positionalOnly = true;
+                isPositionalOnly = true;
                 continue;
             }
 
-            if (positionalOnly || !arg.StartsWith('-'))
+            if (isPositionalOnly || !arg.StartsWith('-'))
             {
                 _positionals.Add(arg);
                 continue;

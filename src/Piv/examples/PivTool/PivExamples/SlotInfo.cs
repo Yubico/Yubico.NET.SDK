@@ -48,7 +48,7 @@ public static class SlotInfoQuery
     /// var result = await SlotInfoQuery.GetAllSlotsInfoAsync(session, ct);
     /// try
     /// {
-    ///     if (result.Success)
+    ///     if (result.IsSuccess)
     ///     {
     ///         foreach (var slot in result.Slots)
     ///             Console.WriteLine($"{slot.Name}: Key={slot.HasKey}, Cert={slot.HasCertificate}");
@@ -68,7 +68,7 @@ public static class SlotInfoQuery
         ArgumentNullException.ThrowIfNull(session);
 
         var slots = new List<SlotInfo>(StandardSlots.Length);
-        bool transferred = false;
+        bool wasTransferred = false;
         try
         {
 
@@ -79,7 +79,7 @@ public static class SlotInfoQuery
             }
 
             var result = SlotInfoResult.Succeeded(slots);
-            transferred = true;
+            wasTransferred = true;
             return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -88,7 +88,7 @@ public static class SlotInfoQuery
         }
         finally
         {
-            if (!transferred)
+            if (!wasTransferred)
             {
                 foreach (var slot in slots)
                     slot.Certificate?.Dispose();

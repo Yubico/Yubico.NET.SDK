@@ -1,14 +1,7 @@
 # CLAUDE.md - Security Domain Module
 
 This file provides Claude-specific guidance for working with the Security Domain module. **Read [README.md](README.md) first** for general module documentation.
-
-## Documentation Maintenance
-
-> **Important:** This documentation is subject to change. When working on this module:
-> - **Notable changes** to APIs, patterns, or behavior should be documented in both CLAUDE.md and README.md
-> - **New features** (e.g., new SCP protocols, key operations) should include usage examples in README.md and implementation guidance in CLAUDE.md
-> - **Breaking changes** require updates to both files with migration guidance
-> - **Test infrastructure changes** (especially automatic reset mechanism) should be reflected in the test pattern sections below
+For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
 ## Module Context
 
@@ -222,10 +215,15 @@ foreach (var entry in keyInfo)
 
 - **5.3.0**: Initial Security Domain support, SCP03 only
 - **5.4.3**: Minimum selected by the module's SCP03 integration tests, not the SCP03 introduction version
-- **5.7.2**: SCP11 support; existing factory-state tests expect four entries rather than three
+- **5.6.3**: First SCP11 support; 5.7.1 disabled it temporarily
+- **5.7.2**: X.509-based SCP11 with attestation (the SDK's SCP11, key-attestation and allowlist gates);
+  existing factory-state tests expect four entries rather than three
 
 These count assertions describe the tested factory-state expectation, not a universal count after key
-management. `GenerateKeyAsync` rejects known unsupported production firmware, not unknown or prerelease builds.
+management. `GenerateKeyAsync` (`Features.Scp11`) and `StoreAllowListAsync`/`ClearAllowListAsync`
+(`Features.AllowList`) reject known unsupported production firmware, not unknown or prerelease builds.
+The session cannot read firmware itself: it knows the version only from `FirmwareVersionOverride` or the
+device's cached info (the `IYubiKey` convenience factory), and otherwise assumes 5.3.0 for framing.
 
 ## Known Gotchas
 

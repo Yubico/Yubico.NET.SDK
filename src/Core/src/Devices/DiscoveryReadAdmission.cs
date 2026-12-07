@@ -28,7 +28,7 @@ internal sealed class DiscoveryReadAdmission : IDisposable
 
     private readonly IReadOnlyList<SemaphoreSlim> _gates;
     private int _disposed;
-    private bool _transferredToLease;
+    private bool _wasTransferredToLease;
 
     private DiscoveryReadAdmission(IReadOnlyList<SemaphoreSlim> gates) => _gates = gates;
 
@@ -76,11 +76,11 @@ internal sealed class DiscoveryReadAdmission : IDisposable
         }
     }
 
-    internal void TransferToLease() => _transferredToLease = true;
+    internal void TransferToLease() => _wasTransferredToLease = true;
 
     internal void DisposeUnlessTransferred()
     {
-        if (!_transferredToLease)
+        if (!_wasTransferredToLease)
             Dispose();
     }
 

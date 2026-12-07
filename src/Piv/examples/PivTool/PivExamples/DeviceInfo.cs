@@ -38,7 +38,7 @@ public static class DeviceInfoQuery
     /// await using var session = await device.CreatePivSessionAsync(cancellationToken: ct);
     /// 
     /// var result = await DeviceInfoQuery.GetPivRetryInfoAsync(session, ct);
-    /// if (result.Success)
+    /// if (result.IsSuccess)
     /// {
     ///     Console.WriteLine($"PIN retries: {result.PinRetriesRemaining}");
     ///     Console.WriteLine($"PUK retries: {result.PukRetriesRemaining}");

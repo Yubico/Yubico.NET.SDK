@@ -50,8 +50,8 @@ public static class FingerprintsMenu
         OutputHelpers.WriteActiveDevice(selection.DisplayName);
 
         // Check feature support
-        var supported = await BioEnrollmentExample.IsSupported(selection.Device, cancellationToken);
-        if (!supported)
+        var isSupported = await BioEnrollmentExample.IsSupported(selection.Device, cancellationToken);
+        if (!isSupported)
         {
             OutputHelpers.WriteError(
                 "Bio enrollment is not supported on this device (requires firmware 5.2+ with biometric hardware).");
@@ -104,7 +104,7 @@ public static class FingerprintsMenu
             .StartAsync("Querying sensor info...", async _ =>
                 await BioEnrollmentExample.GetSensorInfoAsync(device, pinOwner.Memory, cancellationToken));
 
-        if (!result.Success)
+        if (!result.IsSuccess)
         {
             OutputHelpers.WriteError(result.ErrorMessage!);
             return;
@@ -163,7 +163,7 @@ public static class FingerprintsMenu
             },
             cancellationToken);
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             AnsiConsole.WriteLine();
             OutputHelpers.WriteSuccess("Fingerprint enrolled successfully.");
@@ -188,7 +188,7 @@ public static class FingerprintsMenu
             .StartAsync("Enumerating enrollments...", async _ =>
                 await BioEnrollmentExample.EnumerateEnrollmentsAsync(device, pinOwner.Memory, cancellationToken));
 
-        if (!result.Success)
+        if (!result.IsSuccess)
         {
             OutputHelpers.WriteError(result.ErrorMessage!);
             return;
@@ -241,7 +241,7 @@ public static class FingerprintsMenu
                 await BioEnrollmentExample.RemoveEnrollmentAsync(
                     device, pinOwner.Memory, templateId, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("Fingerprint enrollment removed successfully.");
         }
@@ -279,7 +279,7 @@ public static class FingerprintsMenu
                 await BioEnrollmentExample.RenameEnrollmentAsync(
                     device, pinOwner.Memory, templateId, newName, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("Fingerprint enrollment renamed successfully.");
         }

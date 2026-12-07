@@ -81,7 +81,7 @@ public sealed class ClientPinTests : IDisposable
         var status = await clientPin.GetPinRetriesAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(5, status.RetriesRemaining);
-        Assert.Null(status.PowerCycleRequired);
+        Assert.Null(status.IsPowerCycleRequired);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class ClientPinTests : IDisposable
         var status = await clientPin.GetPinRetriesAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, status.RetriesRemaining);
-        Assert.True(status.PowerCycleRequired);
+        Assert.True(status.IsPowerCycleRequired);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class ClientPinTests : IDisposable
         var status = await clientPin.GetUvRetriesAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(3, status.RetriesRemaining);
-        Assert.False(status.PowerCycleRequired);
+        Assert.False(status.IsPowerCycleRequired);
     }
 
     [Theory]
@@ -140,7 +140,7 @@ public sealed class ClientPinTests : IDisposable
         var status = await clientPin.GetUvRetriesAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, status.RetriesRemaining);
-        Assert.False(status.PowerCycleRequired);
+        Assert.False(status.IsPowerCycleRequired);
     }
 
     // ─── PIN length validation and ParamName accuracy ──────────────────────────

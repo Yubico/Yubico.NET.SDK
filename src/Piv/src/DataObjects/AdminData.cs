@@ -49,10 +49,10 @@ public readonly record struct AdminData
 
     private readonly bool _hasValue;
 
-    private AdminData(bool pukBlocked, bool pinProtected, ReadOnlyMemory<byte>? salt, DateTimeOffset? pinLastUpdated)
+    private AdminData(bool isPukBlocked, bool isPinProtected, ReadOnlyMemory<byte>? salt, DateTimeOffset? pinLastUpdated)
     {
-        PukBlocked = pukBlocked;
-        PinProtected = pinProtected;
+        IsPukBlocked = isPukBlocked;
+        IsPinProtected = isPinProtected;
         Salt = salt;
         PinLastUpdated = pinLastUpdated;
         _hasValue = true;
@@ -65,10 +65,10 @@ public readonly record struct AdminData
     public bool IsEmpty => !_hasValue;
 
     /// <summary>Gets the stored PUK-blocked flag (expected for PIN-only mode); query PUK metadata for current device state.</summary>
-    public bool PukBlocked { get; }
+    public bool IsPukBlocked { get; }
 
     /// <summary>Gets whether the management key is PIN-protected (stored in the PRINTED object).</summary>
-    public bool PinProtected { get; }
+    public bool IsPinProtected { get; }
 
     /// <summary>Gets the 16-byte salt used to derive the management key from the PIN, or <see langword="null"/> if not PIN-derived.</summary>
     public ReadOnlyMemory<byte>? Salt { get; }
@@ -79,14 +79,14 @@ public readonly record struct AdminData
     /// <summary>
     /// Creates a new <see cref="AdminData"/> with the given field values.
     /// </summary>
-    /// <param name="pukBlocked">Whether the PUK has been blocked.</param>
-    /// <param name="pinProtected">Whether the management key is PIN-protected.</param>
+    /// <param name="isPukBlocked">Whether the PUK has been blocked.</param>
+    /// <param name="isPinProtected">Whether the management key is PIN-protected.</param>
     /// <param name="salt">The 16-byte PIN-derivation salt, or <see langword="null"/>.</param>
     /// <param name="pinLastUpdated">The date the PIN was last updated, or <see langword="null"/>.</param>
     /// <exception cref="ArgumentException"><paramref name="salt"/> is not exactly 16 bytes.</exception>
     public static AdminData Create(
-        bool pukBlocked,
-        bool pinProtected,
+        bool isPukBlocked,
+        bool isPinProtected,
         ReadOnlyMemory<byte>? salt = null,
         DateTimeOffset? pinLastUpdated = null)
     {
@@ -95,7 +95,7 @@ public readonly record struct AdminData
             throw new ArgumentException($"Salt must be exactly {SaltLength} bytes.", nameof(salt));
         }
 
-        return new AdminData(pukBlocked, pinProtected, salt, pinLastUpdated);
+        return new AdminData(isPukBlocked, isPinProtected, salt, pinLastUpdated);
     }
 
     /// <summary>
@@ -111,11 +111,11 @@ public readonly record struct AdminData
         }
 
         byte bitField = 0;
-        if (PukBlocked)
+        if (IsPukBlocked)
         {
             bitField |= PukBlockedBit;
         }
-        if (PinProtected)
+        if (IsPinProtected)
         {
             bitField |= PinProtectedBit;
         }
@@ -175,12 +175,12 @@ public readonly record struct AdminData
             // disposable TLV alive only for this parse.
             using var children = TlvHelper.DecodeList(outer.Value.Span);
 
-            bool sawBitField = false;
-            bool sawSalt = false;
-            bool sawDate = false;
+            bool wasBitFieldSeen = false;
+            bool wasSaltSeen = false;
+            bool wasDateSeen = false;
 
-            bool pukBlocked = false;
-            bool pinProtected = false;
+            bool isPukBlocked = false;
+            bool isPinProtected = false;
             ReadOnlyMemory<byte>? salt = null;
             DateTimeOffset? pinLastUpdated = null;
             Span<byte> dateBuffer = stackalloc byte[8];
@@ -190,33 +190,33 @@ public readonly record struct AdminData
                 switch (child.Tag)
                 {
                     case BitFieldTag:
-                        if (sawBitField || child.Length != 1)
+                        if (wasBitFieldSeen || child.Length != 1)
                         {
                             return false;
                         }
 
-                        sawBitField = true;
-                        pukBlocked = (child.Value.Span[0] & PukBlockedBit) != 0;
-                        pinProtected = (child.Value.Span[0] & PinProtectedBit) != 0;
+                        wasBitFieldSeen = true;
+                        isPukBlocked = (child.Value.Span[0] & PukBlockedBit) != 0;
+                        isPinProtected = (child.Value.Span[0] & PinProtectedBit) != 0;
                         break;
 
                     case SaltTag:
-                        if (sawSalt || child.Length != SaltLength)
+                        if (wasSaltSeen || child.Length != SaltLength)
                         {
                             return false;
                         }
 
-                        sawSalt = true;
+                        wasSaltSeen = true;
                         salt = child.Value.ToArray();
                         break;
 
                     case DateTag:
-                        if (sawDate || child.Length > 8)
+                        if (wasDateSeen || child.Length > 8)
                         {
                             return false;
                         }
 
-                        sawDate = true;
+                        wasDateSeen = true;
                         if (child.Length > 0)
                         {
                             dateBuffer.Clear();
@@ -232,7 +232,7 @@ public readonly record struct AdminData
                 }
             }
 
-            value = new AdminData(pukBlocked, pinProtected, salt, pinLastUpdated);
+            value = new AdminData(isPukBlocked, isPinProtected, salt, pinLastUpdated);
             return true;
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException)

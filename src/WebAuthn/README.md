@@ -17,7 +17,7 @@ the transport name.
 ## Requirements
 
 - .NET 10. On Linux, install PC/SC and the udev rules described in [linux-setup.md](../../docs/linux-setup.md).
-- YubiKey 5 series, Security Key series, or YubiKey Bio series with firmware 5.0.0 or later. This module adds no
+- A YubiKey or Security Key with firmware 5.0 or later, including the YubiKey Bio series. This module adds no
   firmware gates of its own; [../Ctap2/README.md](../Ctap2/README.md) lists SDK firmware thresholds, not
   a qualified per-model support matrix. Revision/extension advertisement, configured state and permission
   requirements still apply independently of firmware metadata.
@@ -377,7 +377,7 @@ The returned writable `LargeBlob.Blob` is caller-owned; clear its span after las
 sensitive data. This does not change `credBlob` or the authenticator data needed for RP verification.
 
 `MinPinLength` reports the existing policy in Unicode code points only when the RP is authorized on
-the authenticator; it does not set a PIN policy. Null and `Requested = false` both omit the request.
+the authenticator; it does not set a PIN policy. Null and `IsRequested = false` both omit the request.
 
 ### Evaluate experimental signing
 
@@ -471,10 +471,8 @@ var serviceOptions = new WebAuthnClientOptions
 For browser-compatible use, the application must implement RP syntax validity and browser RP/origin
 binding rules, including public-suffix handling, through its validator. Other native binding models are permitted by
 [WebAuthn Level 3, RP ID](https://www.w3.org/TR/webauthn-3/#rp-id), whose syntax requirement remains
-domain strings or URIs. The delegation also follows python-fido2's
-[`ClientDataCollector` / `DefaultClientDataCollector`](https://github.com/Yubico/python-fido2/blob/9d5991d6785e20bd487c8b6c996df6ce2226642a/fido2/client/__init__.py):
-client-data collection delegates RP validation to application-supplied logic. This SDK does not
-implement a policy framework or fetch a Public Suffix List or related-origin resources.
+domain strings or URIs. Client-data collection delegates RP validation to application-supplied logic.
+This SDK does not implement a policy framework or fetch a Public Suffix List or related-origin resources.
 
 **Origin representation limit:** `WebAuthnOrigin` remains a serialized `https://host[:port]` origin,
 or `http` for `localhost` / `*.localhost`, stripping path/query/fragment. Arbitrary native-app,
@@ -524,7 +522,7 @@ does not change the origin in client data or make an assertion acceptable to the
 
 ## Migration from earlier v2 development builds
 
-This is a breaking authorization-policy change (YESDK-1623, audit 15); there was no shipped v1
+This is a breaking authorization-policy change; there was no shipped v1
 WebAuthn package. `PublicSuffixChecker`, `WebAuthnClientOptions.EnterpriseRpIds`, and
 `WebAuthnOrigin.IsRpIdValid` were removed, not deprecated. Replace them with one required callback:
 

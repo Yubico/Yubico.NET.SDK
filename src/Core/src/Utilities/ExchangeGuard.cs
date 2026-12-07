@@ -38,8 +38,8 @@ internal sealed class ExchangeGuard
 {
     private readonly object _stateLock = new();
     private TaskCompletionSource? _drained;
-    private bool _active;
-    private bool _closing;
+    private bool _isActive;
+    private bool _isClosing;
 
     /// <summary>
     ///     Runs <paramref name="exchange" /> exclusively; overlapping calls are refused immediately.
@@ -99,8 +99,8 @@ internal sealed class ExchangeGuard
     {
         lock (_stateLock)
         {
-            _closing = true;
-            if (!_active)
+            _isClosing = true;
+            if (!_isActive)
                 return ValueTask.CompletedTask;
 
             _drained ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -114,15 +114,15 @@ internal sealed class ExchangeGuard
 
         lock (_stateLock)
         {
-            ObjectDisposedException.ThrowIf(_closing, this);
-            if (_active)
+            ObjectDisposedException.ThrowIf(_isClosing, this);
+            if (_isActive)
             {
                 throw new InvalidOperationException(
                     "This session already has an exchange in flight. Sessions support one operation at a time; " +
                     "await each call before issuing the next.");
             }
 
-            _active = true;
+            _isActive = true;
         }
     }
 
@@ -131,8 +131,8 @@ internal sealed class ExchangeGuard
         TaskCompletionSource? drained;
         lock (_stateLock)
         {
-            _active = false;
-            drained = _closing ? _drained : null;
+            _isActive = false;
+            drained = _isClosing ? _drained : null;
         }
 
         drained?.TrySetResult();

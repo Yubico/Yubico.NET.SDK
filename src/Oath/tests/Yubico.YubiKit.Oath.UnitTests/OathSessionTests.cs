@@ -353,7 +353,7 @@ public class OathSessionTests
             TestContext.Current.CancellationToken);
 
         var entry = Assert.Single(result);
-        Assert.True(entry.Key.TouchRequired);
+        Assert.True(entry.Key.IsTouchRequired);
         Assert.Null(entry.Value);
         Assert.Empty(prompt.Requested);
         Assert.Empty(prompt.Resolved);

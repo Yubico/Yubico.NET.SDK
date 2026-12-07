@@ -310,13 +310,13 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
 
         // Find and remove entry for this key
         var newEntries = new List<LargeBlobEntry>();
-        var found = false;
+        var wasFound = false;
 
         foreach (var entry in array.Entries)
         {
             if (BelongsToCredential(entry, largeBlobKey.Span))
             {
-                found = true;
+                wasFound = true;
                 // Skip this entry (delete it)
             }
             else
@@ -325,7 +325,7 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
             }
         }
 
-        if (!found)
+        if (!wasFound)
         {
             return false;
         }

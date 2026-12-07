@@ -24,7 +24,7 @@ public sealed record AttestationResult
     /// <summary>
     /// Gets whether the attestation operation succeeded.
     /// </summary>
-    public bool Success { get; init; }
+    public bool IsSuccess { get; init; }
 
     /// <summary>
     /// Gets the caller-owned slot attestation certificate, or the F9 signer certificate returned
@@ -46,11 +46,11 @@ public sealed record AttestationResult
     /// Creates a successful attestation result.
     /// </summary>
     public static AttestationResult Succeeded(X509Certificate2 attestation, X509Certificate2? intermediate = null) =>
-        new() { Success = true, AttestationCertificate = attestation, IntermediateCertificate = intermediate };
+        new() { IsSuccess = true, AttestationCertificate = attestation, IntermediateCertificate = intermediate };
 
     /// <summary>
     /// Creates a failed attestation result.
     /// </summary>
     public static AttestationResult Failed(string error) =>
-        new() { Success = false, ErrorMessage = error };
+        new() { IsSuccess = false, ErrorMessage = error };
 }

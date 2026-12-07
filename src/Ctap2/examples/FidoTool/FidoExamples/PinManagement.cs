@@ -35,11 +35,11 @@ public static class PinManagement
     /// </summary>
     public sealed record PinResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
 
-        public static PinResult Succeeded() => new() { Success = true };
-        public static PinResult Failed(string error) => new() { Success = false, ErrorMessage = error };
+        public static PinResult Succeeded() => new() { IsSuccess = true };
+        public static PinResult Failed(string error) => new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>
@@ -47,16 +47,16 @@ public static class PinManagement
     /// </summary>
     public sealed record PinRetriesResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
         public int Retries { get; init; }
-        public bool PowerCycleRequired { get; init; }
+        public bool IsPowerCycleRequired { get; init; }
 
-        public static PinRetriesResult Succeeded(int retries, bool powerCycleRequired) =>
-            new() { Success = true, Retries = retries, PowerCycleRequired = powerCycleRequired };
+        public static PinRetriesResult Succeeded(int retries, bool isPowerCycleRequired) =>
+            new() { IsSuccess = true, Retries = retries, IsPowerCycleRequired = isPowerCycleRequired };
 
         public static PinRetriesResult Failed(string error) =>
-            new() { Success = false, ErrorMessage = error };
+            new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>
@@ -211,7 +211,7 @@ public static class PinManagement
 
             var status = await clientPin.GetPinRetriesAsync(cancellationToken);
 
-            return PinRetriesResult.Succeeded(status.RetriesRemaining, status.PowerCycleRequired is true);
+            return PinRetriesResult.Succeeded(status.RetriesRemaining, status.IsPowerCycleRequired is true);
         }
         catch (CtapException ex)
         {
@@ -247,7 +247,7 @@ public static class PinManagement
 
             var status = await clientPin.GetUvRetriesAsync(cancellationToken);
 
-            return PinRetriesResult.Succeeded(status.RetriesRemaining, status.PowerCycleRequired);
+            return PinRetriesResult.Succeeded(status.RetriesRemaining, status.IsPowerCycleRequired);
         }
         catch (CtapException ex)
         {

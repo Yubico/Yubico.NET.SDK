@@ -11,18 +11,17 @@ password protecting them. The programmable OTP slots belong to [Yubico.YubiKit.Y
 
 - .NET 10. On Linux, configure [PC/SC and reader support](../../docs/linux-setup.md#pcsc-for-smartcard-access)
   for USB CCID or an NFC reader.
-- A YubiKey 4 or 5 series device with OATH enabled. Feature requirements and SDK gates are:
+- A YubiKey with firmware 5.0 or later and OATH enabled. SDK firmware gates are:
 
-  | Feature | Firmware condition |
-  |---------|--------------------|
-  | Touch-required credentials | Device requirement: 4.2.4+; not preflight-checked by the SDK |
-  | SHA-512 credentials | Device requirement: 4.3.1+; not preflight-checked by the SDK |
-  | Rename credential | SDK gate: effective version 5.3.1+ |
-  | Secure-channel session | SDK gate: effective version 5.6.3+ for any SCP parameters; SCP11 also requires 5.7.2+ in Core |
+  | Feature | Firmware condition | Gate |
+  |---------|--------------------|------|
+  | Rename credential | SDK gate: effective version 5.3.1+ | `OathSession.Features.RenameCredential` |
+  | Secure-channel session | SDK gate: effective version 5.6.3+ for any SCP parameters; SCP11 also requires 5.7.2+ in Core | `OathSession.Features.Scp03` |
 
   OATH has no general session-open firmware floor. SDK gates use the detected applet version unless
   `SessionCreationOptions.FirmwareVersionOverride` supplies the effective version. The 5.6.3 SCP gate
-  describes current SDK behavior, not a confirmed earliest hardware version for OATH over SCP.
+  describes current SDK behavior, not a confirmed earliest hardware version for OATH over SCP. To check a
+  gate on an open session, pass it to `session.IsSupported`; the operations check their gates themselves.
 
 - Transport: SmartCard only, over USB CCID or NFC. Setting `PreferredConnectionType` to anything other than
   `ConnectionType.SmartCard` throws `ArgumentException`.
@@ -72,7 +71,7 @@ the same way, after the previous session/connection scope has ended. The one-sho
 `ParseUri` returns a `CredentialData` that owns its decoded secret bytes. Dispose it after use.
 `PutCredentialAsync` adds the credential or overwrites the existing credential with the same raw credential ID,
 produced by `GetId()`. Use a different ID if you want to keep both.
-Set `requireTouch: true` to require touch for individual calculations (firmware 4.2.4+). Bulk calculations return
+Set `requireTouch: true` to require touch for individual calculations. Bulk calculations return
 `null` for these entries, as described below.
 
 `ParseUri` and PUT require digits from 6 through 8, a positive TOTP period, and a HOTP counter from 0 through
@@ -220,7 +219,7 @@ await session.DeleteCredentialAsync(credential);
 Touch is a per-credential policy fixed when the credential is stored (`CredentialData.RequireTouch`). There is no PIN
 or management key; the optional password is handled by `ValidateAsync`, which never needs touch. `CalculateAsync` and
 `CalculateCodeAsync` notify your `IUserPresencePrompt` implementation only when the
-credential's `TouchRequired` metadata is explicitly `true`; `false` and unknown (`null`) stay silent.
+credential's `IsTouchRequired` metadata is explicitly `true`; `false` and unknown (`null`) stay silent.
 
 ```csharp
 sealed class TouchPrompt : IUserPresencePrompt
@@ -261,7 +260,7 @@ session from within a workflow.
   An `InvalidOperationException` alone does not confirm RESET: the protocol may refuse the exchange before
   transmission. If reinitialization fails on a connection you supplied, close and reopen it before creating
   another session; it may be out of sync.
-- `RenameCredentialAsync` throws `NotSupportedException` through `EnsureSupports` below effective version 5.3.1,
+- `RenameCredentialAsync` throws `NotSupportedException` below effective version 5.3.1,
   as does passing any non-null `ScpKeyParameters` below 5.6.3. Core additionally requires 5.7.2+ for SCP11.
   While the applet is locked, protected operations fail with an `OathException`
   whose `Reason` is `OathFailureReason.Locked` until `ValidateAsync` succeeds.
@@ -308,10 +307,11 @@ does not reset Security Domain keys, so reinitialization uses the original param
 
 ## Example
 
-The interactive OathTool sample lives at src/Oath/examples/OathTool/. It is for demonstration only, not for production.
+The [OathTool](examples/OathTool/README.md) command-line sample runs one command per invocation. It is for
+demonstration only, not for production.
 
 ```bash
-dotnet run --project src/Oath/examples/OathTool/OathTool.csproj
+dotnet run --project src/Oath/examples/OathTool/OathTool.csproj -- info
 ```
 
 ## Related

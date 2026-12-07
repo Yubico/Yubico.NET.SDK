@@ -1,5 +1,5 @@
 ---
-name: pinvoke-porting
+name: domain-pinvoke-porting
 description: Use when porting platform-specific P/Invoke code - legacy to modern C# with safety patterns
 ---
 
@@ -24,20 +24,15 @@ Specialized skill for porting legacy platform-specific P/Invoke code to modern C
 
 ## Identify Sources
 
-Paths inside this repo are repo-relative. The legacy C# SDK and the Java SDK are **separate
-checkouts**, not subdirectories of this repo — locate them rather than assuming a relative path.
-
 | Source | Location |
 |---|---|
 | Current SDK P/Invoke declarations | `src/Core/src/Native/{Windows,MacOS,Linux,Desktop}/` |
 | Current managed transport callers | `src/Core/src/Transports/{Hid,SmartCard}/` |
-| Legacy C# SDK | sibling checkout, e.g. `~/Code/y/Yubico.NET.SDK-Legacy/Yubico.Core/src/Yubico/{Core,PlatformInterop}/` |
-| Java SDK (protocol logic) | sibling checkout, e.g. `~/Code/y/yubikit-android/` |
+| v1 SDK interop | `Yubico.Core/src/Yubico/PlatformInterop/` and `Yubico.Core/src/Yubico/Core/Devices/` on this repository's `develop` branch |
+| Other YubiKit SDKs (protocol logic) | See `domain-sibling-sdks` |
 
-```bash
-# Confirm the legacy checkout before relying on it
-ls -d ~/Code/y/Yubico.NET.SDK-Legacy/Yubico.Core/src/Yubico/PlatformInterop
-```
+The v1 SDK shares no history with v2, so read it from a separate worktree. The `domain-sibling-sdks`
+skill gives the commands to create or update that worktree and to record the commit you ported from.
 
 ## Check Existing Infrastructure
 
@@ -166,7 +161,7 @@ These updates ARE required:
 
 | Legacy Pattern | Modern Pattern | Reason |
 |---|---|---|
-| `namespace X.Y.Z { }` | `namespace X.Y.Z;` | File-scoped (C# 11+) |
+| `namespace X.Y.Z { }` | `namespace X.Y.Z;` | File-scoped (C# 10+) |
 | `#region ... #endregion` | Remove entirely | Modern IDE supports collapsing |
 | `== null` / `!= null` | `is null` / `is not null` | Modern pattern |
 | `if/else` chains | Switch expressions | Cleaner, more maintainable |
@@ -183,19 +178,19 @@ Always add platform support attributes:
 using System.Runtime.Versioning;
 
 [SupportedOSPlatform("macos")]
-public sealed class MacOSHidInterface : IHidInterface
+internal sealed class MacOSHidInterface : IHidInterface
 {
     // ...
 }
 
 [SupportedOSPlatform("windows")]
-public sealed class WindowsHidInterface : IHidInterface
+internal sealed class WindowsHidInterface : IHidInterface
 {
     // ...
 }
 
 [SupportedOSPlatform("linux")]
-public sealed class LinuxHidInterface : IHidInterface
+internal sealed class LinuxHidInterface : IHidInterface
 {
     // ...
 }
@@ -208,7 +203,7 @@ public sealed class LinuxHidInterface : IHidInterface
 3. **Preserve safety patterns** - Keep GCHandle, delegates, timeouts
 4. **Apply modernization** - File-scoped namespace, `is null`, switch expressions
 5. **Add platform attributes** - `[SupportedOSPlatform(...)]`
-6. **Verify build** - `dotnet toolchain.cs build` must pass
+6. **Verify build** - `dotnet toolchain.cs -- build` must pass
 7. **Commit carefully** - Only YOUR modified files
 
 ### Verification
@@ -216,18 +211,17 @@ public sealed class LinuxHidInterface : IHidInterface
 After porting:
 
 ```bash
-# Build to catch compilation errors
-dotnet toolchain.cs build
-
-# Check for warnings
-dotnet toolchain.cs build 2>&1 | grep -i warning
+dotnet toolchain.cs -- build
 ```
+
+The RESULT block must show `RESULT: PASSED` and `Warnings: 0`; see the `domain-build` skill. Platform code
+for another operating system compiles on every host, but only runs there, so test it on that platform.
 
 ## Example: Porting MacOSHidInterface
 
 ### Legacy Code
 ```csharp
-// <legacy-checkout>/Yubico.Core/src/Yubico/Core/Devices/Hid/MacOSHidDevice.cs
+// v1 worktree: Yubico.Core/src/Yubico/Core/Devices/Hid/MacOSHidDevice.cs
 namespace Yubico.Core.Devices.Hid
 {
     public class MacOSHidDevice : IHidDevice
@@ -253,7 +247,7 @@ using System.Runtime.Versioning;
 namespace Yubico.YubiKit.Core.Transports.Hid.MacOS;
 
 [SupportedOSPlatform("macos")]
-public sealed class MacOSHidInterface : IHidInterface
+internal sealed class MacOSHidInterface : IHidInterface
 {
     public int VendorId { get; }
     // ... (no #region)
@@ -282,7 +276,7 @@ Before completing a platform port:
 
 - [ ] Checked existing P/Invoke (no duplication)
 - [ ] New declarations use `[LibraryImport]` + `static partial` — **no new `[DllImport]`**
-- [ ] `[DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]` present
+- [ ] `[DefaultDllImportSearchPaths]` set: `System32` for direct imports from Windows operating-system DLLs, `SafeDirectories` for packaged shims and non-Windows imports
 - [ ] Marshalling explicit: `StringMarshalling`, `[MarshalAs]` on `bool`, `SafeHandle` kept
 - [ ] Callbacks are `delegate* unmanaged[Cdecl]` + `[UnmanagedCallersOnly]`, or `IntPtr` + a stored delegate field
 - [ ] GCHandle pinning preserved for buffers
@@ -301,3 +295,4 @@ Before completing a platform port:
 - `domain-build` - Building and verifying the project
 - `workflow-tdd` - Writing tests for new platform implementations
 - `review-request` - Getting code review before merging
+- `domain-sibling-sdks` - Getting the v1 source and comparing with other YubiKit SDKs

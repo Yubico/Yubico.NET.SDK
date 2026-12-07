@@ -151,7 +151,7 @@ public sealed class OpenPgpInvalidPinExceptionTests
 
         var exception = await Assert.ThrowsAsync<OpenPgpInvalidPinException>(() => session.VerifyPinAsync(
             "000000"u8.ToArray(),
-            extended: true,
+            useExtendedMode: true,
             cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(5, exception.RetriesRemaining);
@@ -219,7 +219,7 @@ public sealed class OpenPgpInvalidPinExceptionTests
         await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
 
         var error = await Assert.ThrowsAsync<ApduException>(() => session.VerifyPinAsync("123456"u8.ToArray(),
-            extended: true, cancellationToken: token));
+            useExtendedMode: true, cancellationToken: token));
 
         Assert.Equal(unchecked((short)sw), error.SW);
         Assert.Equal<byte?>(0x20, error.Ins);

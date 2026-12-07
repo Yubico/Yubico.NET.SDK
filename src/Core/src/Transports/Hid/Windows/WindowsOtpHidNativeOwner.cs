@@ -29,10 +29,10 @@ internal sealed class WindowsOtpHidNativeOwner
     private byte[]? _outputCopy;
     private byte[]? _inputCopy;
     private Exception? _workerFailure;
-    private bool _openAttempted;
-    private bool _openSucceeded;
-    private bool _active;
-    private bool _stopping;
+    private bool _wasOpenAttempted;
+    private bool _didOpenSucceed;
+    private bool _isActive;
+    private bool _isStopping;
 
     private WindowsOtpHidNativeOwner(IWindowsHidFeatureReportApi reportApi, IDisposable? physicalClaim)
     {
@@ -100,7 +100,7 @@ internal sealed class WindowsOtpHidNativeOwner
             catch (Exception error)
             {
                 // No worker started, so no native resources could have been acquired.
-                _stopping = true;
+                _isStopping = true;
                 _work = null;
                 _workCompletion = null;
                 _ = opened.TrySetException(error);
@@ -118,7 +118,7 @@ internal sealed class WindowsOtpHidNativeOwner
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _openAttempted = true; // Even a throwing Open may have acquired resources.
+            _wasOpenAttempted = true; // Even a throwing Open may have acquired resources.
             Metadata = _reportApi.Open(devicePath);
             // Preserve the Windows signed-short descriptor boundary, and require a payload.
             if (Metadata.FeatureReportByteLength is < 2 or > (ushort)short.MaxValue)
@@ -126,9 +126,9 @@ internal sealed class WindowsOtpHidNativeOwner
             lock (_sync)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ObjectDisposedException.ThrowIf(_stopping, this);
+                ObjectDisposedException.ThrowIf(_isStopping, this);
                 // Retire creation-token authority atomically with success, before any consumer can resume.
-                _openSucceeded = true;
+                _didOpenSucceed = true;
                 _ = opened.TrySetResult();
             }
         }
@@ -147,7 +147,7 @@ internal sealed class WindowsOtpHidNativeOwner
     {
         lock (_sync)
         {
-            if (!_openSucceeded) RequestShutdown();
+            if (!_didOpenSucceed) RequestShutdown();
         }
     }
 
@@ -162,7 +162,7 @@ internal sealed class WindowsOtpHidNativeOwner
                 Action? work;
                 lock (_sync) { work = _work; _work = null; }
                 work?.Invoke();
-                lock (_sync) { if (!_stopping || _work is not null) continue; }
+                lock (_sync) { if (!_isStopping || _work is not null) continue; }
                 Close();
                 return;
             }
@@ -179,14 +179,14 @@ internal sealed class WindowsOtpHidNativeOwner
     {
         lock (_sync)
         {
-            _stopping = true;
+            _isStopping = true;
             _workerFailure ??= error;
             _work = null;
             if (_outputCopy is not null) CryptographicOperations.ZeroMemory(_outputCopy);
             if (_inputCopy is not null) CryptographicOperations.ZeroMemory(_inputCopy);
             _outputCopy = null;
             _inputCopy = null;
-            _active = false;
+            _isActive = false;
             _ = _workCompletion?.TrySetException(error);
             _ = _reader?.TrySetException(error);
             _workCompletion = null;
@@ -211,7 +211,7 @@ internal sealed class WindowsOtpHidNativeOwner
                 copy = new byte[Metadata.FeatureReportByteLength];
                 report.Span.CopyTo(copy.AsSpan(1));
             }
-            catch { _active = false; throw; }
+            catch { _isActive = false; throw; }
             _outputCopy = copy;
             _workCompletion = completion;
             _work = () => Send(copy, cancellationToken, completion);
@@ -223,16 +223,16 @@ internal sealed class WindowsOtpHidNativeOwner
     private void Send(byte[] copy, CancellationToken cancellationToken, TaskCompletionSource completion)
     {
         Exception? error = null;
-        bool cancelled = cancellationToken.IsCancellationRequested;
-        try { if (!cancelled) CheckResult(_reportApi.SetFeature(copy), "HidD_SetFeature"); }
+        bool wasCancelled = cancellationToken.IsCancellationRequested;
+        try { if (!wasCancelled) CheckResult(_reportApi.SetFeature(copy), "HidD_SetFeature"); }
         catch (Exception failure) { error = failure; }
         finally { CryptographicOperations.ZeroMemory(copy); }
         lock (_sync)
         {
             _outputCopy = null;
             _workCompletion = null;
-            _active = false;
-            if (cancelled) _ = completion.TrySetCanceled(cancellationToken);
+            _isActive = false;
+            if (wasCancelled) _ = completion.TrySetCanceled(cancellationToken);
             else if (error is not null) _ = completion.TrySetException(error);
             else _ = completion.TrySetResult();
         }
@@ -261,10 +261,10 @@ internal sealed class WindowsOtpHidNativeOwner
     {
         Exception? error = null;
         byte[]? payload = null;
-        bool cancelled = cancellationToken.IsCancellationRequested;
+        bool wasCancelled = cancellationToken.IsCancellationRequested;
         try
         {
-            if (!cancelled)
+            if (!wasCancelled)
             {
                 _inputCopy = new byte[Metadata.FeatureReportByteLength];
                 CheckResult(_reportApi.GetFeature(_inputCopy), "HidD_GetFeature");
@@ -278,8 +278,8 @@ internal sealed class WindowsOtpHidNativeOwner
         {
             _inputCopy = null;
             _reader = null;
-            _active = false;
-            if (cancelled) _ = reader.TrySetCanceled(cancellationToken);
+            _isActive = false;
+            if (wasCancelled) _ = reader.TrySetCanceled(cancellationToken);
             else if (error is not null) _ = reader.TrySetException(error);
             else if (payload is not null) _ = reader.TrySetResult(payload);
             else _ = reader.TrySetException(new IOException("Windows OTP GET returned no report."));
@@ -293,9 +293,9 @@ internal sealed class WindowsOtpHidNativeOwner
 
     private void Admit()
     {
-        ObjectDisposedException.ThrowIf(_stopping, this);
-        if (_active) throw new InvalidOperationException("Another raw Windows OTP operation is active.");
-        _active = true;
+        ObjectDisposedException.ThrowIf(_isStopping, this);
+        if (_isActive) throw new InvalidOperationException("Another raw Windows OTP operation is active.");
+        _isActive = true;
     }
 
     /// <summary>Synchronously drains the shared shutdown; rejects worker self-wait.</summary>
@@ -319,8 +319,8 @@ internal sealed class WindowsOtpHidNativeOwner
     {
         lock (_sync)
         {
-            if (_stopping) return _closed.Task;
-            _stopping = true;
+            if (_isStopping) return _closed.Task;
+            _isStopping = true;
             _ = _signal.Set();
             return _closed.Task;
         }
@@ -331,7 +331,7 @@ internal sealed class WindowsOtpHidNativeOwner
         try
         {
             Exception? diagnostic = _workerFailure;
-            if (_openAttempted)
+            if (_wasOpenAttempted)
             {
                 var release = _reportApi.CloseOnce();
                 if (!release.NativeReleaseProven) throw new IOException($"Windows OTP release unproven: error={release.ErrorCode}.");

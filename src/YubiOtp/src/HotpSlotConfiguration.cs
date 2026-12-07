@@ -75,17 +75,17 @@ public sealed class HotpSlotConfiguration : KeyboardSlotConfiguration
     /// Configures an OATH token ID prefix for the HOTP output.
     /// </summary>
     /// <param name="tokenId">The raw token ID value (up to 16 bytes).</param>
-    /// <param name="fixedModhex1">Output the first byte of the token ID as modhex.</param>
-    /// <param name="fixedModhex2">Output the first two bytes of the token ID as modhex.</param>
+    /// <param name="useFixedModhex1">Output the first byte of the token ID as modhex.</param>
+    /// <param name="useFixedModhex2">Output the first two bytes of the token ID as modhex.</param>
     /// <returns>This configuration for chaining.</returns>
     /// <remarks>
-    /// If both <paramref name="fixedModhex1"/> and <paramref name="fixedModhex2"/> are set,
+    /// If both <paramref name="useFixedModhex1"/> and <paramref name="useFixedModhex2"/> are set,
     /// the entire token ID is sent as modhex.
     /// </remarks>
     public HotpSlotConfiguration TokenId(
         ReadOnlySpan<byte> tokenId,
-        bool fixedModhex1 = false,
-        bool fixedModhex2 = false)
+        bool useFixedModhex1 = false,
+        bool useFixedModhex2 = false)
     {
         if (tokenId.Length > YubiOtpConstants.FixedSize)
         {
@@ -95,8 +95,8 @@ public sealed class HotpSlotConfiguration : KeyboardSlotConfiguration
         }
 
         SetFixed(tokenId);
-        SetCfgFlag(ConfigFlag.OathFixedModhex1, fixedModhex1);
-        SetCfgFlag(ConfigFlag.OathFixedModhex2, fixedModhex2);
+        SetCfgFlag(ConfigFlag.OathFixedModhex1, useFixedModhex1);
+        SetCfgFlag(ConfigFlag.OathFixedModhex2, useFixedModhex2);
         return this;
     }
 }

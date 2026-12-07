@@ -124,8 +124,8 @@ internal static class CredentialFilter
         bool allowFakeChunkStatuses = true, bool allowLegacyStatuses = false)
     {
         // A legacy silent probe on a custom session stays subject to the provider's own wire limits.
-        bool legacyCustomProbe = allowLegacyStatuses && backend is WebAuthnBackend { HasConcreteSession: false };
-        if (!legacyCustomProbe && !WebAuthnBackend.FitsGetAssertion(request, info))
+        bool isLegacyCustomProbe = allowLegacyStatuses && backend is WebAuthnBackend { HasConcreteSession: false };
+        if (!isLegacyCustomProbe && !WebAuthnBackend.FitsGetAssertion(request, info))
             return (false, default, null);
 
         var (status, response) = await SendSelectionAsync(backend, request, ct, allowFakeChunkStatuses, allowLegacyStatuses)

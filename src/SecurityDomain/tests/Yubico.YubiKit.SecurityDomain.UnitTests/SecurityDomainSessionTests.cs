@@ -608,7 +608,7 @@ public class SecurityDomainSessionTests
 
         await session.DeleteKeyAsync(
             new KeyReference(0x01, 0xFF),
-            deleteLast: true,
+            deleteLastKey: true,
             cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal([0x80, 0xE4, 0x00, 0x01, 0x03, 0xD2, 0x01, 0xFF, 0x00],
@@ -627,7 +627,7 @@ public class SecurityDomainSessionTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<ArgumentException>(() => session.DeleteKeyAsync(
-            new KeyReference(kid, 0), deleteLast: true, cancellationToken: TestContext.Current.CancellationToken));
+            new KeyReference(kid, 0), deleteLastKey: true, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Single(connection.TransmittedCommands);
     }
@@ -724,6 +724,33 @@ public class SecurityDomainSessionTests
 
         Assert.Equal([0x00, 0xE2, 0x90, 0x00, 0x06, 0xA6, 0x04, 0x83, 0x02, 0x10, 0x01, 0x00],
             connection.TransmittedCommands[1]);
+    }
+
+    [Theory]
+    [InlineData(5, 7, 0, false)]
+    [InlineData(5, 7, 2, true)]
+    public async Task AllowListOperations_OnKnownFirmware_RequireAllowListGate(int major, int minor, int patch, bool supported)
+    {
+        var connection = new RecordingSmartCardConnection(OkResponse(), OkResponse(), OkResponse());
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await SecurityDomainSession.CreateAsync(
+            connection,
+            new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(major, minor, patch) },
+            cancellationToken: token);
+        var keyReference = new KeyReference(0x11, 0x01);
+
+        if (supported)
+        {
+            await session.StoreAllowListAsync(keyReference, ["01"], token);
+            await session.ClearAllowListAsync(keyReference, token);
+            Assert.Equal(3, connection.TransmittedCommands.Count);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<NotSupportedException>(() => session.StoreAllowListAsync(keyReference, ["01"], token));
+            await Assert.ThrowsAsync<NotSupportedException>(() => session.ClearAllowListAsync(keyReference, token));
+            Assert.Single(connection.TransmittedCommands);
+        }
     }
 
     [Fact]

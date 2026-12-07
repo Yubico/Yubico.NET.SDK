@@ -77,7 +77,7 @@ public static class CertificatesMenu
 
         var result = await PivExamples.Certificates.GetCertificateAsync(session, slot, ct);
         using var certificate = result.Certificate;
-        if (!result.Success)
+        if (!result.IsSuccess)
         {
             OutputHelpers.WriteError(result.ErrorMessage ?? "Failed to read certificate");
             return;
@@ -102,7 +102,7 @@ public static class CertificatesMenu
         var result = await PivExamples.Certificates.ExportCertificatePemAsync(session, slot, ct);
         using var certificate = result.Certificate;
 
-        if (!result.Success || certificate is null)
+        if (!result.IsSuccess || certificate is null)
         {
             OutputHelpers.WriteError(result.ErrorMessage ?? "Export failed");
             return;
@@ -123,7 +123,7 @@ public static class CertificatesMenu
         }
 
         var authResult = await PinManagement.AuthenticateAsync(session, mgmtKey.Memory, ct);
-        if (!authResult.Success)
+        if (!authResult.IsSuccess)
         {
             OutputHelpers.WriteError(authResult.ErrorMessage ?? "Failed to authenticate");
             return;
@@ -141,7 +141,7 @@ public static class CertificatesMenu
         var certData = await File.ReadAllBytesAsync(filename, ct);
         var result = await PivExamples.Certificates.ImportCertificateAsync(session, slot, certData, false, ct);
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("Certificate imported successfully");
         }
@@ -161,7 +161,7 @@ public static class CertificatesMenu
         }
 
         var authResult = await PinManagement.AuthenticateAsync(session, mgmtKey.Memory, ct);
-        if (!authResult.Success)
+        if (!authResult.IsSuccess)
         {
             OutputHelpers.WriteError(authResult.ErrorMessage ?? "Failed to authenticate");
             return;
@@ -175,7 +175,7 @@ public static class CertificatesMenu
         }
 
         var pinResult = await PinManagement.VerifyPinAsync(session, pin.Memory, ct);
-        if (!pinResult.Success)
+        if (!pinResult.IsSuccess)
         {
             OutputHelpers.WriteError(pinResult.ErrorMessage ?? "PIN verification failed");
             return;
@@ -188,7 +188,7 @@ public static class CertificatesMenu
         var result = await PivExamples.Certificates.GenerateSelfSignedAsync(session, slot, subject, validDays, ct);
         using var certificate = result.Certificate;
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("Self-signed certificate generated and stored");
             if (result.Certificate is not null)
@@ -212,7 +212,7 @@ public static class CertificatesMenu
         if (pin is null)
             return;
         var pinResult = await PinManagement.VerifyPinAsync(session, pin.Memory, ct);
-        if (!pinResult.Success)
+        if (!pinResult.IsSuccess)
         {
             OutputHelpers.WriteError(pinResult.ErrorMessage ?? "PIN verification failed");
             return;
@@ -220,7 +220,7 @@ public static class CertificatesMenu
 
         var result = await PivExamples.Certificates.GenerateCsrAsync(session, slot, subject, ct);
 
-        if (result.Success && result.CsrPem is not null)
+        if (result.IsSuccess && result.CsrPem is not null)
         {
             OutputHelpers.WriteSuccess("CSR generated:");
             AnsiConsole.WriteLine(result.CsrPem);
@@ -248,7 +248,7 @@ public static class CertificatesMenu
         }
 
         var authResult = await PinManagement.AuthenticateAsync(session, mgmtKey.Memory, ct);
-        if (!authResult.Success)
+        if (!authResult.IsSuccess)
         {
             OutputHelpers.WriteError(authResult.ErrorMessage ?? "Failed to authenticate");
             return;
@@ -263,7 +263,7 @@ public static class CertificatesMenu
 
         var result = await PivExamples.Certificates.DeleteCertificateAsync(session, slot, ct);
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("Certificate deleted");
         }

@@ -32,7 +32,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     private readonly ICtap2Session _session;
     private IPinUvAuthProtocol? _protocol;
     private AuthenticatorInfo? _cachedInfo;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     /// Initializes a new instance of <see cref="WebAuthnBackend"/>.
@@ -46,7 +46,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     /// <inheritdoc/>
     public async Task<AuthenticatorInfo> GetCachedInfoAsync(CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         if (_cachedInfo is null)
         {
@@ -64,7 +64,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
             return _protocol ?? throw new WebAuthnClientError(WebAuthnClientErrorCode.NotSupported,
                 "The authenticator does not advertise a supported PIN/UV protocol.");
         }
@@ -73,7 +73,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     /// <inheritdoc/>
     public async Task<PinUvSharedSecret> EncapsulateAsync(CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         var protocol = Protocol;
         var clientPin = new ClientPin(_session, protocol);
@@ -85,7 +85,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     /// <inheritdoc/>
     public ILargeBlobStorage CreateLargeBlobStorage(PinUvAuthTokenSession? token)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         return token is null
             ? new LargeBlobStorage(_session)
             : new LargeBlobStorage(_session, token.Protocol, token.Token);
@@ -94,7 +94,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     /// <inheritdoc/>
     public async Task<int?> GetPinRetriesAsync(CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         var clientPin = new ClientPin(_session, Protocol);
 
@@ -110,7 +110,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
         ReadOnlyMemory<byte>? pinBytes,
         CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         var protocol = Protocol;
         var clientPin = new ClientPin(_session, protocol);
@@ -143,7 +143,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
         BackendMakeCredentialRequest request,
         CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         ArgumentNullException.ThrowIfNull(request);
 
@@ -212,7 +212,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
         BackendGetAssertionRequest request,
         CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         ArgumentNullException.ThrowIfNull(request);
 
@@ -249,7 +249,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     internal async Task<(CtapStatus Status, GetAssertionResponse? Response)> GetAssertionForSelectionAsync(
         BackendGetAssertionRequest request, CancellationToken ct)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
         if (_session is not Ctap2Session concrete)
             throw new InvalidOperationException("Selection status requires the SDK CTAP session.");
 
@@ -307,7 +307,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     /// <inheritdoc/>
     public async Task<GetAssertionResponse> GetNextAssertionAsync(CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
 
         return await _session.GetNextAssertionAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -315,7 +315,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
-        if (!_disposed)
+        if (!_isDisposed)
         {
 
             _protocol?.Dispose();
@@ -330,7 +330,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
                 disposable.Dispose();
             }
 
-            _disposed = true;
+            _isDisposed = true;
         }
     }
 

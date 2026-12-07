@@ -38,7 +38,7 @@ public static class AttestationMenu
                 using var attested = result.AttestationCertificate;
                 using var intermediate = result.IntermediateCertificate;
 
-                if (!result.Success)
+                if (!result.IsSuccess)
                 {
                     OutputHelpers.WriteError(result.ErrorMessage ?? "Attestation failed");
                     return;
@@ -71,7 +71,7 @@ public static class AttestationMenu
             var result = await Attestation.GetAttestationAsync(session, slot, cancellationToken);
             using var attested = result.AttestationCertificate;
             using var intermediate = result.IntermediateCertificate;
-            if (result.Success && result.AttestationCertificate is not null)
+            if (result.IsSuccess && result.AttestationCertificate is not null)
             {
                 var filename = AnsiConsole.Ask<string>("Enter filename:");
                 var pem = result.AttestationCertificate.ExportCertificatePem();

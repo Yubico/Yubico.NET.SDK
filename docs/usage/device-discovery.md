@@ -408,75 +408,19 @@ catch (PlatformInteropException ex)
 }
 ```
 
-## Testing pattern
+## Testing code that uses discovery
 
-### Read-only scoped discovery hardware checks
+`FindAllAsync` and the other one-shot methods need no setup or teardown in a test. In a test that tracks
+changes, own the monitor in an `await using` scope, and dispose each watcher, connection, and session the
+test creates before that scope ends.
 
-From the repository root, explicitly select the read-only cases:
+To test empty results, removals, and the end of a stream without unplugging keys, have your code consume an
+`IAsyncEnumerable<DeviceChange>`, and in tests pass it a fixed sequence such as `DeviceAdded`,
+`SnapshotComplete`, then `DeviceRemoved`. The change records and `IYubiKey` are public, so a test can
+construct the records around its own `IYubiKey` test double.
 
-```bash
-dotnet toolchain.cs -- test --integration --project Management.IntegrationTests --filter "(FullyQualifiedName~OwnedMonitorReadOnlyTests|FullyQualifiedName~ScopedDiscoveryReadOnlyTests)&Category!=RequiresUserPresence"
-```
-
-These tests live in the Management integration project only because they compare discovery metadata with
-independent live `ManagementSession.GetDeviceInfoAsync` reads. Core itself needs no Management dependency.
-Configure the existing `YubiKeyTests:AllowedSerialNumbers` allow list before running them. They exercise
-**every attached authorized serial-bearing USB key**, not just the first `[WithYubiKey]` match, and do not
-hard-code a key count or serial in the source.
-
-The eight scoped cases cover SmartCard, FIDO, OTP, HID, SmartCard+OTP, SmartCard+FIDO, explicit All, and the default scope. They check
-in-scope connection sets, serial-based `SameDeviceAs` correlation across YubiKeys from independent scoped calls, retained snapshots,
-and cached/live serial, firmware, form factor, and USB/NFC capability agreement. Each exposed concrete
-connection is opened, read, and asynchronously disposed before the next connection. The tests never reset,
-write configuration or credentials, request touch, or require unplugging. Do **not** substitute a broad
-Management integration run: other cases in that project change configuration or reset the key.
-
-Run on idle serial-bearing USB fixtures, without another monitor/client probing the same keys. The scoped
-tests do not start monitoring or use its cache; a full reference scan precedes each scoped test. Consequently this
-hardware run does not prove that excluded backends were never called: the deterministic `FindYubiKeysScopeTests`
-pin those boundaries, including the distinction between shared HID descriptor enumeration and excluded
-interface protocol probes.
-
-Metadata readiness is retried up to three scans with 250 ms backoff; live connection acquisition retries only
-`ConnectionInUseException`, up to three attempts. The existing finite worker-saturation scan retry also applies.
-Each case requests cancellation after 60 seconds; this is neither a hard completion bound nor a native-drain
-guarantee. Missing expected interfaces or metadata remain failures, with diagnostic output; no fixture or
-no supported authorized interface can skip a case. Check executed/skipped totals and resolve external
-contention before treating a failure as an SDK bug.
-For detailed firmware/count/retry output, temporarily enable xUnit's `showLiveOutput` in that project's runner
-configuration. Do not commit machine-specific serials or hardware logs.
-
-Connections to YubiKeys from disjoint scopes are **never** opened simultaneously in hardware tests. Overlapping
-and disjoint ownership bounds, cancellation, and queued-read retirement are tested with fakes in
-`FindYubiKeysScopeTests`; successful read-only hardware checks do not imply universal physical-key locking.
-
-`OwnedMonitorReadOnlyTests` adds four public-API cases requiring **at least two attached authorized keys**;
-fewer usable fixtures fails that hardware prerequisite rather than counting a one-key run as two-key coverage.
-They read initial membership through `WatchAsync` replay up to `SnapshotComplete` after awaited creation
-(no polling into readiness), checking both fixtures, retained membership/object identity, subscriber-local cancellation, factory-token
-independence, disposal/stream completion, recreate, independent convenience selection, and predicate-based
-null/throw no-match behavior without unplugging anything. They log fixture ordinals/interface support,
-not machine serials. Snapshot metadata is compared with sequential live reads only **after disposing the
-monitor**. Incomplete initial metadata/interfaces remain failures, not successful two-key observations.
-
-`ScopedDiscoveryReadinessTests` also pins that a complete serial-less bystander does not prevent readiness,
-whereas any YubiKey lacking metadata exhausts the bounded retries. Run that hardware-free regression explicitly
-with `--integration --project Management.IntegrationTests --filter "FullyQualifiedName~ScopedDiscoveryReadinessTests"`.
-
-**Attended acceptance remains a separate required pass gate for this lifecycle migration.** With a human
-present, run the narrowly selected `DeviceEventHotPlugTests` and `HotPlugIdentityContractTests` protocols
-for real removal/reinsertion and event/identity lifetime validation. Do not execute those cases unattended
-or count unexecuted/skipped cases as acceptance. No UV/UP, touch, PIN/biometric prompt, reset, write, or manual
-insertion/removal is part of the read-only filter above.
-
-### Owned lifetime cleanup
-
-One-shot tests need no manager initialization or shutdown. Tests that actually track changes own a monitor:
-
-Keep the monitor in an `await using` scope and dispose each watcher/connection/session that the test
-creates. The two-fixture suite above asserts actual initial membership and replay rather than merely
-checking a non-null list. Use deterministic fixtures for valid empty initialization and blocked-native
-teardown; do not manufacture absence through unattended physical removal.
+SDK contributors: see the [developer guide](../DEV-GUIDE.md#building-and-testing) for running the SDK's own
+discovery hardware tests.
 
 ## Race conditions
 

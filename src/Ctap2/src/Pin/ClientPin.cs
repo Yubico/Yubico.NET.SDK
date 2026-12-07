@@ -82,7 +82,7 @@ public sealed class ClientPin : IDisposable
 
     private readonly ICtap2Session _session;
     private readonly IPinUvAuthProtocol _protocol;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ClientPin"/> class.
@@ -129,8 +129,8 @@ public sealed class ClientPin : IDisposable
         var response = await _session.SendCborRequestAsync(request, cancellationToken)
             .ConfigureAwait(false);
 
-        var (retriesRemaining, powerCycleRequired) = ParseRetriesResponse(response, ClientPinResponse.PinRetries);
-        return new PinRetryStatus(retriesRemaining, powerCycleRequired);
+        var (retriesRemaining, isPowerCycleRequired) = ParseRetriesResponse(response, ClientPinResponse.PinRetries);
+        return new PinRetryStatus(retriesRemaining, isPowerCycleRequired);
     }
 
     /// <summary>
@@ -399,7 +399,7 @@ public sealed class ClientPin : IDisposable
         // Choose the subcommand from GetInfo, not the protocol version. Concrete Ctap2Session
         // queries fresh info; absent/false pinUvAuthToken drops permissions and RP on legacy 0x05.
         var info = await _session.GetInfoAsync(cancellationToken).ConfigureAwait(false);
-        bool supportsTokenWithPermissions = info.Options.TryGetValue("pinUvAuthToken", out var supported) && supported;
+        bool supportsTokenWithPermissions = info.Options.TryGetValue("pinUvAuthToken", out var isSupported) && isSupported;
 
         if (!supportsTokenWithPermissions)
         {
@@ -665,7 +665,7 @@ public sealed class ClientPin : IDisposable
         var reader = new CborReader(data, CborConformanceMode.Ctap2Canonical);
         var mapLength = reader.ReadStartMap();
         int? retries = null;
-        bool? powerCycleRequired = null;
+        bool? isPowerCycleRequired = null;
 
         for (var i = 0; i < mapLength; i++)
         {
@@ -684,7 +684,7 @@ public sealed class ClientPin : IDisposable
             }
             else if (retryKey == ClientPinResponse.PinRetries && key == ClientPinResponse.PowerCycleState)
             {
-                powerCycleRequired = reader.ReadBoolean();
+                isPowerCycleRequired = reader.ReadBoolean();
             }
             else
             {
@@ -696,7 +696,7 @@ public sealed class ClientPin : IDisposable
         if (reader.BytesRemaining != 0 || retries is null)
             throw new BadResponseException("The ClientPIN retry response must contain the retry count in one complete map.");
 
-        return (retries.Value, powerCycleRequired);
+        return (retries.Value, isPowerCycleRequired);
     }
 
     private static Dictionary<int, object?> ParseKeyAgreementResponse(ReadOnlyMemory<byte> data)
@@ -733,13 +733,13 @@ public sealed class ClientPin : IDisposable
         try
         {
             token = _protocol.Decrypt(sharedSecret, encryptedToken);
-            bool validLength = _protocol.Version switch
+            bool isValidLength = _protocol.Version switch
             {
                 1 => token.Length is 16 or 32,
                 2 => token.Length == 32,
                 _ => true // This SDK does not define the token shape for other protocol versions.
             };
-            if (!validLength)
+            if (!isValidLength)
                 throw new BadResponseException("The decrypted PIN/UV token has an invalid length for its protocol.");
 
             byte[] result = token;
@@ -819,17 +819,17 @@ public sealed class ClientPin : IDisposable
 
     private void EnsureNotDisposed()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
     }
 
     /// <summary>Disposes the supplied protocol and marks this helper disposed, without disposing the borrowed session.</summary>
     /// <remarks>Repeated disposal has no effect. Operations reject subsequent use; Protocol remains readable. Caller PINs and returned tokens are not cleared by this method.</remarks>
     public void Dispose()
     {
-        if (_disposed)
+        if (_isDisposed)
             return;
 
         _protocol.Dispose();
-        _disposed = true;
+        _isDisposed = true;
     }
 }

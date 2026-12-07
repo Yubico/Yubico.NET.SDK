@@ -61,7 +61,7 @@ public static class AccountsCommand
         int digits = 6,
         OathHashAlgorithm algorithm = OathHashAlgorithm.Sha1,
         int period = 30,
-        bool touch = false,
+        bool requireTouch = false,
         bool force = false,
         IMemoryOwner<byte>? passwordBytes = null,
         CancellationToken cancellationToken = default,
@@ -92,7 +92,7 @@ public static class AccountsCommand
                 Digits = digits,
                 Period = period,
                 Issuer = issuer,
-                RequireTouch = touch
+                RequireTouch = requireTouch
             };
         }
         finally
@@ -290,7 +290,7 @@ public static class AccountsCommand
     /// </summary>
     public static async Task<int> UriAsync(
         string uri,
-        bool touch = false,
+        bool requireTouch = false,
         bool force = false,
         IMemoryOwner<byte>? passwordBytes = null,
         CancellationToken cancellationToken = default,
@@ -301,7 +301,7 @@ public static class AccountsCommand
         CredentialData parsedCredentialData;
         try
         {
-            parsedCredentialData = CredentialData.ParseUri(uri, touch);
+            parsedCredentialData = CredentialData.ParseUri(uri, requireTouch);
         }
         catch (Exception ex)
         {
@@ -396,7 +396,7 @@ public static class AccountsCommand
             string codeValue = code switch
             {
                 not null => code.Value,
-                _ when credential.TouchRequired == true => "[Touch credential]",
+                _ when credential.IsTouchRequired == true => "[Touch credential]",
                 _ => "[HOTP credential]"
             };
             Console.WriteLine($"{displayName}  {codeValue}");

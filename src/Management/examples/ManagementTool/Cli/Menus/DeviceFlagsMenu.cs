@@ -29,7 +29,7 @@ public static class DeviceFlagsMenu
         await using var session = await selection.Device.CreateManagementSessionAsync(cancellationToken: cancellationToken);
 
         var infoResult = await DeviceInfoQuery.GetDeviceInfoAsync(session, cancellationToken);
-        if (!infoResult.Success || !infoResult.DeviceInfo.HasValue)
+        if (!infoResult.IsSuccess || !infoResult.DeviceInfo.HasValue)
         {
             OutputHelpers.WriteError(infoResult.ErrorMessage ?? "Failed to get device info");
             return;
@@ -115,10 +115,10 @@ public static class DeviceFlagsMenu
                 reboot: true,
                 cancellationToken);
 
-            if (result.Success)
+            if (result.IsSuccess)
             {
                 OutputHelpers.WriteSuccess("Device flags updated successfully");
-                if (result.RebootRequired)
+                if (result.IsRebootRequired)
                 {
                     OutputHelpers.WriteWarning("Device is rebooting. Please wait and reconnect.");
                 }

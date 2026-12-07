@@ -185,12 +185,12 @@ public class HsmAuthAsymmetricTests
                         TestLabel,
                         privateKey,
                         password,
-                        touchRequired: true,
+                        requireTouch: true,
                         cancellationToken: NewToken());
 
                     var credentials = await session.ListCredentialsAsync(NewToken());
                     Assert.Single(credentials);
-                    Assert.True(credentials[0].TouchRequired);
+                    Assert.True(credentials[0].IsTouchRequired);
                 }
                 finally
                 {

@@ -2,14 +2,6 @@
 
 This file provides Claude-specific guidance for working with the YubiHSM Auth module. For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
-## Documentation Maintenance
-
-> **Important:** This documentation is subject to change. When working on this module:
-> - **Notable changes** to APIs, patterns, or behavior should be documented in both CLAUDE.md and README.md
-> - **New features** should include usage examples
-> - **Breaking changes** require updates with migration guidance
-> - **Test infrastructure changes** should be reflected in the test pattern sections below
-
 ## Module Context
 
 The YubiHSM Auth module manages the **YubiHSM Auth applet** on a YubiKey. It enrolls credentials and
@@ -50,14 +42,11 @@ not applet management/password authority, live channel health or external HSM au
 
 | Feature | Version | Methods |
 |---------|---------|---------|
-| `FeatureHsmAuth` | 5.4.3 | Base applet support |
-| `FeatureAsymmetric` | 5.6.0 | `PutCredentialAsymmetricAsync`, `GenerateCredentialAsymmetricAsync`, `CalculateSessionKeysAsymmetricAsync`, `GetPublicKeyAsync` |
-| `FeatureGetChallenge` | 5.6.0 | `GetChallengeAsync` |
-| `FeatureGetChallengeWithPassword` | 5.7.1 | `GetChallengeAsync` with credential password |
-| `FeaturePasswordChange` | 5.8.0 | `ChangeCredentialPasswordAsync`, `ChangeCredentialPasswordAdminAsync` |
-
-`FeatureGetChallengeNoPassword` is an obsolete alias of `FeatureGetChallengeWithPassword`; test basic
-challenge availability with `FeatureGetChallenge` and password transmission with the correctly named field.
+| `HsmAuthSession.Features.HsmAuth` | 5.4.3 | Base applet support |
+| `HsmAuthSession.Features.Asymmetric` | 5.6.0 | `PutCredentialAsymmetricAsync`, `GenerateCredentialAsymmetricAsync`, `CalculateSessionKeysAsymmetricAsync`, `GetPublicKeyAsync` |
+| `HsmAuthSession.Features.GetChallenge` | 5.6.0 | `GetChallengeAsync` |
+| `HsmAuthSession.Features.GetChallengeWithPassword` | 5.7.1 | `GetChallengeAsync` with credential password |
+| `HsmAuthSession.Features.PasswordChange` | 5.8.0 | `ChangeCredentialPasswordAsync`, `ChangeCredentialPasswordAdminAsync` |
 
 ## Wire Protocol
 
@@ -122,7 +111,7 @@ clears the entire final owner including the suffix. Do not assign the extra byte
 boundary; software key extraction establishes no authenticated HSM handshake.
 
 For symmetric and asymmetric CALCULATE operations, a listed credential with
-`TouchRequired=true` maps to `PolicyRequires`; `false` is silent. A missing credential is also silent;
+`IsTouchRequired=true` maps to `PolicyRequires`; `false` is silent. A missing credential is also silent;
 unknown touch values on a found credential and LIST failures map conservatively to `PolicyMayRequire`. Requests use
 `Application="YubiHSM Auth"` and the credential label as scope, occur immediately before the
 CALCULATE APDU, and are resolved once with `CancellationToken.None`. Do not report `TimedOut`
@@ -174,8 +163,6 @@ Located in `tests/Yubico.YubiKit.YubiHsm.UnitTests/`. Pure helpers and recording
 - `HsmAuthSessionByteLevelTests` — Headers, selected TLV bytes/order, context guards and reset override policy
 - `HsmAuthRetryExceptionTests` — Typed retry translation for nine operation paths, excluding GET_CHALLENGE
 - `TouchNotificationTests` — Recording-prompt policy mapping, request/resolution lifecycle, and no-hardware CALCULATE ordering
-
-**Run tests:** `dotnet toolchain.cs test` (never `dotnet test` directly)
 
 ### Integration Tests
 Located in `tests/Yubico.YubiKit.YubiHsm.IntegrationTests/`. Require a physical YubiKey with firmware 5.4.3+.

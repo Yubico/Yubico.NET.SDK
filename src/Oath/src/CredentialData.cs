@@ -88,7 +88,6 @@ public sealed class CredentialData : IDisposable
 
     /// <summary>
     ///     Gets whether individual calculations require physical touch, assigned during initialization.
-    ///     Enabling this policy requires YubiKey firmware 4.2.4 or later.
     /// </summary>
     public bool RequireTouch { get; init; }
 
@@ -119,8 +118,7 @@ public sealed class CredentialData : IDisposable
     /// </summary>
     /// <param name="uri">The otpauth URI to parse.</param>
     /// <param name="requireTouch">
-    ///     Whether individual calculations require physical touch. Setting this to <see langword="true" />
-    ///     requires YubiKey firmware 4.2.4 or later.
+    ///     Whether individual calculations require physical touch.
     /// </param>
     /// <returns>A populated <see cref="CredentialData" /> instance that owns its decoded secret.</returns>
     /// <remarks>

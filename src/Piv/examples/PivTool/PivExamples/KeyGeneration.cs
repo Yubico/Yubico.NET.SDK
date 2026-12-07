@@ -56,7 +56,7 @@ public static class KeyGeneration
     ///     TouchPolicy.Cached,
     ///     ct);
     /// 
-    /// if (result.Success)
+    /// if (result.IsSuccess)
     /// {
     ///     var publicKeyBytes = result.PublicKey;
     /// }

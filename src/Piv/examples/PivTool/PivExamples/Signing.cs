@@ -60,7 +60,7 @@ public static class Signing
     ///     HashAlgorithmName.SHA256,
     ///     ct);
     /// 
-    /// if (result.Success)
+    /// if (result.IsSuccess)
     /// {
     ///     var signature = result.Signature;
     /// }

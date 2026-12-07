@@ -12,6 +12,7 @@ allowlists, and attempts a destructive Security Domain reset. Other modules cons
 ## Requirements
 
 - .NET 10 on Windows, macOS, or Linux; Linux also needs PC/SC and udev rules ([Linux setup](../../docs/linux-setup.md)).
+- A YubiKey with firmware 5.3 or later; SCP11 needs 5.7.2 or later.
 - SmartCard transport only, over USB CCID or NFC.
 
 | Feature | Minimum firmware |
@@ -19,8 +20,9 @@ allowlists, and attempts a destructive Security Domain reset. Other modules cons
 | Security Domain application, SCP03 | 5.3.0 |
 | SCP11a, SCP11b, SCP11c | 5.7.2 |
 
-The API also exposes 5.7.0 feature descriptors for key attestation and allowlists. These descriptors do not
-establish device/profile applicability on their own; this module has no public key-attestation operation.
+`SecurityDomainSession.Features.KeyAttestation` and `SecurityDomainSession.Features.AllowList` describe the
+5.7.2 firmware minimum for key attestation and allowlists. A passing check covers firmware only, not whether a
+device or SCP profile supports the feature; this module has no public key-attestation operation.
 
 Keys are addressed by a `KeyReference(byte Kid, byte Kvn)`. The KID (key identifier) selects the protocol —
 `ScpKid.SCP03` (0x01), `ScpKid.SCP11a` (0x11), `ScpKid.SCP11b` (0x13), `ScpKid.SCP11c` (0x15) — and the KVN
@@ -121,7 +123,7 @@ Before removing any retained old set, dispose the importing session and verify a
 still present. `DeleteKeyAsync` takes a filter: zero KID or KVN omits that condition, so multiple keys can
 match. SCP03 component KIDs 0x01/0x02/0x03 become a **KVN-only filter**; always supply a nonzero KVN and
 review all matching keys. The SDK rejects empty filters before sending DELETE, including SCP03 with
-KVN 0. `deleteLast: true` permits last-key deletion on the device; it is not a host safety
+KVN 0. `deleteLastKey: true` permits last-key deletion on the device; it is not a host safety
 check. Yubico documents deletion of the last SCP03 set as restoring factory defaults, not leaving the
 device protected without keys.
 

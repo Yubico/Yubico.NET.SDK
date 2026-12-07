@@ -44,7 +44,7 @@ The September counts and selected-macOS evidence below remain historical.
 Status: revised single-key Gate 2 approved by the user on 2026-09-22; independent design review passed.
 The first smart-card lifetime slice is committed at `db7a1bf6`; macOS typed/direct
 reports and listener teardown have since been verified at bounded grades in the
-[master verification](../../../2026-09-21-yubikit-async-boundaries-ISA.md#verification).
+[master verification](2026-09-21-yubikit-async-boundaries-ISA.md#verification).
 The user-approved local Mac and smart-card milestone is closed at committed
 shipping source `21498d241f74d64055b10e5b0fb36a47d68acc3b`, with eight
 selected-key published `.8` Native AOT route modes passing. Fresh-host Input
@@ -64,7 +64,7 @@ Design baseline: `a7f2cae8c32ad6e0ada55e404f85442f6a266f6c`, which matched fetch
 Reconciled 2026-09-23: approved A1/A5 policy remains unchanged; D30 delegates in-scope
 route-local implementation without repeated microapprovals. Public raw invariants remain.
 
-This is the architecture view of the [master plan](../../../2026-09-21-yubikit-async-boundaries-ISA.md).
+This is the architecture view of the [master plan](2026-09-21-yubikit-async-boundaries-ISA.md).
 The [earlier architecture](addenda/earlier-multi-key-architecture.md) and
 [earlier program design](addenda/earlier-multi-key-program-design.md) remain references. Their shared pools,
 capacity credits and multi-key guarantees are deferred in the

@@ -149,8 +149,8 @@ Management's `ScopedDiscoveryReadOnlyTests`: YubiKeys from scoped and full calls
 compared with sequential live reads on every exposed concrete connection, and default/explicit All use
 independent objects. It accepts conservative fragmentation rather than equating view count with key count.
 These idle-fixture checks do not prove exclusion of native calls or safety of disjoint simultaneous access;
-those scope and ownership boundaries remain pinned by deterministic tests above. See the
-[targeted read-only command and fixture requirements](../usage/device-discovery.md#read-only-scoped-discovery-hardware-checks).
+those scope and ownership boundaries remain pinned by deterministic tests above. The command and fixture
+requirements are in [Management tests § Discovery hardware tests](../../src/Management/tests/CLAUDE.md#discovery-hardware-tests).
 
 ### Owned monitoring and replayed membership
 
@@ -447,7 +447,7 @@ interface is ever pulled into a keyed group.
 ### Untrusted PID correlation
 
 If one enumerated USB CCID reader name cannot be parsed to a known YubiKey PID,
-`FindYubiKeys` sets `pidCorrelationUntrusted` for the **entire USB portion of that scan**. Topology
+`FindYubiKeys` sets `isPidCorrelationUntrusted` for the **entire USB portion of that scan**. Topology
 evidence still groups first. Every remaining USB interface is then eligible only for serial grouping:
 interfaces with the same successfully read serial may merge, while failed or null serial reads stay
 standalone. PID completeness and pigeonhole deduction are not used for those remaining interfaces,

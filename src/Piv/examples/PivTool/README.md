@@ -5,6 +5,14 @@ signing/decryption, attestation retrieval and reset. Start with the [PIV task gu
 for SDK contracts and scoped host-verification/plaintext-cleanup examples. The tool demonstrates a
 subset of the SDK and has the limitations below; use a device you are authorized to provision.
 
+## About this example
+
+PivTool is an example application, not a reference implementation. It illustrates one way to work with a
+YubiKey through the SDK's PIV features. To keep the code short, it takes the shortest route to each
+feature: it trusts what the YubiKey returns and leaves out the validation, output sanitizing and other
+hardening a production application may need. Review and harden any code you take from it, and do not
+use PivTool to process production credentials or plaintext.
+
 ## Run and select a device
 
 Install the .NET 10 SDK and enable PIV SmartCard access. Linux needs
@@ -40,7 +48,7 @@ dotnet run --project src/Piv/examples/PivTool/PivTool.csproj -- sign --slot 9a -
 dotnet run --project src/Piv/examples/PivTool/PivTool.csproj -- verify-signature --slot 9a --data message.bin --signature signature.bin --hash sha256 --json
 ```
 
-Check both `Success` and `IsValid` for verification. A successful verification operation can report an
+Check both `IsSuccess` and `IsValid` for verification. A successful verification operation can report an
 invalid signature. The helper verifies using the stored certificate; enrollment must establish that it
 belongs to the intended slot key. Self-signed certificates demonstrate device signing through an external
 `X509SignatureGenerator`, rather than a production identity or certificate trust policy.
@@ -99,8 +107,6 @@ callback is synchronous by contract and waits for the full PIV task using the ou
 does not interrupt an admitted device exchange or allow early disposal.
 
 ## Choose the supported crypto path
-
-**Demo only, not for production.** Do not use PivTool to process production credentials or plaintext.
 
 `sign` uses PKCS#1 v1.5 for RSA and hashes for ECDSA. Both default to SHA-256. Ed25519 signs the
 original message: omit `--hash` (in the interactive menu select **Default (no explicit hash)**).

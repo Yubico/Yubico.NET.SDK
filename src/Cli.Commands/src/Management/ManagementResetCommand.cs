@@ -26,8 +26,6 @@ public sealed class ManagementResetSettings : GlobalSettings
 /// </summary>
 public sealed class ManagementResetCommand : YkCommandBase<ManagementResetSettings>
 {
-    private static readonly Feature ResetFeature = new("Device Reset", 5, 6, 0);
-
     protected override ConnectionType[] AppletTransports =>
         [ConnectionType.SmartCard];
 
@@ -36,9 +34,9 @@ public sealed class ManagementResetCommand : YkCommandBase<ManagementResetSettin
     {
         await using var session = await deviceContext.Device.CreateManagementSessionAsync(
             deviceContext.SessionOptions);
-        if (!session.IsSupported(ResetFeature))
+        if (!session.IsSupported(ManagementSession.Features.DeviceReset))
         {
-            OutputHelpers.WriteError($"Device reset requires firmware {ResetFeature.Version} or later. Device firmware is {session.FirmwareVersion}.");
+            OutputHelpers.WriteError($"Device reset requires firmware {ManagementSession.Features.DeviceReset.Version} or later. Device firmware is {session.FirmwareVersion}.");
             return ExitCode.FeatureUnsupported;
         }
 

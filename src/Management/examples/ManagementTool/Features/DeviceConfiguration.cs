@@ -166,7 +166,7 @@ public static class DeviceConfiguration
     /// Sends the encoded NFC-restriction request; not exposed by the current menus.
     /// </summary>
     /// <param name="session">A Management session.</param>
-    /// <param name="restricted">True encodes restriction; false encodes zero but is not a verified recovery route.
+    /// <param name="restrictNfc">True encodes restriction; false encodes zero but is not a verified recovery route.
     /// For NFC-capable 5.7+ keys, documented recovery is USB power for three seconds. The configured NDEF URL
     /// remains readable while restricted. The SDK does not preflight those field-specific requirements.</param>
     /// <param name="lockCode">The current lock code if device is locked.</param>
@@ -175,7 +175,7 @@ public static class DeviceConfiguration
     /// <returns>Result indicating success or failure.</returns>
     public static async Task<ConfigResult> SetNfcRestrictedAsync(
         IManagementSession session,
-        bool restricted,
+        bool restrictNfc,
         byte[]? lockCode = null,
         bool reboot = true,
         CancellationToken cancellationToken = default)
@@ -184,7 +184,7 @@ public static class DeviceConfiguration
 
         try
         {
-            var config = new DeviceConfig { NfcRestricted = restricted };
+            var config = new DeviceConfig { IsNfcRestricted = restrictNfc };
 
             await session.SetDeviceConfigAsync(
                 config,
@@ -248,7 +248,7 @@ public static class DeviceConfiguration
                 config,
                 new SetDeviceConfigOptions { CurrentLockCode = currentLockCode, NewLockCode = newLockCode },
                 cancellationToken);
-            return ConfigResult.Succeeded(rebootRequired: false);
+            return ConfigResult.Succeeded(isRebootRequired: false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -285,7 +285,7 @@ public static class DeviceConfiguration
                 config,
                 new SetDeviceConfigOptions { CurrentLockCode = currentLockCode, NewLockCode = zeroCode },
                 cancellationToken);
-            return ConfigResult.Succeeded(rebootRequired: false);
+            return ConfigResult.Succeeded(isRebootRequired: false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

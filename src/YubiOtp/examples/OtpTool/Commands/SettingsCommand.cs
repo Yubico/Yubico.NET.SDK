@@ -23,7 +23,7 @@ namespace Yubico.YubiKit.YubiOtp.Examples.OtpTool.Commands;
 /// </summary>
 /// <remarks>
 /// Sends complete masked values, not a patch. Unspecified current flags are not preserved; AppendCr
-/// is already false in this fresh update, irrespective of NoEnter. Current-code authentication alone
+/// is already false in this fresh update, irrespective of SkipEnter. Current-code authentication alone
 /// retains a supplied current code unless removal is explicitly requested.
 /// </remarks>
 public static class SettingsCommand
@@ -37,7 +37,7 @@ public static class SettingsCommand
 
         try
         {
-            if (!options.Force && !options.Json)
+            if (!options.Force && !options.UseJson)
             {
                 if (!AnsiConsole.Confirm(
                         $"Update settings on slot {FormatSlot(slot)}?",
@@ -61,7 +61,7 @@ public static class SettingsCommand
                 config.PacingChar20();
             }
 
-            if (options.NoEnter)
+            if (options.SkipEnter)
             {
                 config.AppendCr(false);
             }
@@ -69,7 +69,7 @@ public static class SettingsCommand
             await session.UpdateConfigurationAsync(slot, config, options.DeleteAccessCode ? default : accessCode,
                 accessCode, ct);
 
-            if (options.Json)
+            if (options.UseJson)
             {
                 OutputHelper.WriteJson(new
                 {
@@ -77,7 +77,7 @@ public static class SettingsCommand
                     slot = FormatSlot(slot),
                     type = "settings",
                     pacing = options.Pacing,
-                    noEnter = options.NoEnter
+                    noEnter = options.SkipEnter
                 });
             }
             else

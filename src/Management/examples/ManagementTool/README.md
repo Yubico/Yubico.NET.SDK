@@ -2,6 +2,13 @@
 
 YubiKey Management Tool - SDK Example Application for the Management module.
 
+## About this example
+
+ManagementTool is an example application, not a reference implementation. It illustrates one way to
+work with a YubiKey through the SDK's Management features. To keep the code short, it takes the shortest
+route to each feature: it trusts what the YubiKey returns and leaves out the validation, output sanitizing
+and other hardening a production application may need. Review and harden any code you take from it.
+
 ## Overview
 
 ManagementTool demonstrates device-information queries and persistent configuration changes with
@@ -9,8 +16,8 @@ ManagementTool demonstrates device-information queries and persistent configurat
 `config` commands below. These commands still prompt for device selection; this is not an unattended
 or serial-selectable command-line client.
 
-This example is for demonstration, not production credential management. Interactive lock-code entry
-uses the SDK's masked hex reader; type exactly 32 hexadecimal digits without separators.
+Interactive lock-code entry uses the SDK's masked hex reader; type exactly 32 hexadecimal digits without
+separators.
 
 The tool selects SmartCard (CCID) devices only because its combined reset menu requires SmartCard.
 HID-only keys are not offered, even though the SDK supports device-information and configuration
@@ -97,7 +104,7 @@ be disabled; assigning a timeout does not set the flag automatically.
 
 The configuration wrappers request reboot by default for capabilities, timeouts and flags. End old
 scopes after reboot, then rediscover the intended key and open a fresh session. The result property
-`RebootRequired` currently carries the requested reboot flag; it is not an observed pending-reboot state
+`IsRebootRequired` currently carries the requested reboot flag; it is not an observed pending-reboot state
 or confirmation that re-enumeration has finished. Readback of persisted values does not prove active
 interfaces have already changed.
 

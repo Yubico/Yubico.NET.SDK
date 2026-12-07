@@ -107,7 +107,7 @@ public sealed class AuthenticatorConfig
     /// <summary>
     /// Sets the alwaysUv setting on the authenticator, toggling only when needed.
     /// </summary>
-    /// <param name="enabled">The requested alwaysUv state.</param>
+    /// <param name="enable">The requested alwaysUv state.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <remarks>
     /// <para>
@@ -125,15 +125,15 @@ public sealed class AuthenticatorConfig
     /// </remarks>
     /// <exception cref="CtapException">Thrown when the operation fails.</exception>
     /// <exception cref="NotSupportedException">GetInfo does not advertise alwaysUv.</exception>
-    public async Task SetAlwaysUvAsync(bool enabled, CancellationToken cancellationToken = default)
+    public async Task SetAlwaysUvAsync(bool enable, CancellationToken cancellationToken = default)
     {
         var info = await _session.GetInfoAsync(cancellationToken).ConfigureAwait(false);
-        if (!info.Options.TryGetValue("alwaysUv", out bool current))
+        if (!info.Options.TryGetValue("alwaysUv", out bool isEnabled))
         {
             throw new NotSupportedException("The authenticator does not advertise alwaysUv support.");
         }
 
-        if (current == enabled)
+        if (isEnabled == enable)
         {
             return;
         }

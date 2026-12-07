@@ -60,7 +60,7 @@ public sealed record SlotInfoResult
     /// <summary>
     /// Gets whether the slot info query succeeded.
     /// </summary>
-    public bool Success { get; init; }
+    public bool IsSuccess { get; init; }
 
     /// <summary>
     /// Gets the list of slot information.
@@ -76,11 +76,11 @@ public sealed record SlotInfoResult
     /// Creates a successful slot info result.
     /// </summary>
     public static SlotInfoResult Succeeded(IReadOnlyList<SlotInfo> slots) =>
-        new() { Success = true, Slots = slots };
+        new() { IsSuccess = true, Slots = slots };
 
     /// <summary>
     /// Creates a failed slot info result.
     /// </summary>
     public static SlotInfoResult Failed(string error) =>
-        new() { Success = false, ErrorMessage = error };
+        new() { IsSuccess = false, ErrorMessage = error };
 }

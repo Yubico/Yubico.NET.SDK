@@ -246,7 +246,7 @@ public class OpenPgpSessionTests
 
                 var message = "Hello OpenPGP"u8.ToArray();
 
-                // Verify PIN for signing — default extended=false sends P2=0x81 (signature mode)
+                // Verify PIN for signing — default useExtendedMode=false sends P2=0x81 (signature mode)
                 await session.VerifyPinAsync(DefaultUserPin);
 
                 var signature = await session.SignAsync(message, HashAlgorithmName.SHA256);
@@ -274,7 +274,7 @@ public class OpenPgpSessionTests
 
                 var message = "Hello RSA OpenPGP"u8.ToArray();
 
-                // Verify PIN for signing — default extended=false sends P2=0x81 (signature mode)
+                // Verify PIN for signing — default useExtendedMode=false sends P2=0x81 (signature mode)
                 await session.VerifyPinAsync(DefaultUserPin);
 
                 var signature = await session.SignAsync(message, HashAlgorithmName.SHA256);
@@ -304,7 +304,7 @@ public class OpenPgpSessionTests
                 var data = "Auth challenge"u8.ToArray();
 
                 // Authenticate needs extended=true → P2=0x82 (non-signature operations)
-                await session.VerifyPinAsync(DefaultUserPin, extended: true);
+                await session.VerifyPinAsync(DefaultUserPin, useExtendedMode: true);
 
                 var result = await session.AuthenticateAsync(data, HashAlgorithmName.SHA256);
                 Assert.True(result.Length > 0);

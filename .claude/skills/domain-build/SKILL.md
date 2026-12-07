@@ -1,103 +1,94 @@
 ---
-name: build-project
-description: REQUIRED for building/compiling .NET code - NEVER use dotnet build directly
+name: domain-build
+description: Use when building, restoring, packing or publishing .NET code - wraps `dotnet toolchain.cs`; never run `dotnet build` directly
 ---
 
 # Building .NET Projects
 
 ## Overview
 
-Build the Yubico.NET.SDK using the custom `toolchain.cs` script with Bullseye task runner.
+Build, restore, pack and publish through `dotnet toolchain.cs`, the repository's Bullseye script. Its
+reference is [`TOOLCHAIN.md`](../../../TOOLCHAIN.md).
 
-**Core principle:** Always use `dotnet toolchain.cs build` - never `dotnet build` directly.
+**Core principle:** Always use `dotnet toolchain.cs -- build`, never `dotnet build`, `dotnet restore` or
+`dotnet pack` directly.
 
 ## Use when
 
-**MANDATORY - use this skill when:**
+**Use this skill when:**
 - Building the solution or specific projects
 - Restoring NuGet dependencies
 - Cleaning build artifacts
 - Creating or publishing NuGet packages
 
-**NEVER use `dotnet build`, `dotnet restore`, or `dotnet pack` directly.**
-
 **Don't use when:**
-- Running tests (use `test-project` skill instead)
-- Running tests with coverage (use `test-project` skill instead)
+- Running tests or collecting coverage (use `domain-test`)
 
 ## Core Command
 
 ```bash
-dotnet toolchain.cs build [options]
+dotnet toolchain.cs -- build [options]
 ```
 
-## Available Targets
+Put `--` before the target whenever you pass a script option such as `--project` or `--clean`; without it
+the .NET file runner can take the option for itself. Commands with only target names may omit it.
+[`TOOLCHAIN.md` § When to Use `--` Separator](../../../TOOLCHAIN.md#when-to-use----separator) has the rule.
 
-| Target | Description | Dependencies |
-|--------|-------------|--------------|
-| `clean` | Remove artifacts directory | None |
-| `restore` | Restore NuGet dependencies | clean |
-| `build` | Build the solution or specific project | restore |
-| `pack` | Create NuGet packages | build |
-| `setup-feed` | Configure local NuGet feed | None |
-| `publish` | Publish packages to local feed | pack, setup-feed |
+## Targets and Options
 
-## Key Options
+The script prints its own target and option lists, generated from the code that runs:
 
-| Option | Description |
-|--------|-------------|
-| `--project <name>` | Build specific project (partial match, e.g., `Piv`) |
-| `--clean` | Run `dotnet clean` before build |
-| `--package-version <version>` | Override package version |
-| `--dry-run` | Show what would be published without publishing |
+```bash
+dotnet toolchain.cs -- --help          # targets, options, filter syntax, how to read the output
+dotnet toolchain.cs -- --list-tree     # targets and what each one runs first
+```
+
+The build options you need most:
+
+| Option | Effect |
+|--------|--------|
+| `--project <name>` | Build only projects whose name contains `<name>` (case-insensitive, e.g. `Piv`) |
+| `--clean` | With `build`: clean, then rebuild from scratch (`--no-incremental`), only the `--project` matches when one is given. With `clean`: also run `dotnet clean` |
+| `--verbose` | Stream the build output; it is always saved in the step log |
+| `--package-version <version>` | Override the NuGet package version for `pack` and `publish` |
 | `--include-docs` | Include XML documentation in packages |
+| `--dry-run` | With `publish`: show what would be published without publishing |
 
 ## Common Workflows
 
-### Build Everything
-
 ```bash
-dotnet toolchain.cs build
-```
+# Build everything
+dotnet toolchain.cs -- build
 
-### Build Specific Project
-
-```bash
-# Partial match on project name
+# Build one project (partial, case-insensitive match)
 dotnet toolchain.cs -- build --project Piv
-dotnet toolchain.cs -- build --project Ctap2
-```
 
-### Clean Build from Scratch
-
-```bash
+# Rebuild from scratch to rule out stale incremental diagnostics
 dotnet toolchain.cs -- build --clean
-```
 
-### Create Packages
+# Create packages
+dotnet toolchain.cs -- pack
+dotnet toolchain.cs -- pack --include-docs
 
-```bash
-# Default version from project files
-dotnet toolchain.cs pack
-
-# Custom version
+# Publish to the local feed, with a custom version or as a dry run
 dotnet toolchain.cs -- publish --package-version 1.0.0-preview.1
-
-# Dry run to verify
 dotnet toolchain.cs -- publish --dry-run
+
+# Empty artifacts/ (keeps run logs), then build
+dotnet toolchain.cs -- clean build
 ```
 
-## Project Discovery
+If `--project` matches nothing, the target fails and lists the valid project names. Only projects whose path
+contains `Yubico.YubiKit.` can be matched, so example apps such as `src/Piv/examples/PivTool/` are built
+only by a full `build`. Project discovery is described in
+[`TOOLCHAIN.md` § Project Discovery](../../../TOOLCHAIN.md#project-discovery).
 
-The build script automatically discovers:
-- **Packable projects**: `Yubico.YubiKit.*/src/*.csproj`
+## Reading the Output
 
-To see discovered projects:
-```bash
-dotnet toolchain.cs -- --help
-```
-
-## Output Locations
+- Build output is not printed; only compiler and MSBuild `error` lines are. Pass `--verbose` to stream it.
+- Judge the run by the RESULT block at the end, including its `Warnings:` line. The block, the run logs
+  and `dotnet toolchain.cs -- last` are described in
+  [`TOOLCHAIN.md` § Reading the Output](../../../TOOLCHAIN.md#reading-the-output).
 
 | Output | Location |
 |--------|----------|
@@ -105,61 +96,7 @@ dotnet toolchain.cs -- --help
 | Local NuGet feed | `artifacts/nuget-feed/` |
 | Run logs (5 newest) | `artifacts/toolchain/runs/<time>-<targets>/`, newest at `artifacts/toolchain/latest/` |
 
-## Reading the Output
-
-- Build output is **not** printed. Compiler/MSBuild `error` lines are shown, and the full output is
-  saved to a step log (`output: <path>` under the `▶ RUN` line). Pass `--verbose` to stream it.
-- The run ends with a RESULT block: `RESULT: PASSED` (exit code 0) or `RESULT: FAILED`, each target
-  with its error, `Warnings: N` (distinct warnings per step, by code, with the step log), and the
-  path of the run log. Read that block, not the lines above it. `dotnet toolchain.cs -- last` reprints it.
-- `build --clean` cleans and rebuilds from scratch (`--no-incremental`), scoped to `--project` matches.
-
-## The `--` Separator
-
-Use `--` before every script long option so the .NET file runner passes it to the script:
-
-```bash
-# REQUIRED for --help
-dotnet toolchain.cs -- --help
-
-# Required before script long options, including --project
-dotnet toolchain.cs -- build --project Piv --clean
-```
-
-## Build Execution Time
-
-For AI tools using bash with `mode="sync"`:
-- Building: set `initial_wait` to 60 seconds
-- Full solution: may take 30-60 seconds
-
-## Project Name Matching
-
-The `--project` option uses partial, case-insensitive matching:
-- `--project Piv` matches `Yubico.YubiKit.Piv`
-- `--project Ctap2` matches `Yubico.YubiKit.Ctap2`
-
-If no match is found, the target fails and lists the available project names.
-
-## Troubleshooting
-
-### Build Failures
-
-```bash
-# The RESULT block names the failing command and its log; the error lines are printed above it.
-# Rebuild from scratch to rule out stale incremental output:
-dotnet toolchain.cs -- build --clean
-```
-
-### Package Issues
-
-```bash
-# Dry run to verify
-dotnet toolchain.cs -- publish --dry-run
-
-# Clean and repack
-dotnet toolchain.cs clean
-dotnet toolchain.cs pack
-```
+A full solution build can take a minute or more; give the command a timeout that allows for it.
 
 ## Verification
 
@@ -169,4 +106,4 @@ Build completed successfully when:
 
 ## Related Skills
 
-- `test-project` - For running tests and coverage
+- `domain-test` - running tests and coverage

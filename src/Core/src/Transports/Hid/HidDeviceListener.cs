@@ -30,7 +30,7 @@ public abstract class HidDeviceListener : IDeviceChangeListener
 {
     private static readonly ILogger Logger = YubiKitLogging.CreateLogger<HidDeviceListener>();
 
-    private bool _disposed;
+    private bool _isDisposed;
     private volatile DeviceListenerStatus _status = DeviceListenerStatus.Stopped;
 
     /// <summary>
@@ -134,7 +134,7 @@ public abstract class HidDeviceListener : IDeviceChangeListener
     /// <param name="disposing">True if called from Dispose(), false if from finalizer.</param>
     protected virtual void Dispose(bool disposing)
     {
-        if (_disposed)
+        if (_isDisposed)
         {
             return;
         }
@@ -145,7 +145,7 @@ public abstract class HidDeviceListener : IDeviceChangeListener
             Status = DeviceListenerStatus.Stopped;
         }
 
-        _disposed = true;
+        _isDisposed = true;
     }
 
     /// <inheritdoc />

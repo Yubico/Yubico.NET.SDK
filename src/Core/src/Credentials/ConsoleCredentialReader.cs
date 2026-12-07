@@ -86,46 +86,46 @@ public sealed class ConsoleCredentialReader : ISecureCredentialReader
 
         IMemoryOwner<byte>? first = null;
         IMemoryOwner<byte>? second = null;
-        var returnFirst = false;
+        var shouldReturnFirst = false;
 
         try
         {
             // Same mode selection as ReadCredential: masked keystrokes on a console, line input when
             // redirected (Console.KeyAvailable throws there). The non-interactive warning prints once.
-            var interactive = _console.IsInteractive;
-            if (!interactive)
+            var isInteractive = _console.IsInteractive;
+            if (!isInteractive)
             {
                 WriteNonInteractiveWarning();
             }
 
-            first = ReadEntry(options.Prompt, interactive, options, cancellationToken);
+            first = ReadEntry(options.Prompt, isInteractive, options, cancellationToken);
             if (first is null)
             {
                 return null;
             }
 
-            second = ReadEntry(options.ConfirmPrompt, interactive, options, cancellationToken);
+            second = ReadEntry(options.ConfirmPrompt, isInteractive, options, cancellationToken);
             if (second is null)
             {
                 return null;
             }
 
-            bool match = first.Memory.Length == second.Memory.Length &&
+            bool isMatch = first.Memory.Length == second.Memory.Length &&
                          CryptographicOperations.FixedTimeEquals(first.Memory.Span, second.Memory.Span);
-            if (!match)
+            if (!isMatch)
             {
                 _console.WriteLine("Credentials do not match.");
                 return null;
             }
 
-            returnFirst = true;
+            shouldReturnFirst = true;
             return first;
         }
         finally
         {
             // Both entries are cleared on every path except the one that hands `first` to the caller.
             second?.Dispose();
-            if (!returnFirst)
+            if (!shouldReturnFirst)
             {
                 first?.Dispose();
             }
@@ -138,10 +138,10 @@ public sealed class ConsoleCredentialReader : ISecureCredentialReader
         return ReadCredentialCore(options, cancellationToken);
     }
 
-    private IMemoryOwner<byte>? ReadEntry(string prompt, bool interactive, CredentialReaderOptions options, CancellationToken cancellationToken)
+    private IMemoryOwner<byte>? ReadEntry(string prompt, bool isInteractive, CredentialReaderOptions options, CancellationToken cancellationToken)
     {
         _console.Write(prompt);
-        return interactive
+        return isInteractive
             ? ReadCredentialCore(options, cancellationToken)
             : ReadLineEntry(options);
     }

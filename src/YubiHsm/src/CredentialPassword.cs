@@ -26,7 +26,7 @@ public sealed class CredentialPassword : IDisposable
 {
     private const int Length = 16;
     private readonly byte[] _bytes = new byte[Length];
-    private bool _disposed;
+    private bool _isDisposed;
 
     private CredentialPassword(ReadOnlySpan<byte> bytes) => bytes.CopyTo(_bytes);
 
@@ -58,7 +58,7 @@ public sealed class CredentialPassword : IDisposable
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
             return _bytes;
         }
     }
@@ -66,10 +66,10 @@ public sealed class CredentialPassword : IDisposable
     /// <summary>Clears the owned password bytes. Repeated disposal is harmless.</summary>
     public void Dispose()
     {
-        if (_disposed)
+        if (_isDisposed)
             return;
 
         CryptographicOperations.ZeroMemory(_bytes);
-        _disposed = true;
+        _isDisposed = true;
     }
 }

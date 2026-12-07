@@ -38,7 +38,7 @@ public static class GetAssertion
     /// </summary>
     public sealed record GetAssertionResult
     {
-        public bool Success { get; init; }
+        public bool IsSuccess { get; init; }
         public string? ErrorMessage { get; init; }
         public GetAssertionResponse? Assertion { get; init; }
         public uint TotalCredentials { get; init; }
@@ -48,13 +48,13 @@ public static class GetAssertion
             uint totalCredentials) =>
             new()
             {
-                Success = true,
+                IsSuccess = true,
                 Assertion = assertion,
                 TotalCredentials = totalCredentials
             };
 
         public static GetAssertionResult Failed(string error) =>
-            new() { Success = false, ErrorMessage = error };
+            new() { IsSuccess = false, ErrorMessage = error };
     }
 
     /// <summary>

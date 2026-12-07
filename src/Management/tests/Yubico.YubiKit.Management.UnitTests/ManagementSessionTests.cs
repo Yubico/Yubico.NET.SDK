@@ -260,7 +260,7 @@ public class ManagementSessionTests
     {
         var protocol = new RecordingSmartCardProtocol();
         var session = CreateSessionForBackend(new SmartCardBackend(protocol), new FirmwareVersion(major, minor, 0));
-        var config = new DeviceConfig { NfcRestricted = request };
+        var config = new DeviceConfig { IsNfcRestricted = request };
         var cancellationToken = TestContext.Current.CancellationToken;
         if (!reachesBackend)
         {
@@ -416,7 +416,7 @@ public class ManagementSessionTests
         await using var connection = new VersionedSmartCardConnection(4, 0) { UnknownSelectVersion = true };
         await using var session = await ManagementSession.CreateAsync(connection, cancellationToken: ct);
 
-        Assert.True(session.IsSupported(new Feature("configuration", 5, 0, 0)));
+        Assert.True(session.IsSupported(ManagementSession.Features.SetConfig));
         _ = await Assert.ThrowsAsync<ApduException>(() => session.GetDeviceInfoAsync(ct));
         Assert.Equal(2, connection.Reads);
     }
@@ -519,7 +519,7 @@ public class ManagementSessionTests
         await using var session = await ManagementSession.CreateAsync(connection, options, ct);
 
         Assert.Equal(beta || unknown, session.IsSupported(new Feature("future feature", 99, 0, 0)));
-        await session.SetDeviceConfigAsync(new DeviceConfig { NfcRestricted = true }, cancellationToken: ct);
+        await session.SetDeviceConfigAsync(new DeviceConfig { IsNfcRestricted = true }, cancellationToken: ct);
 
         byte[] expected = extended
             ? [0, 0x1C, 0, 0, 0, 0, 4, 3, 0x17, 1, 1, 0, 0]

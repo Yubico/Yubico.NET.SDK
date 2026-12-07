@@ -187,7 +187,7 @@ public class OpenPgpKeyImportTests
                 using var key = Curve25519PrivateKey.CreateFromValue(X25519TestPrivateKey, KeyType.X25519);
                 await session.PutKeyAsync(KeyRef.Dec, key);
 
-                await session.VerifyPinAsync(DefaultUserPin, extended: true);
+                await session.VerifyPinAsync(DefaultUserPin, useExtendedMode: true);
                 var actual = await session.DecryptAsync(bobPublic);
                 Assert.True(CryptographicOperations.FixedTimeEquals(expected, actual.Span));
             });
@@ -208,7 +208,7 @@ public class OpenPgpKeyImportTests
                 Assert.Equal(KeyStatus.Imported, (await session.ListKeyInformationAsync())[KeyRef.Aut]);
 
                 var data = "Auth import test"u8.ToArray();
-                await session.VerifyPinAsync(DefaultUserPin, extended: true);
+                await session.VerifyPinAsync(DefaultUserPin, useExtendedMode: true);
                 var signature = await session.AuthenticateAsync(data, HashAlgorithmName.SHA256);
                 Assert.True(ecdsa.VerifyData(data, signature.Span, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
             });

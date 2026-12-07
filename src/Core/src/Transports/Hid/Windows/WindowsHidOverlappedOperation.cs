@@ -26,7 +26,7 @@ internal sealed class WindowsHidOverlappedOperation
     // Worker-only native bookkeeping. Fakes leave these empty. The completion callback uses only
     // the allocation's state and Complete; it never inspects these fields after publication.
     internal unsafe NativeOverlapped* NativeOverlapped { get; set; }
-    internal bool RetirementStarted { get; set; }
+    internal bool WasRetirementStarted { get; set; }
 
     /// <summary>Gets or sets the allocator-only failure fact: report dispatch was never reached.</summary>
     /// <remarks>

@@ -450,14 +450,14 @@ internal static class PrivateKeyOperations
 
     private static void ValidateSignatureOrRsaResult(KeyType keyType, ReadOnlyMemory<byte> result)
     {
-        bool valid = keyType switch
+        bool isValid = keyType switch
         {
             KeyType.P256 => IsValidEcdsaSignature(result, P256Order),
             KeyType.P384 => IsValidEcdsaSignature(result, P384Order),
             KeyType.Ed25519 => result.Length == 64,
             _ => keyType.IsRsa() && result.Length == keyType.GetKeySizeBytes()
         };
-        if (!valid)
+        if (!isValid)
             throw new ApduException($"Invalid PIV sign/decrypt result for {keyType}.");
     }
 

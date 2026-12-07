@@ -112,7 +112,7 @@ public class SecurityDomainSession_Scp03KeyLifecycleTests : SecurityDomainStateR
             await state.WithSecurityDomainSessionAsync(false,
                 async session =>
                 {
-                    await session.DeleteKeyAsync(keyRef2, deleteLast: true, cancellationToken: ct);
+                    await session.DeleteKeyAsync(keyRef2, deleteLastKey: true, cancellationToken: ct);
                 }, scpKeyParams: keyParams2, cancellationToken: ct);
 
             // Session 7: Verify second key no longer works. The deleted key's KVN no longer exists on

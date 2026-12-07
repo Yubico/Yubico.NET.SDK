@@ -47,14 +47,14 @@ public sealed record CliOptions
     /// Whether to output JSON (--json / -j). Also bypasses confirmation even without Force;
     /// generated-secret output differs from human mode.
     /// </summary>
-    public bool Json { get; init; }
+    public bool UseJson { get; init; }
 
     // -- chalresp options --
 
     /// <summary>
     /// Generate a random HMAC key (--generate).
     /// </summary>
-    public bool Generate { get; init; }
+    public bool GenerateHmacKey { get; init; }
 
     /// <summary>
     /// Require physical touch for challenge-response (--require-touch).
@@ -100,7 +100,7 @@ public sealed record CliOptions
     /// <summary>
     /// Use device serial number as public ID prefix (--serial-public-id).
     /// </summary>
-    public bool SerialPublicId { get; init; }
+    public bool UseSerialPublicId { get; init; }
 
     /// <summary>
     /// Generate random private ID (--generate-private-id).
@@ -152,7 +152,7 @@ public sealed record CliOptions
     /// Requests no carriage return (--no-enter). The fresh full-mask UpdateConfiguration already
     /// has AppendCr clear; this command does not preserve unspecified current slot flags.
     /// </summary>
-    public bool NoEnter { get; init; }
+    public bool SkipEnter { get; init; }
 
     /// <summary>
     /// Parses command-line arguments into a <see cref="CliOptions"/> instance.
@@ -178,8 +178,8 @@ public sealed record CliOptions
         string? accessCode = null;
         bool deleteAccessCode = false;
         bool force = false;
-        bool json = false;
-        bool generate = false;
+        bool useJson = false;
+        bool generateHmacKey = false;
         bool requireTouch = false;
         string? key = null;
         int? digits = null;
@@ -187,7 +187,7 @@ public sealed record CliOptions
         string? password = null;
         int? length = null;
         string? keyboardLayout = null;
-        bool serialPublicId = false;
+        bool useSerialPublicId = false;
         bool generatePrivateId = false;
         bool generateKey = false;
         string? publicId = null;
@@ -196,7 +196,7 @@ public sealed record CliOptions
         string? prefix = null;
         string? ndefTypeValue = null;
         int? pacing = null;
-        bool noEnter = false;
+        bool skipEnter = false;
 
         // Parse positional SLOT argument (first non-flag arg after command)
         int startIndex = 1;
@@ -244,11 +244,11 @@ public sealed record CliOptions
                     break;
 
                 case "--json" or "-j":
-                    json = true;
+                    useJson = true;
                     break;
 
                 case "--generate":
-                    generate = true;
+                    generateHmacKey = true;
                     break;
 
                 case "--require-touch":
@@ -298,7 +298,7 @@ public sealed record CliOptions
                     break;
 
                 case "--serial-public-id":
-                    serialPublicId = true;
+                    useSerialPublicId = true;
                     break;
 
                 case "--generate-private-id":
@@ -336,7 +336,7 @@ public sealed record CliOptions
                     break;
 
                 case "--no-enter":
-                    noEnter = true;
+                    skipEnter = true;
                     break;
 
                 case "--help" or "-h":
@@ -358,7 +358,7 @@ public sealed record CliOptions
             throw new ArgumentException("--delete-access-code requires --access-code and a programming or settings command.");
         }
 
-        if (json && !force && command is "swap" or "delete" or "chalresp" or "hotp" or "static" or "yubiotp" or "ndef" or "settings")
+        if (useJson && !force && command is "swap" or "delete" or "chalresp" or "hotp" or "static" or "yubiotp" or "ndef" or "settings")
         {
             throw new ArgumentException("JSON writes require explicit --force.");
         }
@@ -370,8 +370,8 @@ public sealed record CliOptions
             AccessCode = accessCode,
             DeleteAccessCode = deleteAccessCode,
             Force = force,
-            Json = json,
-            Generate = generate,
+            UseJson = useJson,
+            GenerateHmacKey = generateHmacKey,
             RequireTouch = requireTouch,
             Key = key,
             Digits = digits,
@@ -379,7 +379,7 @@ public sealed record CliOptions
             Password = password,
             Length = length,
             KeyboardLayout = keyboardLayout,
-            SerialPublicId = serialPublicId,
+            UseSerialPublicId = useSerialPublicId,
             GeneratePrivateId = generatePrivateId,
             GenerateKey = generateKey,
             PublicId = publicId,
@@ -388,7 +388,7 @@ public sealed record CliOptions
             Prefix = prefix,
             NdefTypeValue = ndefTypeValue,
             Pacing = pacing,
-            NoEnter = noEnter
+            SkipEnter = skipEnter
         };
     }
 

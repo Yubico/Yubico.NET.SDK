@@ -34,5 +34,5 @@ internal sealed record ExtensionContext(
     public bool Supports(string extension) => Info.Extensions.Contains(extension, StringComparer.Ordinal);
 
     /// <summary>True when GetInfo advertises the option as enabled.</summary>
-    public bool OptionEnabled(string option) => Info.Options.TryGetValue(option, out var enabled) && enabled;
+    public bool OptionEnabled(string option) => Info.Options.TryGetValue(option, out var isEnabled) && isEnabled;
 }

@@ -1,5 +1,25 @@
 # V1 to v2 migration documentation changelog
 
+## 2026-12-01 - Applet feature gates move into nested `Features` classes
+
+- Manual documentation update accompanying a source change; it does not advance `docs/migration/.state.yml`.
+- Every applet session now publishes its firmware feature gates the same way: a nested static `Features` class
+  on the session, with properties named without the `Feature` prefix. Examples: `PivSession.Features.Metadata`,
+  `OpenPgpSession.Features.Uif`, `HsmAuthSession.Features.PasswordChange`, `Ctap2Session.Features.BioEnrollment`,
+  `SecurityDomainSession.Features.Scp11`.
+- Renames: PIV's top-level `Yubico.YubiKit.Piv.Features` becomes `PivSession.Features`. The public
+  `static readonly Feature FeatureX` fields on `OpenPgpSession`, `HsmAuthSession`, `Ctap2Session` and
+  `SecurityDomainSession` become `XxxSession.Features.X` properties.
+- Newly public: the OATH (`RenameCredential`, `Scp03`), Management (`DeviceInfo`, `SetConfig`, `NfcRestriction`,
+  `DeviceReset`) and YubiOTP (`Serial`, `HmacSha1`, `YubicoOtpChallengeResponse`, `Update`, `Swap`, `Ndef`,
+  `ScanMap`) gates, and OpenPGP `CachedAndAttestationUif`.
+- No longer public: OpenPGP `FeatureSelectDataFix`, an internal protocol workaround the session applies itself.
+- Removed: the obsolete `HsmAuthSession.FeatureGetChallengeNoPassword` alias. Use
+  `HsmAuthSession.Features.GetChallengeWithPassword`.
+- **Breaking, with no `[Obsolete]` forwarders.** Display names, firmware versions and the behavior of every gate are
+  unchanged. **Migration**: replace `XxxSession.FeatureName` with `XxxSession.Features.Name`, and PIV's
+  `Features.Name` with `PivSession.Features.Name`.
+
 ## 2026-11-10 - Snapshot-and-change streams
 
 - Documented `DeviceChange` records with revisions, replay completion, metadata updates, and single-lifetime

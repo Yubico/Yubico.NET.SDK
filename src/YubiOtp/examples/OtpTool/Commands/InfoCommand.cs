@@ -27,7 +27,7 @@ public static class InfoCommand
 
         var state = session.GetConfigState();
 
-        if (options.Json)
+        if (options.UseJson)
         {
             OutputHelper.WriteJson(BuildStatusResult(state));
             return 0;
@@ -82,22 +82,22 @@ public static class InfoCommand
 
     private static object BuildStatusResult(ConfigState state)
     {
-        bool? slot1Configured = null;
-        bool? slot2Configured = null;
-        bool? slot1Touch = null;
-        bool? slot2Touch = null;
+        bool? isSlot1Configured = null;
+        bool? isSlot2Configured = null;
+        bool? isSlot1TouchTriggered = null;
+        bool? isSlot2TouchTriggered = null;
 
         try
         {
-            slot1Configured = state.IsConfigured(Slot.One);
-            slot2Configured = state.IsConfigured(Slot.Two);
+            isSlot1Configured = state.IsConfigured(Slot.One);
+            isSlot2Configured = state.IsConfigured(Slot.Two);
         }
         catch (InvalidOperationException) { }
 
         try
         {
-            slot1Touch = state.IsTouchTriggered(Slot.One);
-            slot2Touch = state.IsTouchTriggered(Slot.Two);
+            isSlot1TouchTriggered = state.IsTouchTriggered(Slot.One);
+            isSlot2TouchTriggered = state.IsTouchTriggered(Slot.Two);
         }
         catch (InvalidOperationException) { }
 
@@ -106,13 +106,13 @@ public static class InfoCommand
             firmware = state.FirmwareVersion.ToString(),
             slot1 = new
             {
-                configured = slot1Configured,
-                touchTriggered = slot1Touch
+                configured = isSlot1Configured,
+                touchTriggered = isSlot1TouchTriggered
             },
             slot2 = new
             {
-                configured = slot2Configured,
-                touchTriggered = slot2Touch
+                configured = isSlot2Configured,
+                touchTriggered = isSlot2TouchTriggered
             },
             ledInverted = state.IsLedInverted()
         };

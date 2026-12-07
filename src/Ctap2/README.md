@@ -10,13 +10,13 @@ and config sub-systems. `Yubico.YubiKit.WebAuthn` builds the WebAuthn client API
 ## Requirements
 
 - .NET 10. On Linux, install PC/SC and the udev rules described in [linux-setup.md](../../docs/linux-setup.md).
-- YubiKey 5 series, Security Key series, or YubiKey Bio series with firmware 5.0.0 or later.
+- A YubiKey or Security Key with firmware 5.0 or later, including the YubiKey Bio series.
 - Transports: HID FIDO over USB, or SmartCard (CCID) where the connected authenticator exposes the FIDO AID.
   NFC requires a current PC/SC connection reporting `Transport.Nfc`; USB SmartCard uses the SDK's 5.8.0+ gate.
 
 | Feature | SDK firmware threshold |
 |---------|------------------|
-| CTAP2 (`FeatureFido2`) | 5.0.0 |
+| CTAP2 (`Ctap2Session.Features.Fido2`) | 5.0.0 |
 | Credential management, fingerprint bio enrollment | 5.2.0 |
 | Authenticator config, hmac-secret-mc extension | 5.4.0 |
 | credBlob extension | 5.5.0 |
@@ -176,7 +176,7 @@ an already configured, known evaluation PIN. It does not set a PIN. If `pinUvAut
 and RP scope. This is not protocol-1 negotiation or a guarantee of administrative authorization.
 
 `GetPinRetriesAsync` and `GetUvRetriesAsync` return `PinRetryStatus` and
-`UserVerificationRetryStatus`. Both require a retry count. PIN `PowerCycleRequired` is nullable:
+`UserVerificationRetryStatus`. Both require a retry count. PIN `IsPowerCycleRequired` is nullable:
 use `is true` to act on an affirmative indication; `null` means the authenticator did not report it.
 CTAP defines no such UV power-cycle field. Stop on blocked states rather than blindly retrying: temporary `PinAuthBlocked`
 differs from exhausted `PinBlocked`. `ClientPin` also exposes PIN set/change operations. PIN bytes must
@@ -385,10 +385,11 @@ Core chooses APDU format from connection support before its ordinary `ForceShort
   actual SDK profile and limited P-256/SHA-256 raw-message verifier are not full draft conformance.
   Build requests with `ExtensionBuilder.WithPreviewSign(...)`, read registration results with
   `PreviewSignGeneratedKey.TryFromMakeCredentialResponse(...)`, and read assertion signatures with
-  `ExtensionOutput.TryGetPreviewSign(...)`. These results are parsed, not verified. Encode typed
+  `ExtensionOutput.TryGetPreviewSign(...)`. These results are parsed, not verified. Both Try methods
+  return `false` for absent or malformed output and log a warning for malformed output. Encode typed
   signing arguments with `CoseSignArgs.ToAdditionalArgs()`. If you have the encoded assertion extension
-  value, use `PreviewSignAuthenticationOutput.Decode(...)`. Both previewSign and its ARKG helpers use
-  `YKEXP001`.
+  value, use `PreviewSignAuthenticationOutput.Decode(...)`, which throws for malformed output. Both
+  previewSign and its ARKG helpers use `YKEXP001`.
 
 ## Example
 

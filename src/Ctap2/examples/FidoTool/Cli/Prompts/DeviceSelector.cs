@@ -26,12 +26,12 @@ public static class DeviceSelector
     /// <summary>Finds the specified serial, or prompts for an interactive choice.</summary>
     public static Task<DeviceSelection?> SelectDeviceAsync(int? serialNumber, CancellationToken cancellationToken)
     {
-        bool interactive = Spectre.Console.AnsiConsole.Profile.Capabilities.Interactive && !Console.IsInputRedirected;
-        if (!interactive && serialNumber is null)
+        bool isInteractive = Spectre.Console.AnsiConsole.Profile.Capabilities.Interactive && !Console.IsInputRedirected;
+        if (!isInteractive && serialNumber is null)
             throw new InvalidOperationException("Non-interactive use requires an explicit --serial target.");
 
         var selector = new SharedSelector([ConnectionType.HidFido, ConnectionType.SmartCard],
             NonInteractiveSelection.RequireChoice, serialNumber);
-        return selector.SelectDeviceAsync(cancellationToken, allowInteraction: interactive);
+        return selector.SelectDeviceAsync(cancellationToken, allowInteraction: isInteractive);
     }
 }

@@ -5,7 +5,7 @@ This is a later-iteration backlog, not an implementation requirement for iterati
 
 The complete, independently reviewed [earlier program design](earlier-multi-key-program-design.md)
 is archived. The original [architecture](earlier-multi-key-architecture.md) and the
-[master plan](../../../../2026-09-21-yubikit-async-boundaries-ISA.md) retain their evidence
+[master plan](../2026-09-21-yubikit-async-boundaries-ISA.md) retain their evidence
 and decisions. No findings, stable acceptance identifiers, or prior approvals have
 been erased; their applicability to the reduced iteration is being revalidated.
 

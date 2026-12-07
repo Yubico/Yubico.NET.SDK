@@ -47,7 +47,7 @@ public static class YubiOtpCommand
         {
             OutputHelper.ValidateAccessCode(accessCode);
             // Public ID
-            if (options.SerialPublicId)
+            if (options.UseSerialPublicId)
             {
                 // Will be resolved after session creation using device serial
                 publicId = null; // Sentinel: resolve later
@@ -94,17 +94,17 @@ public static class YubiOtpCommand
                 OutputHelper.RequireByteLength(aesKey, "key", AesKeyLength);
             }
 
-            if (options.GeneratePrivateId && !options.Json)
+            if (options.GeneratePrivateId && !options.UseJson)
             {
                 OutputHelper.WriteHex("Generated private ID", privateId);
             }
 
-            if (options.GenerateKey && !options.Json)
+            if (options.GenerateKey && !options.UseJson)
             {
                 OutputHelper.WriteHex("Generated AES key", aesKey);
             }
 
-            if (!options.Force && !options.Json)
+            if (!options.Force && !options.UseJson)
             {
                 if (!AnsiConsole.Confirm(
                         $"Program slot {FormatSlot(slot)} with Yubico OTP?",
@@ -118,12 +118,12 @@ public static class YubiOtpCommand
             await using var session = await DeviceHelper.CreateSessionAsync(ct);
 
             // Resolve serial-based public ID now that we have a session
-            if (options.SerialPublicId)
+            if (options.UseSerialPublicId)
             {
                 int serial = await session.GetSerialNumberAsync(ct);
                 publicId = EncodeSerialAsPublicId(serial);
 
-                if (!options.Json)
+                if (!options.UseJson)
                 {
                     OutputHelper.WriteHex("Serial-based public ID", publicId);
                 }
@@ -134,7 +134,7 @@ public static class YubiOtpCommand
             await session.PutConfigurationAsync(slot, config, options.DeleteAccessCode ? default : accessCode,
                 accessCode, ct);
 
-            if (options.Json)
+            if (options.UseJson)
             {
                 OutputHelper.WriteJson(new
                 {

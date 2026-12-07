@@ -75,7 +75,7 @@ public sealed class ScpEmptyResponseTests
 
         var response = await processor.TransmitAsync(
             new ApduCommand(0x84, InsExternalAuthenticate, 0x33, 0x00, new byte[8]),
-            useScp: true, encrypt: false, TestContext.Current.CancellationToken);
+            useScp: true, encryptData: false, TestContext.Current.CancellationToken);
 
         Assert.Equal(SWConstants.Success, response.SW);
         Assert.Equal(0, response.Data.Length);

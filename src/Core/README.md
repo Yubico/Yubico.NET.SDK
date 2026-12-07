@@ -17,6 +17,17 @@ known firmware support, not runtime authentication, device configuration, or gua
 derived applet sessions use it internally. Consumers should invoke operations directly and handle their
 reported errors rather than calling an enforcement method first.
 
+Each applet session publishes its gates in a nested static `Features` class, so the gates for a session are
+listed under its type name, such as `PivSession.Features` or `OathSession.Features`:
+
+```csharp
+// With an initialized IPivSession session.
+if (session.IsSupported(PivSession.Features.MoveKey))
+{
+    // Offer the move-key option in the UI.
+}
+```
+
 ## APDU response ownership
 
 `ApduResponse` is a sealed reference-type owner, not a value-type record. Its constructors copy their
@@ -32,7 +43,7 @@ an end-to-end erasure guarantee.
 ## Requirements
 
 - .NET 10 on Windows, macOS, or Linux; Linux also needs PC/SC and udev rules ([Linux setup](../../docs/linux-setup.md)).
-- A YubiKey 4 series, YubiKey 5 series, or Security Key series device.
+- A YubiKey or Security Key with firmware 5.0 or later.
 - SmartCard (USB CCID or NFC), HID FIDO, and HID OTP transports. Which of these a given application uses is
   documented in that application's README.
 
@@ -306,10 +317,6 @@ Replace static Start/Stop/Watch/Shutdown calls with an owned monitor and `Dispos
 selected full-device results; the new `interfaces` restricts discovery, so retain All plus local filtering
 where later operations need composite connection slots. No compatibility aliases retain the old cache behavior.
 
-For two-key read-only validation of the public factory, replay, snapshots, lifetime, and metadata, see the
-[targeted discovery hardware checks](../../docs/usage/device-discovery.md#read-only-scoped-discovery-hardware-checks).
-Those unattended tests do not satisfy the separate attended removal/reinsertion acceptance gate.
-
 ### Send raw APDUs
 
 When no application module models what you need, a raw session gives you framing, ownership, and
@@ -435,11 +442,7 @@ For source navigation, the macOS facades forward to `MacOSFidoHidNativeOwner` an
 `MacOSOtpHidNativeOwner`; `MacOSHidInputBridge` supplies native callback delivery and
 `MacOSHidReportApi` supplies the mechanical IOKit report calls. Portable USB/NFC
 smart-card connections use `PcscConnection` and `PcscConnectionNativeOwner`.
-These are internal organization changes. PR774 reports bounded macOS FIDO and PC/SC JIT/device
-passes at `0f10775cecfb61f74d20851417746a5816863bb7`; raw Mac artifacts were not received on this
-host, so those results remain PR-summary evidence. OTP permission and expert-facade permission/topology
-blocks remain, along with AOT, listener/touch/removal coverage and qualification of this merge candidate.
-See the [received Mac evidence](https://github.com/Yubico/Yubico.NET.SDK/blob/db72706b9ebda1f9ff95fede125e270c755966d0/docs/research/documentation-audit/integrations/windows-upstream-20261113/intake-review/report.md#mac-evidence-unavailable-locally-explicitly-pr-summary-only).
+These are internal organization changes.
 The PC/SC connection logger category follows the new internal `PcscConnection` name;
 its disposed-object diagnostic retains the legacy `UsbSmartCardConnection` string.
 
@@ -465,20 +468,6 @@ feature payload sizes follow the descriptor (excluding the native report-ID byte
 that descriptor exactly; typed FIDO requires 64 bytes and typed OTP eight bytes. Returned data belongs
 to the caller. Public interfaces and raw-access tiers are unchanged.
 
-The Windows implementation checkpoint at `bdac2f4f4224fa0ccf92006971af8659736aa2b1` reports native Windows unit passes,
-59 selected device cases, redirected FIDO-over-CCID GetInfo, and an unsealed JIT
-synthetic-pipe diagnostic. These results retain their original source identity;
-they are not native verification of later consistency edits. AOT/sealed publication
-and physical HID-driver race coverage remain outstanding. Later evidence at
-`0f10775cecfb61f74d20851417746a5816863bb7` retains an unexplained first-FIDO-open failure and the
-original attended WebAuthn result of 17 passed / 1 failed; subsequent focused passes do not erase
-those outcomes. Neither revision's results validate this merge candidate. The separate Linux-hosted
-integration checks cover warning-free compilation, managed unit behavior, portable evidence guards
-and three hardware-free event-lifecycle cases. They do not execute Windows APIs or extend either
-historical platform result. See the [software results](https://github.com/Yubico/Yubico.NET.SDK/blob/db72706b9ebda1f9ff95fede125e270c755966d0/docs/research/documentation-audit/integrations/windows-upstream-20261113/validation/summary.md), the
-[bounded acceptance record](../../docs/research/windows-async-native-acceptance.md)
-and the [source-specific integration intake](https://github.com/Yubico/Yubico.NET.SDK/blob/db72706b9ebda1f9ff95fede125e270c755966d0/docs/research/documentation-audit/integrations/windows-upstream-20261113/intake-review/report.md#4-received-execution-evidence-and-its-limits).
-
 ### Linux HID connections
 
 Public direct Linux HID access remains synchronous: reads and feature ioctls can block their caller.
@@ -496,7 +485,7 @@ dotnet toolchain.cs -- test --project Core --filter "FullyQualifiedName~Linux"
 ```
 
 Fake-backed contract tests run on every host; libc-specific cases run only on Linux and exercise
-glibc (`libc.so.6`), not physical YubiKeys. See [source evidence and limits](../../docs/research/linux-native-report-access.md).
+glibc (`libc.so.6`), not physical YubiKeys.
 
 An independent internal read reactor now supplies generation-aware readiness tokens with separate
 activation outcome and actual quiescence. The existing native owner worker explicitly releases
@@ -507,15 +496,14 @@ still wait synchronously; input waits indefinitely until data or terminal failur
 reported as terminal rather than an empty successful report. Descriptor sizes and arbitrary supported
 SET lengths remain available. Prefer asynchronous disposal, which awaits native output, real reactor
 drain and checked close without a per-disposal Task.Run.
-Its no-hardware tests are included by the Linux filter; see [L2 contract and limitations](../../docs/research/linux-read-reactor.md).
+Its no-hardware tests are included by the Linux filter.
 
 The internal `LinuxFidoHidConnection` supplies the built-in typed Linux FIDO path, providing
 asynchronous open/send/receive/disposal against native/report and reactor seams. Public
 `ConnectAsync<IFidoHidConnection>` and discovery now select it directly, not the synchronous report adapter.
 The owner retains any supplied physical claim until native release is proven, and failed release
 retains/quarantines that original claim. Pending read cancellation keeps native input running;
-output cancellation after dispatch does not complete before the native call returns. See the
-[L3 handoff](../../docs/research/linux-fido-async-lifetime.md) for precise lifetime bounds and tests.
+output cancellation after dispatch does not complete before the native call returns.
 An unexpected FIDO owner-worker failure terminalizes pending operations and stops new admissions;
 the original worker still attempts safe checked cleanup. Disposal preserves the initial failure
 even when native release succeeds, and unproven release still retains/quarantines ownership.
@@ -534,8 +522,7 @@ For no-hardware owner and protocol recovery tests, run:
 dotnet toolchain.cs -- test --project Core --filter "FullyQualifiedName~LinuxOtp"
 ```
 
-See [L4 lifetime and L5 handoff](../../docs/research/linux-otp-async-lifetime.md) for precise guarantees
-and remaining hardware/native limits. These internal seams are not new public creation APIs.
+These internal seams are not new public creation APIs.
 
 Both typed Linux paths claim all known interfaces of the physical key **before** native open.
 Discovery transfers its selected interface lease into the same native owner, including through a
@@ -564,7 +551,6 @@ dotnet toolchain.cs -- test --project Core --filter "FullyQualifiedName~LinuxHid
 ```
 
 These are fake-native tests, not hardware, native-AOT, or Ctap2/applet acceptance.
-See [L5 routing contract and L6 handoff](../../docs/research/linux-hid-routing.md).
 
 L6a adds bounded **managed** acceptance: actual Linux slots/owners under fake native seams support public
 CTAP2 creation/GetInfo, keepalive cancellation/reuse, owned-session terminal drain/claim retention, and
@@ -579,8 +565,7 @@ dotnet toolchain.cs -- test --project YubiOtp --filter "FullyQualifiedName~YubiO
 
 PC/SC portable managed tests additionally hold disconnect and context release before allowing the public
 claim to reopen, and check live release failures remain quarantined. No production PC/SC code changed.
-These tests do not attest Linux drivers, native AOT, hardware timing or whole-platform readiness; see
-[L6a evidence and limits](../../docs/research/linux-managed-acceptance.md).
+These tests do not attest Linux drivers, native AOT, hardware timing or whole-platform readiness.
 
 ### Use a secure channel
 
@@ -692,6 +677,11 @@ or stored symmetric/25519 width. `KeySizeBits` preserves the corresponding nomin
 for mathematics and `PrivateValueLengthBytes`/`PublicValueLengthBytes` for scalar/seed and public encodings.
 The 25519 field has 255 bits despite its 32-byte storage. Ordinary EC points are uncompressed `04 || X || Y`.
 
+`RSAPrivateKey.CreateFromParameters` determines RSA size from the modulus byte width, ignoring leading
+zero bytes. Short or zero-padded CRT components therefore do not change `KeyInfo` or reject an otherwise
+supported size. The factory still checks component consistency and copies/pads private arrays; it does
+not remove caller-supplied padding from stored parameters or guarantee import by every host provider.
+
 The modeled ordinary curves include NIST P-256/P-384/P-521, secp256k1, and Brainpool P256r1/P384r1/P512r1.
 Host providers need not implement every curve; ASN metadata is not a promise of cryptographic provider support.
 COSE mappings exist only for verified registered representations (Brainpool P256/P384/P512 = 256/258/259).
@@ -753,12 +743,6 @@ metadata is available through `keyInfo.GetOpenPgpInfo()` when the OpenPgp packag
   disposing from a callback that the operation awaits can deadlock its own drain.
 
 ## Related
-
-For repeatable `FindAllAsync`/`CachedDeviceInfo` hardware validation, use the
-[targeted read-only discovery checks](../../docs/usage/device-discovery.md#read-only-scoped-discovery-hardware-checks).
-They cover every attached authorized serial-bearing USB key, use sequential connections only, and keep the
-live-read Management dependency in its integration project. Scope exclusion and disjoint ownership limits
-are checked deterministically rather than by racing native hardware connections.
 
 - Application modules: [Management](../Management/README.md), [PIV](../Piv/README.md),
   [CTAP2](../Ctap2/README.md), [WebAuthn](../WebAuthn/README.md), [OATH](../Oath/README.md),

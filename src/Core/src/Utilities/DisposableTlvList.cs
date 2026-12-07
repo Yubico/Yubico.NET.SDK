@@ -28,7 +28,7 @@ namespace Yubico.YubiKit.Core.Utilities;
 public sealed class DisposableTlvList : IDisposable, IReadOnlyList<Tlv>
 {
     private readonly List<Tlv> _tlvs;
-    private bool _disposed;
+    private bool _isDisposed;
 
     /// <summary>
     ///     Creates a new collection with the specified TLV objects.
@@ -54,11 +54,11 @@ public sealed class DisposableTlvList : IDisposable, IReadOnlyList<Tlv>
     /// </summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_isDisposed) return;
 
         foreach (var tlv in _tlvs) tlv.Dispose();
 
-        _disposed = true;
+        _isDisposed = true;
     }
 
 

@@ -24,7 +24,7 @@ public sealed record KeyGenerationResult
     /// <summary>
     /// Gets whether the key generation succeeded.
     /// </summary>
-    public bool Success { get; init; }
+    public bool IsSuccess { get; init; }
 
     /// <summary>
     /// Gets the slot where the key was generated.
@@ -52,11 +52,11 @@ public sealed record KeyGenerationResult
     /// <remarks>The factory retains the supplied memory view and performs no encoding validation.
     /// Supply DER-encoded SubjectPublicKeyInfo when constructing a key-generation result.</remarks>
     public static KeyGenerationResult Succeeded(Slot slot, KeyType keyType, ReadOnlyMemory<byte> publicKey) =>
-        new() { Success = true, Slot = slot, KeyType = keyType, PublicKey = publicKey };
+        new() { IsSuccess = true, Slot = slot, KeyType = keyType, PublicKey = publicKey };
 
     /// <summary>
     /// Creates a failed key generation result.
     /// </summary>
     public static KeyGenerationResult Failed(string error) =>
-        new() { Success = false, ErrorMessage = error };
+        new() { IsSuccess = false, ErrorMessage = error };
 }

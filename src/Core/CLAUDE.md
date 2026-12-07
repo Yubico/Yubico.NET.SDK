@@ -3,14 +3,6 @@
 This file provides module-specific guidance for working in **Yubico.YubiKit.Core**.
 For overall repo conventions, see the repository root [CLAUDE.md](../../CLAUDE.md).
 
-## Documentation Maintenance
-
-> **Important:** This documentation is subject to change. When working on this module:
-> - **Notable changes** to APIs, patterns, or behavior should be documented in both CLAUDE.md and README.md
-> - **New features** (e.g., new protocol handlers, connection types) should include usage examples
-> - **Breaking changes** require updates to both files with migration guidance
-> - **Test infrastructure changes** should be reflected in the test pattern sections below
-
 ## Module Context
 
 Core is the **foundational library** for the entire SDK. It provides:
@@ -93,6 +85,12 @@ Keep concrete `KeyType`, mathematical `CurveInfo`, operation `AlgorithmInfo` and
 key types are not asymmetric. `KeySizeBits`/`KeySizeBytes` retain nominal/stored-width meanings, not security
 strength. In particular 25519 has 32 stored bytes, a 255-bit field and a 253-bit subgroup order. Scalar/seed,
 coordinate and encoded point widths are separate. See README for caller examples.
+
+`RSAPrivateKey` selects size metadata from the modulus byte width with leading zero bytes ignored, never
+from a CRT exponent's storage width. Keep the cheap catalog gate before the unchanged algebraic checks.
+PKCS#8 decoding already strips INTEGER sign bytes and pads private components before construction;
+direct `RSAParameters` callers can supply shorter or zero-padded CRT integers. Normalization still copies
+and pads according to the supplied modulus storage width; size selection does not canonicalize arrays.
 
 `Asn1KeyInfo.AlgorithmOid` identifies a key representation: id-ecPublicKey plus named-curve parameters,
 RFC 8410 X25519/Ed25519 with absent parameters, or RSA with NULL parameters. Decoders fully consume the
@@ -696,13 +694,10 @@ known member-ID sets overlap; disjoint CCID/FIDO views remain uncoordinated even
 `FindYubiKeysScopeTests` pins filtering, partial same-PID grouping, evidence isolation, retirement, and
 the ownership bound; `YubiKeyManagerStaticTests` pins no initialization/publication/monitor interference.
 `FindAllAsync_ReturnedViewCanConnectSequentiallyAfterDiscoveryScopeRetires` additionally pins that retiring
-one-shot discovery does not retire the returned view's public connection slots. The public hardware
-companion is `ScopedDiscoveryReadOnlyTests` in Management's integration project (the appropriate place
-for its live-read dependency), not Core's unit tests. It uses all attached authorized serial-bearing USB
-fixtures, permits conservative fragments, and compares metadata over sequential concrete connections.
-Keep native disjoint-view races out of hardware coverage; use the deterministic ownership vectors above.
-Fixture requirements and the explicit read-only filter are in
-[device discovery testing](../../docs/usage/device-discovery.md#read-only-scoped-discovery-hardware-checks).
+one-shot discovery does not retire the returned view's public connection slots. Keep native disjoint-view races
+out of hardware coverage; use the deterministic ownership vectors above. The hardware companions, which need
+Management for live reads, are described in
+[Management tests § Discovery hardware tests](../Management/tests/CLAUDE.md#discovery-hardware-tests).
 
 Pre-merge candidates are raw internal `PcscConnectionSlot`/`HidConnectionSlot` instances over live enumerated PC/SC or HID
 handles; they are not `IYubiKey` objects. Only `YubiKeyDevice` is published by production discovery.
@@ -834,6 +829,14 @@ success guarantee. `ApplicationSession.EnsureSupports(feature)` is protected enf
 derived session operations and is not on the public interface. Operations enforce their own prerequisites;
 consumers do not need to preflight them. Major-zero development versions retain permissive feature checks.
 
+Every applet session declares its gates the same way: a public nested `static class Features` inside the
+session class, with get-only `static Feature` properties named without a `Feature` prefix
+(`PivSession.Features.Metadata`). Put every gate a caller could reasonably check there, and list it in the
+module's `PublicAPI.Unshipped.txt`. Keep protocol workarounds that are not caller-facing capabilities
+(OpenPGP `FeatureSelectDataFix`, CTAP2 `FeatureFido2UsbSmartCard`) as private fields outside `Features`.
+Version checks that are not a single minimum, such as PIV's ROCA exclusion, are static helpers in the same
+nested class. Core's SCP03/SCP11 floors live once in internal `ScpFeatures`; Security Domain republishes them.
+
 Applet factories snapshot `SessionCreationOptions` without retaining the options object. Secure-channel parameters
 remain borrowed. A session retains the caller-owned `UserPresencePrompt` service reference for its lifetime but
 never disposes it. Management and Security Domain do not retain their unused presence prompt. Do not infer the same retained state from the
@@ -882,14 +885,11 @@ Assert.Single(fakeConnection.TransmittedCommands);
 
 ### Discovery hardware contracts
 
-Management's `OwnedMonitorReadOnlyTests` uses Core's public factory and stream with at least two
-attached allow-listed serial-bearing USB fixtures. It reads initial replay through `SnapshotComplete`
-after return, without polling away partial discovery, then checks object retention, subscriber
-cancellation, disposal/recreate, convenience selection/no-match, and sequential live metadata comparisons
-only after monitor disposal. `ScopedDiscoveryReadOnlyTests` covers concrete/combined scopes independently;
-its complete serial-less-bystander readiness behavior must remain intact. No prompts, UV/UP, hotplug,
-resets, or writes are in this unattended filter. Required attended removal/reinsertion/event-lifetime acceptance remains separate and pending until
-the user is present. See the [explicit test filters](../../docs/usage/device-discovery.md#read-only-scoped-discovery-hardware-checks).
+Management's integration project holds the read-only hardware checks of Core's public discovery API
+(`ScopedDiscoveryReadOnlyTests`, `OwnedMonitorReadOnlyTests`) and the hardware-free
+`ScopedDiscoveryReadinessTests`. Their filters, fixture requirements and safety rules, and the attended pass for
+Core's `DeviceEventHotPlugTests` and `HotPlugIdentityContractTests`, are in
+[Management tests § Discovery hardware tests](../Management/tests/CLAUDE.md#discovery-hardware-tests).
 
 ### Integration Test Base
 
@@ -973,7 +973,10 @@ catch (ApduException ex) when (ex.SW == 0x6A82)
 
 `PcscProtocol.Configure` combines firmware policy, the connection's extended-APDU support, and
 `ProtocolConfiguration.ForceShortApdus`. It uses complete-command constants `Neo`, `Yk4`, and `Yk43`,
-not a 254/2048-byte data rule. Session feature queries describe known-version compatibility; enabled
+not a 254/2048-byte data rule. `Neo` is the default before `Configure`. Production 4.3.0 and later (every 5.x
+key) and major-zero firmware select `Yk43`; production 4.0.0–4.2.x selects `Yk4`. Below 4.0.0, `Configure`
+records the version and any `InsSendRemaining` override but leaves APDU format and `MaxApduSize` unchanged,
+so `ForceShortApdus` has no effect there. Session feature queries describe known-version compatibility; enabled
 capabilities, authorization, provisioning, and actual command success remain applet-specific.
 
 Major-zero versions, including `0.0.0`, pass optimistic feature checks. Raw HID sessions currently

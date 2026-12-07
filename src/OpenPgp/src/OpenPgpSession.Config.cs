@@ -35,7 +35,7 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
 
-        EnsureSupports(FeatureUif);
+        EnsureSupports(Features.Uif);
 
         _logger.LogDebug("Getting UIF for {Slot}", keyRef);
 
@@ -52,9 +52,9 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
 
-        EnsureSupports(FeatureUif);
+        EnsureSupports(Features.Uif);
         if (keyRef is KeyRef.Att || uif is Uif.Cached or Uif.CachedFixed)
-            EnsureSupports(FeatureCachedAndAttestationUif);
+            EnsureSupports(Features.CachedAndAttestationUif);
 
         _logger.LogInformation("Setting UIF for {Slot} to {Uif}", keyRef, uif);
 
@@ -95,14 +95,14 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(attributes);
-        bool supported = attributes switch
+        bool isSupported = attributes switch
         {
             RsaAttributes rsa => rsa.AlgorithmId == RsaAttributes.RsaAlgorithmId && Enum.IsDefined(rsa.ImportFormat),
             EcAttributes ec => Enum.IsDefined(ec.ImportFormat) && ec.AlgorithmId is
                 EcAttributes.EcdhAlgorithmId or EcAttributes.EcdsaAlgorithmId or EcAttributes.EddsaAlgorithmId,
             _ => false,
         };
-        if (!supported)
+        if (!isSupported)
             throw new NotSupportedException("Only modeled OpenPGP algorithm attributes can be written.");
 
         _logger.LogInformation("Setting algorithm attributes for {Slot}", keyRef);
@@ -117,7 +117,7 @@ public sealed partial class OpenPgpSession
     {
         ThrowIfDisposed();
 
-        if (!IsSupported(FeatureAlgorithmInfo))
+        if (!IsSupported(Features.AlgorithmInfo))
             return GetLegacySupportedAlgorithms();
 
         _logger.LogDebug("Getting algorithm information");
@@ -204,6 +204,9 @@ public sealed partial class OpenPgpSession
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(kdf);
 
+        if (!_appData.Discretionary.ExtendedCapabilities.Flags.HasFlag(ExtendedCapabilityFlags.Kdf))
+            throw new NotSupportedException("KDF is not supported by this version of the YubiKey.");
+
         _logger.LogInformation("Setting KDF configuration");
 
         byte[] encoded = kdf.ToBytes();
@@ -221,9 +224,9 @@ public sealed partial class OpenPgpSession
 
     private IReadOnlyList<SupportedAlgorithm> GetLegacySupportedAlgorithms()
     {
-        bool neo = FirmwareVersion.Major is > 0 and < 4;
-        var format = neo ? RsaImportFormat.CrtWithModulus : RsaImportFormat.Standard;
-        RsaSize[] sizes = neo || FirmwareVersion is { Major: 4, Minor: 4 }
+        bool isNeo = FirmwareVersion.Major is > 0 and < 4;
+        var format = isNeo ? RsaImportFormat.CrtWithModulus : RsaImportFormat.Standard;
+        RsaSize[] sizes = isNeo || FirmwareVersion is { Major: 4, Minor: 4 }
             ? [RsaSize.Rsa2048] : [RsaSize.Rsa2048, RsaSize.Rsa3072, RsaSize.Rsa4096];
         List<SupportedAlgorithm> algorithms = [];
         foreach (var slot in new[] { KeyRef.Sig, KeyRef.Dec, KeyRef.Aut })

@@ -63,7 +63,7 @@ public sealed class OathScpResetTests
         Assert.Equal(!rejectRehandshake, session.IsAuthenticated);
         Assert.All(oldSalt.ToArray(), value => Assert.Equal(0, value));
         Assert.All(derived, key => Assert.All(key, value => Assert.Equal(0, value)));
-        Assert.True(Assert.IsType<bool>(Field(state, "_disposed")));
+        Assert.True(Assert.IsType<bool>(Field(state, "_isDisposed")));
         byte[] expected = rejectRehandshake
             ? [0xA4, 0x50, 0x82, 0x04, 0xA4, 0x50]
             : [0xA4, 0x50, 0x82, 0x04, 0xA4, 0x50, 0x82, 0xA1];

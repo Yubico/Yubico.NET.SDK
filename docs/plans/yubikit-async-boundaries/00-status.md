@@ -734,8 +734,8 @@ documentation commit `3e928106` changes no shipping runtime. This is the current
 [product](01-product.md), [architecture](02-architecture.md) and
 [finish rules](03-program-design.md) keep their separate responsibilities.
 
-**19/72 checked, 53 pending.** The [master checklist](../../../2026-09-21-yubikit-async-boundaries-ISA.md#criteria)
-owns acceptance and the [verification rows](../../../2026-09-21-yubikit-async-boundaries-ISA.md#verification)
+**19/72 checked, 53 pending.** The [master checklist](2026-09-21-yubikit-async-boundaries-ISA.md#criteria)
+owns acceptance and the [verification rows](2026-09-21-yubikit-async-boundaries-ISA.md#verification)
 own detailed proof and limits. ISC-5, ISC-19, ISC-31–33, ISC-38–39, ISC-41,
 ISC-43–52 and ISC-60 are checked. ISC-50 alone was accepted in the portable
 increment; all other unchecked criteria retain their original scope. This is bounded macOS and

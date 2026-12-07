@@ -31,7 +31,6 @@ namespace Yubico.YubiKit.YubiOtp;
 /// Both constructors copy scan codes into private storage; dispose the configuration and clear mutable
 /// source buffers separately. The string overload clears its translated intermediate, not the immutable
 /// password string. Use raw translated scan codes, not UTF-8 text bytes, when source erasure matters.
-/// The SDK requires firmware 2.2 or later for this configuration, including shorter passwords.
 /// </remarks>
 public sealed class StaticPasswordSlotConfiguration : KeyboardSlotConfiguration
 {

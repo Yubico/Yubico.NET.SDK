@@ -91,7 +91,7 @@ public sealed partial class Credential : IEquatable<Credential>, IComparable<Cre
     ///     Gets whether touch is required to calculate this credential.
     ///     <c>null</c> when unknown (e.g., from a LIST response).
     /// </summary>
-    public bool? TouchRequired { get; }
+    public bool? IsTouchRequired { get; }
 
     /// <summary>
     ///     Initializes a new <see cref="Credential" /> instance.
@@ -103,7 +103,7 @@ public sealed partial class Credential : IEquatable<Credential>, IComparable<Cre
         string name,
         OathType oathType,
         int period,
-        bool? touchRequired)
+        bool? isTouchRequired)
     {
         DeviceId = deviceId;
         Id = id.ToArray(); // Defensive copy to isolate the caller's input storage
@@ -111,7 +111,7 @@ public sealed partial class Credential : IEquatable<Credential>, IComparable<Cre
         Name = name;
         OathType = oathType;
         Period = period;
-        TouchRequired = touchRequired;
+        IsTouchRequired = isTouchRequired;
     }
 
     /// <summary>

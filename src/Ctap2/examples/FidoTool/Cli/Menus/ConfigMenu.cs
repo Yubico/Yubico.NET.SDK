@@ -48,8 +48,8 @@ public static class ConfigMenu
         OutputHelpers.WriteActiveDevice(selection.DisplayName);
 
         // Probe boolean support; false also masks connection/read/cancellation failures.
-        var supported = await ConfigManagement.IsSupported(selection.Device, cancellationToken);
-        if (!supported)
+        var isSupported = await ConfigManagement.IsSupported(selection.Device, cancellationToken);
+        if (!isSupported)
         {
             OutputHelpers.WriteError(
                 "Authenticator config is not supported on this device (requires firmware 5.4+).");
@@ -98,7 +98,7 @@ public static class ConfigMenu
             .StartAsync("Toggling always-UV...", async _ =>
                 await ConfigManagement.ToggleAlwaysUvAsync(device, pinOwner.Memory, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("Always-UV setting toggled.");
         }
@@ -132,7 +132,7 @@ public static class ConfigMenu
                 await ConfigManagement.EnableEnterpriseAttestationAsync(
                     device, pinOwner.Memory, cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess("Enterprise attestation enabled.");
         }
@@ -163,7 +163,7 @@ public static class ConfigMenu
                     device, pinOwner.Memory, length, forceChangePin: forceChange,
                     cancellationToken: cancellationToken));
 
-        if (result.Success)
+        if (result.IsSuccess)
         {
             OutputHelpers.WriteSuccess($"Minimum PIN length set to {length}.");
             if (forceChange)

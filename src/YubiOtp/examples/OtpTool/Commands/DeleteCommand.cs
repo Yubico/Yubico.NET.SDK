@@ -31,7 +31,7 @@ public static class DeleteCommand
 
         try
         {
-            if (!options.Force && !options.Json)
+            if (!options.Force && !options.UseJson)
             {
                 if (!AnsiConsole.Confirm($"Delete slot {FormatSlot(slot)} configuration?", defaultValue: false))
                 {
@@ -44,7 +44,7 @@ public static class DeleteCommand
 
             await session.DeleteSlotAsync(slot, accessCode, ct);
 
-            if (options.Json)
+            if (options.UseJson)
             {
                 OutputHelper.WriteJson(new { status = "ok", action = "delete", slot = FormatSlot(slot) });
             }

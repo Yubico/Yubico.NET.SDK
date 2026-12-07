@@ -8,27 +8,28 @@ packet/file processing, key fingerprints and certificate trust decisions. OpenPG
 
 ## Requirements and installation
 
-Use .NET 10 and SmartCard transport over USB CCID or NFC. Linux needs PC/SC and udev rules; see
-[Linux setup](../../docs/linux-setup.md). This applet has no HID interface.
+Use .NET 10, a YubiKey with firmware 5.0 or later, and SmartCard transport over USB CCID or NFC. Linux needs
+PC/SC and udev rules; see [Linux setup](../../docs/linux-setup.md). This applet has no HID interface.
 
 ```bash
 dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.OpenPgp --prerelease
 ```
 
-Core is installed transitively. The current SDK checks these version thresholds for the indicated paths:
+Core is installed transitively. The current SDK checks these version thresholds for the indicated paths. To
+check a path before calling it, pass its gate to `session.IsSupported`, for example
+`session.IsSupported(OpenPgpSession.Features.Ec)`:
 
-| SDK check | Version |
-|---|---|
-| Application reset | 1.0.6 |
-| UIF read/write | 4.2.0 |
-| EC generation/import, ordinary per-slot certificates, attestation, algorithm-list query | 5.2.0 |
-| Corrected SELECT DATA framing; earlier supported versions use a length-prefix workaround | 5.4.4 |
-| User PIN unverification | 5.6.0 |
+| SDK check | Gate in `OpenPgpSession.Features` | Version |
+|---|---|---|
+| EC generation/import, ordinary per-slot certificates, attestation and the ATT certificate, algorithm-list query | `Ec`, `Certificates`, `Attestation`, `AlgorithmInfo` | 5.2.0 |
+| Cached or ATT UIF policy (`SetUifAsync`) | `CachedAndAttestationUif` | 5.2.1 |
+| Corrected SELECT DATA framing; earlier supported versions use a length-prefix workaround | None; the session applies it | 5.4.4 |
+| User PIN unverification | `Unverify` | 5.6.0 |
 
 Match these checks with the card's advertised capabilities, supported algorithms, slot and policy support.
-They describe this SDK's checks rather than a blanket availability guarantee. In particular, cached/ATT touch
-policies need additional device support, and retry/challenge commands leave some capability checks to the card.
+They describe this SDK's checks rather than a blanket availability guarantee. Retry and challenge commands
+leave some capability checks to the card.
 Session configuration prefers an explicit override, then cached physical-device firmware, then the OpenPGP
 applet's own GET VERSION. Those last two sources can differ. Prerelease or unknown versions admit local
 feature checks without guaranteeing command support. Protocol framing uses a known numeric version when
@@ -36,14 +37,7 @@ available; otherwise it starts with the legacy profile, not a qualified minimum 
 Unknown or prerelease firmware and a present non-final cached qualifier admit an SCP attempt without changing
 numeric framing. An explicit firmware override supersedes cached qualifiers. Admission is not evidence that the
 device supports SCP or that the handshake succeeds.
-Required initialization and cancellation failures propagate. Old-family import and generation still require
-separate qualification; NEO deletion is unsupported.
-
-For RSA generation, follow [YSA-2017-01](https://www.yubico.com/support/security-advisories/ysa-2017-01/):
-the advisory identifies on-device OpenPGP RSA generation on 4.2.6–4.3.4 as affected by ROCA and 4.3.5 as corrected.
-Like the Python SDK, this SDK conservatively blocks on-card RSA generation in `[4.2.0, 4.3.5)` before
-writing algorithm attributes. This is not a claim that 4.2.0–4.2.5 are affected. Independently generated
-RSA keys can still be imported; the guard does not block corrected 4.3.5 firmware.
+Required initialization and cancellation failures propagate.
 
 ## Open and inspect a session
 
@@ -87,8 +81,7 @@ Creation binds the session before device I/O, selects the applet and resolves fi
 optional SCP before parsing application data. A failed factory disposes/detaches the session; a direct factory leaves
 your connection open, while the device extension cleans up its hidden connection. `FirmwareVersionOverride` sets
 the effective feature policy and bypasses cached metadata. A numeric production override also sets framing;
-a major-zero override can use an observed numeric applet version for framing. Cached NEO firmware retains its physical framing
-profile but uses the applet version for reset and PIN-attempt checks. `session.FirmwareVersion` reports
+a major-zero override can use an observed numeric applet version for framing. `session.FirmwareVersion` reports
 the effective feature policy, not the detected applet version or the numeric framing version. The AID
 reports the Card specification version, not physical-device firmware.
 
@@ -118,8 +111,8 @@ Avoid creating immutable strings for production secrets, and clear owned credent
 `OpenPgpCredentialOptions` configures reader lengths in UTF-16 code units before UTF-8 encoding; those counts are
 distinct from card byte limits. The byte-taking PIN methods add no general credential-format/length validation.
 
-The same User PIN (PW1) authorizes two separate card states: `extended: false` selects signature mode (VERIFY P2=81),
-and `extended: true` selects decryption/authentication mode (P2=82). Both use the User KDF salt and retry counter. The Reset Code
+The same User PIN (PW1) authorizes two separate card states: `useExtendedMode: false` selects signature mode (VERIFY P2=81),
+and `useExtendedMode: true` selects decryption/authentication mode (P2=82). Both use the User KDF salt and retry counter. The Reset Code
 is a separate recovery credential, even though its `Pw.Reset` enum value also happens to be 82.
 
 Change a known PIN without prior verification; the command checks the current value. The following method also
@@ -165,11 +158,11 @@ static async Task RecoverWithAdminAsync(
 ```
 
 VERIFY, CHANGE and Reset-Code recovery map only recognized credential statuses to `OpenPgpInvalidPinException`.
-Inspect its `SW` and command header as well as `RetriesRemaining`. Before firmware 4.0, VERIFY 63Cx supplies a
-count and CHANGE 6985 triggers a status query. SW 6983 reports a blocked credential, 6982 triggers a status
-query, and Reset-Code recovery also recognizes 6A80 as blocked. VERIFY with either User PIN reference queries
-the User PIN counter, not the Reset Code counter. A failed status query leaves the count `null`; even a known
-count does not establish that 6982 means a wrong PIN. Diagnose uncertain status before spending another attempt.
+Inspect its `SW` and command header as well as `RetriesRemaining`. SW 6983 reports a blocked credential, 6982
+triggers a status query, and Reset-Code recovery also recognizes 6A80 as blocked. VERIFY with either User PIN
+reference queries the User PIN counter, not the Reset Code counter. A failed status query leaves the count `null`;
+even a known count does not establish that 6982 means a wrong PIN. Diagnose uncertain status before spending
+another attempt.
 Other statuses and failures during administrator-authenticated recovery retain their general APDU errors.
 
 The SDK checks the credential bytes sent to the card, after any KDF derivation: at least six bytes for
@@ -300,7 +293,7 @@ static async Task GenerateSigningKeyAsync(
 }
 ```
 
-Use `RsaAttributes.Create(RsaSize.Rsa2048)` for RSA, subject to the ROCA guidance above. Use `EcAttributes.Create`
+Use `RsaAttributes.Create(RsaSize.Rsa2048)` for RSA. Use `EcAttributes.Create`
 with Core's concrete `KeyType` identities for EC, subject to the SDK's 5.2.0 check and the card's advertised curve
 support. ATT uses the vendor extension's nested CRT; ordinary target-key attestation below is a separate
 operation. Replacing the factory ATT private key would irreversibly lose manufacturer
@@ -328,8 +321,8 @@ Generation/import manages the key, while certificates, fingerprints and timestam
 The host computes the card-profile fingerprint and writes exactly 20 bytes with `SetKeyFingerprintAsync`; use
 `SetGenerationTimeAsync` for unsigned four-byte seconds since 1970-01-01 UTC. Zero marks an unspecified time;
 pass zero to clear the date metadata. These host-written fields alone establish no provenance.
-`DeleteKeyAsync` destructively switches attributes to RSA 4096 then RSA 2048; NEO's vendor deletion strategy differs
-and remains separately unqualified. Delete certificates separately when that is your intent.
+`DeleteKeyAsync` destructively switches attributes to RSA 4096 then RSA 2048. Delete certificates separately
+when that is your intent.
 
 ## Sign and verify on the host
 
@@ -390,7 +383,7 @@ static async Task<bool> SignAndVerifyP256Async(
 
 `PinPolicy.Always` requires User PIN verification for each signature; `Once` retains authorization until the card
 access state ends. `UnverifyPinAsync` clears both User modes using the SDK's 5.6.0 check. For `AuthenticateAsync`,
-verify with `extended: true`, then pass your challenge and verify the result with the Authentication public key.
+verify with `useExtendedMode: true`, then pass your challenge and verify the result with the Authentication public key.
 
 ## Decipher an RSA block or derive an ECDH secret
 
@@ -413,7 +406,7 @@ static async Task DecipherAndConsumeAsync(
     CancellationToken cancellationToken)
 {
     await using var session = await device.CreateOpenPgpSessionAsync(cancellationToken: cancellationToken);
-    await session.VerifyPinAsync(userPin, extended: true, cancellationToken: cancellationToken);
+    await session.VerifyPinAsync(userPin, useExtendedMode: true, cancellationToken: cancellationToken);
     Memory<byte> result = await session.DecryptAsync(rawCiphertextOrPoint, cancellationToken);
     try
     {
@@ -467,7 +460,7 @@ static async Task<byte[]> AttestGeneratedKeyAsync(
     IYubiKey device, KeyRef slot, ReadOnlyMemory<byte> userPin, CancellationToken cancellationToken)
 {
     await using var session = await device.CreateOpenPgpSessionAsync(cancellationToken: cancellationToken);
-    await session.VerifyPinAsync(userPin, extended: false, cancellationToken: cancellationToken);
+    await session.VerifyPinAsync(userPin, useExtendedMode: false, cancellationToken: cancellationToken);
     using var attestation = await session.AttestKeyAsync(slot, cancellationToken);
     return attestation.RawData;
 }
@@ -497,8 +490,8 @@ static async Task ConfigureSigningPolicyAsync(
 Choose fixed policy only with an explicit replacement/recovery plan. Ordinary fixed UIF clears on key
 replacement/deletion or application reset. **Fixed ATT UIF survives reset and needs ATT key replacement**,
 which loses factory private-key provenance.
-The SDK's general UIF gate is 4.2.0; cached/ATT policies need additional support (the Python vendor implementation
-uses 5.2.1 checks). `SetPinAttemptsAsync` likewise needs a device-specific plan: NEO can restore default PINs.
+Cached and ATT policies need firmware 5.2.1 or later. `SetPinAttemptsAsync` changes persistent retry counts;
+plan recovery credentials before calling it.
 `SetAlgorithmAttributesAsync` can invalidate a key and leaves cached algorithms stale; explicitly refresh
 application data before crypto use. Prefer generation/import methods for complete provisioning tasks.
 
@@ -507,7 +500,7 @@ notification. Implement `IUserPresencePrompt` using your UI; the session retains
 with the caller. Sign/decrypt/authenticate use their slot's UIF; attestation uses ATT. `On`/`Fixed` report
 `PolicyRequires`, cached policies report `PolicyMayRequire`, and `Off` stays silent. The session uses cached UIF
 first, reads directly if absent, and falls back to `PolicyMayRequire` on a failed read other than cancellation.
-Firmware without UIF support stays silent. See [user interaction](../../docs/usage/user-interaction.md).
+See [user interaction](../../docs/usage/user-interaction.md).
 
 Terminal notifications are `Completed`, `Cancelled` or `Failed`. Device APDU errors resolve as `Failed`; the SDK
 currently leaves OpenPGP statuses, including 6600, outside its `TimedOut` classification. Keep the application-owned
@@ -527,7 +520,7 @@ Authorize reset only when loss of ordinary keys/certificates and configuration i
 reset restores the application's ordinary defaults. **ATT key/certificate and fixed ATT policy survive.** Saving a
 public ATT certificate preserves that certificate, not a recoverable factory private key or manufacturer trust.
 
-`ResetAsync` confirms PIN blocking, TERMINATE and ACTIVATE, using the SDK's 1.0.6 check. A normal return
+`ResetAsync` confirms PIN blocking, TERMINATE and ACTIVATE. A normal return
 alone proves too little: independently inspect key status, certificates, PIN acceptance/retries, KDF and UIF afterward.
 Cancellation/failure can leave blocked PINs or partial state. `ResetAsync` refreshes the session's application-data
 cache without returning metadata. The `ResetAndInspectAsync` example below makes a separate application-data read
@@ -549,10 +542,10 @@ static async Task<ApplicationRelatedData> ResetAndInspectAsync(
 
 ## Example tool and further reading
 
-Run the interactive sample from the repository root:
+Run the command-line sample from the repository root, one command per invocation:
 
 ```bash
-dotnet run --project src/OpenPgp/examples/OpenPgpTool/OpenPgpTool.csproj
+dotnet run --project src/OpenPgp/examples/OpenPgpTool/OpenPgpTool.csproj -- info
 ```
 
 **Demo only.** OpenPgpTool prioritizes readability, not production credential management. Attestation prompts for

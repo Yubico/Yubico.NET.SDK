@@ -33,7 +33,7 @@ namespace Yubico.YubiKit.YubiOtp;
 /// </remarks>
 public sealed class UpdateConfiguration : SlotConfiguration
 {
-    public override FirmwareVersion MinimumFirmwareVersion => new(2, 2, 0);
+    public override FirmwareVersion MinimumFirmwareVersion => new(2, 3, 0);
 
     /// <summary>
     /// Appends a carriage return after the OTP output.
@@ -99,7 +99,7 @@ public sealed class UpdateConfiguration : SlotConfiguration
     }
 
     /// <summary>
-    /// Enables reduced activation delay where applicable, not only for slot 2; firmware rules vary.
+    /// Enables reduced activation delay where applicable, not only for slot 2.
     /// </summary>
     public UpdateConfiguration FastTrigger(bool enable = true)
     {

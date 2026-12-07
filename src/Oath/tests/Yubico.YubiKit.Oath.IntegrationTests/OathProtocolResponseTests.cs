@@ -98,10 +98,10 @@ public sealed class OathProtocolResponseTests(ITestOutputHelper output)
                 Assert.All(markers, item => Assert.Null(item.Value));
                 var hotp = markers.Keys.Single(c => c.Name == "Hotp");
                 Assert.Equal(OathType.Hotp, hotp.OathType);
-                Assert.False(hotp.TouchRequired);
+                Assert.False(hotp.IsTouchRequired);
                 var totp = markers.Keys.Single(c => c.Name == "Totp");
                 Assert.Equal(OathType.Totp, totp.OathType);
-                Assert.True(totp.TouchRequired);
+                Assert.True(totp.IsTouchRequired);
             }
             finally
             {

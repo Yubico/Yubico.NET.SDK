@@ -43,7 +43,7 @@ public static class OathSessionHelper
             return null;
         }
 
-        bool transferred = false;
+        bool wasTransferred = false;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -53,12 +53,12 @@ public static class OathSessionHelper
                 return null;
             }
 
-            transferred = true;
+            wasTransferred = true;
             return session;
         }
         finally
         {
-            if (!transferred)
+            if (!wasTransferred)
             {
                 await session.DisposeAsync();
             }

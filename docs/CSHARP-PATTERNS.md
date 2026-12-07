@@ -1,6 +1,6 @@
 ---
 name: CSharpPatterns
-description: Modern C# language patterns and property/init conventions for the YubiKit SDK (C# 14, .NET 10, nullable enabled). READ WHEN designing new types, choosing property accessors (init/private set), writing switch expressions, using collection expressions, primary constructors, file-scoped namespaces, records, ValueTask, parameter validation, FixedTimeEquals comparisons. Cross-references docs/MEMORY-MANAGEMENT.md (Type Selection lives in CLAUDE.md verbatim).
+description: Modern C# language patterns and property/init conventions for the YubiKit SDK (C# 14, .NET 10, nullable enabled). READ WHEN designing new types, choosing property accessors (init/private set), writing switch expressions, using collection expressions, primary constructors, file-scoped namespaces, records, ValueTask, parameter validation, FixedTimeEquals comparisons, naming bool fields/properties/locals/parameters. Cross-references docs/MEMORY-MANAGEMENT.md (Type Selection lives in CLAUDE.md verbatim).
 ---
 
 # C# Patterns
@@ -150,6 +150,52 @@ ReadOnlySpan<byte> header = apdu[..5];
 ReadOnlySpan<byte> body = apdu[5..^2];
 byte last = apdu[^1];
 ```
+
+## Boolean Names
+
+Name each `bool` or `bool?` field, property, local and parameter so that it reads as a statement that is true
+or false, or as an instruction to the code that receives it. Keep the usual casing: `_isDisposed` for a
+private field, `isDisposed` for a local or parameter, `IsDisposed` for a property.
+
+| Form | Starts with | Examples |
+|---|---|---|
+| State | `is`, `has`, `can`, `was`, `should` | `isSorted`, `hasSerial`, `canRetry`, `wasCancelled`, `shouldTrustPolicy` |
+| Option or instruction | `use`, `allow`, `skip`, `keep`, `force`, `prefer`, or another verb that tells the receiver what to do | `useLegacy`, `allowWorkaround`, `throwOnError` |
+
+A bare noun, adjective or participle does not say which way round the value is. Add the word that makes it a
+statement:
+
+| Before | After | Where |
+|---|---|---|
+| `_disposed` | `_isDisposed` | Private field in `ApplicationSession` and other disposable types |
+| `_active` | `_isActive` | Private field in `ExchangeGuard` and the HID native owners |
+| `_opened` | `_isOpen` | Private field in `WindowsHidReportApi` |
+| `cancelled` | `wasCancelled` | Local in `LinuxOtpHidNativeOwner` |
+| `transferred` | `wasTransferred` | Local in `EncryptedMetadataDecryptor` |
+| `powerCycleRequired` | `isPowerCycleRequired` | Local in `ClientPin` |
+
+How to apply the rule:
+
+| Rule | Example |
+|---|---|
+| **Spec mirrors.** A property that mirrors a protocol field or flag keeps the spec's words. | Ctap2 `MakeCredentialOptions.ResidentKey` is the CTAP `rk` option and stays as it is. |
+| **Inputs and state.** A value the caller passes in to ask for something uses the instruction form; a value read back from the device or an object uses `Is…`. Use the same words in every applet. | Oath `CredentialData.RequireTouch` (input) and `Credential.IsTouchRequired` (read back). |
+| **Setters and builders.** A method whose name says what it sets may call its parameter `enable` or `value`. | YubiOtp `KeyboardSlotConfiguration.AppendCr(bool enable = true)`, Ctap2 `MakeCredentialOptions.WithResidentKey(bool value)`. |
+| **Verbs.** A verb that works alone is already an instruction. A verb that needs an object gets one. | Management `SetDeviceConfigOptions.Reboot` stays; OathTool `ChangeAsync(bool clear)` becomes `clearPassword`. |
+| **Subject and verb.** A name that has its own subject and verb is already a statement. | OpenPgp `PwStatus.UserUsesPinBlock2`. |
+| **`out bool`.** The value a `Try…` method returns through `out` follows the rule; the `Try` prefix names only the method. | Ctap2 `ExtensionOutput.TryGetCredBlobStored(out bool stored)` becomes `out bool isStored`. |
+
+Public API may be renamed to follow the rule. Update its `PublicAPI.Unshipped.txt` entries, XML documentation and
+Markdown mentions in the same change. These names stay as they are:
+
+- Names that a protocol or specification fixes, and public API that mirrors one, such as WebAuthn `BackedUp` and
+  `UserPresent`.
+- Overrides and implementations of contracts defined outside the repository, such as `Dispose(bool disposing)`.
+  An interface member defined in the repository is renamed together with its implementations.
+- Test code. Call sites in tests change only when a rename updates them.
+
+The rule covers fields, properties, locals and parameters. Methods that return `bool`, such as `TryGetValue`
+and `Contains`, are out of scope.
 
 ## Side Effects: Make Them Visible
 

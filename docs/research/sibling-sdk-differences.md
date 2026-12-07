@@ -15,6 +15,36 @@ few that we could not confirm. The comparison covers the behavior reviewed when 
 delivered; it is not a full list of every difference between the SDKs. The [evidence file](sibling-sdk-differences-evidence.md) links each cell,
 by row ID (for example `OA4`), to the source lines behind it.
 
+## Contents
+
+**Jump to your SDK's findings:** [Python](#python-python-fido2) · [Rust](#rust-yubikey-manager-cratesyubikit-and-ykman-cli) · [ykman 6 bindings](#yubikey-manager-6-python-bindings) · [Android](#android-yubikit-android) · [Swift](#swift-yubikit-swift) · [All SDKs](#several-sdks)
+
+- [Compared versions](#compared-versions)
+- [How to read this page](#how-to-read-this-page)
+- [At a glance](#at-a-glance)
+  - [After a reset](#after-a-reset)
+- [Worth checking in your SDK](#worth-checking-in-your-sdk)
+  - [yubikey-manager 6 Python bindings](#yubikey-manager-6-python-bindings)
+  - [Python (python-fido2)](#python-python-fido2)
+  - [Rust](#rust-yubikey-manager-cratesyubikit-and-ykman-cli)
+  - [Android](#android-yubikit-android)
+  - [Swift](#swift-yubikit-swift)
+  - [Several SDKs](#several-sdks)
+- [yubikey-manager 6 compared with Python](#yubikey-manager-6-compared-with-python)
+- [Applet tables](#applet-tables)
+  - [OATH](#oath) (10 rows)
+  - [CTAP2](#ctap2) (42)
+  - [WebAuthn](#webauthn) (25)
+  - [Management](#management) (16)
+  - [Security Domain](#security-domain) (10)
+  - [YubiOTP](#yubiotp) (20)
+  - [YubiHSM Auth](#yubihsm-auth) (12)
+  - [PIV](#piv) (20)
+  - [OpenPGP](#openpgp) (18)
+- [Shared SDK policy](#shared-sdk-policy) (22)
+- [Tools and examples](#tools-and-examples) (14)
+- [Status and open scope](#status-and-open-scope)
+
 ## Compared versions
 
 | SDK | Repository and path | Commit | Notes |

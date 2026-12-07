@@ -1,8 +1,7 @@
 # yubikey-manager 6: what we found
 
 **Status:** research record. It summarizes [the full comparison](../sibling-sdk-differences.md), checked at
-yubikey-manager `09fc4b72d` (2026-11-25). If this page and the full comparison disagree, the full
-comparison is correct.
+yubikey-manager `09fc4b72d` (2026-11-25).
 
 These came up while comparing the yubikey-manager 6 Rust crate (`crates/yubikit`) and `ykman` CLI
 (`crates/ykman-cli`) with the .NET SDK and the other YubiKey SDKs. Each is a candidate for a closer look,

@@ -3,8 +3,7 @@
 **Status:** research record. It summarizes
 [yubikey-manager 6 compared with Python](../sibling-sdk-differences.md#yubikey-manager-6-compared-with-python)
 in the full comparison, checked at yubikey-manager 6 `09fc4b72d` (2026-11-25), yubikey-manager 5.9.2
-`4ca60f70` and python-fido2 `9d5991d67`. If this page and the full comparison disagree, the full
-comparison is correct.
+`4ca60f70` and python-fido2 `9d5991d67`.
 
 This page is for the yubikey-manager team. It covers only the rows in the comparison, so it is not a full
 comparison of the two versions. A difference counts as documented only when `doc/Migration_5-6.adoc`,

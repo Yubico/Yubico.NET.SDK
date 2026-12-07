@@ -7,9 +7,8 @@ While building the .NET SDK, we compared each applet with yubikey-manager (Pytho
 python-fido2, yubikit-android and yubikit-swift. These pages list what we noticed in your SDK. Each finding
 is a candidate for a closer look, not a verdict.
 
-These pages summarize [the full comparison](../sibling-sdk-differences.md). If a page here and the full
-comparison disagree, the full comparison is correct. Each finding links to its worked example there, with
-the bytes and the source lines in each SDK.
+These pages summarize [the full comparison](../sibling-sdk-differences.md). Each finding links to its
+worked example there, with the bytes and the source lines in each SDK.
 
 ## Pick your SDK
 

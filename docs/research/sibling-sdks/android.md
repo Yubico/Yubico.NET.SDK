@@ -1,8 +1,7 @@
 # yubikit-android: what we found
 
 **Status:** research record. It summarizes [the full comparison](../sibling-sdk-differences.md), checked at
-yubikit-android `606a9b0e3` (2026-11-27). If this page and the full comparison disagree, the full
-comparison is correct.
+yubikit-android `606a9b0e3` (2026-11-27).
 
 These came up while comparing yubikit-android with the .NET SDK and the other YubiKey SDKs. Each is a
 candidate for a closer look, not a verdict. They are ordered by how likely they are to affect users. Each

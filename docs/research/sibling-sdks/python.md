@@ -1,8 +1,7 @@
 # python-fido2: what we found
 
 **Status:** research record. It summarizes [the full comparison](../sibling-sdk-differences.md), checked at
-python-fido2 `9d5991d67` (2026-10-20). If this page and the full comparison disagree, the full comparison
-is correct.
+python-fido2 `9d5991d67` (2026-10-20).
 
 These came up while comparing python-fido2 with the .NET SDK and the other YubiKey SDKs. Each is a
 candidate for a closer look, not a verdict. They are ordered by how likely they are to affect users. Each

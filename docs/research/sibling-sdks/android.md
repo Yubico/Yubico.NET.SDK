@@ -4,8 +4,8 @@
 yubikit-android `606a9b0e3` (2026-11-27).
 
 These came up while comparing yubikit-android with the .NET SDK and the other YubiKey SDKs. Each is a
-candidate for a closer look, not a verdict. They are ordered by how likely they are to affect users. Each
-finding links to a worked example with the bytes and the Android source lines.
+candidate for a closer look, not a verdict. We put the ones we expect to matter most first. The links
+point to the relevant examples or comparison tables.
 
 For what the labels mean, see [Impact labels](README.md#impact-labels).
 
@@ -21,7 +21,8 @@ a valid hash over malformed CBOR, and an array with an entry whose `origSize` is
 **Possible fix:** like .NET and Python, treat a short or hash-mismatched array as empty. With a valid
 hash, return a decode error instead of an empty array, including when `origSize` cannot be represented.
 
-[Details: CT36 and CT37](../sibling-sdk-differences.md#ct36-and-ct37-a-short-or-corrupt-large-blob-array-is-handled-three-ways)
+[Details: CT36 and CT37](../sibling-sdk-differences.md#ct36-and-ct37-a-short-or-corrupt-large-blob-array-is-handled-three-ways);
+for the `origSize` cutoff, [CT18](../sibling-sdk-differences.md#ct18-rust-narrows-a-64-bit-vendor-command-id)
 
 ## The SET_MODE auto-eject timeout is big-endian
 
@@ -47,8 +48,8 @@ Android                    <mode> 0F 01 2C
 
 When an `otpauth` URI has an issuer in both the label (`issuer:account`) and the `issuer=` query parameter,
 Android and Swift keep the label issuer. .NET, Python and the Rust CLI use the query issuer. The name is
-what the device stores and looks credentials up by, so the same QR code creates two different credentials
-depending on the SDK that added it.
+what the device stores and looks credentials up by, so when the two issuers differ, the same QR code creates
+two different credentials depending on the SDK that added it.
 
 ```text
 otpauth://totp/ACME:alice?secret=JBSWY3DPEHPK3PXP&issuer=Acme
@@ -56,7 +57,7 @@ otpauth://totp/ACME:alice?secret=JBSWY3DPEHPK3PXP&issuer=Acme
 Android, Swift                 name TLV  71 0A "ACME:alice"
 ```
 
-**Possible fix:** use the query issuer when both are present, as the other SDKs do.
+**Possible fix:** use the query issuer when both are present, as .NET, Python and the Rust CLI do.
 
 [Details: OA2](../sibling-sdk-differences.md#oa2-android-and-swift-take-the-issuer-from-the-label-not-the-query)
 
@@ -64,8 +65,9 @@ Android, Swift                 name TLV  71 0A "ACME:alice"
 
 **Impact:** wrong bytes
 
-`ObjectId.getBytes` keeps only the low three bytes of the `int`. An application that passes a wider ID
-reads or overwrites the object with the masked ID, without an error.
+`ObjectId.getBytes` writes one byte for the discovery object and otherwise keeps only the low three bytes
+of the `int`. An application that passes a wider ID reads or overwrites the object with the masked ID,
+without an error.
 
 ```text
 Object ID           0x5FC105          0x015FC105
@@ -93,7 +95,8 @@ Android        03 02 02 01         bit 16 dropped, no error
 
 **Possible fix:** throw when a value does not fit its field.
 
-[Details: MG5](../sibling-sdk-differences.md#mg5-and-mg7-a-capability-mask-wider-than-16-bits)
+[Details: MG5](../sibling-sdk-differences.md#mg5-and-mg7-a-capability-mask-wider-than-16-bits); flags in the
+[Management table](../sibling-sdk-differences.md#management)
 
 ## A short current OTP access code is padded
 
@@ -103,7 +106,7 @@ A slot protected by an access code needs the current 6-byte code appended to eve
 the length of a new access code, but not the current one. A short current code is padded with zeros, so the
 key receives a different code than the caller passed. A long one fails with `BufferOverflowException`.
 
-**Possible fix:** require exactly 6 bytes for the current code, as for the new one.
+**Possible fix:** when a current access code is supplied, require exactly 6 bytes, as for the new one.
 
 [Details: OT16](../sibling-sdk-differences.md#ot16-android-zero-pads-a-short-current-access-code-and-overflows-on-a-long-one)
 
@@ -123,9 +126,11 @@ the first 64 bytes of a longer challenge, so the caller gets an HMAC over a diff
 
 **Impact:** spec difference
 
-CTAP lets an authenticator leave out the credential ID when the allow list it received had one entry. All
-SDKs probe the allow list first and send only the matched entry. Android fills in the ID only when the
-caller's original allow list had one entry, so with two entries it throws `RuntimeException` for an
+CTAP lets an authenticator leave out the credential ID when the allow list it received had one entry. With a
+nonempty allow list, all SDKs probe it first, then send the matched descriptor, or a dummy ID when nothing
+matches.
+Android fills in the ID only when the caller's original allow list had one entry. When the probe narrowed a
+longer list to one match and the reply omits the credential, Android throws `RuntimeException` for an
 assertion the authenticator answered correctly.
 
 ```text
@@ -142,10 +147,11 @@ it in from the dummy ID sent when nothing matched.
 ## OpenPGP: unknown curves and older firmware
 
 - **Unknown curve (operation fails).** At session start Android reads the algorithm attributes of every key slot, and an
-  unknown curve OID makes session start fail, even for operations that do not touch that slot. .NET,
-  Python and Rust keep it. Unknown algorithm IDs and RSA import formats fail in Android, Python and Rust.
+  unknown curve OID makes session start fail, even for operations that do not touch that slot. .NET
+  (after checking the OID's shape), Python and Rust keep it. Unknown algorithm IDs and RSA import formats
+  fail in Android, Python and Rust.
   [Details: PG12, PG13 and PG14](../sibling-sdk-differences.md#pg12-pg13-and-pg14-an-unknown-algorithm-attribute-value-stops-session-start)
-- **Wrong PIN on firmware below 4.0 (wrong error).** A VERIFY with a wrong PIN answers `63Cx`, where `x` is the retries left. Android does
+- **Wrong PIN on firmware below 4.0.** A VERIFY with a wrong PIN answers `63Cx`, where `x` is the retries left. Android does
   not handle it, so the caller gets `ApduException` instead of `InvalidPinException`.
   [Details: PG5](../sibling-sdk-differences.md#pg5-a-wrong-pin-on-pre-40-firmware-answers-63cx)
 - **PIN width (hardening).** Android does not check PIN or Reset Code length locally, neither the
@@ -164,11 +170,12 @@ refuse on 4.2.0 to 4.3.4 (.NET's OpenPGP guard applies when the firmware version
 
 ## Smaller items
 
-- **PIV certificates.** Any nonzero CertInfo byte is treated as compressed.
+- **PIV certificates.** Android treats a certificate as compressed whenever the first CertInfo byte is
+  nonzero, not only for `01`.
   [Details: PV10](../sibling-sdk-differences.md#pv10-and-pv11-certinfo-values-other-than-0-and-1-and-the-size-of-a-decompressed-certificate)
 
 ## Shared with other SDKs
 
 The large-blob read loop, the large-blob key request for non-discoverable credentials, Security Domain
-reset, NDEF prefixes and PIV result checks also affect Android. See
-[Shared by several SDKs](README.md#shared-by-several-sdks).
+reset and NDEF prefixes affect Android as well. Android also returns raw PIV sign and ECDH results without
+checking them against the requested key. See [Shared by several SDKs](README.md#shared-by-several-sdks).

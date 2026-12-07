@@ -4,12 +4,13 @@
 yubikit-swift `03fe66d15b6` (2026-11-20).
 
 These came up while comparing yubikit-swift with the .NET SDK and the other YubiKey SDKs. Each is a
-candidate for a closer look, not a verdict. They are ordered by how likely they are to affect users. Each
-finding links to a worked example with the bytes and the Swift source lines.
+candidate for a closer look, not a verdict. We put the ones we expect to matter most first. Each finding
+links to its section of the full comparison, where most have a worked example with the bytes or the outcome,
+and the Swift code behind it.
 
 For what the labels mean, see [Impact labels](README.md#impact-labels).
 
-## HOTP credentials start at the wrong counter
+## Swift writes the HOTP starting counter in host byte order
 
 **Impact:** wrong bytes
 
@@ -28,7 +29,7 @@ Swift on Apple CPUs                 7A 04 01 00 00 00
 
 [Details: OA7](../sibling-sdk-differences.md#oa7-swift-writes-the-hotp-counter-in-host-byte-order)
 
-## PIV reset blocks the PIN and PUK on a YubiKey Bio
+## PIV reset blocks the PIN and PUK even when biometrics are configured
 
 **Impact:** user locked out
 
@@ -41,14 +42,15 @@ other SDKs do.
 
 [Details: PV1](../sibling-sdk-differences.md#pv1-swifts-piv-reset-blocks-pin-and-puk-without-checking-bio)
 
-## The same otpauth URI gives a different credential name
+## An otpauth URI with two different issuers gives a different credential name
 
 **Impact:** wrong bytes
 
 When an `otpauth` URI has an issuer in both the label (`issuer:account`) and the `issuer=` query parameter,
-Swift and Android keep the label issuer. .NET, Python and the Rust CLI use the query issuer. The name is
-what the device stores and looks credentials up by, so the same QR code creates two different credentials
-depending on the SDK that added it.
+and the two differ, Swift and Android keep the label issuer. .NET, Python, the Rust CLI and the
+yubikey-manager 6 Python bindings use the query issuer. The name is what the device stores and looks
+credentials up by, so the same QR code creates two different credentials depending on the SDK that added
+it.
 
 ```text
 otpauth://totp/ACME:alice?secret=JBSWY3DPEHPK3PXP&issuer=Acme
@@ -56,7 +58,8 @@ otpauth://totp/ACME:alice?secret=JBSWY3DPEHPK3PXP&issuer=Acme
 Android, Swift                 name TLV  71 0A "ACME:alice"
 ```
 
-**Possible fix:** use the query issuer when both are present, as the other SDKs do.
+**Possible fix:** use the query issuer when both are present, as .NET, Python, the Rust CLI and the Python
+bindings do.
 
 [Details: OA2](../sibling-sdk-differences.md#oa2-android-and-swift-take-the-issuer-from-the-label-not-the-query)
 
@@ -84,9 +87,9 @@ The doc comment also says `crossOrigin` is left out when nil, but the code alway
 
 **Impact:** spec difference
 
-After an assertion returns a large-blob key, Swift throws if it has no PIN/UV token or the storage write
-fails. The caller loses an assertion the authenticator already signed and counted. WebAuthn Level 3
-§10.1.5 says to report `written: false` instead.
+When a large-blob write is requested and the assertion returns a large-blob key, Swift throws if it has no
+PIN/UV token or the storage write fails. The caller loses an assertion the authenticator already signed
+and counted. WebAuthn Level 3 §10.1.5 says to report `written: false` instead.
 
 **Possible fix:** return the assertion with `written: false`.
 
@@ -107,7 +110,7 @@ Several integer conversions and index operations trap instead of throwing:
   range becomes `.other`)
   ([CT24](../sibling-sdk-differences.md#ct24-python-raises-and-swift-traps-on-an-unlisted-fingerprint-feedback-code))
 - `UInt64(originalSize)` on a negative large-blob size
-  ([CT35](../sibling-sdk-differences.md#ct34-and-ct35-large-blob-reads-and-inflation-have-no-local-bound))
+  ([Swift findings](../sibling-sdk-differences.md#swift-yubikit-swift))
 - `tlvs[i + 1]` on an odd number of TLVs in the Security Domain CA-identifier listing
   ([SD5](../sibling-sdk-differences.md#sd5-an-odd-number-of-tlvs-in-the-ca-identifier-listing))
 - `1..<total` on a device-reported assertion count below 1
@@ -115,11 +118,11 @@ Several integer conversions and index operations trap instead of throwing:
 
 **Possible fix:** check the value first and throw an error.
 
-## The current PIN is normalized before hashing
+## The current FIDO PIN is normalized before hashing
 
 **Impact:** wrong bytes
 
-Swift NFC-normalizes the current PIN before hashing it. .NET, Python, Rust and Android hash it as supplied.
+Swift NFC-normalizes the current CTAP2 (FIDO) PIN before hashing it. .NET, Python, Rust and Android hash it as supplied.
 A PIN that a non-normalizing client set, and whose bytes change under NFC, then hashes differently from the
 PIN on the key.
 
@@ -129,23 +132,26 @@ PIN on the key.
 
 **Impact:** policy
 
-All SDKs refuse on-device RSA key generation on firmware affected by ROCA (advisory YSA-2017-01). Swift
-(PIV) and Android (PIV and OpenPGP) follow the advisory's range, 4.2.6 to 4.3.4. For PIV, Rust, Python
-and .NET refuse on 4.2.0 to 4.3.4, so on 4.2.0 to 4.2.5 Swift generates keys that the others refuse to generate.
-Imported keys are not affected.
+Every SDK refuses on-device PIV RSA key generation on firmware affected by ROCA (advisory YSA-2017-01).
+Swift and Android follow the advisory's range, 4.2.6 to 4.3.4. Rust, Python and .NET refuse on 4.2.0 to
+4.3.4, so on 4.2.0 to 4.2.5 Swift generates PIV RSA keys that they refuse to generate. Imported keys are not
+affected.
 
 [Details: SP10](../sibling-sdk-differences.md#sp10-and-sp11-the-roca-guard-starts-at-426-in-android-and-swift-at-420-elsewhere)
 
 ## Smaller items
 
-- **OATH reset.** RESET is sent without reselecting, so the cached salt and device ID are out of date
-  afterwards. The API documents that the session must be discarded.
+- **OATH reset.** After a successful RESET, Swift does not reselect, so the session's cached salt and
+  device ID are out of date. Swift's documentation says to discard the session and open a new one.
   [Details: OA9](../sibling-sdk-differences.md#oa9-after-reset-rust-ends-the-session-and-swift-keeps-stale-state)
-- **PIV certificates.** A CertInfo byte other than 1 is read as plain DER. Decompression has no output cap;
-  the Net iD length is checked afterwards.
+- **PIV certificates.** Swift decompresses a certificate only when CertInfo is present and its first byte is
+  1; otherwise it parses the stored bytes as plain DER. Decompression has no output cap, and for Net iD data
+  Swift checks the declared length only after inflating everything.
   [Details: PV10 and PV11](../sibling-sdk-differences.md#pv10-and-pv11-certinfo-values-other-than-0-and-1-and-the-size-of-a-decompressed-certificate)
 
 ## Shared with other SDKs
 
-The large-blob read loop, Security Domain reset, NDEF prefixes and PIV result checks also affect Swift.
-See [Shared by several SDKs](README.md#shared-by-several-sdks).
+The large-blob read loop, Security Domain reset and NDEF prefixes also affect Swift. Swift returns raw PIV
+sign and ECDH results without checking them against the requested key; it does check that an RSA decrypt result has a supported width, and unpads it when a padding mode is
+selected. See
+[Shared by several SDKs](README.md#shared-by-several-sdks).

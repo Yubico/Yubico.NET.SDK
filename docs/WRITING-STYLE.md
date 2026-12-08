@@ -405,7 +405,7 @@ and records design choices such as the missing preview designation and the absen
 needs to know when the value appears, what to use it for, where it comes from and so when it can change, and
 what to use for identity and features instead. Said positively, each fits in a sentence.
 
-## Example 4: a negative turned into an instruction
+## Example 4: the reader's question answered in the summary
 
 Source: `src/Core/src/Devices/DeviceInfo.cs`, `DeviceInfo.Name` documentation. The original is from the
 `DeviceInfo.DeviceName` remarks proposed in [PR #814](https://github.com/Yubico/Yubico.NET.SDK/pull/814).
@@ -422,10 +422,11 @@ Source: `src/Core/src/Devices/DeviceInfo.cs`, `DeviceInfo.Name` documentation. T
 
 ### Editorial lesson
 
-A bare "do not" leaves the reader to work out what to do instead. The original's rule, about what determines a
-calculated name, is not something a caller acts on, so the shipped reference leaves it out; it is kept, as a
-concrete case, in the Core module's maintainer guidance. The one limitation a caller does need, that not every
-key reports a name, comes with the instruction that answers it.
+The original documents an internal rule, which rules determine the name, that a caller cannot act on. The shipped
+reference drops it; concrete cases like it belong in maintainer guidance for the module that computes the name.
+What reaches the API reference answers the reader's two questions in order: what is in the property, and what to
+use instead when the answer is none.
+
 
 ## External references
 

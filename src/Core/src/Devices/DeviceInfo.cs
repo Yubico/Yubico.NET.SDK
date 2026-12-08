@@ -106,7 +106,8 @@ public readonly record struct DeviceInfo
     /// <remarks>
     ///     On keys whose release qualifier is not final, such as alpha and beta keys, this is the version from the
     ///     qualifier, because their regular version field can hold a placeholder. On other keys it is the version the
-    ///     key reports, unless a version was passed to <see cref="CreateFromTlvs"/>, in which case that version is used.
+    ///     key reports, unless a caller supplied a different version when decoding the device information, in which
+    ///     case that version is used.
     /// </remarks>
     public required FirmwareVersion FirmwareVersion { get; init; }
     /// <summary>The decoded release qualifier, or a final qualifier with iteration zero for the effective default version.</summary>

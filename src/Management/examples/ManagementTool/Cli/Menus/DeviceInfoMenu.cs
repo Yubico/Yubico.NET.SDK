@@ -39,17 +39,18 @@ public static class DeviceInfoMenu
                     return;
                 }
 
-                DisplayDeviceDetails(result.DeviceInfo.Value);
+                DisplayDeviceDetails(result.DeviceInfo.Value, selection.DeviceName);
             });
     }
 
-    private static void DisplayDeviceDetails(DeviceInfo info)
+    private static void DisplayDeviceDetails(DeviceInfo info, string? deviceName)
     {
         // Basic device info
         AnsiConsole.MarkupLine("[bold]Basic Information[/]");
+        OutputHelpers.WriteKeyValue("Device Name", deviceName ?? "YubiKey");
         OutputHelpers.WriteKeyValue("Serial Number", info.SerialNumber?.ToString());
         OutputHelpers.WriteKeyValue("Firmware Version", info.VersionName);
-        OutputHelpers.WriteKeyValue("Form Factor", DeviceSelector.FormatFormFactor(info.FormFactor));
+        OutputHelpers.WriteKeyValue("Form Factor", info.FormFactor.ToString());
 
         if (info.PartNumber is not null)
         {

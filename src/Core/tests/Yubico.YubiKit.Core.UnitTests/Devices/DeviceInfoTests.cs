@@ -1,10 +1,117 @@
+using System.Text;
 using Yubico.YubiKit.Core.Devices;
+using Yubico.YubiKit.Core.Devices.Naming;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Core.UnitTests.Devices;
 
 public class DeviceInfoTests
 {
+    [Fact]
+    public void Equals_SameQualifierVersionButDifferentReportedFirmware_AreNotEqual()
+    {
+        using var modernFields = DeviceInfoFixtures.ParsedFields([5, 7, 0], [5, 8, 0], 0,
+            form: FormFactor.UsbABiometricKeychain, usb: 0x202, nfc: false);
+        using var correctedFields = DeviceInfoFixtures.ParsedFields([4, 2, 4], [5, 8, 0], 0,
+            form: FormFactor.UsbABiometricKeychain, usb: 0x202, nfc: false);
+        var modern = DeviceInfo.CreateFromTlvs(modernFields, null);
+        var corrected = DeviceInfo.CreateFromTlvs(correctedFields, null);
+
+        Assert.Equal(modern.FirmwareVersion, corrected.FirmwareVersion);
+        Assert.Equal(modern.VersionQualifier, corrected.VersionQualifier);
+        Assert.Equal(modern.UsbSupported, corrected.UsbSupported);
+        Assert.NotEqual(modern, corrected);
+        Assert.Equal("YubiKey Bio - FIDO Edition", DeviceNameFormatter.Format(modern));
+        Assert.Equal("YubiKey Bio - Multi-protocol Edition", DeviceNameFormatter.Format(corrected));
+        Assert.Equal(2, new HashSet<DeviceInfo> { modern, corrected }.Count);
+    }
+
+    [Fact]
+    public void Equals_NfcSupport_ComparesWhetherNfcIsSupportedNotHowItWasDecoded()
+    {
+        using var absentFields = DeviceInfoFixtures.ParsedFields([5, 7, 0], nfc: false);
+        using var zeroFields = DeviceInfoFixtures.ParsedFields([5, 7, 0]);
+        var absent = DeviceInfo.CreateFromTlvs(absentFields, null);
+        var presentZero = DeviceInfo.CreateFromTlvs(zeroFields, null);
+
+        Assert.NotEqual(absent, presentZero);
+        Assert.Equal("YubiKey 5C", DeviceNameFormatter.Format(absent));
+        Assert.Equal("YubiKey 5C NFC", DeviceNameFormatter.Format(presentZero));
+
+        var manualNonzero = absent with { NfcSupported = DeviceCapabilities.Otp };
+        var parsedNonzero = presentZero with { NfcSupported = DeviceCapabilities.Otp };
+        Assert.Equal(parsedNonzero, manualNonzero);
+        Assert.Equal(parsedNonzero.GetHashCode(), manualNonzero.GetHashCode());
+        Assert.Equal(DeviceNameFormatter.Format(parsedNonzero), DeviceNameFormatter.Format(manualNonzero));
+    }
+
+    [Fact]
+    public void Equals_ParsedAndInitializedValuesWithSameFields_AreEqual()
+    {
+        using var fields = DeviceInfoFixtures.ParsedFields([5, 7, 0], nfc: false);
+        var parsed = DeviceInfo.CreateFromTlvs(fields, null);
+        var manual = DeviceInfoFixtures.Create("5.7.0", FormFactor.UsbCKeychain) with { RawFormFactor = 3 };
+
+        Assert.Equal(parsed, manual);
+        Assert.Equal(parsed.GetHashCode(), manual.GetHashCode());
+        Assert.Equal(DeviceNameFormatter.Format(parsed), DeviceNameFormatter.Format(manual));
+    }
+
+    [Theory]
+    [InlineData("Key")]
+    [InlineData("Ключ 😀")]
+    [InlineData("  [Custom] e\u0301  ")]
+    [InlineData("Key\0Name")]
+    public void CreateFromTlvs_NameTag_PreservesUtf8Text(string name)
+    {
+        using var tlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, Encoding.UTF8.GetBytes(name)));
+
+        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+
+        Assert.Equal(name, info.Name);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("C328")]
+    [InlineData("C0AF")]
+    [InlineData("EDA080")]
+    [InlineData("F09F98")]
+    [InlineData("80")]
+    public void CreateFromTlvs_EmptyOrInvalidName_ReturnsNullWithoutLosingMetadata(string hex)
+    {
+        using var tlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, Convert.FromHexString(hex)));
+
+        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+
+        Assert.Null(info.Name);
+        Assert.Equal(0x01020304, info.SerialNumber);
+        Assert.Equal(new FirmwareVersion(5, 7, 2), info.FirmwareVersion);
+    }
+
+    [Fact]
+    public void CreateFromTlvs_AbsentName_ReturnsNull()
+    {
+        using var tlvs = CreateRequiredDeviceInfoTlvs();
+
+        Assert.Null(DeviceInfo.CreateFromTlvs(tlvs, null).Name);
+    }
+
+    [Fact]
+    public void Equals_Name_ComparesOrdinalTextAndHashesEqualReparses()
+    {
+        using var firstTlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, "Key"u8));
+        using var secondTlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, "Key"u8));
+        var first = DeviceInfo.CreateFromTlvs(firstTlvs, null);
+        var second = DeviceInfo.CreateFromTlvs(secondTlvs, null);
+
+        Assert.Equal(first, second);
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+        Assert.NotEqual(first, first with { Name = "key" });
+        Assert.NotEqual(first, first with { Name = null });
+        Assert.NotEqual(first with { Name = "é" }, first with { Name = "e\u0301" });
+    }
+
     [Fact]
     public void CreateFromTlvs_RequiredTlvs_ParsesDeviceMetadata()
     {

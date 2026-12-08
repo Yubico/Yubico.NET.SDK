@@ -263,8 +263,9 @@ event stream and records which layer observed the removal, so a recurrence will 
   unchanged scans. The identity cache validates Product ID; the metadata cache currently keys successful
   values by member identifiers without the same PID check. Use a fresh Find for an independent observation
   and Management for current configuration, while keeping native discovery cleanup separate from waiter completion.
-- A derived product name ("YubiKey 5C NFC"-style, per Rust's `name()` convenience) is deferred: it
-  requires the PID/version/form-factor naming table.
+- `IYubiKey.Name` gives a product name for display only. It is computed from the object's current
+  `CachedDeviceInfo`, so it follows metadata refreshes. Identity stays with `SerialNumber`. See
+  [product names](../usage/device-discovery.md#product-names).
 - Run the repeatable `HotPlugIdentityContractTests` ceremony (`RequiresUserPresence`) as one narrowly
   filtered test per invocation with a human ready to remove or insert hardware. Never run the whole
   user-presence category as a blocking lane.

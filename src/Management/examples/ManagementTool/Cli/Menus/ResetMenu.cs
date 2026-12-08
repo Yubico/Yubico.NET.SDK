@@ -49,9 +49,10 @@ public static class ResetMenu
 
         // Display device info; caller must establish Bio MPE support, not infer it from firmware alone.
         AnsiConsole.MarkupLine("[bold]Device to Reset[/]");
+        OutputHelpers.WriteKeyValue("Device Name", selection.DeviceName ?? "YubiKey");
         OutputHelpers.WriteKeyValue("Serial Number", info.SerialNumber?.ToString());
         OutputHelpers.WriteKeyValue("Firmware Version", info.FirmwareVersion.ToString());
-        OutputHelpers.WriteKeyValue("Form Factor", DeviceSelector.FormatFormFactor(info.FormFactor));
+        OutputHelpers.WriteKeyValue("Form Factor", info.FormFactor.ToString());
         AnsiConsole.WriteLine();
 
         // Severe warning

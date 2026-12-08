@@ -41,11 +41,27 @@ public record DeviceSelection(
     /// </summary>
     public DeviceInfo? Info { get; init; }
 
+    /// <summary>Gets or initializes the product name to display for the selected device, or null when no name is known.</summary>
+    /// <remarks>
+    ///     <see cref="DeviceSelector"/> sets this once, when it creates the selection, from
+    ///     <see cref="IYubiKey.Name"/> or, when that is null, from the name the device reports in <see cref="Info"/>.
+    ///     The value stays the same if <see cref="Info"/> or the device's metadata changes later; select the device
+    ///     again to pick up a name from newer metadata. A selection created with the constructor has a
+    ///     null name, and <see cref="DisplayName"/> then uses "YubiKey" in its place; set this property to show a name.
+    /// </remarks>
+    public string? DeviceName { get; init; }
+
     /// <summary>
-    /// Gets a display string for this device (e.g., "YubiKey 5C - S/N: 12345678 (SmartCard)").
+    /// Gets a display string for this device, for example
+    /// "YubiKey 5 NFC - Enhanced PIN · S/N 125 · SmartCard, FIDO HID, OTP HID".
     /// </summary>
-    public string DisplayName =>
-        SerialNumber.HasValue
-            ? $"YubiKey {FormFactorFormatter.Format(FormFactor)} - S/N: {SerialNumber} ({ConnectionTypeFormatter.Format(ConnectionType)})"
-            : $"YubiKey {FormFactorFormatter.Format(FormFactor)} ({ConnectionTypeFormatter.Format(ConnectionType)})";
+    /// <remarks>The name, serial number and connections, separated by " · "; a missing serial number is left out.</remarks>
+    public string DisplayName => Join(
+        DeviceName ?? "YubiKey",
+        SerialNumber is { } serial ? $"S/N {serial}" : null,
+        ConnectionTypeFormatter.Format(ConnectionType));
+
+    // Joins the parts that are present with " · ", which stays readable next to names that contain " - ".
+    internal static string Join(params string?[] parts) =>
+        string.Join(" · ", parts.Where(part => !string.IsNullOrEmpty(part)));
 }

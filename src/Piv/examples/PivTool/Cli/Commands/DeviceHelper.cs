@@ -31,13 +31,19 @@ internal static class DeviceHelper
     /// selects that specific device; otherwise auto-selects if only one is connected.
     /// Writes diagnostic messages to stderr so stdout stays clean for JSON output.
     /// </summary>
-    internal static async Task<IYubiKey?> GetDeviceAsync(int? serial, CancellationToken ct = default)
+    internal static async Task<IYubiKey?> GetDeviceAsync(int? serial, CancellationToken ct = default) =>
+        (await GetSelectionAsync(serial, ct))?.Device;
+
+    /// <summary>
+    /// Selects a YubiKey as <see cref="GetDeviceAsync"/> does, and returns the selection with the product name
+    /// captured when it was selected.
+    /// </summary>
+    internal static async Task<DeviceSelection?> GetSelectionAsync(int? serial, CancellationToken ct = default)
     {
         var selector = new DeviceSelector([ConnectionType.SmartCard], NonInteractiveSelection.RequireChoice,
             serialNumber: serial,
             console: AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(Console.Error) }));
-        var selection = await selector.SelectDeviceAsync(ct, allowInteraction: false);
-        return selection?.Device;
+        return await selector.SelectDeviceAsync(ct, allowInteraction: false);
     }
 
     /// <summary>

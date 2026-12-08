@@ -55,9 +55,19 @@ jobs:
       # 3. In Artifacts, download "Documentation preview" (available on success) or
       #    "Documentation preview logs" (available when the build produced log files).
       # Sign in to GitHub with access to the repository to download the ZIP files.
-      # To view the site, extract the preview ZIP and run this from the extracted folder:
+      # To view the site, extract the preview ZIP. With DocFX installed and on PATH,
+      # run this from the extracted folder containing index.html:
+      #   docfx serve . --hostname localhost --port 8080 --open-browser
+      # If using the repository's local DocFX install, use the full path to
+      # .docbuild/tools/docfx instead of docfx. The artifact does not include DocFX.
+      # Alternatively, with Python 3 installed, run this from the extracted folder:
       #   python3 -m http.server 8080 --bind 127.0.0.1
-      # Then open http://localhost:8080/ in a browser. On Windows, use python instead.
+      # On Windows, use python instead of python3. Open http://localhost:8080/.
+      # This option does not require DocFX.
+      # Press Ctrl+C in the server terminal when finished or before starting another
+      # preview on port 8080. Closing the browser does not stop the server.
+      # To keep both previews running, use a different port: --port 8081 for DocFX,
+      # or replace 8080 with 8081 in the Python command.
       - name: Upload preview
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:

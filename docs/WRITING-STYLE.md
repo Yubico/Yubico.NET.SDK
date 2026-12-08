@@ -412,7 +412,11 @@ wording; the original is an earlier draft.
 
 ### Original
 
-> Enabled state and NFC restrictions do not determine the product name.
+Excerpts from the remarks:
+
+> An absent, empty, or invalid UTF-8 value produces null without rejecting otherwise valid device information.
+> Valid text is preserved without trimming, normalization, or localization. […] This property alone does not
+> establish a device name.
 
 ### Revised wording
 
@@ -422,9 +426,9 @@ wording; the original is an earlier draft.
 
 ### Editorial lesson
 
-A bare "do not" leaves the reader to work out what to do instead. The original's rule, about what determines a
-calculated name, is not something a caller acts on, so the shipped reference leaves it out. The one limitation a
-caller does need, that not every key reports a name, comes with the instruction that answers it.
+A bare "not" leaves the reader to work out what to do instead. "This property alone does not establish a device
+name" tells the reader what they won't get; the revision says what to use. The other negatives describe decoding
+details a caller does not act on, so the shipped reference leaves them out.
 
 
 ## External references

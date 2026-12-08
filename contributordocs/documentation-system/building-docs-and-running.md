@@ -12,40 +12,247 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License. -->
 
-# Building the docs and running
+# Building the combined V1 and V2 documentation
 
-We use DocFX to build the documentation for the Yubico.YubiKey project. This is a tool that
-generates documentation from comments in the source code. The comments are written in Markdown
-format.
+The existing site contains the V1 manual and API references, plus the V2 YubiKit API
+reference. Paths relative to the site root are:
 
-In order to build the documentation, use either of the following methods: 
-1. Command Line: `docfx build docfx.json`
-2. VS Code: Run the build task `DocFXBuild` using [VS Code Tasks](https://code.visualstudio.com/docs/editor/tasks) 
-   
-> Note: In order to run `docfx` commands, you need to have docfx installed. Install `docfx` using the following command: `dotnet tool install -g docfx`
+- V1 user's manual: `users-manual/`
+- V1 YubiKey API reference: `yubikey-api/`
+- V1 Core API reference: `core-api/`
+- V2 YubiKit API reference: `v2-api/`
 
-The result is in `docs/_site`. The home page is `index.html`.
+The published site adds the `/yesdk/` prefix to these paths, for example
+`/yesdk/yubikey-api/`.
 
-There might be placeholders for content we will have to write but you can click on "Api Documentation"
-to get to the classes. The comments you wrote will be reflected in the documentation.
+## Prerequisites
 
-Note that even if there is a class and/or method with no documentation, there is an entry for it.
-Everything is there except the content.
+Install Python 3.9 or newer, Git, and both .NET SDKs specified by the V1 and V2
+`global.json` files (currently .NET 9 and .NET 10). The build helper installs
+DocFX 2.81.0 into `.docbuild/tools`; a global DocFX install is unnecessary.
 
+### Choose a V2 checkout
 
-## Local web server
-
-Note that there is another way to launch DocFX:
+If you already have a V2 checkout for development, reuse it. You do not need another
+clone. Run the helper from your V1 repository root and point it to that checkout:
 
 ```shell
-$ docfx docfx.json --serve
+python3 build/build-docs.py --v2-source /path/to/existing-v2-checkout
 ```
 
-Now open a browser and go to [http://localhost:8080](http://localhost:8080). There you see your home
-page for this project.
+The combined documentation build needs both V1 and V2 source available at the same
+time. The V1 checkout must contain the combined documentation configuration and
+`build/build-docs.py`; the V2 checkout can be in any folder.
 
-## Git
+If you do not already have a V2 checkout, create one from the V1 repository root:
 
-Git should be set up so that the `docfx.json` file along with a few others (such as the subdirectory
-`namespaces` with its contents) will be part of the repo. However, the html results should not be
-added/committed/pushed.
+```shell
+git clone --depth 1 --branch yubikit https://github.com/Yubico/Yubico.NET.SDK.git .docbuild/yubikit
+```
+
+`.docbuild/yubikit` is the helper's default source location, so this option does not
+need `--v2-source`. This nested checkout is a convenience for the combined docs
+build, not a required layout for contributing to V2.
+
+## Building the docs locally
+
+Once you have installed the necessary software and chosen a V2 checkout, run the
+helper from the V1 repository root. For an existing checkout elsewhere:
+
+```shell
+python3 build/build-docs.py --v2-source /path/to/existing-v2-checkout
+```
+
+For the default `.docbuild/yubikit` checkout:
+
+```shell
+python3 build/build-docs.py
+```
+
+On Windows, use `python` instead of `python3`.
+
+Note that this will build the docs using the current state of the v1 user's manual files and v1 source code comments on your local branch plus the v2 source code comments from your v2 checkout. To pull the latest changes from the remote `yubikit` branch into the local V2
+checkout, run this before building while that checkout is on `yubikit`:
+
+```shell
+git -C .docbuild/yubikit pull --ff-only
+```
+
+The `-C .docbuild/yubikit` option runs Git in the V2 checkout. The `--ff-only`
+option updates it without creating a merge commit; if local and remote changes
+have diverged, Git stops instead. The next local documentation build will then use the updated
+V2 source. This step is important because the helper does not pull updates automatically: a local build uses the supplied checkout as-is.
+
+If you use an existing checkout elsewhere, replace `.docbuild/yubikit` with its
+path. If you are previewing a V2 feature branch, keep that branch checked out;
+you do not need to switch back to `yubikit` or pull before each build.
+
+Both `build-docs-preview.yml` and the documentation job in `build.yml` automatically check out
+the latest `yubikit` commit when their V2 checkout step runs.
+
+For a checkout or SDK installed elsewhere, run the following to build the docs locally:
+
+```shell
+python3 build/build-docs.py --v2-source /path/to/yubikit --v2-dotnet /path/to/dotnet
+```
+
+V2 restores using its own `nuget.config`. If the selected source requires private
+Yubico packages, configure the corresponding feed credentials locally; never put
+tokens in a tracked file. CI uses its existing package-read token.
+
+V1 restores all project target frameworks using the normal project lockfile;
+DocFX selects `netstandard2.0` when generating API metadata. There is no separate
+documentation lockfile. As with a normal SDK restore, changes to dependencies,
+target frameworks, or the restore environment may update the project lockfile.
+
+## Edit and preview V2 API documentation
+
+The V1 repository and your V2 source folder are separate Git checkouts. Each has its
+own active branch. Changing branches in one does not change the other.
+
+1. Enter your V2 checkout, switch to `yubikit`, pull
+   its latest changes, and create a branch for your edits:
+
+   ```shell
+   cd /path/to/existing-v2-checkout
+   git switch yubikit
+   git pull --ff-only
+   git switch -c docs/update-v2-api
+   ```
+
+   Replace `docs/update-v2-api` with your chosen branch name. If you created the
+   default nested checkout instead, use `cd .docbuild/yubikit` from the V1 root.
+   If you already have a V2 feature branch for this work, use it instead of
+   creating another branch.
+
+2. Edit the XML documentation comments in the V2 source files under `src/`.
+   Do not edit the generated API YAML or HTML. Changes to the handwritten V2
+   landing page belong in `docs/v2-api/index.md` in the V1 checkout instead.
+
+3. Return to the V1 repository root:
+
+   ```shell
+   cd /path/to/v1-checkout
+   ```
+
+   From the default nested checkout, `cd ../..` also returns to the V1 root.
+   Keep your current V1 branch if it contains the combined documentation build
+   configuration and helper. Otherwise, switch to a V1 branch that does. For
+   example, once those changes are merged into `develop`:
+
+   ```shell
+   git switch develop
+   ```
+
+   You can use another V1 branch containing those changes instead. Returning to
+   the V1 folder or switching its branch leaves the V2 checkout on your new branch.
+
+4. Build from the V1 repository root:
+
+   ```shell
+   python3 build/build-docs.py --v2-source /path/to/existing-v2-checkout
+   ```
+
+   The helper reads the current contents of the selected V2 checkout, including
+   your feature branch and uncommitted edits. No branch argument is needed.
+   Even for a folder named `yubikit`, the name does not force the helper to use
+   the `yubikit` branch. Keep any
+   `--v2-dotnet /path/to/dotnet` option required by your local SDK installation.
+
+   If you use the default `.docbuild/yubikit` checkout, omit `--v2-source`:
+
+   ```shell
+   python3 build/build-docs.py
+   ```
+
+5. Follow [Preview locally](#preview-locally) to view the result. Commit V2 source
+   edits from the V2 checkout and submit them in a PR targeting `yubikit`.
+
+These steps preview your V2 branch locally. The CI workflows described above still
+check out the remote `yubikit` branch, so their combined previews will not include
+your V2 feature-branch edits until those edits are merged into `yubikit`.
+
+## Generation and configuration
+
+- `docfx.json` defines V1 metadata and the combined site.
+- `docfx.v2.json` explicitly selects the ten V2 SDK library projects. Update this
+  list and the V2 landing page when adding a module. CLI and test projects are excluded.
+- `build/build-docs.py` restores the projects, generates each version's metadata
+  from its own working directory/SDK, then renders one site with warnings as errors.
+- Metadata is generated directly into `docs/core-api/`, `docs/yubikey-api/`, and
+  `docs/v2-api/`. Before generation, the helper removes generated `*.yml` files in
+  those folders and clears `docs/_site/` to remove obsolete pages. Authored Markdown
+  is preserved. Both versions' metadata must pass validation before rendering the site.
+  If generation fails, rerun the helper successfully before using the output.
+- Logs are in `.docbuild/logs/`. `docs/_site/build-info.json` records the two source
+  commit IDs and DocFX version. Uncommitted local changes are included in a local build.
+
+Do not run the bare `docfx docfx.json` command for a fresh combined build: it generates
+only V1 metadata. Use the helper to ensure both versions are present. After a successful
+build, `.docbuild/tools/docfx build docfx.json` can render prose-only changes without
+regenerating APIs.
+
+## Troubleshooting logs
+
+When a documentation build fails, start with the error in the terminal or GitHub
+Actions step output. The helper also saves logs in `.docbuild/logs/` for inspection
+or sharing with someone investigating the failure.
+
+| Log file | What to use it for |
+| --- | --- |
+| `restore-v1-<project>.log` | V1 dependency-restore failures, such as missing packages, feed authentication errors, or incompatible dependency versions. |
+| `restore-v2-<project>.log` | The same dependency-restore diagnostics for a V2 project. |
+| `v1-metadata-console.log` | V1 API metadata-generation failures, including output from DocFX's internal dependency restores. |
+| `v2-metadata-console.log` | V2 API metadata-generation failures, including output from DocFX's internal dependency restores. |
+| `site-console.log` | Failures while rendering the combined website from API metadata and Markdown. |
+| `v1-metadata.log`, `v2-metadata.log`, `site.log` | DocFX's own diagnostic logs for each stage. Consult these alongside the console logs; they may not include dependency-restore console output. |
+
+`<project>` is the project filename without `.csproj`, for example
+`restore-v2-Yubico.YubiKit.Core.log`. Restore and console logs include the command,
+working directory, standard output, error output, and exit code when the command
+finishes. Output still appears in the terminal, and a failed command stops the build.
+
+In GitHub Actions, download **Documentation log** from a full build or
+**Documentation preview logs** from a PR preview run's **Artifacts** section.
+Only stages that were reached can produce logs; an early setup failure may leave
+no log files, in which case use the Actions console output.
+
+Previous `*.log` files are cleared at the start of each helper run. Copy any logs
+you want to keep before rebuilding. These local files are ignored by Git.
+
+## Preview locally
+
+After a successful build, run this from the repository root:
+
+```shell
+.docbuild/tools/docfx serve docs/_site --hostname localhost --port 8080 --open-browser
+```
+
+Open [the V2 API reference](http://localhost:8080/v2-api/index.html), or
+[the site home page](http://localhost:8080/). This serves the generated site locally;
+production adds the existing `/yesdk/` prefix.
+
+`docfx serve` serves existing output; it does not build the documentation or watch
+source files for changes. Leave the server running, rebuild in another terminal,
+then refresh your browser. The helper deletes and recreates `docs/_site/`, so pages
+may be temporarily unavailable while a build is running.
+
+### Stop the preview server
+
+Press **Ctrl+C** in the terminal running the server when you finish previewing, or
+before starting another preview on the same port. Closing the browser tab does not
+stop the server. This also applies when switching from a Python preview server to
+DocFX: stop the Python server first if both would use port 8080.
+
+You do not normally need to stop the server before rebuilding. If you want to run
+two previews at once, give the second server a different port, such as `--port 8081`,
+and open `http://localhost:8081/`.
+
+## CI and publishing
+
+The main build uploads the combined site as the existing `Documentation` artifact.
+Documentation-only pull requests get a separate preview build. Both workflows keep
+logs on failure, and neither publishes an incomplete combined site. The existing
+upload and deployment controls still determine when the site goes live.
+
+Generated source checkouts, tools, metadata, and HTML must not be committed.

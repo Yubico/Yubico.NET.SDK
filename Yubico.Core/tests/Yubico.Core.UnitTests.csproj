@@ -44,7 +44,7 @@ limitations under the License. -->
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Diagnostics" Version="8.4.2" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
     <PackageReference Include="NSubstitute" Version="6.2.0" />
     <ProjectReference Include="..\src\Yubico.Core.csproj" />
     <PackageReference Include="Xunit.SkippableFact" Version="1.5.85" />

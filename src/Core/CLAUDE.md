@@ -677,7 +677,7 @@ each era class.
 | Naming version | Class | Rules |
 | --- | --- | --- |
 | null | none | Returns null. |
-| 6.0 and later | `YubiKey6AndLaterNameFormatter` | Reported tag 0x1B text when nonempty, otherwise `"{YubiKey or Security Key} {major} (details)"` with connector, Nano, Bio, NFC and FIPS details and no edition names. |
+| 6.0 and later | Firmware-based formatter | Uses nonempty tag 0x1B text unchanged. Otherwise, combines the product family and firmware major version with applicable connector, Nano, Bio, NFC and FIPS details, without edition names. |
 | 5.1 up to 6.0 | `YubiKey5NameFormatter` | YubiKey 5, Security Key and Bio catalog names, matching the Rust yubikit crate's `get_name`. |
 | below 5.1 | `LegacyNameFormatter` | Historical names (NEO, YubiKey 4, Edge, FIPS 4 Series, early Security Keys, `YubiKey 5` for 5.0.x). |
 
@@ -699,7 +699,7 @@ Equality and hashing include ordinal `Name`, `HasNfcSupportedTransport`, and
 `NamingBaseFirmwareVersion ?? FirmwareVersion`; with `VersionQualifier` and the other compared fields, equal
 values give equal names, so a change that affects only the name still emits `DeviceUpdated`.
 Tests: `Devices/Naming/*Tests` (one per class, including `DeviceInfoNamingExtensionsTests`; `DeviceNameFormatterTests` holds routing, qualifier and recorded
-payloads, including a YubiKey 6 beta), `DeviceInfoTests`, `YubiKeyDeviceTests`, `SnapshotDiffTests`, the PublicApi
+payloads, including device information from a key running beta firmware), `DeviceInfoTests`, `YubiKeyDeviceTests`, `SnapshotDiffTests`, the PublicApi
 `DeviceInfoNamingContractTests`, and Management's
 `ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo` case.
 

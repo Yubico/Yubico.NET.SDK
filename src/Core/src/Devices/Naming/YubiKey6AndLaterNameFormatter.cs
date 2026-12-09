@@ -17,8 +17,7 @@ namespace Yubico.YubiKit.Core.Devices.Naming;
 /// <summary>Names keys on firmware 6.0 and later.</summary>
 internal static class YubiKey6AndLaterNameFormatter
 {
-    // A reported name is returned as is ("Beta YubiKey PQC C NFC"). Otherwise a standard name such as
-    // "YubiKey 6 (USB-C, NFC)", "Security Key 6 (USB-C)", or plain "YubiKey 6" when no detail applies.
+    // Preserve nonempty device-reported text as is, including whitespace.
     internal static string Format(DeviceInfo info, FirmwareVersion version)
     {
         if (!string.IsNullOrEmpty(info.Name))

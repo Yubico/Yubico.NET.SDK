@@ -81,7 +81,7 @@ public class DeviceNameFormatterTests
                     }
     }
 
-    // Device-information pages read from a YubiKey 6 beta (serial 41088025). Each page starts with its length.
+    // Device-information pages from a key running beta firmware (serial 41088025). Each page starts with its length.
     private static readonly string[] YubiKey6BetaPages =
     [
         "340102133f0302133f02040272f419040103050300000107010f0801000d02033f0e02033f0a010020030000002103000000100103",

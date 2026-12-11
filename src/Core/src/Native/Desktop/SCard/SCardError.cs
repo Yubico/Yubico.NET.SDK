@@ -23,10 +23,8 @@ internal class ErrorCode
     ///     The client attempted a smart card operation in a remote session, such as a client
     ///     session running on a terminal server, and the operating system in use does not support
     ///     smart card redirection.
-    ///     The retained literal below differs from Win32 ERROR_BROKEN_PIPE (109 decimal, 0x6D);
-    ///     correcting that value is a separate implementation change.
     /// </summary>
-    public const uint ERROR_BROKEN_PIPE = 0x00000109;
+    public const uint ERROR_BROKEN_PIPE = 109;
 
     /// <summary>
     ///     An error occurred in setting the smart card file object pointer.

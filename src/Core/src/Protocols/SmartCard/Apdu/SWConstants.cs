@@ -281,7 +281,7 @@ public static class SWConstants
             0x6D00 => $"Instruction not supported (SW=0x{sw:X4})",
             0x6E00 => $"Class not supported (SW=0x{sw:X4})",
             0x6F00 => $"Undiagnosed error (SW=0x{sw:X4})",
-            _ => sw >= 0 ? $"Unknown status word (SW=0x{sw:X4})" : $"Unknown success code (SW=0x{sw:X4})"
+            _ => $"Unknown status word (SW=0x{sw:X4})"
         }
     };
 }

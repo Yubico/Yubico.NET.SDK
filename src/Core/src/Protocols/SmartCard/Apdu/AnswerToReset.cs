@@ -42,14 +42,14 @@ public class AnswerToReset
 
     public override string ToString() => BitConverter.ToString([.. _bytes]);
 
-    public static bool operator ==(AnswerToReset l, AnswerToReset r) =>
+    public static bool operator ==(AnswerToReset? l, AnswerToReset? r) =>
         (l, r) switch
         {
             (AnswerToReset _, null) => false,
             (null, AnswerToReset _) => false,
             (AnswerToReset left, AnswerToReset right) => left._bytes.Length == right._bytes.Length && CryptographicOperations.FixedTimeEquals(left._bytes.AsSpan(), right._bytes.AsSpan()),
-            _ => false
+            (null, null) => true
         };
 
-    public static bool operator !=(AnswerToReset l, AnswerToReset r) => !(l == r);
+    public static bool operator !=(AnswerToReset? l, AnswerToReset? r) => !(l == r);
 }

@@ -1059,8 +1059,8 @@ static Yubico.YubiKit.Core.ProductAtrs.NfcYubiKeys.get -> System.Collections.Gen
 static Yubico.YubiKit.Core.ProductAtrs.UsbYubiKeys.get -> System.Collections.Generic.IList<Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset!>!
 static Yubico.YubiKit.Core.Protocols.Otp.Hid.ChecksumUtils.CalculateCrc(System.ReadOnlySpan<byte> data, int length) -> ushort
 static Yubico.YubiKit.Core.Protocols.Otp.Hid.ChecksumUtils.CheckCrc(System.ReadOnlySpan<byte> data, int length) -> bool
-static Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset.operator !=(Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset! l, Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset! r) -> bool
-static Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset.operator ==(Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset! l, Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset! r) -> bool
+static Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset.operator !=(Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset? l, Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset? r) -> bool
+static Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset.operator ==(Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset? l, Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.AnswerToReset? r) -> bool
 static Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduCommand.operator !=(Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduCommand left, Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduCommand right) -> bool
 static Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduCommand.operator ==(Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduCommand left, Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduCommand right) -> bool
 static Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException.FromResponse(Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduResponse! response, Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduCommand? command = null, string? additionalContext = null) -> Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException!

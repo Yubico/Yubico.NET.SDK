@@ -283,8 +283,10 @@ public sealed class DesktopSmartCardDeviceListenerSCardErrorTests
         Assert.Equal(1, sleeper.SleepCalls);
     }
 
-    [Fact]
-    public void WhenContextReestablishmentSucceeds_ListenerRebuildsBaselineAndResumes()
+    [Theory]
+    [InlineData(ErrorCode.SCARD_E_INVALID_HANDLE)]
+    [InlineData(109u)]
+    public void WhenContextReestablishmentSucceeds_ListenerRebuildsBaselineAndResumes(uint error)
     {
         var resumedStatusWait = new ManualResetEventSlim();
         var releaseResumedStatusWait = new ManualResetEventSlim();
@@ -296,7 +298,7 @@ public sealed class DesktopSmartCardDeviceListenerSCardErrorTests
             {
                 if (Interlocked.Increment(ref getStatusResults) == 1)
                 {
-                    return ErrorCode.SCARD_E_INVALID_HANDLE;
+                    return error;
                 }
 
                 resumedStatusWait.Set();

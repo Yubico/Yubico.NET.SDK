@@ -37,10 +37,10 @@ internal static unsafe class SCardReaderStateExtensions
 
     public static AnswerToReset GetAtr(this in SCARD_READER_STATE state)
     {
-        var atrBytes = new byte[state.AtrLength];
+        var atrBytes = new byte[Math.Min(state.AtrLength, 36u)];
         fixed (byte* src = state.AnswerToReset)
         {
-            Marshal.Copy((IntPtr)src, atrBytes, 0, (int)state.AtrLength);
+            Marshal.Copy((IntPtr)src, atrBytes, 0, atrBytes.Length);
         }
 
         return new AnswerToReset(atrBytes);

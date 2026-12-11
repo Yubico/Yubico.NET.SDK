@@ -120,6 +120,9 @@ internal static class ScpInitializer
         CancellationToken cancellationToken,
         Action<Exception>? onRecoveryRequired)
     {
+        if (keyParams.Keys.Dek.IsEmpty)
+            throw new ArgumentException("Supply a data encryption key (DEK) for SCP03 setup.", nameof(keyParams));
+
         // Initialize SCP03 session (sends INITIALIZE UPDATE)
         var (state, hostCryptogram) = await ScpState.Scp03InitAsync(
                 initializationProcessor,
@@ -131,7 +134,7 @@ internal static class ScpInitializer
         {
             // Construct the SCP processor, send EXTERNAL AUTHENTICATE with the host cryptogram, then
             // request the data encryptor. Dispose returned state on failure in this block, including
-            // processor construction, EXTERNAL AUTHENTICATE, or missing DEK. State and SessionKeys have
+            // processor construction or EXTERNAL AUTHENTICATE. State and SessionKeys have
             // no finalizer; deterministic disposal owns their cleanup. Earlier Scp03InitAsync failures
             // have their own narrower cleanup scope.
             // Disposing state directly (rather than a possibly-not-yet-constructed scpProcessor) mirrors

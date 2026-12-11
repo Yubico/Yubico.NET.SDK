@@ -32,6 +32,21 @@ namespace Yubico.YubiKit.Core.UnitTests.Protocols.SmartCard.Scp;
 [Collection(CryptographyProvidersCollection.Name)]
 public class Scp11X963KdfTests
 {
+    [Theory]
+    [InlineData(64, 0x04)]
+    [InlineData(65, 0x02)]
+    public void GetSharedSecret_RejectsMalformedCardPoint(int length, byte prefix)
+    {
+        using var host = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        using var card = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        using var cardPublicKey = card.PublicKey;
+        var point = new byte[length];
+        point[0] = prefix;
+        using var field = new Tlv(0x5F49, point);
+
+        Assert.Throws<BadResponseException>(() => Scp11X963Kdf.GetSharedSecret(host, host, cardPublicKey, field.AsMemory()));
+    }
+
     [Fact]
     public void TestDeriveKeyMaterial_WithTestVectors()
     {

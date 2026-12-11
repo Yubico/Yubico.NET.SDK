@@ -84,7 +84,13 @@ if (requestedTargets.Length == 0 && !listing)
     return 0;
 }
 
-RunLog.Start(ctx.RepoRoot, args, requestedTargets, parsedArgs.Has(Options.Verbose));
+var recordedArgs = (string[])args.Clone();
+for (var i = 0; i + 1 < args.Length; i++)
+{
+    if (string.Equals(args[i], Options.NugetApiKey.Name, StringComparison.OrdinalIgnoreCase))
+        recordedArgs[i + 1] = "[redacted]";
+}
+RunLog.Start(ctx.RepoRoot, recordedArgs, requestedTargets, parsedArgs.Has(Options.Verbose));
 
 var usageError = Usage.Validate(args, [.. TargetRegistry.All.Select(t => t.Name)]);
 if (usageError is not null)

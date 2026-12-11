@@ -219,10 +219,8 @@ artifacts/toolchain/
 - While a run is active, `artifacts/toolchain/active-run.txt` names its process and log. A second run in the same checkout (parallel agents) prints `! WARN` because their builds can collide.
 - `artifacts/` is gitignored.
 
-Run logs retain the complete toolchain argument list in `run.log`, the RESULT text and `result.json`.
-That includes a supplied `--nuget-api-key`; process-command display masking does not redact these
-copies. Do not share logs containing credentials. Treat any real key already captured there as exposed
-and follow your credential-rotation policy. Gitignored output is not secret storage.
+Run logs retain the toolchain argument list in `run.log`, the RESULT text and `result.json`, with the
+value following `--nuget-api-key` redacted. Review logs before sharing them.
 
 ## Analyzers and Formatting
 

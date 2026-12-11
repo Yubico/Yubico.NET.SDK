@@ -236,7 +236,7 @@ public static class PivHelpers
         }
         catch (FormatException)
         {
-            throw new ArgumentException($"Invalid hex format for {name}: {hex}");
+            throw new ArgumentException($"Invalid hex format for {name}. Supply an even number of hexadecimal digits.");
         }
     }
 

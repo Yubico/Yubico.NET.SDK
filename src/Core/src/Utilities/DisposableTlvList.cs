@@ -25,7 +25,7 @@ namespace Yubico.YubiKit.Core.Utilities;
 ///     Disposing the list clears those objects' encodings, including views held elsewhere. Source
 ///     buffers used to construct the TLVs and independently returned encodings have separate owners.
 /// </remarks>
-public sealed class DisposableTlvList : IDisposable, IReadOnlyList<Tlv>
+internal sealed class DisposableTlvList : IDisposable, IReadOnlyList<Tlv>
 {
     private readonly List<Tlv> _tlvs;
     private bool _isDisposed;

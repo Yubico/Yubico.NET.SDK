@@ -19,18 +19,17 @@ namespace Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 ///     SCP03 uses three keys (enc, mac, dek) with shared KVN but different KIDs.
 /// </summary>
 /// <remarks>
-///     This owner retains and disposes the exact StaticKeys instance supplied by the caller. A record with-clone
-///     shares that owner rather than cloning its key arrays. Keep parameters alive until all using sessions have
-///     been disposed. Security Domain borrows the caller's parameters for the initial handshake and uses
+///     This owner retains and disposes the exact StaticKeys instance supplied by the caller. Keep parameters
+///     alive until all using sessions have been disposed. Security Domain borrows the caller's parameters for the initial handshake and uses
 ///     its own default SCP03 parameters after confirmed reset. Supply per-card keys: initialization does not
 ///     diversify a base master key from INITIALIZE UPDATE's diversification bytes.
 /// </remarks>
-public sealed record Scp03KeyParameters : ScpKeyParameters
+public sealed class Scp03KeyParameters : ScpKeyParameters
 {
     private bool _isDisposed;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Scp03KeyParameters" /> record.
+    ///     Initializes a new instance of the <see cref="Scp03KeyParameters" /> class.
     /// </summary>
     /// <param name="keyReference">The key reference (KID must be 0-3 for SCP03).</param>
     /// <param name="keys">The static key material.</param>

@@ -583,12 +583,10 @@ Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference.Kid.init -> void
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference.Kvn.get -> byte
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference.Kvn.init -> void
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters
-Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.Equals(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters? other) -> bool
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.Keys.get -> Yubico.YubiKit.Core.Protocols.SmartCard.Scp.StaticKeys!
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.Scp03KeyParameters(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, Yubico.YubiKit.Core.Protocols.SmartCard.Scp.StaticKeys! keys) -> void
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.Certificates.get -> System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2!>!
-Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.Equals(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters? other) -> bool
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.OceKeyRef.get -> Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference?
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.PkSdEcka.get -> Yubico.YubiKit.Core.Cryptography.ECPublicKey!
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.Scp11KeyParameters(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, Yubico.YubiKit.Core.Cryptography.ECPublicKey! pkSdEcka) -> void
@@ -598,7 +596,6 @@ Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.KeyReference.get -> Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.KeyReference.init -> void
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.ScpKeyParameters() -> void
-Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.ScpKeyParameters(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters! original) -> void
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKid
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.StaticKeys
 Yubico.YubiKit.Core.Protocols.SmartCard.Scp.StaticKeys.Dek.get -> System.ReadOnlySpan<byte>
@@ -810,7 +807,6 @@ abstract Yubico.YubiKit.Core.Cryptography.PrivateKey.ExportPkcs8PrivateKey() -> 
 abstract Yubico.YubiKit.Core.Cryptography.PrivateKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType
 abstract Yubico.YubiKit.Core.Cryptography.PublicKey.ExportSubjectPublicKeyInfo() -> byte[]!
 abstract Yubico.YubiKit.Core.Cryptography.PublicKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType
-abstract Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.<Clone>$() -> Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters!
 abstract Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.Dispose() -> void
 abstract Yubico.YubiKit.Core.Transports.Hid.HidDeviceListener.Start() -> void
 abstract Yubico.YubiKit.Core.Transports.Hid.HidDeviceListener.Stop() -> void
@@ -945,25 +941,12 @@ override Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ProtocolConfiguration.GetH
 ~override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference.Equals(object obj) -> bool
 override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference.GetHashCode() -> int
 override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference.ToString() -> string!
-override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.<Clone>$() -> Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters!
 override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.Dispose() -> void
-override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.Equals(object? obj) -> bool
-override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.GetHashCode() -> int
-override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.ToString() -> string!
-override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.<Clone>$() -> Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters!
 override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.Dispose() -> void
-override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.Equals(object? obj) -> bool
-override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.GetHashCode() -> int
-override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.ToString() -> string!
-override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.Equals(object? obj) -> bool
-override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.GetHashCode() -> int
-override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.ToString() -> string!
 override Yubico.YubiKit.Core.Transports.Hid.HidDescriptorInfo.Equals(object? obj) -> bool
 override Yubico.YubiKit.Core.Transports.Hid.HidDescriptorInfo.GetHashCode() -> int
 override Yubico.YubiKit.Core.Transports.Hid.HidDescriptorInfo.ToString() -> string!
 override Yubico.YubiKit.Core.Utilities.Tlv.ToString() -> string!
-override sealed Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.Equals(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters? other) -> bool
-override sealed Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.Equals(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters? other) -> bool
 static Yubico.YubiKit.Core.Credentials.CredentialPromptContext.operator !=(Yubico.YubiKit.Core.Credentials.CredentialPromptContext? left, Yubico.YubiKit.Core.Credentials.CredentialPromptContext? right) -> bool
 static Yubico.YubiKit.Core.Credentials.CredentialPromptContext.operator ==(Yubico.YubiKit.Core.Credentials.CredentialPromptContext? left, Yubico.YubiKit.Core.Credentials.CredentialPromptContext? right) -> bool
 static Yubico.YubiKit.Core.Credentials.CredentialReaderOptions.ForHexKey(int byteLength) -> Yubico.YubiKit.Core.Credentials.CredentialReaderOptions!
@@ -1074,12 +1057,6 @@ static Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference.Default.get -> Y
 static Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference.operator !=(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference left, Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference right) -> bool
 static Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference.operator ==(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference left, Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference right) -> bool
 static Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.Default.get -> Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters!
-static Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.operator !=(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters? left, Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters? right) -> bool
-static Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.operator ==(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters? left, Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters? right) -> bool
-static Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.operator !=(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters? left, Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters? right) -> bool
-static Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.operator ==(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters? left, Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters? right) -> bool
-static Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.operator !=(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters? left, Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters? right) -> bool
-static Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.operator ==(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters? left, Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters? right) -> bool
 static Yubico.YubiKit.Core.Protocols.SmartCard.Scp.StaticKeys.GetDefaultKeys() -> Yubico.YubiKit.Core.Protocols.SmartCard.Scp.StaticKeys!
 static Yubico.YubiKit.Core.ServiceLocator.GetService<T>() -> T
 static Yubico.YubiKit.Core.ServiceLocator.SetLocatorProvider(System.IServiceProvider! serviceProvider) -> void
@@ -1227,9 +1204,6 @@ virtual Yubico.YubiKit.Core.Credentials.CredentialPromptContext.EqualityContract
 virtual Yubico.YubiKit.Core.Credentials.CredentialPromptContext.Equals(Yubico.YubiKit.Core.Credentials.CredentialPromptContext? other) -> bool
 virtual Yubico.YubiKit.Core.Credentials.CredentialPromptContext.PrintMembers(System.Text.StringBuilder! builder) -> bool
 virtual Yubico.YubiKit.Core.Protocols.SmartCard.Scp.DataEncryptor.Invoke(System.ReadOnlySpan<byte> data) -> byte[]!
-virtual Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.EqualityContract.get -> System.Type!
-virtual Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.Equals(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters? other) -> bool
-virtual Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.PrintMembers(System.Text.StringBuilder! builder) -> bool
 virtual Yubico.YubiKit.Core.Sessions.ApplicationSession.Dispose(bool disposing) -> void
 virtual Yubico.YubiKit.Core.Sessions.ApplicationSession.DisposeAsyncCore() -> System.Threading.Tasks.ValueTask
 virtual Yubico.YubiKit.Core.Transports.Hid.HidDeviceListener.Dispose(bool disposing) -> void

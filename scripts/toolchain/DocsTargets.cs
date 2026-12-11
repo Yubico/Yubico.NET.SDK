@@ -391,7 +391,8 @@ static class DocsTargets
             return;
 
         var isHumanFacing = fileName is "README.md" or "PACKAGE_README.md" ||
-                            relativePath.StartsWith("docs/usage/", StringComparison.OrdinalIgnoreCase);
+                            relativePath.StartsWith("docs/usage/", StringComparison.OrdinalIgnoreCase) ||
+                            relativePath.StartsWith("docs/users-manual/", StringComparison.OrdinalIgnoreCase);
         if (!isHumanFacing)
             return;
 
@@ -407,7 +408,8 @@ static class DocsTargets
     {
         var normalized = relativePath.Replace('\\', '/');
         if (normalized is ("README.md" or "PACKAGE_README.md") ||
-            normalized.StartsWith("docs/usage/", StringComparison.OrdinalIgnoreCase))
+            normalized.StartsWith("docs/usage/", StringComparison.OrdinalIgnoreCase) ||
+            normalized.StartsWith("docs/users-manual/", StringComparison.OrdinalIgnoreCase))
             return true;
 
         // src/<Module>/README.md only; test, example and nested readmes are contributor material.

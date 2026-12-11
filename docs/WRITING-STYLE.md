@@ -70,6 +70,7 @@ Each kind of content has one home. Other places link to it, or summarize it whil
 | How to use a package for common tasks | `src/<Module>/README.md` | XML documentation |
 | Whether this is the right package, and how to install it | `src/<Module>/PACKAGE_README.md` | Anywhere else on its own |
 | Tasks that span packages (discovery, user interaction) | `docs/usage/` | Repeated in each README |
+| Concepts and guided tasks for a reader learning the SDK or one application | `docs/users-manual/` | README beyond a link |
 | Rationale, constraints, trade-offs, known limitations, full protocol detail | `docs/architecture/`, or a design note beside the code; linked from the README | READMEs beyond a summary |
 | Platform setup (PC/SC, udev) | `docs/linux-setup.md`, following [Usage guides](#usage-guides) | Repeated in READMEs |
 | Differences from v1 | The documents in [Migration from v1](#migration-from-v1) | READMEs, XML documentation, usage guides |
@@ -116,6 +117,7 @@ This table routes each place that holds prose to the section that governs it.
 | `src/<Module>/README.md` for a package, and the root `README.md` | [Package README](#package-readme) |
 | `src/<Module>/PACKAGE_README.md` and the root `PACKAGE_README.md` | [Package page](#package-page) |
 | `docs/usage/` and `docs/linux-setup.md` | [Usage guides](#usage-guides) |
+| `docs/users-manual/` | [User manual](#user-manual) |
 | `docs/architecture/` and design notes beside the code, such as `src/Core/src/Devices/README.md` | [Architecture docs](#architecture-docs) |
 | `docs/migration/`, `docs/v1-to-v2-comparison.md`, and `docs/v2-highlights.md` | [Migration from v1](#migration-from-v1) |
 | `TOOLCHAIN.md`, the other topic guides in `docs/*.md`, `docs/troubleshooting/`, and test READMEs, such as `src/<Module>/tests/README.md`, `src/Tests.Shared/README.md`, and `src/PublicApi/README.md` | [Contributor guides](#contributor-guides) |
@@ -242,6 +244,76 @@ guided learning experience.
 
 **Check:** Can the reader finish the task by following the guide in order? Is every prerequisite stated before
 the step that needs it?
+
+## User manual
+
+The user manual is read by an application developer learning the SDK or one YubiKey application, who may not
+know the YubiKey itself. It explains concepts before tasks. Address the reader directly for what they must do,
+decide, or own; name the actor (the session, the YubiKey, the SDK, the operating system) for what happens.
+
+Each page has one of four shapes:
+
+- An **overview** says what the application is, when to use it, and what the reader needs (firmware,
+  credentials, an enabled application) before the other pages make sense.
+- A **concept** page explains one mechanism, such as PIV slots or FIDO2 PIN/UV auth tokens, with at most one
+  short illustrative fragment. Its first paragraph answers "when does this matter to me". Model:
+  [PIV: PIN, PUK and management key](users-manual/applications/piv/pin-puk-management-key.md).
+- A **how-to** states the goal, lists prerequisites including firmware and credentials, explains what the
+  YubiKey does before showing code, and closes with what can fail: a table of the situation, what the code sees,
+  and what to do, followed by any failure that needs more than a row.
+- A **guide** page in the SDK programming guide explains one cross-cutting mechanism with a table of where it
+  applies, a "what happens if" list per contract, and focused examples. Model:
+  [Asking the user for PINs, keys and touch](users-manual/sdk-programming-guide/user-prompts.md).
+
+The manual is read for understanding, not scanned for a signature. A page may run longer than the package
+README on the same topic when each paragraph explains something the reader would otherwise have to infer; it
+may not repeat a fact it already stated or narrate what the code plainly shows.
+
+A how-to gives one complete example of the task. Use a runnable `Program.cs` when discovery, session lifetime,
+interaction or several operations are part of what the reader needs to learn. Otherwise, state the prerequisites
+and show the operation in a fragment that compiles with those prerequisites. Link to the application's first
+complete example for setup. Keep security checks and resource cleanup visible in either form.
+
+Before committing a page, compile every sample against the current source with warnings as errors. Compile a
+program on its own and a fragment inside a method that supplies exactly what the fragment says it assumes.
+
+- **Setup.** Use top-level statements. Show Ctrl+C handling when stopping matters to the task, such as watching
+  for devices. Pass the caller's cancellation token in fragments. Short programs can use the default token.
+- **Discovery.** Choose the call that expresses what the example needs. Restrict the scan to one interface only
+  if the program needs no other interface. A predicate selects a key after the scan.
+
+  | What the example needs | Call on `YubiKeyManager` |
+  | --- | --- |
+  | A connected key | `FindFirstAsync()` |
+  | A key if one is present | `FindFirstOrDefaultAsync()` |
+  | A known serial number | `FindFirstOrDefaultAsync(k => k.SerialNumber == serial)` |
+  | Only the smart card interface | `FindFirstAsync(interfaces: ConnectionType.SmartCard)` |
+  | A list of keys | `FindAllAsync()` |
+  | Insertion and removal events | `WatchAsync(ct)` |
+
+- **Single operations.** Look for an extension on `IYubiKey` first. Show the session when its lifetime,
+  authentication, prompts or state across calls matter.
+- **SDK types.** Use the SDK's models, parsers and status checks instead of recreating them in the sample.
+- **Focus.** Give the main example one result. Move argument parsing, presentation choices and optional variants
+  out of the way of the operation. Keep authorization, trust checks and confirmation of destructive changes in code.
+- **Helpers.** Show a fragment when a helper would just repeat the SDK call. Keep helpers for distinct tasks such
+  as verifying a certificate chain or asking the person to choose an account.
+- **Failures.** Catch an exception when the example teaches how to handle it, recover or clean up. Describe other
+  failures in the table.
+- **Types and missing values.** Use `var` when the type is clear. Spell out types when the distinction matters.
+  Handle missing values where they arise. Treat a missing flag as false only if both mean the same thing.
+
+Facts about the YubiKey itself (firmware rules, defaults, retry behavior, what a reset erases) may come from
+the v1 manual on the `develop` branch or from Yubico product documentation when the SDK source does not cover
+them; the v2 source wins where the two disagree. Facts about the SDK come only from the current source and
+its tests. State either kind plainly; the page does not say where a fact came from.
+
+Protocol detail that most readers skip belongs in the application's command reference pages, not inline.
+Each application section ends with Related: the package README, the example tool, and the migration recipe.
+The manual states conditions itself; it does not link `docs/architecture/` or `docs/research/`.
+
+**Check:** Can a reader who has never used this application finish the how-to in order? Does each concept
+page answer "when does this matter to me" in its first paragraph?
 
 ## Architecture docs
 

@@ -199,8 +199,8 @@ active line read to return before expecting cancellation; see
 
 ### Use a secure channel
 
-Pass caller-owned SCP parameters to the applet factory. This fragment takes three caller-owned 16-byte
-arrays (`encKey`, `macKey`, and `dekKey`) that it can clear after use:
+Pass caller-owned SCP parameters to the applet factory. This fragment uses the PIV package and takes
+three caller-owned 16-byte arrays (`encKey`, `macKey`, and `dekKey`) that it can clear after use:
 
 ```csharp
 using System.Security.Cryptography;
@@ -211,7 +211,8 @@ try
         KeyReference.Default, new StaticKeys(encKey, macKey, dekKey));
     await using var session = await device.CreatePivSessionAsync(
         new SessionCreationOptions { ScpKeyParameters = scp }, cancellationToken);
-    // Perform supported PIV operations here.
+    int serial = await session.GetSerialNumberAsync(cancellationToken);
+    Console.WriteLine($"Serial read over SCP03: {serial}");
 }
 finally
 {

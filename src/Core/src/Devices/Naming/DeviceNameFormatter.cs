@@ -19,7 +19,7 @@ namespace Yubico.YubiKit.Core.Devices.Naming;
 // naming: never change the reported DeviceInfo fields or FirmwareVersion, which feature checks use.
 internal static class DeviceNameFormatter
 {
-    // Firmware 6 and later: "YubiKey 6 (USB-C, NFC)". Firmware 5.1 up to 6: "YubiKey 5C NFC - Enhanced PIN".
+    // Firmware 6 and later: reported or derived display name. Firmware 5.1 up to 6: "YubiKey 5C NFC - Enhanced PIN".
     // Below 5.1: "YubiKey NEO". Null when there is no firmware version.
     internal static string? Format(DeviceInfo info) =>
         GetNamingFirmwareVersion(info) switch

@@ -372,8 +372,8 @@ Start with the task, name both buffers, and make cleanup actionable. The longer 
 
 ## Example 3: reviewer caveats in API reference
 
-Source: `src/Core/src/Abstractions/IYubiKey.cs`, `IYubiKey.Name` documentation. The original is from the
-`IYubiKey.DeviceName` remarks proposed in [PR #814](https://github.com/Yubico/Yubico.NET.SDK/pull/814).
+Source: `src/Core/src/Abstractions/IYubiKey.cs`, `IYubiKey.Name` documentation. The file carries the revised
+wording; the original is an earlier draft.
 
 ### Original
 
@@ -407,12 +407,16 @@ what to use for identity and features instead. Said positively, each fits in a s
 
 ## Example 4: a negative turned into an instruction
 
-Source: `src/Core/src/Devices/DeviceInfo.cs`, `DeviceInfo.Name` documentation. The original is from the
-`DeviceInfo.DeviceName` remarks proposed in [PR #814](https://github.com/Yubico/Yubico.NET.SDK/pull/814).
+Source: `src/Core/src/Devices/DeviceInfo.cs`, `DeviceInfo.Name` documentation. The file carries the revised
+wording; the original is an earlier draft.
 
 ### Original
 
-> Enabled state and NFC restrictions do not determine the product name.
+Excerpts from the remarks:
+
+> An absent, empty, or invalid UTF-8 value produces null without rejecting otherwise valid device information.
+> Valid text is preserved without trimming, normalization, or localization. […] This property alone does not
+> establish a device name.
 
 ### Revised wording
 
@@ -422,10 +426,10 @@ Source: `src/Core/src/Devices/DeviceInfo.cs`, `DeviceInfo.Name` documentation. T
 
 ### Editorial lesson
 
-A bare "do not" leaves the reader to work out what to do instead. The original's rule, about what determines a
-calculated name, is not something a caller acts on, so the shipped reference leaves it out; it is kept, as a
-concrete case, in the Core module's maintainer guidance. The one limitation a caller does need, that not every
-key reports a name, comes with the instruction that answers it.
+A bare "not" leaves the reader to work out what to do instead. "This property alone does not establish a device
+name" tells the reader what they won't get; the revision says what to use. The other negatives describe decoding
+details a caller does not act on, so the shipped reference leaves them out.
+
 
 ## External references
 

@@ -74,14 +74,20 @@ public class RawOtpHidSessionTests
             0x13,
             ReadOnlyMemory<byte>.Empty,
             cancellationToken);
-        await connection.ReceiveStarted.Task.WaitAsync(cancellationToken);
+        try
+        {
+            await connection.ReceiveStarted.Task.WaitAsync(cancellationToken);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => raw.SendAndReceiveAsync(
-            0x14,
-            ReadOnlyMemory<byte>.Empty,
-            cancellationToken));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => raw.SendAndReceiveAsync(
+                0x14,
+                ReadOnlyMemory<byte>.Empty,
+                cancellationToken));
+        }
+        finally
+        {
+            connection.ReleaseReceive();
+        }
 
-        connection.ReleaseReceive();
         Assert.Equal(6, (await first).Length);
         Assert.Equal(6, (await raw.SendAndReceiveAsync(
             0x14,

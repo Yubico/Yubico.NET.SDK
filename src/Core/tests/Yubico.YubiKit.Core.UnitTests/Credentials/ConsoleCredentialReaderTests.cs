@@ -119,7 +119,7 @@ public class ConsoleCredentialReaderTests
     }
 
     [Fact]
-    public void ReadCredential_MaxLength_IgnoresExcessChars()
+    public void ReadCredential_AboveMaxLength_RejectsRatherThanTruncates()
     {
         // Arrange
         var mock = new MockConsoleInput();
@@ -133,9 +133,7 @@ public class ConsoleCredentialReaderTests
         using var result = reader.ReadCredential(options, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.NotNull(result);
-        Assert.Equal(8, result.Memory.Length);
-        Assert.Equal("12345678"u8.ToArray(), result.Memory.ToArray());
+        Assert.Null(result);
     }
 
     [Fact]

@@ -36,7 +36,8 @@ namespace Yubico.YubiKit.Core.Credentials;
 /// </para>
 /// <para>
 /// Interactive input requires console key access; remote terminals may require a pseudo-terminal.
-/// Disallowed or excess UTF-16 code units are ignored, and Backspace removes one code unit.
+/// Disallowed UTF-16 code units are ignored. Pressing Enter after exceeding the maximum length rejects the entry.
+/// Backspace removes one stored code unit.
 /// Redirected text instead rejects a whole line that violates the text policy. Redirected hex input
 /// checks hex syntax and decoded byte length without applying the text length or character filter.
 /// The selected encoding determines text conversion; the default UTF-8 encoding replaces malformed
@@ -225,6 +226,7 @@ public sealed class ConsoleCredentialReader : ISecureCredentialReader
         // Use a temporary buffer for character input
         var charBuffer = ArrayPool<char>.Shared.Rent(options.MaxLength);
         int charCount = 0;
+        var hasOverflowed = false;
 
         try
         {
@@ -244,6 +246,11 @@ public sealed class ConsoleCredentialReader : ISecureCredentialReader
                 {
                     case ConsoleKey.Enter:
                         _console.WriteLine(string.Empty);
+                        if (hasOverflowed)
+                        {
+                            _console.WriteLine($"Input too long. Maximum {options.MaxLength} characters allowed.");
+                            return null;
+                        }
                         if (charCount < options.MinLength)
                         {
                             _console.WriteLine($"Input too short. Minimum {options.MinLength} characters required.");
@@ -284,6 +291,7 @@ public sealed class ConsoleCredentialReader : ISecureCredentialReader
 
                         if (charCount >= options.MaxLength)
                         {
+                            hasOverflowed = true;
                             continue;
                         }
 

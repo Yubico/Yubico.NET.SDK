@@ -78,14 +78,6 @@ internal sealed class MacOSHidReportApi : IMacOSHidReportApi, MacOSHidDeviceLook
     public int GetIntProperty(nint device, string propertyName) =>
         IOKitHelpers.GetIntPropertyValue(device, propertyName);
 
-    public void RegisterInputReportCallback(
-        nint device,
-        byte[] buffer,
-        int bufferLength,
-        nint callback,
-        nint context) =>
-        IOKitNativeMethods.IOHIDDeviceRegisterInputReportCallback(device, buffer, bufferLength, callback, context);
-
     public void RegisterRemovalCallback(nint device, nint callback, nint context) =>
         IOKitNativeMethods.IOHIDDeviceRegisterRemovalCallback(device, callback, context);
 }

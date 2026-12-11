@@ -235,7 +235,6 @@ public class ResponsivenessProbeTests
         public int SetFeatureReport(nint device, byte[] buffer) => throw new NotSupportedException();
         public nint CreateRunLoopMode(string name) => throw new NotSupportedException();
         public int GetIntProperty(nint device, string name) => 8;
-        public void RegisterInputReportCallback(nint device, byte[] buffer, int length, nint callback, nint context) { }
         public void RegisterRemovalCallback(nint device, nint callback, nint context) { }
         public void Dispose() => OpenEntered.Dispose();
     }

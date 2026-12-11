@@ -118,7 +118,6 @@ public class MacOSHidFeatureCompatibilityTests
             return GetStatus;
         }
         public nint CreateRunLoopMode(string name) => throw new NotSupportedException();
-        public void RegisterInputReportCallback(nint device, byte[] buffer, int length, nint callback, nint context) { }
         public void RegisterRemovalCallback(nint device, nint callback, nint context) { }
     }
 }

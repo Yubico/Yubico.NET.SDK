@@ -78,9 +78,11 @@ internal static class YubiKeyTestInfrastructure
         // Filter by minimum firmware
         if (!string.IsNullOrEmpty(criteria.MinFirmware))
         {
-            var minFw = FirmwareVersion.FromString(criteria.MinFirmware);
-            if (minFw is not null)
-                filtered = filtered.Where(d => d.FirmwareVersion >= minFw);
+            var minFw = FirmwareVersion.FromString(criteria.MinFirmware)
+                ?? throw new ArgumentException(
+                    $"MinFirmware '{criteria.MinFirmware}' is not a valid firmware version.",
+                    nameof(criteria));
+            filtered = filtered.Where(d => d.FirmwareVersion >= minFw);
         }
 
         // Compare the complete value: retained product flag bits can prevent a base-enum match.

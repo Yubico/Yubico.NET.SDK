@@ -193,7 +193,27 @@ public sealed class OpenPgpPutKeyWireTests
         var (crt, headers, values) = ParseImport(connection);
         Assert.Equal(CrtDec, crt);
         Assert.Equal([0x92, 0x20], headers);
-        Assert.Equal(scalar.Reverse().ToArray(), values);
+        byte[] clamped = [.. scalar];
+        clamped[0] &= 0xF8;
+        clamped[31] = (byte)((clamped[31] & 0x7F) | 0x40);
+        Assert.Equal(clamped.Reverse().ToArray(), values);
+        Assert.Equal(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray(), scalar);
+    }
+
+    /// <summary>The card does not clamp an imported X25519 scalar, so the SDK sends the RFC 7748 clamped form.</summary>
+    [Fact]
+    public async Task X25519_Rfc7748AliceKey_ImportsTheClampedScalarByteReversed()
+    {
+        byte[] scalar = Convert.FromHexString("77076D0A7318A57D3C16C17251B26645DF4C2F87EBC0992AB177FBA51DB92C2A");
+        using var key = Curve25519PrivateKey.CreateFromValue(scalar, KeyType.X25519);
+        var connection = CreateConnection(afterAttributeWrite: true);
+        await using var session = await OpenPgpSession.CreateAsync(connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        await session.PutKeyAsync(KeyRef.Dec, key, TestContext.Current.CancellationToken);
+
+        var (_, _, values) = ParseImport(connection);
+        Assert.Equal(Convert.FromHexString("6A2CB91DA5FB77B12A99C0EB872F4CDF4566B25172C1163C7DA518730A6D0770"), values);
     }
 
     [Fact]

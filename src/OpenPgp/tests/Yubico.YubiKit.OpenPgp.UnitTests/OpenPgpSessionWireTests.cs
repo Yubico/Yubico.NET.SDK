@@ -120,6 +120,31 @@ public sealed class OpenPgpSessionWireTests
             Convert.ToHexString(commands[1]));
     }
 
+    [Fact]
+    public async Task GetSignatureCounter_ReadsCounterInsideSecuritySupportTemplate()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var connection = CreateInitializedConnection(Convert.FromHexString("7A059303000103" + "9000"));
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        int counter = await session.GetSignatureCounterAsync(token);
+
+        Assert.Equal(259, counter);
+        Assert.Equal([0x00, 0xCA, 0x00, 0x7A, 0x00], LastCommand(connection));
+    }
+
+    [Theory]
+    [InlineData("9303000103")] // The counter without its 7A template.
+    [InlineData("7A05930300010300")] // Trailing data after the template.
+    public async Task GetSignatureCounter_MalformedTemplate_ThrowsBadResponse(string response)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var connection = CreateInitializedConnection(Convert.FromHexString(response + "9000"));
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => session.GetSignatureCounterAsync(token));
+    }
+
     [Theory]
     [InlineData("0100069000", false)]
     [InlineData("0100079000", true)]

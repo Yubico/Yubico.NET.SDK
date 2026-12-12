@@ -350,6 +350,109 @@ public sealed class OathResponseTests
         AssertCleared(backend.LastResponse);
     }
 
+    [Theory]
+    [InlineData(new byte[] { 0x71, 1, 0x62, 0x76, 5, 6, 0 })] // Value runs past the end of the data.
+    [InlineData(new byte[] { 0x76, 5, 6, 0, 0, 0, 1 })] // Response with no credential ID before it.
+    [InlineData(new byte[] { 0x71, 1, 0x62, 0x75, 1, 6 })] // Credential ID followed by a full response.
+    [InlineData(new byte[] { 0x71, 1, 0x62 })] // Credential ID with no response after it.
+    [InlineData(new byte[] { 0x71, 1, 0x62, 0x76, 3, 6, 0, 0 })] // Truncated response of the wrong length.
+    public async Task CalculateAllAsync_MalformedLaterEntry_ThrowsBeforeAnyFollowUpCommand(byte[] laterEntry)
+    {
+        // The first entry has a 60-second period, so on its own it needs a follow-up CALCULATE.
+        var backend = new ResponseBackend(_ => Response([0x71, 4, .. "60/a"u8, 0x76, 5, 6, 0, 0, 0, 1,
+            .. laterEntry, 0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => session.CalculateAllAsync(30, TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, backend.SendCount);
+        AssertCleared(backend.LastResponse);
+    }
+
+    [Fact]
+    public async Task CalculateAllAsync_MixedEntries_ReturnsEachResultAndRecalculatesCustomPeriodsInOrder()
+    {
+        var aggregate = Response([
+            0x71, 1, 0x61, 0x76, 5, 6, 0, 0, 0, 1,
+            0x71, 1, 0x62, 0x77, 0,
+            0x71, 1, 0x63, 0x7C, 0,
+            0x71, 4, .. "60/d"u8, 0x76, 5, 6, 0, 0, 0, 9,
+            0x71, 1, 0x65, 0x7D, 1, 0xAA,
+            0x71, 4, .. "15/f"u8, 0x76, 5, 8, 0, 0, 0, 9,
+            0x90, 0]);
+        var backend = new ResponseBackend(command => command.Ins switch
+        {
+            OathConstants.InsCalculateAll => aggregate,
+            _ when command.Data.Span[2] == (byte)'6' => Response([0x76, 5, 6, 0, 0, 0, 2, 0x90, 0]),
+            _ => Response([0x76, 5, 7, 0, 0, 0, 3, 0x90, 0])
+        });
+        await using var session = await CreateAsync(backend);
+
+        var results = await session.CalculateAllAsync(900, TestContext.Current.CancellationToken);
+
+        Assert.Equal(6, results.Count);
+        AssertEntry("a", OathType.Totp, 30, isTouchRequired: false, new Code("000001", 900, 930));
+        AssertEntry("b", OathType.Hotp, 0, isTouchRequired: false, null);
+        AssertEntry("c", OathType.Totp, 30, isTouchRequired: true, null);
+        AssertEntry("d", OathType.Totp, 60, isTouchRequired: false, new Code("000002", 900, 960));
+        AssertEntry("e", OathType.Totp, 30, isTouchRequired: false, null);
+        AssertEntry("f", OathType.Totp, 15, isTouchRequired: false, new Code("0000003", 900, 915));
+
+        Assert.Collection(backend.Commands,
+            command => Assert.Equal(new byte[] { 0x00, 0xA4, 0x00, 0x01, 0x74, 8, 0, 0, 0, 0, 0, 0, 0, 30 }, command),
+            command => Assert.Equal((byte[])[0x00, 0xA2, 0x00, 0x01, 0x71, 4, .. "60/d"u8,
+                0x74, 8, 0, 0, 0, 0, 0, 0, 0, 15], command),
+            command => Assert.Equal((byte[])[0x00, 0xA2, 0x00, 0x01, 0x71, 4, .. "15/f"u8,
+                0x74, 8, 0, 0, 0, 0, 0, 0, 0, 60], command));
+        AssertCleared(aggregate);
+
+        void AssertEntry(string name, OathType oathType, int period, bool isTouchRequired, Code? code)
+        {
+            var entry = results.Single(item => item.Key.Name == name);
+            Assert.Equal(oathType, entry.Key.OathType);
+            Assert.Equal(period, entry.Key.Period);
+            Assert.Equal(isTouchRequired, entry.Key.IsTouchRequired);
+            Assert.Equal(code, entry.Value);
+        }
+    }
+
+    [Fact]
+    public async Task CalculateAllAsync_SendsChallengeForDefaultPeriodTimeStep()
+    {
+        var backend = new ResponseBackend(_ => Response([0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        await session.CalculateAllAsync(30L * 0x01020304, TestContext.Current.CancellationToken);
+
+        byte[] command = Assert.Single(backend.Commands);
+        Assert.Equal(new byte[] { 0x00, 0xA4, 0x00, 0x01, 0x74, 8, 0, 0, 0, 0, 1, 2, 3, 4 }, command);
+    }
+
+    [Fact]
+    public async Task DeleteCredentialAsync_SendsCredentialIdAsNameElement()
+    {
+        var backend = new ResponseBackend(_ => Response([0x90, 0]));
+        await using var session = await CreateAsync(backend);
+        var credential = new Credential(session.DeviceId, "issuer:name"u8.ToArray(), "issuer", "name", OathType.Totp, 30, null);
+
+        await session.DeleteCredentialAsync(credential, TestContext.Current.CancellationToken);
+
+        byte[] command = Assert.Single(backend.Commands);
+        Assert.Equal((byte[])[0x00, 0x02, 0x00, 0x00, 0x71, 11, .. "issuer:name"u8], command);
+    }
+
+    [Fact]
+    public async Task UnsetKeyAsync_SendsEmptyKeyElement()
+    {
+        var backend = new ResponseBackend(_ => Response([0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        await session.UnsetKeyAsync(TestContext.Current.CancellationToken);
+
+        byte[] command = Assert.Single(backend.Commands);
+        Assert.Equal(new byte[] { 0x00, 0x03, 0x00, 0x00, 0x73, 0x00 }, command);
+    }
+
     [Fact]
     public async Task ListAndAggregate_EmptySuccessfulResponses_RepresentNoCredentials()
     {
@@ -477,12 +580,16 @@ public sealed class OathResponseTests
     {
         public ApduResponse? LastResponse { get; private set; }
         public int SendCount { get; private set; }
+
+        /// <summary>Header and data of each command, copied when it is sent.</summary>
+        public List<byte[]> Commands { get; } = [];
         public Task<OathInitialization> ReadInitialStateAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public Task<ApduResponse> SendAsync(ApduCommand command, bool throwOnError = true, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             SendCount++;
+            Commands.Add([command.Cla, command.Ins, command.P1, command.P2, .. command.Data.Span]);
             LastResponse = respond(command);
             return Task.FromResult(LastResponse);
         }

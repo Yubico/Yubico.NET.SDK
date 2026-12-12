@@ -603,38 +603,18 @@ public sealed class OathSession : ApplicationSession, IOathSession
         byte[] challenge = new byte[OathConstants.ChallengeLength];
         BinaryPrimitives.WriteInt64BigEndian(challenge, timeStep);
 
-        using var challengeTlv = new Tlv(OathConstants.TagChallenge, challenge);
+        using var challengeWriter = new TlvWriter(OathConstants.TagChallenge, challenge);
 
         // P2=0x01 requests truncated responses
-        var command = new ApduCommand(0x00, OathConstants.InsCalculateAll, 0x00, 0x01, challengeTlv.AsMemory());
+        var command = new ApduCommand(0x00, OathConstants.InsCalculateAll, 0x00, 0x01, challengeWriter.WrittenMemory);
         var response = await SendAsync(command, cancellationToken).ConfigureAwait(false);
         try
         {
+            // Every entry is validated before any follow-up CALCULATE is sent.
+            var entries = ParseCalculateAllResponse(response.Data.Span);
             var result = new Dictionary<Credential, Code?>();
-            using var tlvs = TlvHelper.DecodeList(response.Data.Span);
-
-            for (int i = 0; i < tlvs.Count; i++)
+            foreach (var (credential, parsedCode) in entries)
             {
-                var nameTlv = tlvs[i];
-                Tlv? responseTlv = ParseCalculateAllEntry(tlvs, i);
-                if (responseTlv is null)
-                    continue;
-                i++;
-
-                // Required wire structure is independent of the host's credential-name grammar.
-                Code.ParsedCode? parsedCode = responseTlv.Tag == OathConstants.TagTruncated
-                    ? Code.ParseTruncatedResponse(responseTlv.Value.Span)
-                    : null;
-
-                // TAG_NAME contains the raw ID, unlike LIST's [type/algorithm][ID].
-                // Preserve the existing unknown-result behavior; only known results produce codes.
-                var credentialId = nameTlv.Value.ToArray();
-                var oathType = responseTlv.Tag == OathConstants.TagHotp ? OathType.Hotp : OathType.Totp;
-                if (!TryParseCredentialId(credentialId, oathType, "CALCULATE ALL", out var issuer, out var name, out var period))
-                    continue;
-
-                bool isTouchRequired = responseTlv.Tag == OathConstants.TagTouch;
-                var credential = new Credential(DeviceId, credentialId, issuer, name, oathType, period, isTouchRequired);
                 Code? code = null;
                 if (parsedCode is { } parsed)
                 {
@@ -654,32 +634,51 @@ public sealed class OathSession : ApplicationSession, IOathSession
         }
     }
 
-    private static Tlv? ParseCalculateAllEntry(IReadOnlyList<Tlv> tlvs, int index)
+    private List<(Credential Credential, Code.ParsedCode? ParsedCode)> ParseCalculateAllResponse(ReadOnlySpan<byte> data)
     {
         ReadOnlySpan<int> nonResultTags = [OathConstants.TagName, OathConstants.TagNameList,
             OathConstants.TagKey, OathConstants.TagChallenge, OathConstants.TagResponse,
             OathConstants.TagProperty, OathConstants.TagVersion, OathConstants.TagImf, OathConstants.TagAlgorithm];
-        var nameTlv = tlvs[index];
-        if (nameTlv.Tag != OathConstants.TagName)
+        var entries = new List<(Credential, Code.ParsedCode?)>();
+        var reader = new TlvReader(data);
+        while (reader.TryRead(out TlvElement nameElement))
         {
-            if (nonResultTags.Contains(nameTlv.Tag) || nameTlv.Tag is OathConstants.TagTruncated
-                or OathConstants.TagHotp or OathConstants.TagTouch)
-                throw new BadResponseException("CALCULATE ALL response is missing its credential ID.");
+            if (nameElement.Tag != OathConstants.TagName)
+            {
+                if (nonResultTags.Contains(nameElement.Tag) || nameElement.Tag is OathConstants.TagTruncated
+                    or OathConstants.TagHotp or OathConstants.TagTouch)
+                    throw new BadResponseException("CALCULATE ALL response is missing its credential ID.");
 
-            // Unknown standalone metadata must not shift the following name/response pair.
-            return null;
+                // Unknown standalone metadata must not shift the following name/response pair.
+                continue;
+            }
+
+            if (nameElement.Value.IsEmpty || !reader.TryRead(out TlvElement resultElement))
+                throw new BadResponseException("CALCULATE ALL entry requires a credential ID and response.");
+
+            // P2=1 requests truncated values. A known full-response or metadata tag is not
+            // an unknown future marker, regardless of whether its value is well formed.
+            if (nonResultTags.Contains(resultElement.Tag))
+                throw new BadResponseException("CALCULATE ALL entry requires a truncated response or marker.");
+
+            // Required wire structure is independent of the host's credential-name grammar.
+            Code.ParsedCode? parsedCode = resultElement.Tag == OathConstants.TagTruncated
+                ? Code.ParseTruncatedResponse(resultElement.Value)
+                : null;
+
+            // TAG_NAME contains the raw ID, unlike LIST's [type/algorithm][ID].
+            // Preserve the existing unknown-result behavior; only known results produce codes.
+            var credentialId = nameElement.Value.ToArray();
+            var oathType = resultElement.Tag == OathConstants.TagHotp ? OathType.Hotp : OathType.Totp;
+            if (!TryParseCredentialId(credentialId, oathType, "CALCULATE ALL", out var issuer, out var name, out var period))
+                continue;
+
+            bool isTouchRequired = resultElement.Tag == OathConstants.TagTouch;
+            var credential = new Credential(DeviceId, credentialId, issuer, name, oathType, period, isTouchRequired);
+            entries.Add((credential, parsedCode));
         }
 
-        if (nameTlv.Value.Length == 0 || index + 1 == tlvs.Count)
-            throw new BadResponseException("CALCULATE ALL entry requires a credential ID and response.");
-
-        var responseTlv = tlvs[index + 1];
-        // P2=1 requests truncated values. A known full-response or metadata tag is not
-        // an unknown future marker, regardless of whether its value is well formed.
-        if (nonResultTags.Contains(responseTlv.Tag))
-            throw new BadResponseException("CALCULATE ALL entry requires a truncated response or marker.");
-
-        return responseTlv;
+        return entries;
     }
 
     /// <inheritdoc />

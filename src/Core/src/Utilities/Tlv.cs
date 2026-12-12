@@ -27,7 +27,7 @@ namespace Yubico.YubiKit.Core.Utilities;
 ///     BER tag continuations or validate every constructor tag for BER round-trip compatibility.
 ///     Dispose the object to clear its encoding; caller-owned source buffers require separate cleanup.
 /// </remarks>
-public sealed class Tlv : IDisposable
+internal sealed class Tlv : IDisposable
 {
     private byte[]? _bytes;
     private bool _isDisposed;

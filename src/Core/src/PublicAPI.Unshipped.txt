@@ -782,28 +782,8 @@ Yubico.YubiKit.Core.Utilities.DisposableBufferHandle.DisposableBufferHandle(Syst
 Yubico.YubiKit.Core.Utilities.DisposableBufferHandle.Dispose() -> void
 Yubico.YubiKit.Core.Utilities.DisposableBufferHandle.Length.get -> int
 Yubico.YubiKit.Core.Utilities.DisposableBufferHandle.~DisposableBufferHandle() -> void
-Yubico.YubiKit.Core.Utilities.DisposableTlvList
-Yubico.YubiKit.Core.Utilities.DisposableTlvList.AsSpan() -> System.ReadOnlySpan<Yubico.YubiKit.Core.Utilities.Tlv!>
-Yubico.YubiKit.Core.Utilities.DisposableTlvList.Count.get -> int
-Yubico.YubiKit.Core.Utilities.DisposableTlvList.DisposableTlvList(System.Collections.Generic.IEnumerable<Yubico.YubiKit.Core.Utilities.Tlv!>! tlvs) -> void
-Yubico.YubiKit.Core.Utilities.DisposableTlvList.DisposableTlvList(params Yubico.YubiKit.Core.Utilities.Tlv![]! tlvs) -> void
-Yubico.YubiKit.Core.Utilities.DisposableTlvList.Dispose() -> void
-Yubico.YubiKit.Core.Utilities.DisposableTlvList.GetEnumerator() -> System.Collections.Generic.IEnumerator<Yubico.YubiKit.Core.Utilities.Tlv!>!
-Yubico.YubiKit.Core.Utilities.DisposableTlvList.this[int index].get -> Yubico.YubiKit.Core.Utilities.Tlv!
 Yubico.YubiKit.Core.Utilities.MemoryExtensions
 Yubico.YubiKit.Core.Utilities.MultiString
-Yubico.YubiKit.Core.Utilities.Tlv
-Yubico.YubiKit.Core.Utilities.Tlv.AsMemory() -> System.ReadOnlyMemory<byte>
-Yubico.YubiKit.Core.Utilities.Tlv.AsSpan() -> System.ReadOnlySpan<byte>
-Yubico.YubiKit.Core.Utilities.Tlv.Dispose() -> void
-Yubico.YubiKit.Core.Utilities.Tlv.Length.get -> int
-Yubico.YubiKit.Core.Utilities.Tlv.Tag.get -> int
-Yubico.YubiKit.Core.Utilities.Tlv.Tlv(int tag, System.Memory<byte> value) -> void
-Yubico.YubiKit.Core.Utilities.Tlv.Tlv(int tag, System.ReadOnlyMemory<byte> value) -> void
-Yubico.YubiKit.Core.Utilities.Tlv.Tlv(int tag, System.ReadOnlySpan<byte> value) -> void
-Yubico.YubiKit.Core.Utilities.Tlv.TotalLength.get -> int
-Yubico.YubiKit.Core.Utilities.Tlv.Value.get -> System.ReadOnlyMemory<byte>
-Yubico.YubiKit.Core.Utilities.TlvHelper
 Yubico.YubiKit.Core.YubiKitLogging
 abstract Yubico.YubiKit.Core.Cryptography.PrivateKey.Clear() -> void
 abstract Yubico.YubiKit.Core.Cryptography.PrivateKey.ExportPkcs8PrivateKey() -> byte[]!
@@ -961,7 +941,6 @@ override Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters.ToString()
 override Yubico.YubiKit.Core.Transports.Hid.HidDescriptorInfo.Equals(object? obj) -> bool
 override Yubico.YubiKit.Core.Transports.Hid.HidDescriptorInfo.GetHashCode() -> int
 override Yubico.YubiKit.Core.Transports.Hid.HidDescriptorInfo.ToString() -> string!
-override Yubico.YubiKit.Core.Utilities.Tlv.ToString() -> string!
 override sealed Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp03KeyParameters.Equals(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters? other) -> bool
 override sealed Yubico.YubiKit.Core.Protocols.SmartCard.Scp.Scp11KeyParameters.Equals(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKeyParameters? other) -> bool
 static Yubico.YubiKit.Core.Credentials.CredentialPromptContext.operator !=(Yubico.YubiKit.Core.Credentials.CredentialPromptContext? left, Yubico.YubiKit.Core.Credentials.CredentialPromptContext? right) -> bool
@@ -1021,7 +1000,6 @@ static Yubico.YubiKit.Core.Cryptography.RSAPublicKey.CreateFromParameters(System
 static Yubico.YubiKit.Core.Cryptography.RSAPublicKey.CreateFromSubjectPublicKeyInfo(System.ReadOnlyMemory<byte> subjectPublicKeyInfo) -> Yubico.YubiKit.Core.Cryptography.RSAPublicKey!
 static Yubico.YubiKit.Core.Devices.ConnectionTypeMapper.SupportsConnectionType(Yubico.YubiKit.Core.Transports.Hid.HidInterfaceType interfaceType, Yubico.YubiKit.Core.Devices.ConnectionType connectionType) -> bool
 static Yubico.YubiKit.Core.Devices.ConnectionTypeMapper.ToConnectionType(Yubico.YubiKit.Core.Transports.Hid.HidInterfaceType interfaceType) -> Yubico.YubiKit.Core.Devices.ConnectionType
-static Yubico.YubiKit.Core.Devices.DeviceInfo.CreateFromTlvs(System.Collections.Generic.IReadOnlyCollection<Yubico.YubiKit.Core.Utilities.Tlv!>! tlvs, Yubico.YubiKit.Core.Devices.FirmwareVersion? defaultVersion) -> Yubico.YubiKit.Core.Devices.DeviceInfo
 static Yubico.YubiKit.Core.Devices.DeviceInfo.operator !=(Yubico.YubiKit.Core.Devices.DeviceInfo left, Yubico.YubiKit.Core.Devices.DeviceInfo right) -> bool
 static Yubico.YubiKit.Core.Devices.DeviceInfo.operator ==(Yubico.YubiKit.Core.Devices.DeviceInfo left, Yubico.YubiKit.Core.Devices.DeviceInfo right) -> bool
 static Yubico.YubiKit.Core.Devices.Feature.operator !=(Yubico.YubiKit.Core.Devices.Feature left, Yubico.YubiKit.Core.Devices.Feature right) -> bool
@@ -1118,16 +1096,6 @@ static Yubico.YubiKit.Core.Utilities.MemoryExtensions.GetSpan<TKey, TValue>(this
 static Yubico.YubiKit.Core.Utilities.MemoryExtensions.TryGetSpan<TKey, TValue>(this System.Collections.Generic.IDictionary<TKey, System.ReadOnlyMemory<TValue>>! dictionary, TKey key, out System.ReadOnlySpan<TValue> span) -> bool
 static Yubico.YubiKit.Core.Utilities.MultiString.GetBytes(string![]! value, System.Text.Encoding! encoding) -> byte[]!
 static Yubico.YubiKit.Core.Utilities.MultiString.GetStrings(byte[]! value, System.Text.Encoding! encoding) -> string![]!
-static Yubico.YubiKit.Core.Utilities.Tlv.Create(System.ReadOnlySpan<byte> data) -> Yubico.YubiKit.Core.Utilities.Tlv!
-static Yubico.YubiKit.Core.Utilities.TlvHelper.DecodeDictionary(System.ReadOnlyMemory<byte> tlvData) -> System.Collections.Generic.IDictionary<int, System.ReadOnlyMemory<byte>>!
-static Yubico.YubiKit.Core.Utilities.TlvHelper.DecodeDictionary(System.ReadOnlySpan<byte> tlvData) -> System.Collections.Generic.IDictionary<int, System.ReadOnlyMemory<byte>>!
-static Yubico.YubiKit.Core.Utilities.TlvHelper.DecodeList(System.ReadOnlyMemory<byte> tlvData) -> Yubico.YubiKit.Core.Utilities.DisposableTlvList!
-static Yubico.YubiKit.Core.Utilities.TlvHelper.DecodeList(System.ReadOnlySpan<byte> tlvData) -> Yubico.YubiKit.Core.Utilities.DisposableTlvList!
-static Yubico.YubiKit.Core.Utilities.TlvHelper.EncodeAndDisposeList(params Yubico.YubiKit.Core.Utilities.Tlv![]! tlvData) -> System.Memory<byte>
-static Yubico.YubiKit.Core.Utilities.TlvHelper.EncodeDictionary(System.Collections.Generic.IReadOnlyDictionary<int, byte[]?>! tlvData) -> System.Memory<byte>
-static Yubico.YubiKit.Core.Utilities.TlvHelper.EncodeList(Yubico.YubiKit.Core.Utilities.Tlv![]! tlvData) -> System.Memory<byte>
-static Yubico.YubiKit.Core.Utilities.TlvHelper.GetValue(int expectedTag, System.ReadOnlySpan<byte> tlvData) -> System.Memory<byte>
-static Yubico.YubiKit.Core.Utilities.TlvHelper.TryFindValue(int tag, System.ReadOnlySpan<byte> tlvData, out System.Memory<byte> value) -> bool
 static Yubico.YubiKit.Core.YubiKitLogging.Configure(Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory) -> void
 static Yubico.YubiKit.Core.YubiKitLogging.LoggerFactory.get -> Microsoft.Extensions.Logging.ILoggerFactory!
 static Yubico.YubiKit.Core.YubiKitLogging.LoggerFactory.set -> void

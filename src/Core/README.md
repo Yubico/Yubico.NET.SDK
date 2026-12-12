@@ -746,9 +746,6 @@ metadata is available through `keyInfo.GetOpenPgpInfo()` when the OpenPgp packag
 - Keep keys and credentials out of diagnostics. Ordinary APDU trace templates record headers and lengths,
   while SELECT records caller-supplied identifier bytes and exception text has its own provenance.
   Review providers and output destinations before enabling diagnostics; see [logging](../../docs/LOGGING.md).
-- `Tlv` and the collection from `TlvHelper.DecodeList` own buffers and must be disposed. The encode helpers
-  do not clear your source buffers or their own returned encodings; for sensitive data, zero both in a
-  `finally`. Full examples: [TLV processing](../../docs/usage/tlv-processing.md).
 - `ApduCommand` stores a reference to your data, not a copy. Keep it unchanged until the original exchange
   task is terminal, then clear sensitive source bytes. Canceling an outer `WaitAsync` wait does not end
   the underlying borrow. Dispose outside callbacks and only after the complete workflow has finished;
@@ -763,7 +760,6 @@ metadata is available through `keyInfo.GetOpenPgpInfo()` when the OpenPgp packag
 - [Physical device model](../../docs/architecture/physical-device-model.md): one `IYubiKey` per key, transport selection, ownership.
 - [Device discovery guarantees](../../docs/architecture/device-discovery-guarantees.md): grouping guarantees per platform.
 - [Raw access tiers](../../docs/architecture/raw-access-tiers.md): applet sessions, raw sessions, raw connections.
-- [Device discovery](../../docs/usage/device-discovery.md), [User interaction](../../docs/usage/user-interaction.md),
-  and [TLV processing](../../docs/usage/tlv-processing.md).
+- [Device discovery](../../docs/usage/device-discovery.md) and [User interaction](../../docs/usage/user-interaction.md).
 - [Logging](../../docs/LOGGING.md): configure `YubiKitLogging.LoggerFactory` once at startup.
 - [Developer guide](../../docs/DEV-GUIDE.md): building, testing, and contributing.

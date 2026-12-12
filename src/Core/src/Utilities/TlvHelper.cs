@@ -20,7 +20,7 @@ namespace Yubico.YubiKit.Core.Utilities;
 /// <summary>
 ///     Utility methods to encode and decode BER-TLV data.
 /// </summary>
-public static class TlvHelper
+internal static class TlvHelper
 {
     /// <summary>
     ///     Decodes a sequence of BER-TLV encoded data into a disposable collection of Tlvs.

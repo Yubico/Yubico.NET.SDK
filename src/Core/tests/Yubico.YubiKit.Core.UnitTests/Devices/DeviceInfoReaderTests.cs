@@ -84,12 +84,7 @@ public class DeviceInfoReaderTests
             FailurePage = failure == "transport" ? (byte)1 : null
         };
         using var protocol = CreateProtocol(transport, script);
-        var expectedException = failure switch
-        {
-            "transport" => typeof(IOException),
-            "length" => typeof(BadResponseException),
-            _ => typeof(ArgumentException)
-        };
+        var expectedException = failure == "transport" ? typeof(IOException) : typeof(BadResponseException);
 
         await Assert.ThrowsAsync(expectedException, () =>
             DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken));
@@ -292,6 +287,87 @@ public class DeviceInfoReaderTests
     }
 
     [Fact]
+    public async Task ReadAsync_FieldsOnThreePages_CombinesFieldsFromEveryPage()
+    {
+        var protocol = new FakeSmartCardProtocol(
+            BuildPage(new Tlv(0x05, [5, 7, 2]), new Tlv(0x10, [0x02])),
+            BuildPage(new Tlv(0x02, [1, 2, 3, 4]), new Tlv(0x07, [0x2A])),
+            BuildPage(new Tlv(0x1B, "Key"u8), new Tlv(0x0D, [0x00])));
+
+        var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal([0, 1, 2], protocol.RequestedPages);
+        Assert.Equal(new FirmwareVersion(5, 7, 2), info.FirmwareVersion);
+        Assert.Equal(0x01020304, info.SerialNumber);
+        Assert.Equal([0x2A], info.ChallengeResponseTimeout.ToArray());
+        Assert.Equal("Key", info.Name);
+        Assert.True(info.HasNfcSupportedTransport);
+    }
+
+    [Fact]
+    public async Task ReadAsync_SameFieldOnTwoPages_ThrowsBadResponse()
+    {
+        var protocol = new FakeSmartCardProtocol(
+            BuildPage(new Tlv(0x05, [5, 7, 2]), new Tlv(0x02, [1, 2, 3, 4]), new Tlv(0x10, [0x01])),
+            BuildPage(new Tlv(0x02, [5, 6, 7, 8])));
+
+        var ex = await Assert.ThrowsAsync<BadResponseException>(
+            () => DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken));
+
+        Assert.Contains("tag 0x02", ex.Message, StringComparison.Ordinal);
+        Assert.Equal([0, 1], protocol.RequestedPages);
+    }
+
+    [Fact]
+    public async Task ReadAsync_UnknownTagRepeated_IsAccepted()
+    {
+        // Only tags the decoder looks up are checked for duplicates.
+        var protocol = new FakeSmartCardProtocol(
+            BuildPage([.. CreateRequiredDeviceInfoTlvs(), new Tlv(0x70, [0x01]), new Tlv(0x70, [0x02]), new Tlv(0x10, [0x01])]),
+            BuildPage(new Tlv(0x70, [0x03])));
+
+        var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0x01020304, info.SerialNumber);
+    }
+
+    [Fact]
+    public async Task ReadAsync_MalformedTlvOnFirstPage_ThrowsBadResponse()
+    {
+        // The firmware element announces three value bytes but only one follows.
+        var protocol = new FakeSmartCardProtocol([3, 0x05, 3, 0x05]);
+
+        await Assert.ThrowsAsync<BadResponseException>(
+            () => DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ReadAsync_EmptyMoreDataValue_StopsAfterCurrentPage()
+    {
+        var protocol = new FakeSmartCardProtocol(
+            BuildPage([.. CreateRequiredDeviceInfoTlvs(), new Tlv(0x10, [])]),
+            BuildPage(new Tlv(0x0A, [0x00])));
+
+        var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal([0], protocol.RequestedPages);
+        Assert.Equal(0x01020304, info.SerialNumber);
+    }
+
+    [Fact]
+    public async Task ReadAsync_MultiByteMoreDataValue_UsesLastByteAsRemainingPages()
+    {
+        var protocol = new FakeSmartCardProtocol(
+            BuildPage(new Tlv(0x10, [0x05, 0x01])),
+            BuildPage(CreateRequiredDeviceInfoTlvs()));
+
+        var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal([0, 1], protocol.RequestedPages);
+        Assert.Equal(0x01020304, info.SerialNumber);
+    }
+
+    [Fact]
     public async Task ReadAsync_FidoSinglePage_ParsesDeviceInfo()
     {
         var protocol = new FakeFidoHidProtocol(BuildPage(CreateRequiredDeviceInfoTlvs()));
@@ -373,7 +449,7 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_DefaultVersionProvided_OverridesFirmwareVersionTlv()
     {
         // The page carries firmware-version TLV 0x05 = 5.7.2, but a non-null defaultVersion must
-        // win, proving the reader passes defaultVersion through to DeviceInfo.CreateFromTlvs.
+        // win, proving the reader passes defaultVersion through to DeviceInfo.Decode.
         var protocol = new FakeSmartCardProtocol(BuildPage(CreateRequiredDeviceInfoTlvs()));
         var defaultVersion = new FirmwareVersion(5, 4, 3);
 

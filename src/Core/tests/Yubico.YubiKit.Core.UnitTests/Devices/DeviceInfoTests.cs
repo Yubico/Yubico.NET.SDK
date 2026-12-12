@@ -200,11 +200,52 @@ public class DeviceInfoTests
     }
 
     [Fact]
+    public void CreateFromTlvs_VersionQualifierWithRepeatedChildTags_UsesLastOccurrence()
+    {
+        using var tlvs = CreateRequiredDeviceInfoTlvs([
+            new Tlv(0x19,
+            [
+                0x01, 0x03, 0x05, 0x07, 0x02, 0x02, 0x01, 0x02, 0x03, 0x01, 0x07,
+                0x01, 0x03, 0x06, 0x00, 0x00, 0x02, 0x01, 0x01, 0x03, 0x01, 0x2A
+            ])
+        ]);
+
+        var info = DeviceInfo.CreateFromTlvs(tlvs, defaultVersion: null);
+
+        Assert.Equal(new FirmwareVersion(6, 0, 0), info.VersionQualifier.FirmwareVersion);
+        Assert.Equal(VersionQualifierType.Beta, info.VersionQualifier.Type);
+        Assert.Equal(42, info.VersionQualifier.Iteration);
+        Assert.Equal(new FirmwareVersion(6, 0, 0), info.FirmwareVersion);
+    }
+
+    [Fact]
+    public void CreateFromTlvs_SourceDisposedAfterDecode_KeepsChallengeResponseTimeout()
+    {
+        var tlvs = CreateRequiredDeviceInfoTlvs();
+        var info = DeviceInfo.CreateFromTlvs(tlvs, defaultVersion: null);
+
+        tlvs.Dispose();
+
+        Assert.Equal(new byte[] { 0x0F }, info.ChallengeResponseTimeout.ToArray());
+    }
+
+    [Fact]
+    public void Decode_SourceOverwrittenAfterDecode_KeepsChallengeResponseTimeout()
+    {
+        byte[] data = [0x05, 0x03, 0x05, 0x07, 0x02, 0x07, 0x01, 0x0F];
+        var info = DeviceInfo.Decode(data, defaultVersion: null);
+
+        data.AsSpan().Clear();
+
+        Assert.Equal(new byte[] { 0x0F }, info.ChallengeResponseTimeout.ToArray());
+        Assert.Equal(new FirmwareVersion(5, 7, 2), info.FirmwareVersion);
+    }
+
+    [Fact]
     public void Equals_SnapshotsDecodedFromSeparateBuffers_CompareByContent()
     {
-        // Each decode slices ChallengeResponseTimeout from its own response buffer. Monitoring publishes
+        // Each decode copies ChallengeResponseTimeout into its own array. Monitoring publishes
         // DeviceUpdated on inequality, so storage-based memory equality would treat equal fresh bytes as a change.
-        // All comparisons occur while both input TLV lists are alive; post-disposal stability is outside this oracle.
         using var firstTlvs = CreateRequiredDeviceInfoTlvs();
         using var secondTlvs = CreateRequiredDeviceInfoTlvs();
         var first = DeviceInfo.CreateFromTlvs(firstTlvs, defaultVersion: null);

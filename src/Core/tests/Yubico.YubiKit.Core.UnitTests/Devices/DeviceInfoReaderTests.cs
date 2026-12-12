@@ -5,7 +5,6 @@ using Yubico.YubiKit.Core.Protocols.Fido.Hid;
 using Yubico.YubiKit.Core.Protocols.Otp.Hid;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.UnitTests.Protocols.SmartCard.Apdu.Fakes;
-using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Core.UnitTests.Devices;
 
@@ -18,11 +17,10 @@ public class DeviceInfoReaderTests
     [InlineData(true, true)]
     public async Task ProtocolDeviceInfo_ReadAsync_NamesReportedFirmwareWithFinalOrUnknownQualifier(bool unknownQualifier, bool usbC)
     {
-        using var fields = DeviceInfoFixtures.ParsedFields([5, 7, 0], [5, 2, 2], unknownQualifier ? 3 : 2, usbC, nfc: usbC);
+        var fields = DeviceInfoFixtures.EncodedFields([5, 7, 0], [5, 2, 2], unknownQualifier ? 3 : 2, usbC, nfc: usbC);
         using var connection = new FakeSmartCardConnection();
         connection.EnqueueResponse(new byte[] { 0x90, 0x00 });
-        var encoded = TlvHelper.EncodeList([.. fields]);
-        byte[] response = [(byte)encoded.Length, .. encoded.Span, 0x90, 0x00];
+        byte[] response = [(byte)fields.Length, .. fields, 0x90, 0x00];
         connection.EnqueueResponse(response);
 
         var info = await ProtocolDeviceInfo.ReadAsync(connection, TestContext.Current.CancellationToken);
@@ -39,10 +37,10 @@ public class DeviceInfoReaderTests
     {
         // Page 0 parses on its own and announces three more pages; the reader must read pages 1 to 3 before returning.
         var script = new PageScript(
-            BuildPage(new Tlv(0x05, [0, 0, 1]), new Tlv(0x02, [1, 2, 3, 4]), new Tlv(0x10, [3])),
-            BuildPage(new Tlv(0x19, [0x01, 3, 6, 0, 0, 0x02, 1, 1, 0x03, 4, 0, 0, 0, 42])),
-            BuildPage(new Tlv(0x70, [0xDE, 0xAD])),
-            BuildPage(new Tlv(0x1B, "Beta YubiKey PQC C NFC"u8)));
+            BuildPage((0x05, [0, 0, 1]), (0x02, [1, 2, 3, 4]), (0x10, [3])),
+            BuildPage((0x19, [0x01, 3, 6, 0, 0, 0x02, 1, 1, 0x03, 4, 0, 0, 0, 42])),
+            BuildPage((0x70, [0xDE, 0xAD])),
+            BuildPage((0x1B, "Beta YubiKey PQC C NFC"u8.ToArray())));
         using var protocol = CreateProtocol(transport, script);
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
@@ -76,7 +74,7 @@ public class DeviceInfoReaderTests
         {
             "length" => [2, 0x01],
             "tlv" => [3, 0x01, 2, 0xFF],
-            "duplicate-name" => BuildPage(new Tlv(0x1B, "Other"u8)),
+            "duplicate-name" => BuildPage((0x1B, "Other"u8.ToArray())),
             _ => []
         };
         var script = new PageScript(UsefulFirstPage(), secondPage)
@@ -122,7 +120,7 @@ public class DeviceInfoReaderTests
     [Fact]
     public async Task ReadAsync_OtpLaterPageHasInvalidCrc_ThrowsInsteadOfReturningEarlierPages()
     {
-        var secondFrame = BuildOtpFrame(BuildPage(new Tlv(0x70, [1])));
+        var secondFrame = BuildOtpFrame(BuildPage((0x70, [1])));
         secondFrame[^1] ^= 0xFF;
         using var protocol = new FakeOtpHidProtocol(BuildOtpFrame(UsefulFirstPage()), secondFrame);
 
@@ -152,7 +150,7 @@ public class DeviceInfoReaderTests
     {
         var connection = new FakeSmartCardConnection();
         connection.EnqueueResponse(new byte[] { 0x90, 0x00 });
-        byte[] response = [.. BuildPage(CreateRequiredDeviceInfoTlvs()), 0x90, 0x00];
+        byte[] response = [.. BuildPage(RequiredFields()), 0x90, 0x00];
         connection.EnqueueResponse(response);
 
         var info = await ProtocolDeviceInfo.ReadAsync(connection, TestContext.Current.CancellationToken);
@@ -178,7 +176,7 @@ public class DeviceInfoReaderTests
     [Fact]
     public async Task ReadAsync_SmartCardSinglePage_ParsesDeviceInfo()
     {
-        var protocol = new FakeSmartCardProtocol(BuildPage(CreateRequiredDeviceInfoTlvs()));
+        var protocol = new FakeSmartCardProtocol(BuildPage(RequiredFields()));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -192,8 +190,8 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_SmartCardMoreData_ReadsNextPage()
     {
         var protocol = new FakeSmartCardProtocol(
-            BuildPage(new Tlv(0x10, [0x01])),
-            BuildPage(CreateRequiredDeviceInfoTlvs()));
+            BuildPage((0x10, [0x01])),
+            BuildPage(RequiredFields()));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -206,9 +204,9 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_SmartCardMoreDataCount_ReadsRemainingPages()
     {
         var protocol = new FakeSmartCardProtocol(
-            BuildPage(new Tlv(0x10, [0x02])),
-            BuildPage(new Tlv(0x10, [0x01])),
-            BuildPage(CreateRequiredDeviceInfoTlvs()));
+            BuildPage((0x10, [0x02])),
+            BuildPage((0x10, [0x01])),
+            BuildPage(RequiredFields()));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -221,9 +219,9 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_SmartCardMoreDataCountOnFirstPage_ReadsRemainingPagesWithoutRepeatedMoreDataTag()
     {
         var protocol = new FakeSmartCardProtocol(
-            BuildPage(new Tlv(0x10, [0x02])),
-            BuildPage(new Tlv(0x1F, [0x00])),
-            BuildPage(CreateRequiredDeviceInfoTlvs()));
+            BuildPage((0x10, [0x02])),
+            BuildPage((0x70, [0x00])),
+            BuildPage(RequiredFields()));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -236,8 +234,8 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_SmartCardMoreDataCountZero_StopsAfterCurrentPage()
     {
         var protocol = new FakeSmartCardProtocol(
-            BuildPage([.. CreateRequiredDeviceInfoTlvs(), new Tlv(0x10, [0x00])]),
-            BuildPage(new Tlv(0x0A, [0x00])));
+            BuildPage([.. RequiredFields(), (0x10, [0x00])]),
+            BuildPage((0x0A, [0x00])));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -262,7 +260,7 @@ public class DeviceInfoReaderTests
     [Fact]
     public async Task ReadAsync_SmartCardDuplicateMoreDataTags_ThrowsPageAwareBadResponse()
     {
-        var protocol = new FakeSmartCardProtocol(BuildPage(new Tlv(0x10, [0x01]), new Tlv(0x10, [0x01])));
+        var protocol = new FakeSmartCardProtocol(BuildPage((0x10, [0x01]), (0x10, [0x01])));
 
         var ex = await Assert.ThrowsAsync<BadResponseException>(
             () => DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken));
@@ -275,8 +273,8 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_SmartCardDuplicateMoreDataTagsAfterAccumulatingTlvs_ThrowsPageAwareBadResponse()
     {
         var protocol = new FakeSmartCardProtocol(
-            BuildPage(new Tlv(0x1F, [0x00]), new Tlv(0x10, [0x01])),
-            BuildPage(new Tlv(0x10, [0x01]), new Tlv(0x10, [0x01])));
+            BuildPage((0x70, [0x00]), (0x10, [0x01])),
+            BuildPage((0x10, [0x01]), (0x10, [0x01])));
 
         var ex = await Assert.ThrowsAsync<BadResponseException>(
             () => DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken));
@@ -290,9 +288,9 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_FieldsOnThreePages_CombinesFieldsFromEveryPage()
     {
         var protocol = new FakeSmartCardProtocol(
-            BuildPage(new Tlv(0x05, [5, 7, 2]), new Tlv(0x10, [0x02])),
-            BuildPage(new Tlv(0x02, [1, 2, 3, 4]), new Tlv(0x07, [0x2A])),
-            BuildPage(new Tlv(0x1B, "Key"u8), new Tlv(0x0D, [0x00])));
+            BuildPage((0x05, [5, 7, 2]), (0x10, [0x02])),
+            BuildPage((0x02, [1, 2, 3, 4]), (0x07, [0x2A])),
+            BuildPage((0x1B, "Key"u8.ToArray()), (0x0D, [0x00])));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -308,8 +306,8 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_SameFieldOnTwoPages_ThrowsBadResponse()
     {
         var protocol = new FakeSmartCardProtocol(
-            BuildPage(new Tlv(0x05, [5, 7, 2]), new Tlv(0x02, [1, 2, 3, 4]), new Tlv(0x10, [0x01])),
-            BuildPage(new Tlv(0x02, [5, 6, 7, 8])));
+            BuildPage((0x05, [5, 7, 2]), (0x02, [1, 2, 3, 4]), (0x10, [0x01])),
+            BuildPage((0x02, [5, 6, 7, 8])));
 
         var ex = await Assert.ThrowsAsync<BadResponseException>(
             () => DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken));
@@ -323,8 +321,8 @@ public class DeviceInfoReaderTests
     {
         // Only tags the decoder looks up are checked for duplicates.
         var protocol = new FakeSmartCardProtocol(
-            BuildPage([.. CreateRequiredDeviceInfoTlvs(), new Tlv(0x70, [0x01]), new Tlv(0x70, [0x02]), new Tlv(0x10, [0x01])]),
-            BuildPage(new Tlv(0x70, [0x03])));
+            BuildPage([.. RequiredFields(), (0x70, [0x01]), (0x70, [0x02]), (0x10, [0x01])]),
+            BuildPage((0x70, [0x03])));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -345,8 +343,8 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_EmptyMoreDataValue_StopsAfterCurrentPage()
     {
         var protocol = new FakeSmartCardProtocol(
-            BuildPage([.. CreateRequiredDeviceInfoTlvs(), new Tlv(0x10, [])]),
-            BuildPage(new Tlv(0x0A, [0x00])));
+            BuildPage([.. RequiredFields(), (0x10, [])]),
+            BuildPage((0x0A, [0x00])));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -358,8 +356,8 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_MultiByteMoreDataValue_UsesLastByteAsRemainingPages()
     {
         var protocol = new FakeSmartCardProtocol(
-            BuildPage(new Tlv(0x10, [0x05, 0x01])),
-            BuildPage(CreateRequiredDeviceInfoTlvs()));
+            BuildPage((0x10, [0x05, 0x01])),
+            BuildPage(RequiredFields()));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -370,7 +368,7 @@ public class DeviceInfoReaderTests
     [Fact]
     public async Task ReadAsync_FidoSinglePage_ParsesDeviceInfo()
     {
-        var protocol = new FakeFidoHidProtocol(BuildPage(CreateRequiredDeviceInfoTlvs()));
+        var protocol = new FakeFidoHidProtocol(BuildPage(RequiredFields()));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -383,9 +381,9 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_FidoMoreDataCount_ReadsRemainingPages()
     {
         var protocol = new FakeFidoHidProtocol(
-            BuildPage(new Tlv(0x10, [0x02])),
-            BuildPage(new Tlv(0x1F, [0x00])),
-            BuildPage(CreateRequiredDeviceInfoTlvs()));
+            BuildPage((0x10, [0x02])),
+            BuildPage((0x70, [0x00])),
+            BuildPage(RequiredFields()));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -397,7 +395,7 @@ public class DeviceInfoReaderTests
     [Fact]
     public async Task ReadAsync_OtpSinglePage_ParsesDeviceInfo()
     {
-        var frame = BuildOtpFrame(BuildPage(CreateRequiredDeviceInfoTlvs()));
+        var frame = BuildOtpFrame(BuildPage(RequiredFields()));
         var protocol = new FakeOtpHidProtocol(frame);
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
@@ -411,9 +409,9 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_OtpMoreDataCount_ReadsRemainingPages()
     {
         var protocol = new FakeOtpHidProtocol(
-            BuildOtpFrame(BuildPage(new Tlv(0x10, [0x02]))),
-            BuildOtpFrame(BuildPage(new Tlv(0x1F, [0x00]))),
-            BuildOtpFrame(BuildPage(CreateRequiredDeviceInfoTlvs())));
+            BuildOtpFrame(BuildPage((0x10, [0x02]))),
+            BuildOtpFrame(BuildPage((0x70, [0x00]))),
+            BuildOtpFrame(BuildPage(RequiredFields())));
 
         var info = await DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken);
 
@@ -426,7 +424,7 @@ public class DeviceInfoReaderTests
     public async Task ReadAsync_OtpInvalidCrc_ThrowsBadResponse()
     {
         // Valid frame then corrupt the trailing CRC byte.
-        var frame = BuildOtpFrame(BuildPage(CreateRequiredDeviceInfoTlvs()));
+        var frame = BuildOtpFrame(BuildPage(RequiredFields()));
         frame[^1] ^= 0xFF;
         var protocol = new FakeOtpHidProtocol(frame);
 
@@ -450,7 +448,7 @@ public class DeviceInfoReaderTests
     {
         // The page carries firmware-version TLV 0x05 = 5.7.2, but a non-null defaultVersion must
         // win, proving the reader passes defaultVersion through to DeviceInfo.Decode.
-        var protocol = new FakeSmartCardProtocol(BuildPage(CreateRequiredDeviceInfoTlvs()));
+        var protocol = new FakeSmartCardProtocol(BuildPage(RequiredFields()));
         var defaultVersion = new FirmwareVersion(5, 4, 3);
 
         var info = await DeviceInfoReader.ReadAsync(protocol, defaultVersion, TestContext.Current.CancellationToken);
@@ -459,8 +457,8 @@ public class DeviceInfoReaderTests
     }
 
     private static byte[] UsefulFirstPage() => BuildPage(
-        new Tlv(0x05, [5, 7, 0]), new Tlv(0x02, [1, 2, 3, 4]),
-        new Tlv(0x1B, "Prefix"u8), new Tlv(0x10, [1]));
+        (0x05, [5, 7, 0]), (0x02, [1, 2, 3, 4]),
+        (0x1B, "Prefix"u8.ToArray()), (0x10, [1]));
 
     private static IProtocol CreateProtocol(ConnectionType transport, PageScript script) => transport switch
     {
@@ -492,13 +490,10 @@ public class DeviceInfoReaderTests
         }
     }
 
-    private static byte[] BuildPage(params Tlv[] tlvs)
+    private static byte[] BuildPage(params ReadOnlySpan<(int Tag, byte[] Value)> fields)
     {
-        var encoded = TlvHelper.EncodeAndDisposeList(tlvs);
-        var page = new byte[encoded.Length + 1];
-        page[0] = (byte)encoded.Length;
-        encoded.Span.CopyTo(page.AsSpan(1));
-        return page;
+        var encoded = DeviceInfoFixtures.Encode(fields);
+        return [(byte)encoded.Length, .. encoded];
     }
 
     private static byte[] BuildOtpFrame(byte[] page)
@@ -517,22 +512,22 @@ public class DeviceInfoReaderTests
         return frame;
     }
 
-    private static Tlv[] CreateRequiredDeviceInfoTlvs() =>
+    private static (int Tag, byte[] Value)[] RequiredFields() =>
     [
-        new(0x0A, [0x00]),
-        new(0x04, [(byte)FormFactor.UsbAKeychain]),
-        new(0x18, [0x00]),
-        new(0x03, [0x00, 0x01]),
-        new(0x01, [0x00, 0x01]),
-        new(0x0E, [0x00]),
-        new(0x0D, [0x00]),
-        new(0x14, [0x00]),
-        new(0x15, [0x00]),
-        new(0x06, [0x00, 0x00]),
-        new(0x07, [0x2A]),
-        new(0x08, [0x00]),
-        new(0x05, [0x05, 0x07, 0x02]),
-        new(0x02, [0x01, 0x02, 0x03, 0x04])
+        (0x0A, [0x00]),
+        (0x04, [(byte)FormFactor.UsbAKeychain]),
+        (0x18, [0x00]),
+        (0x03, [0x00, 0x01]),
+        (0x01, [0x00, 0x01]),
+        (0x0E, [0x00]),
+        (0x0D, [0x00]),
+        (0x14, [0x00]),
+        (0x15, [0x00]),
+        (0x06, [0x00, 0x00]),
+        (0x07, [0x2A]),
+        (0x08, [0x00]),
+        (0x05, [0x05, 0x07, 0x02]),
+        (0x02, [0x01, 0x02, 0x03, 0x04])
     ];
 
     private sealed class FakeSmartCardProtocol(params byte[][] pages) : ISmartCardProtocol

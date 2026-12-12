@@ -137,7 +137,7 @@ public class CompositeDiscoveryRetentionTests
             serial is not null ? Metadata(serial) : null);
 
     private static DeviceInfo Metadata(int? serial) =>
-        DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 8, 0)) with { SerialNumber = serial };
+        DeviceInfo.Decode([], new FirmwareVersion(5, 8, 0)) with { SerialNumber = serial };
 
     private static YubiKeyDevice Published(string evidenceId, string memberId, ConnectionType type, int? serial) =>
         new(evidenceId,

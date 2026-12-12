@@ -9,22 +9,22 @@ public class DeviceInfoFieldLengthTests
     [Theory]
     [InlineData(128)]
     [InlineData(300)]
-    public void CreateFromTlvs_NameWithBerLongLength_PreservesEntireText(int length)
+    public void Decode_NameWithBerLongLength_PreservesEntireText(int length)
     {
         var name = new string('K', length);
-        using var tlvs = DecodeFixture(0x1B, Encoding.UTF8.GetBytes(name));
+        var data = Fixture((0x1B, Encoding.UTF8.GetBytes(name)));
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.Equal(name, info.Name);
     }
 
     [Fact]
-    public void CreateFromTlvs_NameWithoutFirmware_StillRejectsMissingRequiredVersion()
+    public void Decode_NameWithoutFirmware_StillRejectsMissingRequiredVersion()
     {
-        using var name = new Tlv(0x1B, "Key"u8);
+        var data = DeviceInfoFixtures.Encode((0x1B, "Key"u8.ToArray()));
 
-        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.CreateFromTlvs([name], null));
+        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, null));
 
         Assert.Contains("tag 0x05", ex.Message);
     }
@@ -33,12 +33,13 @@ public class DeviceInfoFieldLengthTests
     [InlineData("")]
     [InlineData("4B6579")]
     [InlineData("C328")]
-    public void CreateFromTlvs_DuplicateName_RejectsEvenEmptyOrInvalidText(string hex)
+    public void Decode_DuplicateName_RejectsEvenEmptyOrInvalidText(string hex)
     {
-        using var first = new Tlv(0x1B, "Key"u8);
-        using var second = new Tlv(0x1B, Convert.FromHexString(hex));
+        var data = DeviceInfoFixtures.Encode((0x1B, "Key"u8.ToArray()), (0x1B, Convert.FromHexString(hex)));
 
-        Assert.Throws<ArgumentException>(() => DeviceInfo.CreateFromTlvs([first, second], new FirmwareVersion(5, 7, 0)));
+        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 0)));
+
+        Assert.Contains("0x1B", ex.Message);
     }
 
     [Theory]
@@ -46,10 +47,10 @@ public class DeviceInfoFieldLengthTests
     [InlineData(0x81, FormFactor.UsbAKeychain, true, false)]
     [InlineData(0x41, FormFactor.UsbAKeychain, false, true)]
     [InlineData(0xEF, (FormFactor)15, true, true)]
-    public void CreateFromTlvs_SeparatesBaseFormFactorAndProductFlags(int raw, FormFactor expected, bool fips, bool sky)
+    public void Decode_SeparatesBaseFormFactorAndProductFlags(int raw, FormFactor expected, bool fips, bool sky)
     {
-        using var field = new Tlv(0x04, [(byte)raw]);
-        var info = DeviceInfo.CreateFromTlvs([field], new FirmwareVersion(5, 7, 0));
+        var data = DeviceInfoFixtures.Encode((0x04, [(byte)raw]));
+        var info = DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 0));
 
         Assert.Equal(expected, info.FormFactor);
         Assert.Equal((byte)raw, info.RawFormFactor);
@@ -82,11 +83,11 @@ public class DeviceInfoFieldLengthTests
 
     [Theory]
     [MemberData(nameof(InvalidFixedFieldLengths))]
-    public void CreateFromTlvs_MalformedFixedField_ReportsTagAndLength(int tag, int length)
+    public void Decode_MalformedFixedField_ReportsTagAndLength(int tag, int length)
     {
-        using var tlvs = DecodeFixture(tag, new byte[length]);
+        var data = Fixture((tag, new byte[length]));
 
-        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.CreateFromTlvs(tlvs, null));
+        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, null));
 
         Assert.Contains($"tag 0x{tag:X2}", ex.Message);
         Assert.Contains($"length {length}", ex.Message);
@@ -100,11 +101,11 @@ public class DeviceInfoFieldLengthTests
     [InlineData(0x14)]
     [InlineData(0x15)]
     [InlineData(0x18)]
-    public void CreateFromTlvs_EmptyCapabilityField_IsNotTreatedAsAbsent(int tag)
+    public void Decode_EmptyCapabilityField_IsNotTreatedAsAbsent(int tag)
     {
-        using var tlvs = DecodeFixture(tag, []);
+        var data = Fixture((tag, []));
 
-        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.CreateFromTlvs(tlvs, null));
+        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, null));
 
         Assert.Contains($"tag 0x{tag:X2}", ex.Message);
         Assert.Contains("length 0", ex.Message);
@@ -118,12 +119,12 @@ public class DeviceInfoFieldLengthTests
     [InlineData(0x02, 0)]
     [InlineData(0x02, 2)]
     [InlineData(0x03, 0)]
-    public void CreateFromTlvs_MalformedQualifierChild_ReportsChildTagAndLength(int tag, int length)
+    public void Decode_MalformedQualifierChild_ReportsChildTagAndLength(int tag, int length)
     {
         var qualifier = EncodeQualifier(tag, new byte[length]);
-        using var tlvs = DecodeFixture(0x19, qualifier.Span);
+        var data = Fixture((0x19, qualifier));
 
-        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.CreateFromTlvs(tlvs, null));
+        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, null));
 
         Assert.Contains($"tag 0x{tag:X2}", ex.Message);
         Assert.Contains($"length {length}", ex.Message);
@@ -133,12 +134,12 @@ public class DeviceInfoFieldLengthTests
     [InlineData(0x01)]
     [InlineData(0x02)]
     [InlineData(0x03)]
-    public void CreateFromTlvs_MissingQualifierChild_ReportsMissingTag(int tag)
+    public void Decode_MissingQualifierChild_ReportsMissingTag(int tag)
     {
         var qualifier = EncodeQualifier(tag, [], omit: true);
-        using var tlvs = DecodeFixture(0x19, qualifier.Span);
+        var data = Fixture((0x19, qualifier));
 
-        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.CreateFromTlvs(tlvs, null));
+        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, null));
 
         Assert.Contains($"tag 0x{tag:X2}", ex.Message);
         Assert.Contains("Missing", ex.Message);
@@ -148,12 +149,12 @@ public class DeviceInfoFieldLengthTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(3)]
-    public void CreateFromTlvs_MalformedQualifierEncoding_ReportsContainerWithoutPayload(int length)
+    public void Decode_MalformedQualifierEncoding_ReportsContainerWithoutPayload(int length)
     {
         byte[] invalid = [0x01, 0x03, 0xDE];
-        using var tlvs = DecodeFixture(0x19, invalid.AsSpan(0, length));
+        var data = Fixture((0x19, invalid[..length]));
 
-        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.CreateFromTlvs(tlvs, null));
+        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, null));
 
         Assert.Contains("tag 0x19", ex.Message);
         Assert.Contains($"length {length}", ex.Message);
@@ -161,23 +162,23 @@ public class DeviceInfoFieldLengthTests
     }
 
     [Fact]
-    public void CreateFromTlvs_MalformedFirmwareWithFallback_IsStillRejected()
+    public void Decode_MalformedFirmwareWithFallback_IsStillRejected()
     {
-        using var tlvs = DecodeFixture(0x05, [5, 7]);
+        var data = Fixture((0x05, [5, 7]));
 
         var ex = Assert.Throws<BadResponseException>(() =>
-            DeviceInfo.CreateFromTlvs(tlvs, new FirmwareVersion(5, 7, 2)));
+            DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 2)));
 
         Assert.Contains("tag 0x05", ex.Message);
         Assert.Contains("length 2", ex.Message);
     }
 
     [Fact]
-    public void CreateFromTlvs_OptionalOmissions_UseMetadataDefaults()
+    public void Decode_OptionalOmissions_UseMetadataDefaults()
     {
-        using var tlvs = TlvHelper.DecodeList(new byte[] { 0x01, 0x01, 0x01, 0x05, 0x03, 5, 7, 2 }.AsSpan());
+        byte[] data = [0x01, 0x01, 0x01, 0x05, 0x03, 5, 7, 2];
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.Equal(new FirmwareVersion(5, 7, 2), info.FirmwareVersion);
         Assert.Equal(VersionQualifierType.Final, info.VersionQualifier.Type);
@@ -202,23 +203,23 @@ public class DeviceInfoFieldLengthTests
     }
 
     [Fact]
-    public void CreateFromTlvs_OmittedFirmware_UsesSuppliedFallback()
+    public void Decode_OmittedFirmware_UsesSuppliedFallback()
     {
-        using var tlvs = TlvHelper.DecodeList(new byte[] { 0x01, 0x01, 0x01 }.AsSpan());
+        byte[] data = [0x01, 0x01, 0x01];
         var fallback = new FirmwareVersion(4, 3, 7);
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, fallback);
+        var info = DeviceInfo.Decode(data, fallback);
 
         Assert.Equal(fallback, info.FirmwareVersion);
         Assert.Equal(fallback, info.VersionQualifier.FirmwareVersion);
     }
 
     [Fact]
-    public void CreateFromTlvs_OmittedFirmwareWithoutFallback_ReportsMissingTag()
+    public void Decode_OmittedFirmwareWithoutFallback_ReportsMissingTag()
     {
-        using var tlvs = TlvHelper.DecodeList(new byte[] { 0x01, 0x01, 0x01 }.AsSpan());
+        byte[] data = [0x01, 0x01, 0x01];
 
-        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.CreateFromTlvs(tlvs, null));
+        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, null));
 
         Assert.Contains("Missing", ex.Message);
         Assert.Contains("tag 0x05", ex.Message);
@@ -228,43 +229,38 @@ public class DeviceInfoFieldLengthTests
     [InlineData(1)]
     [InlineData(4)]
     [InlineData(8)]
-    public void CreateFromTlvs_ExtensibleQualifierAndUnknownFields_AcceptsIntegerEncoding(int iterationLength)
+    public void Decode_ExtensibleQualifierAndUnknownFields_AcceptsIntegerEncoding(int iterationLength)
     {
         var iteration = new byte[iterationLength];
         iteration[^1] = 42;
         var qualifier = EncodeQualifier(0x03, iteration);
-        using var tlvs = DecodeFixture(0x19, qualifier.Span);
+        var data = Fixture((0x19, qualifier));
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.Equal(new FirmwareVersion(6, 2, 1), info.FirmwareVersion);
         Assert.Equal(VersionQualifierType.Alpha, info.VersionQualifier.Type);
         Assert.Equal(42, info.VersionQualifier.Iteration);
-        Assert.Contains(tlvs, tlv => tlv.Tag == 0x70 && tlv.Value.Span.SequenceEqual(new byte[] { 0xDE, 0xAD }));
+        Assert.Equal([0xDE, 0xAD], new TlvReader(data).GetValue(0x70).ToArray());
     }
 
     [Fact]
-    public void CreateFromTlvs_ZeroComponentVersions_StayAbsent()
+    public void Decode_ZeroComponentVersions_StayAbsent()
     {
-        using var tlvs = DecodeFixture(0x20, [0, 0, 0]);
-        using var stm = new Tlv(0x21, [0, 0, 0]);
+        var data = Fixture((0x20, [0, 0, 0]), (0x21, [0, 0, 0]));
 
-        var info = DeviceInfo.CreateFromTlvs([.. tlvs, stm], null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.Null(info.FpsVersion);
         Assert.Null(info.StmVersion);
     }
 
     [Fact]
-    public void CreateFromTlvs_OptionalFields_DecodeMetadata()
+    public void Decode_OptionalFields_DecodeMetadata()
     {
-        using var tlvs = DecodeFixture(0x16, [1]);
-        using var nfcRestricted = new Tlv(0x17, [1]);
-        using var partNumber = new Tlv(0x13, "YK5C"u8);
-        using var fps = new Tlv(0x20, [1, 2, 3]);
-        using var stm = new Tlv(0x21, [4, 5, 6]);
+        var data = Fixture((0x16, [1]), (0x17, [1]), (0x13, "YK5C"u8.ToArray()), (0x20, [1, 2, 3]), (0x21, [4, 5, 6]));
 
-        var info = DeviceInfo.CreateFromTlvs([.. tlvs, nfcRestricted, partNumber, fps, stm], null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.True(info.HasPinComplexity);
         Assert.True(info.IsNfcRestricted);
@@ -274,34 +270,34 @@ public class DeviceInfoFieldLengthTests
     }
 
     [Fact]
-    public void CreateFromTlvs_QualifierIteration_UsesFullUnsignedWidth()
+    public void Decode_QualifierIteration_UsesFullUnsignedWidth()
     {
         var qualifier = EncodeQualifier(0x03, [0xFF, 0xFF, 0xFF, 0xFF]);
-        using var tlvs = DecodeFixture(0x19, qualifier.Span);
+        var data = Fixture((0x19, qualifier));
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.Equal(uint.MaxValue, info.VersionQualifier.Iteration);
     }
 
     [Fact]
-    public void CreateFromTlvs_UnrepresentableQualifierIteration_ReportsTagAndLength()
+    public void Decode_UnrepresentableQualifierIteration_ReportsTagAndLength()
     {
         var qualifier = EncodeQualifier(0x03, [1, 0, 0, 0, 0]);
-        using var tlvs = DecodeFixture(0x19, qualifier.Span);
+        var data = Fixture((0x19, qualifier));
 
-        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.CreateFromTlvs(tlvs, null));
+        var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, null));
 
         Assert.Contains("tag 0x03", ex.Message);
         Assert.Contains("length 5", ex.Message);
     }
 
     [Fact]
-    public void CreateFromTlvs_UnknownFlagBits_AreNotRejected()
+    public void Decode_UnknownFlagBits_AreNotRejected()
     {
-        using var tlvs = DecodeFixture(0x08, [0xFF]);
+        var data = Fixture((0x08, [0xFF]));
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.Equal((DeviceFlags)0xFF, info.DeviceFlags);
     }
@@ -310,45 +306,43 @@ public class DeviceInfoFieldLengthTests
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(8)]
-    public void CreateFromTlvs_ExtensibleCapabilityLength_IsAccepted(int length)
+    public void Decode_ExtensibleCapabilityLength_IsAccepted(int length)
     {
-        using var tlvs = DecodeFixture(0x01, new byte[length]);
+        var data = Fixture((0x01, new byte[length]));
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.Equal(DeviceCapabilities.None, info.UsbSupported);
     }
 
-    private static DisposableTlvList DecodeFixture(int tag, ReadOnlySpan<byte> value)
+    // A valid device-information encoding in which each given field replaces the field with the same tag,
+    // or is added at the end.
+    private static byte[] Fixture(params ReadOnlySpan<(int Tag, byte[] Value)> fields)
     {
-        var fields = new List<Tlv>
+        List<(int Tag, byte[] Value)> all =
+        [
+            (0x0A, [0]), (0x04, [1]), (0x05, [5, 7, 2]),
+            (0x06, [0, 30]), (0x07, [15]), (0x08, [0]),
+            (0x01, [0x02, 0x3B]), (0x70, [0xDE, 0xAD])
+        ];
+        foreach (var field in fields)
         {
-            new(0x0A, [0]), new(0x04, [1]), new(0x05, [5, 7, 2]),
-            new(0x06, [0, 30]), new(0x07, [15]), new(0x08, [0]),
-            new(0x01, [0x02, 0x3B]), new(0x70, [0xDE, 0xAD])
-        };
-        var replaced = fields.FindIndex(tlv => tlv.Tag == tag);
-        if (replaced >= 0)
-        {
-            fields[replaced].Dispose();
-            fields.RemoveAt(replaced);
+            all.RemoveAll(existing => existing.Tag == field.Tag);
+            all.Add(field);
         }
-        fields.Add(new Tlv(tag, value));
-        return TlvHelper.DecodeList(TlvHelper.EncodeAndDisposeList([.. fields]));
+        return DeviceInfoFixtures.Encode([.. all]);
     }
 
-    private static Memory<byte> EncodeQualifier(int tag, ReadOnlySpan<byte> value, bool omit = false)
+    private static byte[] EncodeQualifier(int tag, byte[] value, bool omit = false)
     {
-        var fields = new List<Tlv>
-        {
-            new(0x01, [6, 2, 1]), new(0x02, [0]), new(0x03, [0, 0, 0, 42]),
-            new(0x70, [0xDE, 0xAD])
-        };
-        var replaced = fields.FindIndex(tlv => tlv.Tag == tag);
-        fields[replaced].Dispose();
-        fields.RemoveAt(replaced);
+        List<(int Tag, byte[] Value)> fields =
+        [
+            (0x01, [6, 2, 1]), (0x02, [0]), (0x03, [0, 0, 0, 42]),
+            (0x70, [0xDE, 0xAD])
+        ];
+        fields.RemoveAll(field => field.Tag == tag);
         if (!omit)
-            fields.Add(new Tlv(tag, value));
-        return TlvHelper.EncodeAndDisposeList([.. fields]);
+            fields.Add((tag, value));
+        return DeviceInfoFixtures.Encode([.. fields]);
     }
 }

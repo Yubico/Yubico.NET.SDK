@@ -117,7 +117,7 @@ public class YubiOtpSessionTests
         int cachedMajor, VersionQualifierType? qualifier, bool admit)
     {
         var metadataVersion = new FirmwareVersion(cachedMajor, 1, 0);
-        var info = DeviceInfo.CreateFromTlvs([], metadataVersion) with
+        var info = DeviceInfo.Decode([], metadataVersion) with
         {
             // Custom IYubiKey providers may omit the qualifier despite its annotations.
             VersionQualifier = qualifier is { } type ? new VersionQualifier(metadataVersion, type, 0) : null!
@@ -171,7 +171,7 @@ public class YubiOtpSessionTests
                 return Task.FromResult<ReadOnlyMemory<byte>>(replies.Dequeue());
             });
         // A custom cache may exist without usable firmware; fall back to applet initialization.
-        var info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 4, (int)patch));
+        var info = DeviceInfo.Decode([], new FirmwareVersion(5, 4, (int)patch));
         await using var session = await YubiOtpSession.CreateUsingCachedInfoAsync(connection, null,
             cacheWithoutVersion ? info with { FirmwareVersion = null! } : null, ct);
 

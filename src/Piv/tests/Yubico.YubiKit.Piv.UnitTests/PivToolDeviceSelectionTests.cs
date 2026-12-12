@@ -109,7 +109,7 @@ public class PivToolDeviceSelectionTests
         public string DeviceId => "piv-naming-fake";
         public ConnectionType AvailableConnections => ConnectionType.SmartCard;
         public int? SerialNumber => 222;
-        public DeviceInfo? CachedDeviceInfo { get; } = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0))
+        public DeviceInfo? CachedDeviceInfo { get; } = DeviceInfo.Decode([], new FirmwareVersion(5, 7, 0))
             with
         { Name = "Different observation", FormFactor = FormFactor.UsbCKeychain };
         public int NameReads { get; private set; }

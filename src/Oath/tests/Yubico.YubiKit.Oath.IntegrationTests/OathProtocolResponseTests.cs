@@ -200,7 +200,7 @@ public sealed class OathProtocolResponseTests(ITestOutputHelper output)
     {
         using var operation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var device = new CancelAfterMutationDevice(operation, cleanupFails);
-        var info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0));
+        var info = DeviceInfo.Decode([], new FirmwareVersion(5, 7, 0));
         var state = new YubiKeyTestState(device, info, ConnectionType.SmartCard);
 
         var failure = await Assert.ThrowsAsync<OperationCanceledException>(() =>

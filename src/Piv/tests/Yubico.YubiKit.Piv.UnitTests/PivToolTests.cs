@@ -19,6 +19,7 @@ using System.Security.Cryptography.X509Certificates;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Piv.Examples.PivTool.Cli.Commands;
 using Yubico.YubiKit.Piv.Examples.PivTool.PivExamples;
+using Yubico.YubiKit.Tests.Shared;
 
 namespace Yubico.YubiKit.Piv.UnitTests;
 
@@ -114,7 +115,7 @@ public class PivToolTests
     public async Task Ed25519Signing_PassesRawMessageAndRejectsExplicitHash()
     {
         // RFC 8032 §7.1, test 2: the fake signs only the original one-byte message.
-        byte[] signature = Convert.FromHexString("92A009A9F0D4CAB8720E820B5F642540A2B27B5416503F8FB3762223EBDB69DA085AC1E43E15996E458F3613D0F11D8C387B2EAEB4302AEEB00D291612BB0C00");
+        byte[] signature = Curve25519TestVectors.Ed25519Test2Signature;
         var token = TestContext.Current.CancellationToken;
         var session = SigningSession(KeyType.Ed25519, token);
         session.SignOrDecryptAsync(Slot.Signature, KeyType.Ed25519, Arg.Any<ReadOnlyMemory<byte>>(), token)

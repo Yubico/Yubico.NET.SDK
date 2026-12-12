@@ -1288,8 +1288,8 @@ public sealed class OpenPgpSessionWireTests
     {
         // RFC 7748 §6.1 Bob public key and shared secret. The fake supplies the response;
         // the assertion qualifies SDK framing and response transfer, not device agreement.
-        byte[] point = Convert.FromHexString("DE9EDB7D7B7DC1B4D35B61C2ECE435373F8343C85B78674DADFC7E146F882B4F");
-        byte[] secret = Convert.FromHexString("4A5D9D5BA4CE2DE1728E3BF480350F25E07E21C947D19E3376F09B3C1E161742");
+        byte[] point = Curve25519TestVectors.X25519BobPublicKey;
+        byte[] secret = Curve25519TestVectors.X25519SharedSecret;
         var connection = new RecordingSmartCardConnection(
             [OkResponse(), VersionResponse(), ApplicationRelatedDataResponse(dec: Uif.Off,
                 decipherAttributes: EcAttributes.Create(KeyRef.Dec, KeyType.X25519)), [.. secret, 0x90, 0x00]]);

@@ -121,13 +121,11 @@ public class PivImportTests
     [WithYubiKey(ConnectionType = ConnectionType.SmartCard, MinFirmware = "5.7.0")]
     public async Task ImportKeyAsync_Ed25519_CanSignAndVerify(YubiKeyTestState state)
     {
-        // Current assertions cover nonempty signing output and imported metadata, without host verification.
         await using var session = await state.Device.CreatePivSessionAsync();
         await session.ResetAsync();
         await session.AuthenticateAsync(GetDefaultManagementKey(state.FirmwareVersion));
 
-        var ed25519Bytes = new byte[32];
-        RandomNumberGenerator.Fill(ed25519Bytes);
+        var ed25519Bytes = Curve25519TestVectors.Ed25519Test1Seed;
         try
         {
             using var privateKey = Curve25519PrivateKey.CreateFromValue(
@@ -140,17 +138,21 @@ public class PivImportTests
 
 
             await session.VerifyPinAsync(DefaultPin);
-            var dataToSign = SHA256.HashData("Ed25519 import test"u8);
+            // RFC 8032 §7.1, test 1: Ed25519 is deterministic, so the empty message has one valid signature.
             var signature = await session.SignOrDecryptAsync(
                 Slot.Authentication,
                 KeyType.Ed25519,
-                dataToSign);
+                ReadOnlyMemory<byte>.Empty);
 
-            Assert.False(signature.IsEmpty);
+            Assert.Equal(
+                Convert.ToHexString(Curve25519TestVectors.Ed25519Test1Signature),
+                Convert.ToHexString(signature.Span));
             var metadata = await session.GetSlotMetadataAsync(Slot.Authentication);
             Assert.NotNull(metadata);
             Assert.Equal(KeyType.Ed25519, metadata.Value.KeyType);
             Assert.False(metadata.Value.IsGenerated);
+            byte[] expectedTlv = [0x86, 0x20, .. Curve25519TestVectors.Ed25519Test1PublicKey];
+            Assert.Equal(Convert.ToHexString(expectedTlv), Convert.ToHexString(metadata.Value.PublicKey.Span));
         }
         finally
         {
@@ -166,8 +168,7 @@ public class PivImportTests
         await session.ResetAsync();
         await session.AuthenticateAsync(GetDefaultManagementKey(state.FirmwareVersion));
 
-        var x25519Bytes = Convert.FromHexString(
-            "77076D0A7318A57D3C16C17251B26645DF4C2F87EBC0992AB177FBA51DB92C2A");
+        var x25519Bytes = Curve25519TestVectors.X25519AlicePrivateKey;
         try
         {
             using var privateKey = Curve25519PrivateKey.CreateFromValue(
@@ -183,6 +184,20 @@ public class PivImportTests
             var metadata = await session.GetSlotMetadataAsync(Slot.KeyManagement);
             Assert.NotNull(metadata);
             Assert.Equal(KeyType.X25519, metadata.Value.KeyType);
+
+            // RFC 7748 section 6.1: the slot must hold Alice's key, not the unclamped scalar.
+            byte[] expectedTlv = [0x86, 0x20, .. Curve25519TestVectors.X25519AlicePublicKey];
+            Assert.Equal(Convert.ToHexString(expectedTlv), Convert.ToHexString(metadata.Value.PublicKey.Span));
+
+            var bobPublicKey = Curve25519PublicKey.CreateFromValue(
+                Curve25519TestVectors.X25519BobPublicKey,
+                Core.Cryptography.KeyType.X25519);
+            await session.VerifyPinAsync(DefaultPin);
+            var sharedSecret = await session.CalculateSecretAsync(Slot.KeyManagement, bobPublicKey);
+            Assert.Equal(
+                Convert.ToHexString(Curve25519TestVectors.X25519SharedSecret),
+                Convert.ToHexString(sharedSecret.Span));
+            CryptographicOperations.ZeroMemory(sharedSecret.Span);
         }
         finally
         {

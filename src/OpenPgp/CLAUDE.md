@@ -113,7 +113,8 @@ Factories choose ECDH/ECDSA/EdDSA from construction and slot, rejecting non-EC f
 through to ECDSA. Parsing must preserve the received algorithm byte and import format; never call the factory
 while parsing. Existing supported-algorithm firmware corrections remain protocol-owned. Wire IDs stay
 ECDH 0x12, ECDSA 0x13 and EdDSA 0x16. `PrivateKeyImport` uses the Core key identity directly, while retaining
-the X25519 scalar reversal, private/public consistency checks and owned-buffer clearing.
+X25519 scalar clamping and reversal, private/public consistency checks and owned-buffer clearing. The card
+doesn't clamp an imported X25519 scalar, so the SDK clamps its own copy (RFC 7748) before reversing it.
 
 To admit a new OpenPGP representation, add it to this module's modeled data only after independent OID,
 real provider-validated key/import-template and APDU vectors. The four non-NIST ordinary curves are covered
@@ -195,7 +196,8 @@ discretionary data objects directly in the 0x6E value instead of nested under 0x
 - RSA/ECDSA hash input; EdDSA sends raw messages and ignores the hash parameter. RSA signatures are raw,
   ECDSA output is DER and Ed25519 output is 64 bytes. RSA/EdDSA transfer successful response storage;
   ECDSA clears raw storage after conversion. Decipher copies successful output and clears its raw response.
-- X25519 decipher wraps the raw 32-byte peer public key in the EC cipher DO; import/public-key tests establish no agreement result.
+- X25519 decipher wraps the raw 32-byte peer public key in the EC cipher DO. Hardware tests check an imported
+  RFC 7748 key's public key and shared secret.
 - Use `CryptographicOperations.FixedTimeEquals()` for comparisons
 - NEVER log PINs, keys, or credentials — only slot names, algorithm types, lengths
 

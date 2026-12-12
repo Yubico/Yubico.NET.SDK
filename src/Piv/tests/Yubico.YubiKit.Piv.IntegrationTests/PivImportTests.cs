@@ -183,6 +183,22 @@ public class PivImportTests
             var metadata = await session.GetSlotMetadataAsync(Slot.KeyManagement);
             Assert.NotNull(metadata);
             Assert.Equal(KeyType.X25519, metadata.Value.KeyType);
+
+            // RFC 7748 section 6.1: the slot must hold Alice's key, not the unclamped scalar.
+            byte[] expectedPoint = Convert.FromHexString(
+                "8520F0098930A754748B7DDCB43EF75A0DBF3A0D26381AF4EBA4A98EAA9B4E6A");
+            byte[] expectedTlv = [0x86, 0x20, .. expectedPoint];
+            Assert.Equal(Convert.ToHexString(expectedTlv), Convert.ToHexString(metadata.Value.PublicKey.Span));
+
+            var bobPublicKey = Curve25519PublicKey.CreateFromValue(
+                Convert.FromHexString("DE9EDB7D7B7DC1B4D35B61C2ECE435373F8343C85B78674DADFC7E146F882B4F"),
+                Core.Cryptography.KeyType.X25519);
+            await session.VerifyPinAsync(DefaultPin);
+            var sharedSecret = await session.CalculateSecretAsync(Slot.KeyManagement, bobPublicKey);
+            Assert.Equal(
+                "4A5D9D5BA4CE2DE1728E3BF480350F25E07E21C947D19E3376F09B3C1E161742",
+                Convert.ToHexString(sharedSecret.Span));
+            CryptographicOperations.ZeroMemory(sharedSecret.Span);
         }
         finally
         {

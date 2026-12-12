@@ -14,6 +14,7 @@
 
 using NSubstitute;
 using System.Formats.Cbor;
+using System.Reflection;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2.CredentialManagement;
 using Yubico.YubiKit.Ctap2.Credentials;
@@ -35,6 +36,16 @@ public sealed class CredentialManagementWireTests
     private readonly ICtap2Session _session = Substitute.For<ICtap2Session>();
     private readonly WirePinUvAuthProtocol _protocol = new();
     private readonly byte[] _pinUvAuthToken = [0x01, 0x02, 0x03, 0x04];
+
+    [Fact]
+    public void CredentialManagement_ExposesExactlyOnePublicConstructor_TakingICtap2Session()
+    {
+        var constructor = Assert.Single(
+            typeof(Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement)
+                .GetConstructors(BindingFlags.Public | BindingFlags.Instance));
+
+        Assert.Equal(typeof(ICtap2Session), constructor.GetParameters()[0].ParameterType);
+    }
 
     [Fact]
     public async Task DisposedHelper_RejectsOperationsWithoutSendingOrReleasingBorrowedDependencies()

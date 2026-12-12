@@ -68,14 +68,6 @@ public sealed class CredentialManagement : IDisposable
     /// <param name="pinUvAuthToken">Borrowed token bytes with credential management permission;
     /// the caller owns their lifetime and clearing.</param>
     public CredentialManagement(
-        Ctap2Session session,
-        IPinUvAuthProtocol protocol,
-        ReadOnlyMemory<byte> pinUvAuthToken)
-        : this((ICtap2Session)session, protocol, pinUvAuthToken)
-    {
-    }
-
-    internal CredentialManagement(
         ICtap2Session session,
         IPinUvAuthProtocol protocol,
         ReadOnlyMemory<byte> pinUvAuthToken)

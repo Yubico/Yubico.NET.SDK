@@ -35,6 +35,8 @@ public class PivResetTests
         0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08
     };
 
+    private static readonly byte[] DefaultPin = "123456"u8.ToArray();
+
     private static byte[] GetDefaultManagementKey(FirmwareVersion version) =>
         version >= new FirmwareVersion(5, 7, 0) ? DefaultAesManagementKey : DefaultTripleDesManagementKey;
 
@@ -72,6 +74,47 @@ public class PivResetTests
         Assert.True(pinMetadata.IsDefault);
         Assert.Equal(3, pinMetadata.TotalRetries);
         Assert.Equal(3, pinMetadata.RetriesRemaining);
+    }
+
+    [SkippableTheory]
+    [WithYubiKey(ConnectionType = ConnectionType.SmartCard, MinFirmware = "5.3.0")]
+    [Trait(TestCategories.Category, TestCategories.RequiresHardware)]
+    public async Task ResetAsync_AfterCustomRetryLimits_RestoresDefaultRetryLimits(YubiKeyTestState state)
+    {
+        await using var session = await state.Device.CreatePivSessionAsync();
+        await session.ResetAsync();
+
+        try
+        {
+            // SetPinAttemptsAsync requires both management key authentication and PIN verification
+            await session.AuthenticateAsync(GetDefaultManagementKey(state.FirmwareVersion));
+            await session.VerifyPinAsync(DefaultPin);
+            await session.SetPinAttemptsAsync(5, 4);
+
+            var customPinMetadata = await session.GetPinMetadataAsync();
+            Assert.Equal(5, customPinMetadata.TotalRetries);
+            Assert.Equal(5, customPinMetadata.RetriesRemaining);
+
+            var customPukMetadata = await session.GetPukMetadataAsync();
+            Assert.Equal(4, customPukMetadata.TotalRetries);
+            Assert.Equal(4, customPukMetadata.RetriesRemaining);
+
+            await session.ResetAsync();
+
+            var pinMetadata = await session.GetPinMetadataAsync();
+            Assert.True(pinMetadata.IsDefault);
+            Assert.Equal(3, pinMetadata.TotalRetries);
+            Assert.Equal(3, pinMetadata.RetriesRemaining);
+
+            var pukMetadata = await session.GetPukMetadataAsync();
+            Assert.True(pukMetadata.IsDefault);
+            Assert.Equal(3, pukMetadata.TotalRetries);
+            Assert.Equal(3, pukMetadata.RetriesRemaining);
+        }
+        finally
+        {
+            await session.ResetAsync();
+        }
     }
 
     [SkippableTheory]

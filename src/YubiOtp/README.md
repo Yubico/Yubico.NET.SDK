@@ -337,9 +337,13 @@ classified OTP HID touch-wait timeout resolves as `TimedOut`; other timeouts are
   presets still require device qualification.
 - `SetScanMapAsync` takes all 45 entries. `ResetScanMapAsync` requests the default map.
   Both affect keyboard output across slots. Verify output on the intended hardware and host layout.
-- Keyboard pacing flags select 10 ms and 20 ms (30 ms combined). Mode-specific aliases share flag bits;
-  the update mask's pacing bits do not grant permission to change challenge touch/short mode. Delay,
-  fast-trigger, numeric-keypad and serial-visibility flags have firmware-specific applicability.
+- Keyboard pacing flags select 10 ms and 20 ms (30 ms combined). `PacingChar10` and `PacingChar20` have
+  the same bit values as the challenge-response flags `HmacLt64` (short challenge) and `ChalBtnTrig`
+  (touch). An update sends only those two bits, but it leaves a challenge-response slot's short-challenge
+  and touch settings unchanged; to change them, write a new configuration with `PutConfigurationAsync`.
+- Delay, numeric-keypad and serial-visibility flags have firmware-specific applicability. `SerialBtnVisible`
+  has no effect on firmware 3.0 and later, and `FastTrigger` has no effect on firmware 3.0 and later,
+  where fast triggering is always in effect.
   Serial visibility merges across slots: clearing one slot's flag need not hide the device serial globally.
 - SmartCard accepts a sequence increment (including wraparound). A reset to zero from a positive sequence
   is also accepted when status is empty or effective firmware is in [5.0.0, 5.4.3). The 5.4.3 boundary is

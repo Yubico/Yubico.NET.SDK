@@ -155,25 +155,41 @@ public class HsmAuthSessionByteLevelTests
         new(new KeyReference(0x13, 0xFF), ECPublicKey.CreateFromValue(P256Point(), KeyType.P256));
 
     // P-256 base point (SEC 2, section 2.4.2), encoded as 04 || X || Y.
-    internal static byte[] P256Point() => Convert.FromHexString(
-        "046B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296" +
-        "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5");
+    internal static byte[] P256Point() => Convert.FromHexString("04" + P256X + P256Y);
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task GetPublicKeyAsync_RequiresAnOnCurvePoint(bool onCurve)
+    private const string P256X = "6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296";
+    private const string P256Y = "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5";
+    private const string Zeros32 = "0000000000000000000000000000000000000000000000000000000000000000";
+
+    [Fact]
+    public async Task GetPublicKeyAsync_ReturnsTheResponsePoint()
     {
-        byte[] point = onCurve ? P256Point() : [0x04, .. new byte[64]];
+        byte[] point = P256Point();
         using var connection = CreateInitializedConnection([.. point, 0x90, 0x00]);
         await using var session = await HsmAuthSession.CreateAsync(connection,
             new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        if (onCurve)
-            Assert.Equal(point, (await session.GetPublicKeyAsync("cred", TestContext.Current.CancellationToken)).ToArray());
-        else
-            await Assert.ThrowsAsync<BadResponseException>(() => session.GetPublicKeyAsync("cred", TestContext.Current.CancellationToken));
+        var publicKey = await session.GetPublicKeyAsync("cred", TestContext.Current.CancellationToken);
+
+        Assert.Equal(point, publicKey.ToArray());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("03" + P256X)] // Compressed encoding of the base point.
+    [InlineData("05" + P256X + P256Y)] // Unknown point format.
+    [InlineData("04" + P256X)] // Truncated.
+    [InlineData("04" + P256X + P256Y + "00")] // Trailing byte.
+    [InlineData("04" + Zeros32 + Zeros32)] // Not on the curve.
+    public async Task GetPublicKeyAsync_ResponseIsNotAnUncompressedP256Point_ThrowsBadResponseException(string responseHex)
+    {
+        using var connection = CreateInitializedConnection([.. Convert.FromHexString(responseHex), 0x90, 0x00]);
+        await using var session = await HsmAuthSession.CreateAsync(connection,
+            new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => session.GetPublicKeyAsync("cred", TestContext.Current.CancellationToken));
     }
 
     [Fact]

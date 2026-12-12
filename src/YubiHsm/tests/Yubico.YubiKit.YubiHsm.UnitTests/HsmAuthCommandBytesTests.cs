@@ -76,15 +76,16 @@ public class HsmAuthCommandBytesTests
         using var keys = await session.CalculateSessionKeysAsymmetricAsync("cred", Sequence(0x01, 130), publicKey,
             password, Sequence(0x50, 8), Ct);
 
-        var command = LastCommand(connection);
-        Assert.Equal(0x03, command[1]);
+        // CLA INS P1 P2 Lc, the command data, then Le.
         Assert.Equal([
+            0x00, 0x03, 0x00, 0x00, 0xEA,
             0x71, 0x04, (byte)'c', (byte)'r', (byte)'e', (byte)'d',
             0x77, 0x81, 0x82, .. Sequence(0x01, 130),
             0x7C, 0x41, .. publicKey,
             0x78, 0x08, .. Sequence(0x50, 8),
-            0x73, 0x10, (byte)'p', (byte)'a', (byte)'s', (byte)'s', .. new byte[12]
-        ], CommandData(command).ToArray());
+            0x73, 0x10, (byte)'p', (byte)'a', (byte)'s', (byte)'s', .. new byte[12],
+            0x00
+        ], LastCommand(connection));
     }
 
     [Fact]
@@ -97,16 +98,17 @@ public class HsmAuthCommandBytesTests
         await session.PutCredentialAsymmetricAsync(Sequence(0x10, 16), "cred", Sequence(0x60, 32), password,
             requireTouch: false, Ct);
 
-        var command = LastCommand(connection);
-        Assert.Equal(0x01, command[1]);
+        // CLA INS P1 P2 Lc, the command data, then Le.
         Assert.Equal([
+            0x00, 0x01, 0x00, 0x00, 0x52,
             0x7B, 0x10, .. Sequence(0x10, 16),
             0x71, 0x04, (byte)'c', (byte)'r', (byte)'e', (byte)'d',
             0x74, 0x01, (byte)HsmAuthAlgorithm.EcP256YubicoAuthentication,
             0x7D, 0x20, .. Sequence(0x60, 32),
             0x73, 0x10, (byte)'p', (byte)'a', (byte)'s', (byte)'s', .. new byte[12],
-            0x7A, 0x01, 0x00
-        ], CommandData(command).ToArray());
+            0x7A, 0x01, 0x00,
+            0x00
+        ], LastCommand(connection));
     }
 
     [Fact]
@@ -138,9 +140,8 @@ public class HsmAuthCommandBytesTests
 
         await session.GetPublicKeyAsync("cred", Ct);
 
-        var command = LastCommand(connection);
-        Assert.Equal(0x0A, command[1]);
-        Assert.Equal([0x71, 0x04, (byte)'c', (byte)'r', (byte)'e', (byte)'d'], CommandData(command).ToArray());
+        Assert.Equal([0x00, 0x0A, 0x00, 0x00, 0x06, 0x71, 0x04, (byte)'c', (byte)'r', (byte)'e', (byte)'d', 0x00],
+            LastCommand(connection));
     }
 
     [Fact]

@@ -157,8 +157,8 @@ also fails; do not combine explicit disposal with an implicit owner that can rep
 
 Formatted calculations use nonnegative Unix seconds, with zero preserved as the epoch. `Code.GetTotpWindow`
 checks that the exclusive end fits `Int64` before addition. Individual calculations validate before CALCULATE;
-aggregate calculations validate the default period before transmission and custom periods before followup
-CALCULATE, inside the existing raw-response cleanup. HOTP timestamps are metadata only and may reach `Int64.MaxValue`.
+aggregate calculations validate the default period before transmission and every custom period while parsing
+the response, before the first followup CALCULATE, inside the existing raw-response cleanup. HOTP timestamps are metadata only and may reach `Int64.MaxValue`.
 No `DateTimeOffset` calendar bound is imposed.
 
 Failed verification of the device's VALIDATE HMAC is `BadResponseException`, not `WrongPassword`.
@@ -179,7 +179,8 @@ after the callback succeeds. The caller owns and clears that returned storage; c
 Await the whole public workflow before teardown: CalculateAll followups, password-provider/VALIDATE/retry
 and notification callbacks extend beyond one guarded exchange. Keep borrowed inputs/services alive and
 do not dispose reentrantly. A completed exchange is not completion of detached application callback work.
-Raw VALIDATE and calculation response buffers are cleared in `finally`, and decoded TLV copies are disposed.
+Raw VALIDATE and calculation response buffers are cleared in `finally`. Parsing reads them in place; the only copy
+is the HMAC that `CalculateAsync` returns, which is cleared if the notification callback fails.
 The immutable `Code.Value` string is not formatted until the individual-calculation callback succeeds.
 
 CALCULATE ALL requests truncated responses. Validate known wire values before applying the host-side

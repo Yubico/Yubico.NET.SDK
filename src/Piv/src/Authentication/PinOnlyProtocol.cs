@@ -78,21 +78,16 @@ internal static class PinOnlyProtocol
             throw new ArgumentException("Management key must be 16, 24, or 32 bytes.", nameof(managementKey));
         }
 
-        byte[] encoded;
-        using (var keyTlv = new Tlv(ManagementKeyTag, managementKey.Span))
-        using (var outer = new Tlv(PinProtectedTag, keyTlv.AsSpan()))
+        // The writer clears the management key when it is disposed.
+        using (var writer = new TlvWriter())
         {
-            encoded = outer.AsMemory().ToArray();
-        }
+            using (writer.PushNested(PinProtectedTag))
+            {
+                writer.Write(ManagementKeyTag, managementKey.Span);
+            }
 
-        try
-        {
-            await DataObjectProtocol.PutObjectAsync(backend, DataObject.PrintedInformation, encoded, cancellationToken)
+            await DataObjectProtocol.PutObjectAsync(backend, DataObject.PrintedInformation, writer.WrittenMemory, cancellationToken)
                 .ConfigureAwait(false);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(encoded);
         }
 
         Logger.LogDebug("PIV: Stored PIN-protected management key in PRINTED");

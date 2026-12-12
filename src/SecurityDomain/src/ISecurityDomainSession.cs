@@ -83,6 +83,7 @@ public interface ISecurityDomainSession : IApplicationSession
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <returns>The value bytes of nested tag 0x73 from GET DATA 0x66, without its tag or length.</returns>
     /// <exception cref="InvalidOperationException">The recognition value is absent or empty.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The first TLV of the response is malformed.</exception>
     Task<ReadOnlyMemory<byte>> GetCardRecognitionDataAsync(
         CancellationToken cancellationToken = default);
 
@@ -102,6 +103,9 @@ public interface ISecurityDomainSession : IApplicationSession
     /// </remarks>
     /// <exception cref="System.Security.Cryptography.CryptographicException">
     ///     A certificate cannot be loaded. Already-loaded certificates are disposed and no partial bundle is returned.
+    /// </exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The response is not a sequence of well-formed TLVs. No certificate is loaded.
     /// </exception>
     Task<IReadOnlyList<X509Certificate2>> GetCertificatesAsync(
         KeyReference keyReference,
@@ -223,7 +227,9 @@ public interface ISecurityDomainSession : IApplicationSession
     /// </remarks>
     /// <exception cref="NotSupportedException">The known production firmware version is below 5.7.2.</exception>
     /// <exception cref="ArgumentException">The key reference does not specify an SCP11 KID.</exception>
-    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The response is empty.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The response is empty, malformed, or does not start with the public key (tag 0xB0).
+    /// </exception>
     Task<ECPublicKey> GenerateKeyAsync(
         KeyReference keyReference,
         KeyReplacement replace,

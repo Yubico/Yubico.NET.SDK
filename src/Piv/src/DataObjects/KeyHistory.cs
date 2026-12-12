@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Text;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Piv.DataObjects;
@@ -126,14 +127,27 @@ public readonly record struct KeyHistory
             return ReadOnlyMemory<byte>.Empty;
         }
 
-        var onCard = new Tlv(OnCardTag, [OnCardCertificates]);
-        var offCard = new Tlv(OffCardTag, [OffCardCertificates]);
-        var unused = new Tlv(UnusedTag, ReadOnlySpan<byte>.Empty);
-        Tlv[] tlvs = OffCardCertificateUrl is { } url
-            ? [onCard, offCard, new Tlv(UrlTag, Encoding.ASCII.GetBytes(url.OriginalString)), unused]
-            : [onCard, offCard, unused];
+        using var writer = new TlvWriter();
+        Encode(writer);
+        return writer.Encode();
+    }
 
-        return TlvHelper.EncodeAndDisposeList(tlvs).ToArray();
+    /// <summary>Writes the inner content of the Key History object; writes nothing when this instance is empty.</summary>
+    internal void Encode(TlvWriter writer)
+    {
+        if (IsEmpty)
+        {
+            return;
+        }
+
+        writer.Write(OnCardTag, [OnCardCertificates]);
+        writer.Write(OffCardTag, [OffCardCertificates]);
+        if (OffCardCertificateUrl is { } url)
+        {
+            writer.Write(UrlTag, Encoding.ASCII.GetBytes(url.OriginalString));
+        }
+
+        writer.Write(UnusedTag, []);
     }
 
     /// <summary>
@@ -145,36 +159,82 @@ public readonly record struct KeyHistory
     /// <returns><see langword="true"/> if decoding succeeded; otherwise <see langword="false"/>.</returns>
     public static bool TryDecode(ReadOnlyMemory<byte> encodedData, out KeyHistory value)
     {
-        value = Empty;
-
-        if (encodedData.IsEmpty)
-        {
-            return true;
-        }
-
         try
         {
-            using var list = TlvHelper.DecodeList(encodedData.Span);
-            if (list.Count is not (3 or 4)
-                || !HasField(list[0], OnCardTag, 1)
-                || !HasField(list[1], OffCardTag, 1)
-                || !HasField(list[^1], UnusedTag, 0))
-                return false;
-
-            value = Create(list[0].Value.Span[0], list[1].Value.Span[0], list.Count == 4 ? DecodeUrl(list[2]) : null);
+            value = Decode(encodedData.Span);
             return true;
         }
-        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or UriFormatException)
+        catch (BadResponseException)
         {
-            // Truncated/malformed TLV data can throw IndexOutOfRangeException from the
-            // underlying Tlv parser rather than ArgumentException; treat both as decode failure.
+            value = Empty;
             return false;
         }
     }
 
-    private static bool HasField(Tlv field, int tag, int length) => field.Tag == tag && field.Length == length;
+    /// <summary>
+    /// Decodes the inner content of the Key History object. Empty data decodes to <see cref="Empty"/>.
+    /// </summary>
+    /// <exception cref="BadResponseException">
+    /// The data is not C1, C2, an optional F3 and FE, in that order with nothing after them, or the values do not
+    /// follow the provisioning profile that <see cref="Create"/> checks.
+    /// </exception>
+    internal static KeyHistory Decode(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+        {
+            return Empty;
+        }
 
-    private static Uri DecodeUrl(Tlv field) => field.Tag == UrlTag && field.Length is > 0 and <= MaximumUrlLength
-        ? new Uri(Encoding.UTF8.GetString(field.Value.Span))
-        : throw new ArgumentException("Invalid Key History F3 field.");
+        var reader = new TlvReader(data);
+        byte onCard = ReadCount(ref reader, OnCardTag);
+        byte offCard = ReadCount(ref reader, OffCardTag);
+        string? urlText = ReadUrlThenUnused(ref reader);
+        reader.ThrowIfNotEmpty();
+
+        try
+        {
+            return Create(onCard, offCard, urlText is null ? null : new Uri(urlText));
+        }
+        catch (Exception ex) when (ex is ArgumentException or UriFormatException)
+        {
+            throw new BadResponseException("The Key History object does not follow the provisioning profile.", ex);
+        }
+    }
+
+    // Reads an optional F3 URL followed by an empty FE.
+    private static string? ReadUrlThenUnused(ref TlvReader reader)
+    {
+        if (!reader.TryRead(out var element))
+        {
+            throw new BadResponseException($"The Key History object does not have tag 0x{UnusedTag:X2}.");
+        }
+
+        if (element.Tag != UrlTag)
+        {
+            return element.Tag == UnusedTag && element.Value.IsEmpty
+                ? null
+                : throw new BadResponseException($"The Key History object has tag 0x{element.Tag:X2} where an empty tag 0x{UnusedTag:X2} was expected.");
+        }
+
+        if (element.Value.Length is 0 or > MaximumUrlLength)
+        {
+            throw new BadResponseException($"The Key History object has a tag 0x{UrlTag:X2} value of unsupported length.");
+        }
+
+        string urlText = Encoding.UTF8.GetString(element.Value);
+        if (!reader.ReadValue(UnusedTag).IsEmpty)
+        {
+            throw new BadResponseException($"The Key History object has a value for tag 0x{UnusedTag:X2}.");
+        }
+
+        return urlText;
+    }
+
+    private static byte ReadCount(ref TlvReader reader, int tag)
+    {
+        ReadOnlySpan<byte> value = reader.ReadValue(tag);
+        return value.Length == 1
+            ? value[0]
+            : throw new BadResponseException($"The Key History object has a tag 0x{tag:X2} value that is not one byte.");
+    }
 }

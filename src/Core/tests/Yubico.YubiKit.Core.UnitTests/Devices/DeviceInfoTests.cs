@@ -1,7 +1,6 @@
 using System.Text;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Devices.Naming;
-using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Core.UnitTests.Devices;
 
@@ -10,12 +9,12 @@ public class DeviceInfoTests
     [Fact]
     public void Equals_SameQualifierVersionButDifferentReportedFirmware_AreNotEqual()
     {
-        using var modernFields = DeviceInfoFixtures.ParsedFields([5, 7, 0], [5, 8, 0], 0,
+        var modernFields = DeviceInfoFixtures.EncodedFields([5, 7, 0], [5, 8, 0], 0,
             form: FormFactor.UsbABiometricKeychain, usb: 0x202, nfc: false);
-        using var correctedFields = DeviceInfoFixtures.ParsedFields([4, 2, 4], [5, 8, 0], 0,
+        var correctedFields = DeviceInfoFixtures.EncodedFields([4, 2, 4], [5, 8, 0], 0,
             form: FormFactor.UsbABiometricKeychain, usb: 0x202, nfc: false);
-        var modern = DeviceInfo.CreateFromTlvs(modernFields, null);
-        var corrected = DeviceInfo.CreateFromTlvs(correctedFields, null);
+        var modern = DeviceInfo.Decode(modernFields, null);
+        var corrected = DeviceInfo.Decode(correctedFields, null);
 
         Assert.Equal(modern.FirmwareVersion, corrected.FirmwareVersion);
         Assert.Equal(modern.VersionQualifier, corrected.VersionQualifier);
@@ -29,10 +28,10 @@ public class DeviceInfoTests
     [Fact]
     public void Equals_NfcSupport_ComparesWhetherNfcIsSupportedNotHowItWasDecoded()
     {
-        using var absentFields = DeviceInfoFixtures.ParsedFields([5, 7, 0], nfc: false);
-        using var zeroFields = DeviceInfoFixtures.ParsedFields([5, 7, 0]);
-        var absent = DeviceInfo.CreateFromTlvs(absentFields, null);
-        var presentZero = DeviceInfo.CreateFromTlvs(zeroFields, null);
+        var absentFields = DeviceInfoFixtures.EncodedFields([5, 7, 0], nfc: false);
+        var zeroFields = DeviceInfoFixtures.EncodedFields([5, 7, 0]);
+        var absent = DeviceInfo.Decode(absentFields, null);
+        var presentZero = DeviceInfo.Decode(zeroFields, null);
 
         Assert.NotEqual(absent, presentZero);
         Assert.Equal("YubiKey 5C", DeviceNameFormatter.Format(absent));
@@ -48,8 +47,8 @@ public class DeviceInfoTests
     [Fact]
     public void Equals_ParsedAndInitializedValuesWithSameFields_AreEqual()
     {
-        using var fields = DeviceInfoFixtures.ParsedFields([5, 7, 0], nfc: false);
-        var parsed = DeviceInfo.CreateFromTlvs(fields, null);
+        var fields = DeviceInfoFixtures.EncodedFields([5, 7, 0], nfc: false);
+        var parsed = DeviceInfo.Decode(fields, null);
         var manual = DeviceInfoFixtures.Create("5.7.0", FormFactor.UsbCKeychain) with { RawFormFactor = 3 };
 
         Assert.Equal(parsed, manual);
@@ -62,11 +61,11 @@ public class DeviceInfoTests
     [InlineData("Ключ 😀")]
     [InlineData("  [Custom] e\u0301  ")]
     [InlineData("Key\0Name")]
-    public void CreateFromTlvs_NameTag_PreservesUtf8Text(string name)
+    public void Decode_NameTag_PreservesUtf8Text(string name)
     {
-        using var tlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, Encoding.UTF8.GetBytes(name)));
+        var data = RequiredFields((0x1B, Encoding.UTF8.GetBytes(name)));
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.Equal(name, info.Name);
     }
@@ -78,11 +77,11 @@ public class DeviceInfoTests
     [InlineData("EDA080")]
     [InlineData("F09F98")]
     [InlineData("80")]
-    public void CreateFromTlvs_EmptyOrInvalidName_ReturnsNullWithoutLosingMetadata(string hex)
+    public void Decode_EmptyOrInvalidName_ReturnsNullWithoutLosingMetadata(string hex)
     {
-        using var tlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, Convert.FromHexString(hex)));
+        var data = RequiredFields((0x1B, Convert.FromHexString(hex)));
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.Null(info.Name);
         Assert.Equal(0x01020304, info.SerialNumber);
@@ -90,20 +89,20 @@ public class DeviceInfoTests
     }
 
     [Fact]
-    public void CreateFromTlvs_AbsentName_ReturnsNull()
+    public void Decode_AbsentName_ReturnsNull()
     {
-        using var tlvs = CreateRequiredDeviceInfoTlvs();
+        var data = RequiredFields();
 
-        Assert.Null(DeviceInfo.CreateFromTlvs(tlvs, null).Name);
+        Assert.Null(DeviceInfo.Decode(data, null).Name);
     }
 
     [Fact]
     public void Equals_Name_ComparesOrdinalTextAndHashesEqualReparses()
     {
-        using var firstTlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, "Key"u8));
-        using var secondTlvs = CreateRequiredDeviceInfoTlvs(new Tlv(0x1B, "Key"u8));
-        var first = DeviceInfo.CreateFromTlvs(firstTlvs, null);
-        var second = DeviceInfo.CreateFromTlvs(secondTlvs, null);
+        var firstData = RequiredFields((0x1B, "Key"u8.ToArray()));
+        var secondData = RequiredFields((0x1B, "Key"u8.ToArray()));
+        var first = DeviceInfo.Decode(firstData, null);
+        var second = DeviceInfo.Decode(secondData, null);
 
         Assert.Equal(first, second);
         Assert.Equal(first.GetHashCode(), second.GetHashCode());
@@ -113,10 +112,10 @@ public class DeviceInfoTests
     }
 
     [Fact]
-    public void CreateFromTlvs_RequiredTlvs_ParsesDeviceMetadata()
+    public void Decode_RequiredFields_ParsesDeviceMetadata()
     {
-        using var tlvs = CreateRequiredDeviceInfoTlvs();
-        var info = DeviceInfo.CreateFromTlvs(tlvs, defaultVersion: null);
+        var data = RequiredFields();
+        var info = DeviceInfo.Decode(data, defaultVersion: null);
 
         Assert.False(info.IsLocked);
         Assert.False(info.IsFips);
@@ -139,10 +138,10 @@ public class DeviceInfoTests
     }
 
     [Fact]
-    public void CreateFromTlvs_AlphaVersionQualifier_UsesQualifiedVersionName()
+    public void Decode_AlphaVersionQualifier_UsesQualifiedVersionName()
     {
-        using var tlvs = CreateRequiredDeviceInfoTlvs([
-            new Tlv(0x19,
+        var data = RequiredFields([
+            (0x19,
             [
                 0x01, 0x03, 0x06, 0x02, 0x01,
                 0x02, 0x01, 0x00,
@@ -150,7 +149,7 @@ public class DeviceInfoTests
             ])
         ]);
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, new FirmwareVersion(5, 7, 2));
+        var info = DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 2));
 
         Assert.Equal(new FirmwareVersion(6, 2, 1), info.FirmwareVersion);
         Assert.Equal(new FirmwareVersion(6, 2, 1), info.VersionQualifier.FirmwareVersion);
@@ -160,22 +159,22 @@ public class DeviceInfoTests
     }
 
     [Fact]
-    public void CreateFromTlvs_InvalidVersionQualifierLength_ThrowsBadResponseException()
+    public void Decode_InvalidVersionQualifierLength_ThrowsBadResponseException()
     {
-        using var tlvs = CreateRequiredDeviceInfoTlvs([new Tlv(0x19, [0x01, 0x03, 0x05])]);
+        var data = RequiredFields([(0x19, [0x01, 0x03, 0x05])]);
 
         var ex = Assert.Throws<BadResponseException>(() =>
-            DeviceInfo.CreateFromTlvs(tlvs, new FirmwareVersion(5, 7, 2)));
+            DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 2)));
 
         Assert.Contains("tag 0x19", ex.Message);
         Assert.Contains("length 3", ex.Message);
     }
 
     [Fact]
-    public void CreateFromTlvs_VersionQualifierMissingType_ThrowsBadResponseException()
+    public void Decode_VersionQualifierMissingType_ThrowsBadResponseException()
     {
-        using var tlvs = CreateRequiredDeviceInfoTlvs([
-            new Tlv(0x19,
+        var data = RequiredFields([
+            (0x19,
             [
                 0x01, 0x03, 0x05, 0x07, 0x02,
                 0x03, 0x04, 0x00, 0x00, 0x00, 0x01,
@@ -184,31 +183,61 @@ public class DeviceInfoTests
         ]);
 
         var ex = Assert.Throws<BadResponseException>(() =>
-            DeviceInfo.CreateFromTlvs(tlvs, new FirmwareVersion(5, 7, 2)));
+            DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 2)));
 
         Assert.Contains("tag 0x02", ex.Message);
     }
 
     [Fact]
-    public void CreateFromTlvs_InvalidPartNumberUtf8_ReturnsNullPartNumber()
+    public void Decode_InvalidPartNumberUtf8_ReturnsNullPartNumber()
     {
-        using var tlvs = CreateRequiredDeviceInfoTlvs([new Tlv(0x13, [0xC3, 0x28])]);
+        var data = RequiredFields([(0x13, [0xC3, 0x28])]);
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, defaultVersion: null);
+        var info = DeviceInfo.Decode(data, defaultVersion: null);
 
         Assert.Null(info.PartNumber);
     }
 
     [Fact]
+    public void Decode_VersionQualifierWithRepeatedChildTags_UsesLastOccurrence()
+    {
+        var data = RequiredFields([
+            (0x19,
+            [
+                0x01, 0x03, 0x05, 0x07, 0x02, 0x02, 0x01, 0x02, 0x03, 0x01, 0x07,
+                0x01, 0x03, 0x06, 0x00, 0x00, 0x02, 0x01, 0x01, 0x03, 0x01, 0x2A
+            ])
+        ]);
+
+        var info = DeviceInfo.Decode(data, defaultVersion: null);
+
+        Assert.Equal(new FirmwareVersion(6, 0, 0), info.VersionQualifier.FirmwareVersion);
+        Assert.Equal(VersionQualifierType.Beta, info.VersionQualifier.Type);
+        Assert.Equal(42, info.VersionQualifier.Iteration);
+        Assert.Equal(new FirmwareVersion(6, 0, 0), info.FirmwareVersion);
+    }
+
+    [Fact]
+    public void Decode_SourceOverwrittenAfterDecode_KeepsChallengeResponseTimeout()
+    {
+        byte[] data = [0x05, 0x03, 0x05, 0x07, 0x02, 0x07, 0x01, 0x0F];
+        var info = DeviceInfo.Decode(data, defaultVersion: null);
+
+        data.AsSpan().Clear();
+
+        Assert.Equal(new byte[] { 0x0F }, info.ChallengeResponseTimeout.ToArray());
+        Assert.Equal(new FirmwareVersion(5, 7, 2), info.FirmwareVersion);
+    }
+
+    [Fact]
     public void Equals_SnapshotsDecodedFromSeparateBuffers_CompareByContent()
     {
-        // Each decode slices ChallengeResponseTimeout from its own response buffer. Monitoring publishes
+        // Each decode copies ChallengeResponseTimeout into its own array. Monitoring publishes
         // DeviceUpdated on inequality, so storage-based memory equality would treat equal fresh bytes as a change.
-        // All comparisons occur while both input TLV lists are alive; post-disposal stability is outside this oracle.
-        using var firstTlvs = CreateRequiredDeviceInfoTlvs();
-        using var secondTlvs = CreateRequiredDeviceInfoTlvs();
-        var first = DeviceInfo.CreateFromTlvs(firstTlvs, defaultVersion: null);
-        var second = DeviceInfo.CreateFromTlvs(secondTlvs, defaultVersion: null);
+        var firstData = RequiredFields();
+        var secondData = RequiredFields();
+        var first = DeviceInfo.Decode(firstData, defaultVersion: null);
+        var second = DeviceInfo.Decode(secondData, defaultVersion: null);
 
         Assert.Equal(first, second);
         Assert.True(first == second);
@@ -219,11 +248,10 @@ public class DeviceInfoTests
     }
 
     [Fact]
-    public void CreateFromTlvs_DecodesFipsBitsSeparatelyFromApplicationBits()
+    public void Decode_DecodesFipsBitsSeparatelyFromApplicationBits()
     {
-        using var capable = new Tlv(0x14, [0x20, 0x1F]);
-        using var approved = new Tlv(0x15, [0x80]);
-        var info = DeviceInfo.CreateFromTlvs([capable, approved], new FirmwareVersion(5, 7, 0));
+        var data = DeviceInfoFixtures.Encode((0x14, [0x20, 0x1F]), (0x15, [0x80]));
+        var info = DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 0));
 
         Assert.Equal(DeviceCapabilities.Fido2 | DeviceCapabilities.Piv | DeviceCapabilities.OpenPgp |
             DeviceCapabilities.Oath | DeviceCapabilities.HsmAuth, info.FipsCapabilities);
@@ -234,28 +262,29 @@ public class DeviceInfoTests
     [Theory]
     [InlineData(0x14)]
     [InlineData(0x15)]
-    public void CreateFromTlvs_RejectsOversizedFipsField(int tag)
+    public void Decode_RejectsOversizedFipsField(int tag)
     {
-        using var field = new Tlv(tag, [0, 0, 1]);
-        _ = Assert.Throws<BadResponseException>(() => DeviceInfo.CreateFromTlvs([field], new FirmwareVersion(5, 7, 0)));
+        var data = DeviceInfoFixtures.Encode((tag, [0, 0, 1]));
+        _ = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 0)));
     }
 
-    private static DisposableTlvList CreateRequiredDeviceInfoTlvs(params Tlv[] additionalTlvs) => new(
-    [
-        new(0x0A, [0x00]),
-        new(0x04, [(byte)FormFactor.UsbAKeychain]),
-        new(0x18, [0x00]),
-        new(0x03, [0x00, 0x11]),
-        new(0x01, [0x03, 0x3B]),
-        new(0x0E, [0x10]),
-        new(0x0D, [0x30]),
-        new(0x14, [0x01]),
-        new(0x15, [0x00, 0x02]),
-        new(0x06, [0x00, 0x1E]),
-        new(0x07, [0x0F]),
-        new(0x08, [(byte)DeviceFlags.RemoteWakeup]),
-        new(0x05, [0x05, 0x07, 0x02]),
-        new(0x02, [0x01, 0x02, 0x03, 0x04]),
-        .. additionalTlvs
-    ]);
+    private static byte[] RequiredFields(params ReadOnlySpan<(int Tag, byte[] Value)> additionalFields) =>
+        DeviceInfoFixtures.Encode(
+        [
+            (0x0A, [0x00]),
+            (0x04, [(byte)FormFactor.UsbAKeychain]),
+            (0x18, [0x00]),
+            (0x03, [0x00, 0x11]),
+            (0x01, [0x03, 0x3B]),
+            (0x0E, [0x10]),
+            (0x0D, [0x30]),
+            (0x14, [0x01]),
+            (0x15, [0x00, 0x02]),
+            (0x06, [0x00, 0x1E]),
+            (0x07, [0x0F]),
+            (0x08, [(byte)DeviceFlags.RemoteWakeup]),
+            (0x05, [0x05, 0x07, 0x02]),
+            (0x02, [0x01, 0x02, 0x03, 0x04]),
+            .. additionalFields
+        ]);
 }

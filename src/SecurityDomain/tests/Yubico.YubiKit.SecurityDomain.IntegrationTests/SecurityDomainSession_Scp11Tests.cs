@@ -5,7 +5,6 @@ using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
-using Yubico.YubiKit.Core.Utilities;
 using Yubico.YubiKit.SecurityDomain.IntegrationTests.Helpers;
 using Yubico.YubiKit.SecurityDomain.IntegrationTests.TestExtensions;
 using Yubico.YubiKit.Tests.Shared;
@@ -360,7 +359,6 @@ public class SecurityDomainSession_Scp11Tests : SecurityDomainStateRestoringTest
         if (rawData is null || rawData.Length == 0)
             throw new InvalidOperationException("Missing Subject Key Identifier");
 
-        var tlv = Tlv.Create(skiExtension.RawData);
-        return tlv.Value;
+        return skiExtension.SubjectKeyIdentifierBytes;
     }
 }

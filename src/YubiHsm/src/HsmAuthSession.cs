@@ -254,17 +254,19 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         var response = await _backend.SendAsync(command, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
-        var credentials = new List<HsmAuthCredential>();
-        if (response.Data.IsEmpty)
-            return credentials;
+        return ParseCredentialList(response.Data.Span);
+    }
 
-        using var tlvs = TlvHelper.DecodeList(response.Data.Span);
-        foreach (var tlv in tlvs)
+    private static List<HsmAuthCredential> ParseCredentialList(ReadOnlySpan<byte> data)
+    {
+        var credentials = new List<HsmAuthCredential>();
+        var reader = new TlvReader(data);
+        while (reader.TryRead(out var element))
         {
-            if (tlv.Tag != TagLabelList)
+            if (element.Tag != TagLabelList)
                 continue;
 
-            var value = tlv.Value.Span;
+            var value = element.Value;
             if (value.Length is < (MinLabelLength + 3) or > (MaxLabelLength + 3))
                 throw new BadResponseException("LIST returned a credential record with an invalid label length.");
 
@@ -323,28 +325,18 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                 nameof(keyMac));
 
         ArgumentNullException.ThrowIfNull(credentialPassword);
-        var credPwBytes = credentialPassword.Bytes;
-        Memory<byte> data = default;
-        try
-        {
-            data = TlvHelper.EncodeAndDisposeList(
-                new Tlv(TagManagementKey, managementKey.Span),
-                new Tlv(TagLabel, labelBytes),
-                new Tlv(TagAlgorithm, [(byte)HsmAuthAlgorithm.Aes128YubicoAuthentication]),
-                new Tlv(TagKeyEnc, keyEnc.Span),
-                new Tlv(TagKeyMac, keyMac.Span),
-                new Tlv(TagCredentialPassword, credPwBytes),
-                new Tlv(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]));
+        using var writer = new TlvWriter();
+        writer.Write(TagManagementKey, managementKey.Span);
+        writer.Write(TagLabel, labelBytes);
+        writer.Write(TagAlgorithm, [(byte)HsmAuthAlgorithm.Aes128YubicoAuthentication]);
+        writer.Write(TagKeyEnc, keyEnc.Span);
+        writer.Write(TagKeyMac, keyMac.Span);
+        writer.Write(TagCredentialPassword, credentialPassword.Bytes);
+        writer.Write(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]);
 
-            var command = new ApduCommand { Ins = InsPut, Data = data };
-            await TransmitWithRetryCheckAsync(
-                command, ThrowOnManagementKeyFailure, "PUT credential", cancellationToken);
-        }
-        finally
-        {
-            if (!data.IsEmpty)
-                CryptographicOperations.ZeroMemory(data.Span);
-        }
+        var command = new ApduCommand { Ins = InsPut, Data = writer.WrittenMemory };
+        await TransmitWithRetryCheckAsync(
+            command, ThrowOnManagementKeyFailure, "PUT credential", cancellationToken);
     }
 
     /// <inheritdoc />
@@ -394,22 +386,13 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         ValidateManagementKey(managementKey.Span);
         var labelBytes = ValidateAndEncodeLabel(label);
 
-        Memory<byte> data = default;
-        try
-        {
-            data = TlvHelper.EncodeAndDisposeList(
-                new Tlv(TagManagementKey, managementKey.Span),
-                new Tlv(TagLabel, labelBytes));
+        using var writer = new TlvWriter();
+        writer.Write(TagManagementKey, managementKey.Span);
+        writer.Write(TagLabel, labelBytes);
 
-            var command = new ApduCommand { Ins = InsDelete, Data = data };
-            await TransmitWithRetryCheckAsync(
-                command, ThrowOnManagementKeyFailure, "DELETE credential", cancellationToken);
-        }
-        finally
-        {
-            if (!data.IsEmpty)
-                CryptographicOperations.ZeroMemory(data.Span);
-        }
+        var command = new ApduCommand { Ins = InsDelete, Data = writer.WrittenMemory };
+        await TransmitWithRetryCheckAsync(
+            command, ThrowOnManagementKeyFailure, "DELETE credential", cancellationToken);
     }
 
     /// <inheritdoc />
@@ -428,36 +411,20 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         UserPresenceNotification userPresenceNotification = CreateUserPresenceNotification(
             await GetUserPresenceContextAsync(label, UserPresenceOperations.YubiHsmAuth.CalculateSessionKeysSymmetric, cancellationToken).ConfigureAwait(false));
 
-        var credPwBytes = credentialPassword.Bytes;
-        Memory<byte> data = default;
-        try
-        {
-            var tlvs = new List<Tlv>
-            {
-                new(TagLabel, labelBytes),
-                new(TagContext, context.Span)
-            };
+        using var writer = new TlvWriter();
+        writer.Write(TagLabel, labelBytes);
+        writer.Write(TagContext, context.Span);
+        if (cardCryptogram is { } cc)
+            writer.Write(TagResponse, cc.Span);
+        writer.Write(TagCredentialPassword, credentialPassword.Bytes);
 
-            if (cardCryptogram is { } cc)
-                tlvs.Add(new Tlv(TagResponse, cc.Span));
-
-            tlvs.Add(new Tlv(TagCredentialPassword, credPwBytes));
-
-            data = TlvHelper.EncodeAndDisposeList([.. tlvs]);
-
-            var command = new ApduCommand { Ins = InsCalculate, Data = data };
-            return await CalculateSessionKeysAsync(
-                    command,
-                    userPresenceNotification,
-                    "CALCULATE symmetric session keys",
-                    cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            if (!data.IsEmpty)
-                CryptographicOperations.ZeroMemory(data.Span);
-        }
+        var command = new ApduCommand { Ins = InsCalculate, Data = writer.WrittenMemory };
+        return await CalculateSessionKeysAsync(
+                command,
+                userPresenceNotification,
+                "CALCULATE symmetric session keys",
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -489,22 +456,14 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         ValidateManagementKey(currentManagementKey.Span);
         ValidateManagementKey(newManagementKey.Span);
 
-        Memory<byte> data = default;
-        try
-        {
-            data = TlvHelper.EncodeAndDisposeList(
-                new Tlv(TagManagementKey, currentManagementKey.Span),
-                new Tlv(TagManagementKey, newManagementKey.Span));
+        // The applet expects the current key and then the new key, both under the management-key tag.
+        using var writer = new TlvWriter();
+        writer.Write(TagManagementKey, currentManagementKey.Span);
+        writer.Write(TagManagementKey, newManagementKey.Span);
 
-            var command = new ApduCommand { Ins = InsPutManagementKey, Data = data };
-            await TransmitWithRetryCheckAsync(
-                command, ThrowOnManagementKeyFailure, "PUT management key", cancellationToken);
-        }
-        finally
-        {
-            if (!data.IsEmpty)
-                CryptographicOperations.ZeroMemory(data.Span);
-        }
+        var command = new ApduCommand { Ins = InsPutManagementKey, Data = writer.WrittenMemory };
+        await TransmitWithRetryCheckAsync(
+            command, ThrowOnManagementKeyFailure, "PUT management key", cancellationToken);
     }
 
     /// <inheritdoc />
@@ -589,32 +548,23 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
             await GetUserPresenceContextAsync(label, UserPresenceOperations.YubiHsmAuth.CalculateSessionKeysAsymmetric, cancellationToken).ConfigureAwait(false));
 
         ArgumentNullException.ThrowIfNull(credentialPassword);
-        var credPwBytes = credentialPassword.Bytes;
-        Memory<byte> data = default;
-        try
-        {
-            // Keep the handshake inputs in wire order: label, context, HSM static public key,
-            // HSM cryptogram, then credential password.
-            data = TlvHelper.EncodeAndDisposeList(
-                new Tlv(TagLabel, labelBytes),
-                new Tlv(TagContext, context.Span),
-                new Tlv(TagPublicKey, publicKey.Span),
-                new Tlv(TagResponse, cardCryptogram.Span),
-                new Tlv(TagCredentialPassword, credPwBytes));
 
-            var command = new ApduCommand { Ins = InsCalculate, Data = data };
-            return await CalculateSessionKeysAsync(
-                    command,
-                    userPresenceNotification,
-                    "CALCULATE asymmetric session keys",
-                    cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            if (!data.IsEmpty)
-                CryptographicOperations.ZeroMemory(data.Span);
-        }
+        // Keep the handshake inputs in wire order: label, context, HSM static public key,
+        // HSM cryptogram, then credential password.
+        using var writer = new TlvWriter();
+        writer.Write(TagLabel, labelBytes);
+        writer.Write(TagContext, context.Span);
+        writer.Write(TagPublicKey, publicKey.Span);
+        writer.Write(TagResponse, cardCryptogram.Span);
+        writer.Write(TagCredentialPassword, credentialPassword.Bytes);
+
+        var command = new ApduCommand { Ins = InsCalculate, Data = writer.WrittenMemory };
+        return await CalculateSessionKeysAsync(
+                command,
+                userPresenceNotification,
+                "CALCULATE asymmetric session keys",
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static void ValidateContextLength(ReadOnlyMemory<byte> context, int expectedLength)
@@ -637,31 +587,17 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         EnsureSupports(Features.GetChallenge);
         var labelBytes = ValidateAndEncodeLabel(label);
 
-        var credPwBytes = credentialPassword is not null && IsSupported(Features.GetChallengeWithPassword)
-            ? credentialPassword.Bytes
-            : default;
-        Memory<byte> data = default;
-        try
-        {
-            var tlvs = new List<Tlv> { new(TagLabel, labelBytes) };
+        using var writer = new TlvWriter();
+        writer.Write(TagLabel, labelBytes);
+        if (credentialPassword is not null && IsSupported(Features.GetChallengeWithPassword))
+            writer.Write(TagCredentialPassword, credentialPassword.Bytes);
 
-            if (!credPwBytes.IsEmpty)
-                tlvs.Add(new Tlv(TagCredentialPassword, credPwBytes));
+        var command = new ApduCommand { Ins = InsGetChallenge, Data = writer.WrittenMemory };
+        var response = await _backend.SendAsync(
+                command, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
 
-            data = TlvHelper.EncodeAndDisposeList([.. tlvs]);
-
-            var command = new ApduCommand { Ins = InsGetChallenge, Data = data };
-            var response = await _backend.SendAsync(
-                    command, cancellationToken: cancellationToken)
-                .ConfigureAwait(false);
-
-            return response.Data;
-        }
-        finally
-        {
-            if (!data.IsEmpty)
-                CryptographicOperations.ZeroMemory(data.Span);
-        }
+        return response.Data;
     }
 
     /// <inheritdoc />
@@ -684,27 +620,17 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                 nameof(privateKey));
 
         ArgumentNullException.ThrowIfNull(credentialPassword);
-        var credPwBytes = credentialPassword.Bytes;
-        Memory<byte> data = default;
-        try
-        {
-            data = TlvHelper.EncodeAndDisposeList(
-                new Tlv(TagManagementKey, managementKey.Span),
-                new Tlv(TagLabel, labelBytes),
-                new Tlv(TagAlgorithm, [(byte)HsmAuthAlgorithm.EcP256YubicoAuthentication]),
-                new Tlv(TagPrivateKey, privateKey.Span),
-                new Tlv(TagCredentialPassword, credPwBytes),
-                new Tlv(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]));
+        using var writer = new TlvWriter();
+        writer.Write(TagManagementKey, managementKey.Span);
+        writer.Write(TagLabel, labelBytes);
+        writer.Write(TagAlgorithm, [(byte)HsmAuthAlgorithm.EcP256YubicoAuthentication]);
+        writer.Write(TagPrivateKey, privateKey.Span);
+        writer.Write(TagCredentialPassword, credentialPassword.Bytes);
+        writer.Write(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]);
 
-            var command = new ApduCommand { Ins = InsPut, Data = data };
-            await TransmitWithRetryCheckAsync(
-                command, ThrowOnManagementKeyFailure, "PUT asymmetric credential", cancellationToken);
-        }
-        finally
-        {
-            if (!data.IsEmpty)
-                CryptographicOperations.ZeroMemory(data.Span);
-        }
+        var command = new ApduCommand { Ins = InsPut, Data = writer.WrittenMemory };
+        await TransmitWithRetryCheckAsync(
+            command, ThrowOnManagementKeyFailure, "PUT asymmetric credential", cancellationToken);
     }
 
     /// <inheritdoc />
@@ -721,28 +647,19 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         var labelBytes = ValidateAndEncodeLabel(label);
 
         ArgumentNullException.ThrowIfNull(credentialPassword);
-        var credPwBytes = credentialPassword.Bytes;
-        Memory<byte> data = default;
-        try
-        {
-            // TAG_PRIVATE_KEY with empty value signals on-device key generation.
-            data = TlvHelper.EncodeAndDisposeList(
-                new Tlv(TagManagementKey, managementKey.Span),
-                new Tlv(TagLabel, labelBytes),
-                new Tlv(TagAlgorithm, [(byte)HsmAuthAlgorithm.EcP256YubicoAuthentication]),
-                new Tlv(TagPrivateKey, ReadOnlySpan<byte>.Empty),
-                new Tlv(TagCredentialPassword, credPwBytes),
-                new Tlv(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]));
 
-            var command = new ApduCommand { Ins = InsPut, Data = data };
-            await TransmitWithRetryCheckAsync(
-                command, ThrowOnManagementKeyFailure, "GENERATE asymmetric credential", cancellationToken);
-        }
-        finally
-        {
-            if (!data.IsEmpty)
-                CryptographicOperations.ZeroMemory(data.Span);
-        }
+        // TAG_PRIVATE_KEY with empty value signals on-device key generation.
+        using var writer = new TlvWriter();
+        writer.Write(TagManagementKey, managementKey.Span);
+        writer.Write(TagLabel, labelBytes);
+        writer.Write(TagAlgorithm, [(byte)HsmAuthAlgorithm.EcP256YubicoAuthentication]);
+        writer.Write(TagPrivateKey, []);
+        writer.Write(TagCredentialPassword, credentialPassword.Bytes);
+        writer.Write(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]);
+
+        var command = new ApduCommand { Ins = InsPut, Data = writer.WrittenMemory };
+        await TransmitWithRetryCheckAsync(
+            command, ThrowOnManagementKeyFailure, "GENERATE asymmetric credential", cancellationToken);
     }
 
     /// <inheritdoc />
@@ -754,9 +671,9 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         EnsureSupports(Features.Asymmetric);
         var labelBytes = ValidateAndEncodeLabel(label);
 
-        var data = TlvHelper.EncodeAndDisposeList(new Tlv(TagLabel, labelBytes));
+        using var writer = new TlvWriter(TagLabel, labelBytes);
 
-        var command = new ApduCommand { Ins = InsGetPublicKey, Data = data };
+        var command = new ApduCommand { Ins = InsGetPublicKey, Data = writer.WrittenMemory };
         var response = await _backend.SendAsync(
                 command, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
@@ -798,25 +715,14 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 
         ArgumentNullException.ThrowIfNull(currentPassword);
         ArgumentNullException.ThrowIfNull(newPassword);
-        var currentPwBytes = currentPassword.Bytes;
-        var newPwBytes = newPassword.Bytes;
-        Memory<byte> data = default;
-        try
-        {
-            data = TlvHelper.EncodeAndDisposeList(
-                new Tlv(TagLabel, labelBytes),
-                new Tlv(TagCredentialPassword, currentPwBytes),
-                new Tlv(TagCredentialPassword, newPwBytes));
+        using var writer = new TlvWriter();
+        writer.Write(TagLabel, labelBytes);
+        writer.Write(TagCredentialPassword, currentPassword.Bytes);
+        writer.Write(TagCredentialPassword, newPassword.Bytes);
 
-            var command = new ApduCommand { Ins = InsChangeCredentialPassword, P1 = 0x00, Data = data };
-            await TransmitWithRetryCheckAsync(
-                command, ThrowOnCredentialPasswordFailure, "CHANGE credential password", cancellationToken);
-        }
-        finally
-        {
-            if (!data.IsEmpty)
-                CryptographicOperations.ZeroMemory(data.Span);
-        }
+        var command = new ApduCommand { Ins = InsChangeCredentialPassword, P1 = 0x00, Data = writer.WrittenMemory };
+        await TransmitWithRetryCheckAsync(
+            command, ThrowOnCredentialPasswordFailure, "CHANGE credential password", cancellationToken);
     }
 
     /// <inheritdoc />
@@ -832,24 +738,14 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         var labelBytes = ValidateAndEncodeLabel(label);
 
         ArgumentNullException.ThrowIfNull(newPassword);
-        var newPwBytes = newPassword.Bytes;
-        Memory<byte> data = default;
-        try
-        {
-            data = TlvHelper.EncodeAndDisposeList(
-                new Tlv(TagLabel, labelBytes),
-                new Tlv(TagManagementKey, managementKey.Span),
-                new Tlv(TagCredentialPassword, newPwBytes));
+        using var writer = new TlvWriter();
+        writer.Write(TagLabel, labelBytes);
+        writer.Write(TagManagementKey, managementKey.Span);
+        writer.Write(TagCredentialPassword, newPassword.Bytes);
 
-            var command = new ApduCommand { Ins = InsChangeCredentialPassword, P1 = 0x01, Data = data };
-            await TransmitWithRetryCheckAsync(
-                command, ThrowOnManagementKeyFailure, "CHANGE credential password (admin)", cancellationToken);
-        }
-        finally
-        {
-            if (!data.IsEmpty)
-                CryptographicOperations.ZeroMemory(data.Span);
-        }
+        var command = new ApduCommand { Ins = InsChangeCredentialPassword, P1 = 0x01, Data = writer.WrittenMemory };
+        await TransmitWithRetryCheckAsync(
+            command, ThrowOnManagementKeyFailure, "CHANGE credential password (admin)", cancellationToken);
     }
 
     // ─── Private helpers ───────────────────────────────────────────────────────

@@ -1011,6 +1011,26 @@ inside async methods. A copied array-bearing struct shares array references: amb
 disposal ownership, rather than an inability to clear shared storage, is the reason to use a disposable
 reference owner for private sensitive clones.
 
+### TLV data
+
+V1's `Yubico.Core.Tlv` types map to `TlvReader`, `TlvElement`, `TlvReaderOptions` and `TlvWriter` in
+`Yubico.YubiKit.Core.Utilities`. See `core-tlv-reader-writer` in the map and
+[Reading and writing TLV data](../usage/tlv-processing.md).
+
+| V1 | V2 |
+|---|---|
+| `new TlvReader(ReadOnlyMemory<byte>)`, values as `ReadOnlyMemory<byte>` | `new TlvReader(ReadOnlySpan<byte>)`, values as `ReadOnlySpan<byte>`; finish reading before any `await` |
+| `ReadValue(tag)` | `ReadValue(tag)` |
+| `ReadNestedTlv(tag)` | `new TlvReader(reader.ReadValue(tag))` |
+| `ReadEncoded(tag)`, `HasData`, `PeekTag()` | `TryRead(out TlvElement element)` with `element.Tag`, `Value` and `EncodedValue` |
+| `ReadByte`, `ReadUInt16`, `ReadInt32`, `ReadString` | `ReadValue(tag)`, then `BinaryPrimitives` or `Encoding` |
+| `TlvObjects.DecodeDictionary` (last occurrence wins) | `GetValue`/`TryGetValue` with `new TlvReaderOptions { AllowDuplicateTags = true }`; without it a repeated tag you look up throws |
+| `TlvWriter.WriteValue`, `WriteNestedTlv`, `WriteEncoded` | `Write`, `PushNested`, `WriteRaw` |
+| `WriteByte`, `WriteUInt16`, `WriteInt32`, `WriteString` | `Write(tag, bytes)` with the bytes encoded by the caller |
+| `Encode()`, `Clear()` | `WrittenMemory` (valid until the next write or `Dispose`) or `Encode()` (a copy the caller clears); dispose the writer |
+| `TlvObject`, `TlvObjects` | No equivalent |
+| `TlvException` | `BadResponseException` |
+
 ### Raw commands
 
 Manual migration is required for code that builds APDUs, parses raw responses, relies on status-word behavior, preserves unknown protocol fields, or sends vendor-specific commands directly. These cases should be migrated against v2 command/session abstractions where possible. If direct command access remains necessary, verify byte-level behavior against both v1 and v2 sources.

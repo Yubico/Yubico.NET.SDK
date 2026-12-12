@@ -226,8 +226,8 @@ public class IYubiKeyExtensionsTransportTests
     [InlineData(5, VersionQualifierType.Final)]
     public async Task CachedFirmwareControlsGateWithoutSubstitutingLiveMetadata(int major, VersionQualifierType qualifier)
     {
-        using var field = new Yubico.YubiKit.Core.Utilities.Tlv(0x05, [(byte)major, 7, 0]);
-        var cached = DeviceInfo.CreateFromTlvs([field], null) with
+        byte[] firmware = [0x05, 0x03, (byte)major, 7, 0];
+        var cached = DeviceInfo.Decode(firmware, null) with
         {
             VersionQualifier = new VersionQualifier(new FirmwareVersion(major, 7, 0), qualifier, 1),
         };

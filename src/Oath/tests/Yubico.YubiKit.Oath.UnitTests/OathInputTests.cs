@@ -167,13 +167,13 @@ public sealed class OathInputTests
         {
             await session.PutCredentialAsync(data, TestContext.Current.CancellationToken);
             byte[] command = connection.TransmittedCommands[1];
-            using var tlvs = TlvHelper.DecodeList(command.AsSpan(5, command[4]));
-            var parsed = Credential.ParseCredentialId(tlvs[0].Value.Span, type);
+            var reader = new TlvReader(command.AsSpan(5, command[4]));
+            var parsed = Credential.ParseCredentialId(reader.ReadValue(0x71), type);
             Assert.Equal(issuer, parsed.Issuer);
             Assert.Equal(name, parsed.Name);
             Assert.Equal(type == OathType.Totp ? period : 0, parsed.Period);
-            Assert.Equal(7, tlvs[1].Value.Span[1]);
-            if (type == OathType.Hotp) { Assert.Equal(new byte[] { 0x7F, 0xFF, 0xFF, 0xFF }, tlvs[2].Value.ToArray()); }
+            Assert.Equal(7, reader.ReadValue(0x73)[1]);
+            if (type == OathType.Hotp) { Assert.Equal(new byte[] { 0x7F, 0xFF, 0xFF, 0xFF }, reader.ReadValue(0x7A).ToArray()); }
             Assert.True(CryptographicOperations.FixedTimeEquals(input, data.Secret.Span));
         }
         finally { Clear(connection); CryptographicOperations.ZeroMemory(input); }
@@ -202,8 +202,9 @@ public sealed class OathInputTests
         var renamed = await session.RenameCredentialAsync(original, "issuer", name, TestContext.Current.CancellationToken);
         Assert.Equal(64, renamed.Id.Length);
         Assert.Equal(("issuer", name, type == OathType.Totp ? period : 0), Credential.ParseCredentialId(renamed.Id.Span, type));
-        using var tlvs = TlvHelper.DecodeList(connection.TransmittedCommands[1].AsSpan(5, connection.TransmittedCommands[1][4]));
-        Assert.Equal(renamed.Id.ToArray(), tlvs[1].Value.ToArray());
+        var reader = new TlvReader(connection.TransmittedCommands[1].AsSpan(5, connection.TransmittedCommands[1][4]));
+        reader.ReadValue(0x71);
+        Assert.Equal(renamed.Id.ToArray(), reader.ReadValue(0x71).ToArray());
         Assert.Equal("old"u8.ToArray(), original.Id.ToArray());
         Clear(connection);
     }
@@ -232,9 +233,10 @@ public sealed class OathInputTests
         {
             await session.PutCredentialAsync(data, TestContext.Current.CancellationToken);
             byte[] command = connection.TransmittedCommands[1];
-            using var tlvs = TlvHelper.DecodeList(command.AsSpan(5, command[4]));
-            Assert.Equal(2, tlvs.Count);
-            Assert.Equal("name"u8.ToArray(), tlvs[0].Value.ToArray());
+            var reader = new TlvReader(command.AsSpan(5, command[4]));
+            Assert.Equal("name"u8.ToArray(), reader.ReadValue(0x71).ToArray());
+            reader.ReadValue(0x73);
+            reader.ThrowIfNotEmpty();
         }
         finally { Clear(connection); }
     }

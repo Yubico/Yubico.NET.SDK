@@ -46,7 +46,8 @@ internal partial class ScpState
     ///     establishment; host receipt verification does not complete that device-side phase or grant applet authority.
     /// </summary>
     /// <exception cref="BadResponseException">
-    ///     The authenticate response does not carry the two expected TLVs, or the receipt does not match.
+    ///     The authenticate response is malformed or does not start with the two expected TLVs, or the receipt
+    ///     does not match.
     /// </exception>
     public static async Task<ScpState> Scp11InitAsync(
         IApduProcessor processor,
@@ -104,62 +105,88 @@ internal partial class ScpState
         // with its own key-agreement modifications. This request selects AES-128 and no HostID/CardGroup option.
         // Construct the host authentication command
         // These contain the parameters for the host authentication command that the YubiKey will respond to.
-        // EncodeAndDisposeList rather than EncodeList: these Tlvs are constructed inline and
-        // unreachable afterwards, and EncodeList does not dispose what it is given.
-        var oceAuthenticateData = TlvHelper.EncodeAndDisposeList(
-            new Tlv(0xA6, TlvHelper.EncodeAndDisposeList(
-                new Tlv(0x90, [0x11, scpTypeParam]),
-                new Tlv(0x95, keyUsage),
-                new Tlv(0x80, keyType),
-                new Tlv(0x81, keyLen))),
-            new Tlv(0x5F49, epkOce));
+        // The writer stays open until key derivation, which reads the sent bytes; disposing it zeroes them.
+        using var oceAuthenticateData = new TlvWriter();
+        using (oceAuthenticateData.PushNested(0xA6))
+        {
+            oceAuthenticateData.Write(0x90, [0x11, scpTypeParam]);
+            oceAuthenticateData.Write(0x95, keyUsage);
+            oceAuthenticateData.Write(0x80, keyType);
+            oceAuthenticateData.Write(0x81, keyLen);
+        }
 
+        oceAuthenticateData.Write(0x5F49, epkOce);
+
+        var ins = kid == ScpKid.SCP11b
+            ? InsInternalAuthenticate
+            : InsExternalAuthenticate;
+
+        // Issue the host authentication command
+        var authenticateCommand = new ApduCommand(0x80, ins, kvn, kid, oceAuthenticateData.WrittenMemory);
+        var response = await processor.TransmitAsync(authenticateCommand, false, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (response.SW != SWConstants.Success)
+            throw ApduException.FromResponse(response, authenticateCommand, "SCP11 authentication failed");
+
+        var (epkSdEckaTlv, sdReceipt) = ParseAuthenticateResponse(response.Data.Span);
+
+        // Oce static host key private key (SCP11a/c), or ephemeral key again (SCP11b)
+        using ECDiffieHellman? staticOceKey = keyParams.SkOceEcka?.ToECDiffieHellman();
+        ECDiffieHellman skOceEcka = staticOceKey ?? eskOceEcka;
+
+        // Inspected Amendment F Public Review §3.1.2 key derivation.
+        using ECDiffieHellmanPublicKey staticSdPublicKey = pkSdEcka.ToECDiffieHellmanPublicKey();
+        var sessionKeys = Scp11X963Kdf.DeriveSessionKeys(
+            eskOceEcka, // Host ephemeral private key
+            skOceEcka, // Host static or ephemeral private key
+            oceAuthenticateData.WrittenMemory, // Host Authenticate EC KeyAgreement TLV Bytes
+            staticSdPublicKey, // Yubikey Public Key
+            epkSdEckaTlv, // Returned SD key TLV (static for c)
+            sdReceipt); // Yubikey receipt
+
+        return new ScpState(sessionKeys, sdReceipt);
+    }
+
+    /// <summary>
+    ///     Reads the authenticate response. Public Review response data: a/c §7.6.3.1/Table 7-18;
+    ///     b §7.7.3.1/Table 7-22. Both list the returned SD key (5F49), then the receipt (86). The c response
+    ///     carries the static SD key; a/b carry an ephemeral SD key. Further elements must be well formed and
+    ///     are ignored.
+    /// </summary>
+    /// <returns>A copy of the complete SD key element (tag, length and value) and a copy of the receipt.</returns>
+    /// <exception cref="BadResponseException">
+    ///     The response is malformed, or does not start with the SD key followed by the receipt.
+    /// </exception>
+    private static (byte[] EpkSdEckaTlv, byte[] Receipt) ParseAuthenticateResponse(ReadOnlySpan<byte> data)
+    {
+        const string message =
+            "Malformed SCP11 authentication response: expected ePK.SD.ECKA (5F49) followed by receipt (86)";
+
+        bool hasSdKeyFirst;
+        TlvElement epkSdEcka = default;
+        ReadOnlySpan<byte> receipt = default;
         try
         {
-            var ins = kid == ScpKid.SCP11b
-                ? InsInternalAuthenticate
-                : InsExternalAuthenticate;
-
-            // Issue the host authentication command
-            var authenticateCommand = new ApduCommand(0x80, ins, kvn, kid, oceAuthenticateData);
-            var response = await processor.TransmitAsync(authenticateCommand, false, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (response.SW != SWConstants.Success)
-                throw ApduException.FromResponse(response, authenticateCommand, "SCP11 authentication failed");
-
-            // Public Review response data: a/c §7.6.3.1/Table 7-18; b §7.7.3.1/Table 7-22.
-            // Both list the returned SD key (5F49), then receipt (86).
-            // The c response carries the static SD key; a/b carry an ephemeral SD key.
-            // Only the first two tag positions are checked here; additional decoded TLVs are unused.
-            using var tlvs = TlvHelper.DecodeList(response.Data.Span);
-            if (tlvs.Count < 2 || tlvs[0].Tag != TagEpkSdEcka || tlvs[1].Tag != TagReceipt)
-                throw new BadResponseException(
-                    "Malformed SCP11 authentication response: expected ePK.SD.ECKA (5F49) followed by receipt (86)");
-
-            var epkSdEckaTlv = tlvs[0]; // Returned SD key, with variant-dependent static/ephemeral role
-            var sdReceipt = tlvs[1].Value; // YubiKey receipt
-
-            // Oce static host key private key (SCP11a/c), or ephemeral key again (SCP11b)
-            using ECDiffieHellman? staticOceKey = keyParams.SkOceEcka?.ToECDiffieHellman();
-            ECDiffieHellman skOceEcka = staticOceKey ?? eskOceEcka;
-
-            // Inspected Amendment F Public Review §3.1.2 key derivation.
-            using ECDiffieHellmanPublicKey staticSdPublicKey = pkSdEcka.ToECDiffieHellmanPublicKey();
-            var sessionKeys = Scp11X963Kdf.DeriveSessionKeys(
-                eskOceEcka, // Host ephemeral private key
-                skOceEcka, // Host static or ephemeral private key
-                oceAuthenticateData, // Host Authenticate EC KeyAgreement TLV Bytes
-                staticSdPublicKey, // Yubikey Public Key
-                epkSdEckaTlv.AsMemory(), // Returned SD key bytes (static for c)
-                sdReceipt); // Yubikey receipt
-
-            return new ScpState(sessionKeys, sdReceipt.Span.ToArray());
+            var reader = new TlvReader(data);
+            hasSdKeyFirst = reader.TryRead(out epkSdEcka) && epkSdEcka.Tag == TagEpkSdEcka;
+            if (hasSdKeyFirst)
+            {
+                receipt = reader.ReadValue(TagReceipt);
+                while (reader.TryRead(out _))
+                {
+                }
+            }
         }
-        finally
+        catch (BadResponseException ex)
         {
-            CryptographicOperations.ZeroMemory(oceAuthenticateData.Span);
+            throw new BadResponseException(message, ex);
         }
+
+        if (!hasSdKeyFirst)
+            throw new BadResponseException(message);
+
+        return (epkSdEcka.EncodedValue.ToArray(), receipt.ToArray());
     }
 
     /// <summary>

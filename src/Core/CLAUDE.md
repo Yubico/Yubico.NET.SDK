@@ -460,13 +460,25 @@ Clear invalidates `Data`/`RawData` aliases and status bytes, so inspect status f
 buffers are not owned by the response and remain unchanged. Do not reintroduce a struct owning cloned
 sensitive arrays: copied structs cannot provide a single clear/lifetime owner.
 
-Contributor rules for the internal `Tlv`, `TlvHelper`, and `DisposableTlvList` types:
-- Dispose every `Tlv` and `DisposableTlvList`. `EncodeAndDisposeList` disposes the `Tlv` inputs passed to that
-  call; `EncodeList` does not.
-- Neither encoding method clears caller-owned source buffers. `EncodeAndDisposeList` also does not clear its
-  returned encoding or a returned encoding used as an intermediate value in nested TLV construction.
-- Classify buffers by semantics. For sensitive nested data, clear source buffers plus returned and intermediate
-  encodings in `finally`; public or nonsecret encodings do not require special clearing.
+`Utilities/TlvReader.cs` and `Utilities/TlvWriter.cs` (with `TlvElement`, `TlvReaderOptions`, and the shared
+encoding rules in `TlvEncoding`) are the SDK's one BER-TLV codec; every module uses them. The caller-facing
+rules and examples are in [Reading and writing TLV data](../../docs/usage/tlv-processing.md). Rules for code in
+this repository:
+
+| Rule | How |
+|---|---|
+| Parse before you await | `TlvReader`, `TlvElement` and their spans cannot cross an `await`. Put parsing in a synchronous `ParseX(ReadOnlySpan<byte>)` method that returns plain, copied data, then await. This also rejects a malformed response before the next command is sent (`OathSession.ParseCalculateAllResponse`). |
+| The writer's lifetime encloses the send | When `writer.WrittenMemory` is `ApduCommand` data, the writer's `using` must cover the `await` of the exchange; a disposed writer leaves zeros in the command. If the bytes must outlive the writer, use `Encode()` and clear that copy in `finally`. Never return `WrittenMemory` from a helper that disposes the writer. |
+| Helpers take the writer | Write `void Encode(TlvWriter writer)` or `static void WriteX(TlvWriter writer, ...)`; never return a `TlvWriter`, which leaks undisposed if a later write throws. Models use `static T Decode(ReadOnlySpan<byte>)` and `void Encode(TlvWriter)`; existing public names such as `Parse` and `TryDecode` stay. |
+| Copy what a model keeps | Reader values are slices of the response. A model that keeps bytes stores `ToArray()` copies, never a view. Internal helpers that receive reader values take `ReadOnlySpan<byte>`; public signatures stay and copy instead. |
+| Duplicate tags | Lookups (`GetValue`, `TryGetValue`) reject a repeated tag by default; device info, OpenPGP KDF and Bio reset preflight rely on that. Parsers whose format accepts a repeated field with the last one winning construct the reader with `new TlvReaderOptions { AllowDuplicateTags = true }` (PIV metadata, key and certificate responses, OpenPGP application-related data, discretionary data objects and security support template, the device-info version qualifier). Keep a parser's choice when changing it: switching to the default rejects responses that are accepted today. |
+| Exact structure | For a response with a fixed layout, `outer.ReadValue(tag)` then `outer.ThrowIfNotEmpty()`. To check a whole container before lookups, `while (reader.TryRead(out _)) { }`. |
+| Errors | The reader throws `BadResponseException` naming tag and offset, never value bytes. To add context, throw `new BadResponseException(message, ex)`. Where a public method documents another exception type (`ApduException`, `FormatException`), declare the span before the `try`, read inside it, and `catch (BadResponseException ex)` to throw the documented type with `ex` as the inner exception. |
+| Tests | Every change to bytes a writer produces needs golden byte-for-byte tests that pass before the change and after it. `TlvWriter` rejects malformed tags such as a one-byte `0x1F`; fix such a fixture with a valid unknown tag (for example `0x70`) rather than loosening the writer. A reader cannot be captured by a lambda, so construct it inside the `Assert.Throws` lambda. |
+| DER | Certificates, SubjectPublicKeyInfo, PKCS #8, ECDSA signatures and other DER stay on `System.Formats.Asn1`. |
+
+Classify buffers by semantics: clear inputs, `Encode()` copies and `ToArray()` copies that hold secrets in
+`finally`; public or nonsecret encodings need no special clearing. The writer clears its own buffer.
 
 ### Shared Base32 decoder
 
@@ -699,8 +711,9 @@ payloads, including device information from a key running beta firmware), `Devic
 `DeviceInfoNamingContractTests`, and Management's
 `ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo` case.
 
-Snapshot replacement preserves previously returned scalar fields, but `ChallengeResponseTimeout` currently
-aliases an input TLV's memory. Read-only access is not independent ownership or post-clear stability.
+`DeviceInfo.Decode` copies every field it keeps, including `ChallengeResponseTimeout`, so a snapshot never
+aliases a response buffer. A `DeviceInfo` built with `with` or an initializer keeps the timeout memory it is
+given.
 Successful serial-less metadata can remain cached; unchanged scans need not retry it. Identity-cache
 PID checks do not extend to the separate metadata cache's member-ID keyed entries.
 
@@ -1044,7 +1057,7 @@ Behavior added by the discovery/session concurrency hardening (see `ExchangeGuar
 1. **APDU Size Limits**: complete-command constants are `Neo = 1390`, `Yk4 = 2038`, and `Yk43 = 3062`; short-mode data chunks are 255 bytes. These are different units. Transport support and configuration also select framing.
 2. **Connection Ownership**: whoever CREATES a connection disposes it with `await using`. Protocols and sessions are pure users — `PcscProtocol`, `FidoHidProtocol`, `OtpHidProtocol`, and direct `Session.CreateAsync(connection)` never dispose a connection they were handed. The one exception is deliberate and internal: an `IYubiKey.Create<App>SessionAsync` convenience entry point opens a connection the caller never sees, so it calls `ApplicationSession.OwnConnection()` to hand that connection's lifetime to the session it returns. A leaked connection can retain the physical-device lease and block later opens; best-effort native finalization is not a substitute for deterministic disposal.
 3. **SCP Key Zeroing**: Always zero SCP keys after use; `StaticKeys` implements `IDisposable`
-4. **TLV Disposal**: `Tlv` and `DisposableTlvList` must be disposed
+4. **TLV lifetimes**: dispose every `TlvWriter`, and keep it undisposed until a command that uses its `WrittenMemory` has been sent; `TlvReader` values are spans and cannot cross an `await`
 5. **Platform-Specific Behavior**: PC/SC APIs behave differently across platforms; test on all three
 6. **Chained Response Assembly**: `INS_SEND_REMAINING` (0xC0) is used by default; some apps use custom values
 7. **Access Tiers**: Applet sessions are the golden path. Raw sessions bypass applet checks but retain session ownership and overlap guards. Raw `IConnection` calls bypass session and exchange guards; built-in PC/SC additionally refuses overlapping native calls at the connection boundary. Do not interleave raw calls with sessions, and dispose/reopen after an interrupted exchange. See [Raw Access Tiers](../../docs/architecture/raw-access-tiers.md)

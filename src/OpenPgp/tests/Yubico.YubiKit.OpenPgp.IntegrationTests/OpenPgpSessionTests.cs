@@ -449,9 +449,21 @@ public class OpenPgpSessionTests
     private static async Task<IDictionary<int, ReadOnlyMemory<byte>>> ReadSigningKeyFieldsAsync(IOpenPgpSession session)
     {
         var bytes = await session.GetPublicKeyAsync(KeyRef.Sig);
-        using var outer = Tlv.Create(bytes.Span);
-        Assert.Equal(0x7F49, outer.Tag);
-        return TlvHelper.DecodeDictionary(outer.Value.Span);
+        return ReadPublicKeyFields(bytes.Span);
+    }
+
+    /// <summary>Returns a copy of each field of a 7F49 public key template, by tag; a repeated tag keeps the last.</summary>
+    private static Dictionary<int, ReadOnlyMemory<byte>> ReadPublicKeyFields(ReadOnlySpan<byte> encoded)
+    {
+        var outer = new TlvReader(encoded);
+        var inner = new TlvReader(outer.ReadValue(0x7F49));
+        var fields = new Dictionary<int, ReadOnlyMemory<byte>>();
+        while (inner.TryRead(out var element))
+        {
+            fields[element.Tag] = element.Value.ToArray();
+        }
+
+        return fields;
     }
 
     // ── UIF (Touch Policy) ───────────────────────────────────────────

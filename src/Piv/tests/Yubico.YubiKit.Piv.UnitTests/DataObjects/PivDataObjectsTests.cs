@@ -234,7 +234,7 @@ public class PivDataObjectsTests
     public void AdminData_TryDecode_DuplicateBitFieldTag_Fails()
     {
         // 80 06 [81 01 03] [81 01 00] -- BitFieldTag appears twice. v1 rejects duplicate elements
-        // (see AdminData.ReadBitField's elementsRead XOR check); TlvHelper.DecodeDictionary alone
+        // (see AdminData.ReadBitField's elementsRead XOR check); a lookup by tag that allows repeats
         // would silently keep only the last occurrence, which is a strictness regression.
         byte[] duplicateBitField = [0x80, 0x06, 0x81, 0x01, 0x03, 0x81, 0x01, 0x00];
 
@@ -347,6 +347,110 @@ public class PivDataObjectsTests
         Assert.Equal(accepted, KeyHistory.TryDecode(raw, out var value));
         if (accepted)
             Assert.Equal(raw, value.Encode().ToArray());
+    }
+
+    // === Malformed and unexpected encodings ===
+
+    [Fact]
+    public void Chuid_TryDecode_TruncatedOrExtended_Fails()
+    {
+        byte[] golden = ChuidGoldenVector();
+
+        Assert.False(CardholderUniqueId.TryDecode(golden[..^1], out var truncated));
+        Assert.True(truncated.IsEmpty);
+        Assert.False(CardholderUniqueId.TryDecode((byte[])[.. golden, 0xFE, 0x00], out _));
+        Assert.False(CardholderUniqueId.TryDecode((byte[])[.. golden, 0x00], out _));
+    }
+
+    [Fact]
+    public void Ccc_TryDecode_TruncatedOrExtended_Fails()
+    {
+        byte[] golden = CccGoldenVector();
+
+        Assert.False(CardCapabilityContainer.TryDecode(golden[..^1], out var truncated));
+        Assert.True(truncated.IsEmpty);
+        Assert.False(CardCapabilityContainer.TryDecode((byte[])[.. golden, 0xFE, 0x00], out _));
+    }
+
+    [Fact]
+    public void Ccc_TryDecode_FieldsOutOfOrder_Fails()
+    {
+        byte[] golden = CccGoldenVector();
+        // Swap F1 01 21 and F2 01 21 by renaming the tags.
+        byte[] swapped = (byte[])golden.Clone();
+        int f1 = Array.IndexOf(swapped, (byte)0xF1);
+        swapped[f1] = 0xF2;
+        swapped[f1 + 3] = 0xF1;
+
+        Assert.False(CardCapabilityContainer.TryDecode(swapped, out _));
+    }
+
+    [Theory]
+    [InlineData("8003810103", true)]
+    [InlineData("8000", true)]
+    [InlineData("80038101038400", true)]   // bytes after the 80 element are not read
+    [InlineData("80038101", false)]        // 80 longer than the data
+    [InlineData("80", false)]              // length missing
+    [InlineData("80038102030000", false)]  // bit field longer than the wrapper
+    [InlineData("8006810103810100", false)] // repeated bit field
+    [InlineData("800D8101008308FFFFFFFFFFFFFF7F", false)] // date outside DateTimeOffset
+    public void AdminData_TryDecode_ReportsMalformedWrapper(string hex, bool expected)
+    {
+        Assert.Equal(expected, AdminData.TryDecode(Convert.FromHexString(hex), out var adminData));
+        Assert.Equal(!expected, adminData.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData("C10100C20100FE00", true)]
+    [InlineData("C10100C20100FE", false)]          // length missing
+    [InlineData("C10100C20100FE00FE00", false)]    // element after FE
+    [InlineData("C10100C20100", false)]            // FE missing
+    [InlineData("C20100C10100FE00", false)]        // fields out of order
+    [InlineData("C1020000C20100FE00", false)]      // on-card count two bytes
+    public void KeyHistory_TryDecode_ReportsMalformedObject(string hex, bool expected)
+    {
+        Assert.Equal(expected, KeyHistory.TryDecode(Convert.FromHexString(hex), out var keyHistory));
+        Assert.Equal(!expected, keyHistory.IsEmpty);
+    }
+
+    [Fact]
+    public async Task GetKeyHistoryAsync_MalformedObject_ThrowsApduException()
+    {
+        byte[] malformed = [0xC1, 0x01, 0x02, 0xC2, 0x01];
+        var connection = CreateInitializedConnection([0x53, (byte)malformed.Length, .. malformed, 0x90, 0x00]);
+        await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException>(() =>
+            session.GetKeyHistoryAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SetCardCapabilityContainerAsync_SendsEncodedObject()
+    {
+        var golden = CccGoldenVector();
+        Assert.True(CardCapabilityContainer.TryDecode(golden, out var ccc));
+        var connection = CreateInitializedConnection([0x90, 0x00]);
+        await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
+        MarkAuthenticated(session);
+
+        await session.SetCardCapabilityContainerAsync(ccc, TestContext.Current.CancellationToken);
+
+        byte[] command = connection.TransmittedCommands[^1];
+        byte[] expectedData = [0x5C, 0x03, 0x5F, 0xC1, 0x07, 0x53, (byte)golden.Length, .. golden];
+        Assert.Equal(Convert.ToHexString(expectedData), Convert.ToHexString(command.AsSpan(5, expectedData.Length)));
+    }
+
+    [Fact]
+    public async Task SetAdminDataAsync_Empty_DeletesObject()
+    {
+        var connection = CreateInitializedConnection([0x90, 0x00]);
+        await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
+        MarkAuthenticated(session);
+
+        await session.SetAdminDataAsync(AdminData.Empty, TestContext.Current.CancellationToken);
+
+        byte[] command = connection.TransmittedCommands[^1];
+        Assert.Equal("5C035FFF005300", Convert.ToHexString(command.AsSpan(5, 7)));
     }
 
     // === ISC-22 / ISC-22.1: typed read/write match raw GetObjectAsync/PutObjectAsync ===

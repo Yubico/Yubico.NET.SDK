@@ -65,37 +65,45 @@ internal static class MetadataProtocol
             throw new ApduException("Empty PIN metadata response");
         }
 
-        return ParsePinMetadata(response.Data);
+        return ParsePinMetadata(response.Data.Span);
     }
 
-    private static PinMetadata ParsePinMetadata(ReadOnlyMemory<byte> data)
+    private static PinMetadata ParsePinMetadata(ReadOnlySpan<byte> data)
     {
-        var fields = DecodeMetadataFields(data);
+        var fields = ReadMetadataFields(data);
         var defaultValue = RequiredField(fields, TagIsDefault, 1);
         var retries = RequiredField(fields, TagRetries, 2);
-        if (defaultValue.Span[0] > 1 || retries.Span[1] > retries.Span[0])
+        if (defaultValue[0] > 1 || retries[1] > retries[0])
             throw new ApduException("Invalid PIN/PUK metadata values.");
-        return new PinMetadata(defaultValue.Span[0] != 0, retries.Span[0], retries.Span[1]);
+        return new PinMetadata(defaultValue[0] != 0, retries[0], retries[1]);
     }
 
-    private static ReadOnlyMemory<byte> RequiredField(
-        IDictionary<int, ReadOnlyMemory<byte>> fields, int tag, int length)
+    private static ReadOnlySpan<byte> RequiredField(in TlvReader fields, int tag, int length)
     {
         if (!fields.TryGetValue(tag, out var value) || value.Length != length)
             throw new ApduException($"Missing or invalid metadata field 0x{tag:X2}.");
         return value;
     }
 
-    private static IDictionary<int, ReadOnlyMemory<byte>> DecodeMetadataFields(ReadOnlyMemory<byte> data)
+    /// <summary>
+    /// Checks that <paramref name="data"/> is well-formed and returns a reader for looking up its fields.
+    /// A repeated tag's last value wins.
+    /// </summary>
+    private static TlvReader ReadMetadataFields(ReadOnlySpan<byte> data)
     {
+        var fields = new TlvReader(data, new TlvReaderOptions { AllowDuplicateTags = true });
         try
         {
-            return TlvHelper.DecodeDictionary(data);
+            while (fields.TryRead(out _))
+            {
+            }
         }
-        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException)
+        catch (BadResponseException ex)
         {
             throw new ApduException("Malformed PIV metadata response.", ex);
         }
+
+        return fields;
     }
 
     /// <summary>
@@ -129,26 +137,30 @@ internal static class MetadataProtocol
                 $"Failed to get metadata for slot 0x{(byte)slot:X2}");
         }
 
-        // Parse metadata TLV using TlvHelper
-        var tlvDict = DecodeMetadataFields(response.Data);
+        return ParseSlotMetadata(response.Data);
+    }
 
-        byte algorithmId = RequiredField(tlvDict, TagAlgorithm, 1).Span[0];
-        var policy = RequiredField(tlvDict, TagPolicy, 2);
-        var pinPolicy = (PinPolicy)policy.Span[0];
-        var touchPolicy = (TouchPolicy)policy.Span[1];
-        var origin = RequiredField(tlvDict, TagOrigin, 1);
-        var isGenerated = origin.Span[0] == OriginGenerated;
+    private static SlotMetadata ParseSlotMetadata(ReadOnlyMemory<byte> data)
+    {
+        var fields = ReadMetadataFields(data.Span);
 
-        ReadOnlyMemory<byte>? publicKey = tlvDict.TryGetValue(TagPublicKey, out var pk) ? pk : null;
+        byte algorithmId = RequiredField(fields, TagAlgorithm, 1)[0];
+        var policy = RequiredField(fields, TagPolicy, 2);
+        var pinPolicy = (PinPolicy)policy[0];
+        var touchPolicy = (TouchPolicy)policy[1];
+        var origin = RequiredField(fields, TagOrigin, 1);
+        var isGenerated = origin[0] == OriginGenerated;
+
+        byte[] publicKey = fields.TryGetValue(TagPublicKey, out var pk) ? pk.ToArray() : [];
 
         return new SlotMetadata(
             KeyType: KeyTypeEncoding.Decode(algorithmId),
             PinPolicy: pinPolicy,
             TouchPolicy: touchPolicy,
             IsGenerated: isGenerated,
-            PublicKey: publicKey ?? ReadOnlyMemory<byte>.Empty
+            PublicKey: publicKey
         )
-        { RawAlgorithmId = algorithmId, RawData = response.Data.ToArray() };
+        { RawAlgorithmId = algorithmId, RawData = data.ToArray() };
     }
 
     /// <summary>
@@ -174,7 +186,7 @@ internal static class MetadataProtocol
             throw ApduException.FromStatusWord(response.SW, "Failed to get PUK metadata");
         }
 
-        var metadata = ParsePinMetadata(response.Data);
+        var metadata = ParsePinMetadata(response.Data.Span);
         return new PukMetadata(metadata.IsDefault, metadata.TotalRetries, metadata.RetriesRemaining);
     }
 
@@ -201,31 +213,37 @@ internal static class MetadataProtocol
             throw ApduException.FromStatusWord(response.SW, "Failed to get management key metadata");
         }
 
-        // Parse metadata TLV using TlvHelper
-        var tlvDict = DecodeMetadataFields(response.Data);
+        var metadata = ParseManagementKeyMetadata(response.Data);
+
+        Logger.LogDebug("PIV: Management key metadata: type={KeyType}, isDefault={IsDefault}, touchPolicy={TouchPolicy}",
+            metadata.KeyType, metadata.IsDefault, metadata.TouchPolicy);
+
+        return metadata;
+    }
+
+    private static ManagementKeyMetadata ParseManagementKeyMetadata(ReadOnlyMemory<byte> data)
+    {
+        var fields = ReadMetadataFields(data.Span);
 
         // Early metadata-capable firmware may omit the algorithm, meaning Triple-DES.
         // Present known fields must still have their exact protocol lengths.
-        byte algorithmId = tlvDict.ContainsKey(TagAlgorithm)
-            ? RequiredField(tlvDict, TagAlgorithm, 1).Span[0]
+        byte algorithmId = fields.TryGetValue(TagAlgorithm, out _)
+            ? RequiredField(fields, TagAlgorithm, 1)[0]
             : KeyTypeEncoding.EncodeManagement(KeyType.TripleDes);
         var keyType = KeyTypeEncoding.Decode(algorithmId);
 
-        var touchPolicy = (TouchPolicy)RequiredField(tlvDict, TagPolicy, 2).Span[1];
-        var defaultValue = RequiredField(tlvDict, TagIsDefault, 1).Span[0];
+        var touchPolicy = (TouchPolicy)RequiredField(fields, TagPolicy, 2)[1];
+        var defaultValue = RequiredField(fields, TagIsDefault, 1)[0];
         if (defaultValue > 1)
             throw new ApduException("Invalid management-key default-state metadata.");
         var isDefault = defaultValue != 0;
-
-        Logger.LogDebug("PIV: Management key metadata: type={KeyType}, isDefault={IsDefault}, touchPolicy={TouchPolicy}",
-            keyType, isDefault, touchPolicy);
 
         return new ManagementKeyMetadata(
             KeyType: keyType,
             IsDefault: isDefault,
             TouchPolicy: touchPolicy
         )
-        { RawAlgorithmId = algorithmId, RawData = response.Data.ToArray() };
+        { RawAlgorithmId = algorithmId, RawData = data.ToArray() };
     }
 
     internal static async Task<int> GetSerialNumberAsync(IBackend backend, CancellationToken cancellationToken)

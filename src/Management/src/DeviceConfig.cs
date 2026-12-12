@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using System.Security.Cryptography;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Utilities;
 
@@ -183,59 +182,45 @@ public sealed record DeviceConfig
     {
         Validate();
 
-        var tlvs = new List<Tlv>(9);
-        try
-        {
-            if (options?.Reboot == true)
-                tlvs.Add(new Tlv(TagReboot, []));
+        // Disposing the writer zeroes its buffer, which covers the lock codes copied into it.
+        using var writer = new TlvWriter();
+        if (options?.Reboot == true)
+            writer.Write(TagReboot, []);
 
-            if (options?.CurrentLockCode is { } currentLockCode)
-                tlvs.Add(new Tlv(TagUnlock, currentLockCode.Span));
+        if (options?.CurrentLockCode is { } currentLockCode)
+            writer.Write(TagUnlock, currentLockCode.Span);
 
-            if (UsbEnabled is { } usb)
-                tlvs.Add(new Tlv(TagUsbEnabled, UInt16BigEndian((ushort)usb)));
+        if (UsbEnabled is { } usb)
+            WriteUInt16(writer, TagUsbEnabled, (ushort)usb);
 
-            if (NfcEnabled is { } nfc)
-                tlvs.Add(new Tlv(TagNfcEnabled, UInt16BigEndian((ushort)nfc)));
+        if (NfcEnabled is { } nfc)
+            WriteUInt16(writer, TagNfcEnabled, (ushort)nfc);
 
-            if (AutoEjectTimeout is { } autoEject)
-                tlvs.Add(new Tlv(TagAutoEjectTimeout, UInt16BigEndian(autoEject)));
+        if (AutoEjectTimeout is { } autoEject)
+            WriteUInt16(writer, TagAutoEjectTimeout, autoEject);
 
-            if (ChallengeResponseTimeout is { } challengeResponse)
-                tlvs.Add(new Tlv(TagChallengeResponseTimeout, [challengeResponse]));
+        if (ChallengeResponseTimeout is { } challengeResponse)
+            writer.Write(TagChallengeResponseTimeout, [challengeResponse]);
 
-            if (DeviceFlags is { } flags)
-                tlvs.Add(new Tlv(TagDeviceFlags, [(byte)flags]));
+        if (DeviceFlags is { } flags)
+            writer.Write(TagDeviceFlags, [(byte)flags]);
 
-            if (options?.NewLockCode is { } newLockCode)
-                tlvs.Add(new Tlv(TagConfigurationLock, newLockCode.Span));
+        if (options?.NewLockCode is { } newLockCode)
+            writer.Write(TagConfigurationLock, newLockCode.Span);
 
-            if (IsNfcRestricted is { } isNfcRestricted)
-                tlvs.Add(new Tlv(TagNfcRestricted, [isNfcRestricted ? (byte)0x01 : (byte)0x00]));
+        if (IsNfcRestricted is { } isNfcRestricted)
+            writer.Write(TagNfcRestricted, [isNfcRestricted ? (byte)0x01 : (byte)0x00]);
 
-            var tlvData = TlvHelper.EncodeList([.. tlvs]);
-            try
-            {
-                if (tlvData.Length > MaxConfigLength)
-                    throw new InvalidOperationException($"DeviceConfig exceeds maximum size ({MaxConfigLength} bytes)");
+        var tlvData = writer.WrittenSpan;
+        if (tlvData.Length > MaxConfigLength)
+            throw new InvalidOperationException($"DeviceConfig exceeds maximum size ({MaxConfigLength} bytes)");
 
-                Memory<byte> result = new byte[tlvData.Length + 1];
-                result.Span[0] = (byte)tlvData.Length;
-                tlvData.Span.CopyTo(result.Span[1..]);
-                return result;
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(tlvData.Span);
-            }
-        }
-        finally
-        {
-            // Tlv.Dispose zeroes its buffer, which covers the lock codes copied in above.
-            foreach (var tlv in tlvs)
-                tlv.Dispose();
-        }
+        Memory<byte> result = new byte[tlvData.Length + 1];
+        result.Span[0] = (byte)tlvData.Length;
+        tlvData.CopyTo(result.Span[1..]);
+        return result;
     }
 
-    private static byte[] UInt16BigEndian(ushort value) => [(byte)(value >> 8), (byte)value];
+    private static void WriteUInt16(TlvWriter writer, int tag, ushort value) =>
+        writer.Write(tag, [(byte)(value >> 8), (byte)value]);
 }

@@ -29,7 +29,7 @@ Ranked roughly by blast radius. Full detail for each is in the module sections b
 | 4 | `KeyCollector` delegate pattern removed — credential collection and retry remain mostly application-controlled. `ICredentialPrompt` is adopted by WebAuthn, while `IUserPresencePrompt` now provides shared touch notification across PIV, FIDO2/WebAuthn, OATH, OpenPGP, YubiOTP, and YubiHSM Auth. This is not PIN/PUK/password/key `KeyCollector` parity | Cross-cutting | Major |
 | 5 | Legacy pre-5.0 firmware mode switching removed from public API (`SetLegacyDeviceConfiguration`) — YubiKey NEO/4 users can't reconfigure interfaces at all | Management | Major |
 | 6 | Pluggable crypto primitives gone (`IAesGcmPrimitives`/`IEcdhPrimitives`/`ICmacPrimitives` extension points) | Core | Major |
-| 7 | `TlvReader`/`TlvWriter` typed sequential API gone, replaced by a much thinner `Tlv`/`TlvHelper` | Core | Major |
+| 7 | `TlvReader`/`TlvWriter` replaced by span-based public `TlvReader`/`TlvWriter` without typed helpers or `TlvObject`/`TlvObjects` | Core | Minor |
 | 8 | `Base16`/`Base32`/`Bcd`/`ModHex` general-purpose codecs gone | Core | Major |
 | 9 | Exception hierarchy shrank (10→8 types) — `TlvException`, `SecureChannelException`, `KeyboardConnectionException` have no v2 equivalent; SecurityDomain/YubiOtp/OpenPgp/Management/YubiHsm/Oath have zero dedicated exception types | Cross-cutting | Major |
 | 10 | PIV typed data objects gone (CHUID/CCC/AdminData/KeyHistory) — replaced by raw get/put-object with no parsed fields | PIV | Major |
@@ -52,14 +52,14 @@ v2 location: `src/Core/src/**`
   **Severity**: Major | **Confidence**: High
 
 - **Feature/API**: `TlvReader`/`TlvWriter`/`TlvObject`/`TlvObjects` sequential typed TLV parsing API
-  **v2 status**: Missing (Degraded) — v2's `Tlv`/`TlvHelper`/`DisposableTlvList` only offer single-object tag/value containers and static decode/encode helpers, no typed sequential reader or fluent writer.
-  **User impact**: Consumers parsing custom TLV-encoded vendor data must hand-roll parsing against raw `Memory<byte>`.
-  **Severity**: Major | **Confidence**: High
+  **v2 status**: Supported with a different API — public `TlvReader` and `TlvWriter` in `Yubico.YubiKit.Core.Utilities` read elements in order (`TryRead`, `ReadValue`, `ThrowIfNotEmpty`), look them up by tag (`GetValue`, `TryGetValue`), and write elements, nested elements (`PushNested`), headers and raw bytes. `TlvReader` is a `ref struct` over `ReadOnlySpan<byte>`; `TlvWriter` is `IDisposable` and clears its buffer.
+  **User impact**: Rewrite TLV code against the new types. There is no `TlvObject`/`TlvObjects`, no typed helpers (`ReadByte`, `ReadUInt16`, `ReadString`, `WriteUInt16` and so on; decode the value bytes with `BinaryPrimitives` or `Encoding`), and no `PeekTag`/`HasData` (use `TryRead`). Values are spans, so finish reading before any `await`. Dispose the writer, and keep it undisposed until a command that uses `WrittenMemory` has been sent. A tag looked up with `GetValue`/`TryGetValue` that occurs more than once throws `BadResponseException` unless `TlvReaderOptions.AllowDuplicateTags` is set, which gives v1 `DecodeDictionary`'s last-wins result. See [Reading and writing TLV data](../usage/tlv-processing.md).
+  **Severity**: Minor (API adaptation) | **Confidence**: High
 
 - **Feature/API**: `DisposableTlvDictionary`
-  **v2 status**: Missing — entire class body is commented out in `src/Core/src/Utilities/DisposableTlvDictionary.cs`; dead code left in tree.
-  **User impact**: None today (unreferenced), but signals incomplete/abandoned type.
-  **Severity**: Minor | **Confidence**: High
+  **v2 status**: Resolved — the commented-out class has been deleted; `TlvReader` lookups replace it.
+  **User impact**: None.
+  **Severity**: None | **Confidence**: High
 
 - **Feature/API**: `Base16`/`Base32`/`Bcd`/`ModHex`/`ITextEncoding` standalone codec utilities
   **v2 status**: Missing — no general-purpose equivalents; Base32-like logic only reappears inline in `src/Oath/src/CredentialData.cs`, ModHex only inside private `HidCodeTranslator`.
@@ -72,8 +72,8 @@ v2 location: `src/Core/src/**`
   **Severity**: Minor | **Confidence**: High
 
 - **Feature/API**: `TlvException` (`InvalidOperationException` subclass for TLV parse errors)
-  **v2 status**: Missing — generic `ArgumentException`/`InvalidOperationException` thrown instead.
-  **User impact**: Code catching `TlvException` specifically won't compile/catch correctly.
+  **v2 status**: Different type — `TlvReader` throws `Yubico.YubiKit.Core.BadResponseException` for malformed data, a missing or unexpected tag, a repeated tag it looks up, and leftover bytes; `TlvWriter` throws `ArgumentException` for a malformed tag.
+  **User impact**: Catch `BadResponseException` where v1 code caught `TlvException`.
   **Severity**: Minor | **Confidence**: Medium
 
 **Verified API parity/improvement, no gap**: device discovery/hot-plug (owned `YubiKeyMonitor.WatchAsync` for `await foreach` after awaited `YubiKeyManager.CreateMonitorAsync`, with initial replay and no third-party dependency; current lifecycle changes still require attended hardware acceptance); USB HID/CCID/NFC transports; Windows/macOS/Linux platform interop; APDU chaining (`ApduException` gains `FromResponse`/`FromStatusWord` factories); crypto key-handling types (RSA/EC/Curve25519, ASN.1, HKDF) fully ported plus new COSE/ARKG types; `SCardException`/`PlatformApiException` parity.

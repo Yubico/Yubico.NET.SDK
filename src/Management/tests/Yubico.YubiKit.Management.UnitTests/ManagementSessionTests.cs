@@ -548,7 +548,7 @@ public class ManagementSessionTests
         };
         // Simulate external metadata with an absent qualifier despite the required initializer.
         DeviceInfo? cached = cachedWithoutQualifier
-            ? DeviceInfo.CreateFromTlvs([], lowFirmware) with { VersionQualifier = null! }
+            ? DeviceInfo.Decode([], lowFirmware) with { VersionQualifier = null! }
             : null;
         using var keys = Scp03KeyParameters.Default;
         var options = new SessionCreationOptions
@@ -576,7 +576,7 @@ public class ManagementSessionTests
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new VersionedSmartCardConnection(5, liveMinor) { ExtendedCapable = true };
-        var cached = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, cachedMinor, 0));
+        var cached = DeviceInfo.Decode([], new FirmwareVersion(5, cachedMinor, 0));
         using var keys = Scp03KeyParameters.Default;
         var options = new SessionCreationOptions
         {

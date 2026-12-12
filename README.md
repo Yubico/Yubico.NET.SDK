@@ -86,6 +86,7 @@ secure channel. Interactive sample tools live under `src/<Module>/examples/`.
 
 - [Physical device model](docs/architecture/physical-device-model.md): one `IYubiKey` per key, transport selection, connection and session ownership.
 - [User interaction](docs/usage/user-interaction.md): touch notification and credential prompting across applications.
+- [Reading and writing TLV data](docs/usage/tlv-processing.md): `TlvReader` and `TlvWriter` for raw APDU data.
 - [Migrating from v1](docs/migration/v1-to-v2.md) and [what changed in v2](docs/v2-highlights.md).
 - [Native AOT](docs/NATIVE-AOT.md): every library package publishes AOT compatibility metadata.
 - [v1 API reference](https://docs.yubico.com/yesdk/). For v2, start with the [module guides](#packages).

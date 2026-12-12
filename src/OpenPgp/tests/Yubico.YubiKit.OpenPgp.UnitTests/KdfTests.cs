@@ -14,6 +14,7 @@
 
 using System.Security.Cryptography;
 using System.Text;
+using Yubico.YubiKit.Core;
 
 namespace Yubico.YubiKit.OpenPgp.UnitTests;
 
@@ -200,6 +201,142 @@ public class KdfTests
     {
         // Unknown algorithm ID
         Assert.Throws<NotSupportedException>(() => Kdf.Parse([0x81, 0x01, 0xFF]));
+    }
+
+    private const string UserSaltField = "84080102030405060708";
+    private const string ResetSaltField = "85081112131415161718";
+    private const string AdminSaltField = "86082122232425262728";
+    private const string UserHashField = "8720A0A1A2A3A4A5A6A7A8A9AAABACADAEAFB0B1B2B3B4B5B6B7B8B9BABBBCBDBEBF";
+    private const string AdminHashField = "8820C0C1C2C3C4C5C6C7C8C9CACBCCCDCECFD0D1D2D3D4D5D6D7D8D9DADBDCDDDEDF";
+
+    [Fact]
+    public void KdfNone_ToBytes_WritesAlgorithmZero()
+    {
+        using var kdf = new KdfNone();
+
+        Assert.Equal("810100", Convert.ToHexString(kdf.ToBytes()));
+    }
+
+    [Fact]
+    public void KdfIterSaltedS2k_ToBytes_AllFields_WritesExactBytes()
+    {
+        using var kdf = new KdfIterSaltedS2k
+        {
+            HashAlgorithm = KdfHashAlgorithm.Sha256,
+            IterationCount = 0x780000,
+            SaltUser = Convert.FromHexString("0102030405060708"),
+            SaltReset = Convert.FromHexString("1112131415161718"),
+            SaltAdmin = Convert.FromHexString("2122232425262728"),
+            InitialHashUser = Convert.FromHexString(UserHashField[4..]),
+            InitialHashAdmin = Convert.FromHexString(AdminHashField[4..]),
+        };
+
+        Assert.Equal(
+            "810103" + "820108" + "830400780000" + UserSaltField + ResetSaltField + AdminSaltField + UserHashField +
+            AdminHashField,
+            Convert.ToHexString(kdf.ToBytes()));
+    }
+
+    [Fact]
+    public void KdfIterSaltedS2k_ToBytes_UserSaltOnly_OmitsOptionalFields()
+    {
+        using var kdf = new KdfIterSaltedS2k
+        {
+            HashAlgorithm = KdfHashAlgorithm.Sha512,
+            IterationCount = 0xFFFFFFFF,
+            SaltUser = Convert.FromHexString("0102030405060708"),
+        };
+
+        Assert.Equal("810103" + "82010A" + "8304FFFFFFFF" + UserSaltField, Convert.ToHexString(kdf.ToBytes()));
+    }
+
+    [Fact]
+    public void KdfIterSaltedS2k_ToBytes_Sha512Hashes_WritesSixtyFourByteValues()
+    {
+        byte[] hash = Enumerable.Range(0x40, 64).Select(static value => (byte)value).ToArray();
+        using var kdf = new KdfIterSaltedS2k
+        {
+            HashAlgorithm = KdfHashAlgorithm.Sha512,
+            IterationCount = 0x780000,
+            SaltUser = Convert.FromHexString("0102030405060708"),
+            InitialHashUser = hash,
+        };
+
+        Assert.Equal(
+            "810103" + "82010A" + "830400780000" + UserSaltField + "8740" + Convert.ToHexString(hash),
+            Convert.ToHexString(kdf.ToBytes()));
+    }
+
+    [Fact]
+    public void Kdf_Parse_AllFields_ReadsEveryField()
+    {
+        byte[] encoded = Convert.FromHexString(
+            "810103" + "820108" + "830400780000" + UserSaltField + ResetSaltField + AdminSaltField + UserHashField +
+            AdminHashField);
+
+        using var parsed = Kdf.Parse(encoded);
+
+        var s2k = Assert.IsType<KdfIterSaltedS2k>(parsed);
+        Assert.Equal(KdfHashAlgorithm.Sha256, s2k.HashAlgorithm);
+        Assert.Equal(0x780000, s2k.IterationCount);
+        Assert.Equal("0102030405060708", Convert.ToHexString(s2k.SaltUser.Span));
+        Assert.Equal("1112131415161718", Convert.ToHexString(s2k.SaltReset!.Value.Span));
+        Assert.Equal("2122232425262728", Convert.ToHexString(s2k.SaltAdmin!.Value.Span));
+        Assert.Equal(UserHashField[4..], Convert.ToHexString(s2k.InitialHashUser!.Value.Span));
+        Assert.Equal(AdminHashField[4..], Convert.ToHexString(s2k.InitialHashAdmin!.Value.Span));
+    }
+
+    [Fact]
+    public void Kdf_Parse_FieldsInAnyOrder_AreAccepted()
+    {
+        byte[] encoded = Convert.FromHexString(UserSaltField + "830400000100" + "820108" + "810103");
+
+        using var parsed = Kdf.Parse(encoded);
+
+        var s2k = Assert.IsType<KdfIterSaltedS2k>(parsed);
+        Assert.Equal(0x100, s2k.IterationCount);
+        Assert.Null(s2k.SaltReset);
+    }
+
+    [Fact]
+    public void Kdf_Parse_ModelCopiesValues_InputCanBeCleared()
+    {
+        byte[] encoded = Convert.FromHexString("810103" + "820108" + "830400000100" + UserSaltField);
+
+        using var parsed = Kdf.Parse(encoded);
+        encoded.AsSpan().Clear();
+
+        Assert.Equal("0102030405060708", Convert.ToHexString(Assert.IsType<KdfIterSaltedS2k>(parsed).SaltUser.Span));
+    }
+
+    [Theory]
+    [InlineData("810100810100")]
+    [InlineData("810103820108830400000100" + UserSaltField + "820108")]
+    [InlineData("8101008900" + "8900")]
+    public void Kdf_Parse_RepeatedField_ThrowsFormatException(string hex)
+    {
+        Assert.Throws<FormatException>(() => Kdf.Parse(Convert.FromHexString(hex)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("8100")]
+    [InlineData("820108")]
+    public void Kdf_Parse_MissingAlgorithm_ThrowsFormatException(string hex)
+    {
+        Assert.Throws<FormatException>(() => Kdf.Parse(Convert.FromHexString(hex)));
+    }
+
+    [Theory]
+    [InlineData("8102")]
+    [InlineData("81010382")]
+    [InlineData("810103820108830400000100840901020304050607")]
+    [InlineData("8180")]
+    public void Kdf_Parse_MalformedTlv_ThrowsFormatException(string hex)
+    {
+        var exception = Assert.Throws<FormatException>(() => Kdf.Parse(Convert.FromHexString(hex)));
+
+        Assert.IsType<BadResponseException>(exception.InnerException);
     }
 
     [Fact]

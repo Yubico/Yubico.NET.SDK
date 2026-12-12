@@ -33,38 +33,43 @@ internal sealed class OathBackend(ISmartCardProtocol protocol) : IOathBackend
     public async Task<OathInitialization> ReadInitialStateAsync(CancellationToken cancellationToken = default)
     {
         var selectResponse = await SelectAsync(cancellationToken).ConfigureAwait(false);
+        return ParseSelectResponse(selectResponse.Span);
+    }
 
-        ReadOnlyMemory<byte> version = default;
-        ReadOnlyMemory<byte> salt = default;
-        ReadOnlyMemory<byte> challenge = default;
+    private static OathInitialization ParseSelectResponse(ReadOnlySpan<byte> data)
+    {
+        ReadOnlySpan<byte> version = default;
+        ReadOnlySpan<byte> salt = default;
+        ReadOnlySpan<byte> challenge = default;
 
-        using var tlvs = TlvHelper.DecodeList(selectResponse.Span);
-        foreach (var tlv in tlvs)
+        // Each occurrence is checked; the last one of each tag is used.
+        var reader = new TlvReader(data);
+        while (reader.TryRead(out TlvElement element))
         {
-            if (tlv.Tag == OathConstants.TagVersion)
+            if (element.Tag == OathConstants.TagVersion)
             {
-                if (tlv.Value.Length != 3)
+                if (element.Value.Length != 3)
                     throw new BadResponseException("OATH SELECT version must contain three bytes.");
-                version = tlv.Value;
+                version = element.Value;
             }
-            else if (tlv.Tag == OathConstants.TagName)
+            else if (element.Tag == OathConstants.TagName)
             {
-                if (tlv.Value.Length == 0)
+                if (element.Value.Length == 0)
                     throw new BadResponseException("OATH SELECT requires a nonempty device ID.");
-                salt = tlv.Value;
+                salt = element.Value;
             }
-            else if (tlv.Tag == OathConstants.TagChallenge)
+            else if (element.Tag == OathConstants.TagChallenge)
             {
-                if (tlv.Value.Length == 0)
+                if (element.Value.Length == 0)
                     throw new BadResponseException("OATH SELECT authentication challenge must not be empty.");
-                challenge = tlv.Value;
+                challenge = element.Value;
             }
         }
 
         if (version.IsEmpty || salt.IsEmpty)
             throw new BadResponseException("OATH SELECT requires version and device ID metadata.");
 
-        var firmwareVersion = new FirmwareVersion(version.Span[0], version.Span[1], version.Span[2]);
+        var firmwareVersion = new FirmwareVersion(version[0], version[1], version[2]);
         return new OathInitialization(firmwareVersion, salt.ToArray(), challenge.ToArray());
     }
 

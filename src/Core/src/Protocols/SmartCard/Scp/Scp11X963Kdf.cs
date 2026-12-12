@@ -33,17 +33,19 @@ internal static class Scp11X963Kdf
         ReadOnlyMemory<byte> sdReceipt // Yubikey receipt
     )
     {
-        // Extract keyUsage, keyType, keyLen from oceAuthenticateData
+        // Read keyUsage, keyType and keyLen from oceAuthenticateData into sharedInfo.
         // Structure: A6 [ 90 [11 scpType], 95 [keyUsage], 80 [keyType], 81 [keyLen] ], 5F49 [epkOce]
-        if (!TlvHelper.TryFindValue(0xA6, oceAuthenticateData.Span, out var a6Value))
+        var hostData = new TlvReader(oceAuthenticateData.Span);
+        if (!hostData.TryGetValue(0xA6, out var a6Value))
             throw new InvalidOperationException("Missing A6 tag in oceAuthenticateData");
 
-        if (!TlvHelper.TryFindValue(0x95, a6Value.Span, out var keyUsage) ||
-            !TlvHelper.TryFindValue(0x80, a6Value.Span, out var keyType) ||
-            !TlvHelper.TryFindValue(0x81, a6Value.Span, out var keyLen))
+        var keyAgreementTemplate = new TlvReader(a6Value);
+        if (!keyAgreementTemplate.TryGetValue(0x95, out var keyUsage) ||
+            !keyAgreementTemplate.TryGetValue(0x80, out var keyType) ||
+            !keyAgreementTemplate.TryGetValue(0x81, out var keyLen))
             throw new InvalidOperationException("Missing required tags (95, 80, 81) in A6 container");
 
-        byte[] sharedInfo = [.. keyUsage.Span, .. keyType.Span, .. keyLen.Span];
+        byte[] sharedInfo = [.. keyUsage, .. keyType, .. keyLen];
         byte[] keyAgreementData = [.. oceAuthenticateData.Span, .. ePkSdEcka.Span];
         const int keyCount = 5;
         const int keySizeBytes = 16; // 128 bits
@@ -177,14 +179,16 @@ internal static class Scp11X963Kdf
 
     private static ECParameters ParseECDiffieHellmanParameters(ReadOnlyMemory<byte> ePkSdEckaTlv)
     {
-        var ePkSdEckaEncodedPoint = TlvHelper.GetValue(0x5F49, ePkSdEckaTlv.Span);
+        var reader = new TlvReader(ePkSdEckaTlv.Span);
+        var ePkSdEckaEncodedPoint = reader.ReadValue(0x5F49);
+        reader.ThrowIfNotEmpty();
         var ePkSdEcka = new ECParameters
         {
             Curve = ECCurve.NamedCurves.nistP256,
             Q = new ECPoint
             {
-                X = ePkSdEckaEncodedPoint.Span[1..33].ToArray(),
-                Y = ePkSdEckaEncodedPoint.Span[33..].ToArray()
+                X = ePkSdEckaEncodedPoint[1..33].ToArray(),
+                Y = ePkSdEckaEncodedPoint[33..].ToArray()
             }
         };
 

@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System.Security.Cryptography;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Core.Protocols.Fido.Hid;
@@ -59,43 +60,20 @@ internal static class DeviceInfoReader
         ArgumentNullException.ThrowIfNull(protocol);
 
         byte page = 0;
-        var allPagesTlvs = new List<Tlv>();
+        using var fields = new TlvWriter();
 
         var remainingPages = 1;
         while (remainingPages > 0)
         {
             --remainingPages;
-            var pageTlvs = await ReadPageAsync(protocol, page, cancellationToken).ConfigureAwait(false);
-
-            Tlv? moreData = null;
-            foreach (var tlv in pageTlvs)
+            var pageData = await ReadPageAsync(protocol, page, cancellationToken).ConfigureAwait(false);
+            try
             {
-                if (tlv.Tag != TagMoreDeviceInfo)
-                {
-                    continue;
-                }
-
-                if (moreData is not null)
-                {
-                    throw new BadResponseException($"Duplicate more-data tags in device info page {page}.");
-                }
-
-                moreData = tlv;
+                remainingPages = AppendPageFields(pageData.AsSpan(1), page, fields) ?? remainingPages;
             }
-
-            if (moreData is not null && moreData.Length > 0)
+            finally
             {
-                remainingPages = moreData.Value.Span[^1];
-            }
-
-            foreach (var tlv in pageTlvs)
-            {
-                if (tlv.Tag == TagMoreDeviceInfo)
-                {
-                    continue;
-                }
-
-                allPagesTlvs.Add(tlv);
+                CryptographicOperations.ZeroMemory(pageData);
             }
 
             // The page index travels in the single P1 byte, so 256 pages is the protocol maximum.
@@ -105,10 +83,36 @@ internal static class DeviceInfoReader
             ++page;
         }
 
-        return DeviceInfo.CreateFromTlvs(allPagesTlvs, defaultVersion);
+        return DeviceInfo.Decode(fields.WrittenSpan, defaultVersion);
     }
 
-    private static async Task<DisposableTlvList> ReadPageAsync(
+    // Copies every element of the page except the more-data tag into fields. Returns the number of pages
+    // still to read when the page has a nonempty more-data tag, otherwise null.
+    private static int? AppendPageFields(ReadOnlySpan<byte> pageFields, byte page, TlvWriter fields)
+    {
+        var reader = new TlvReader(pageFields);
+        int? remainingPages = null;
+        var hasMoreData = false;
+        while (reader.TryRead(out var element))
+        {
+            if (element.Tag != TagMoreDeviceInfo)
+            {
+                fields.WriteRaw(element.EncodedValue);
+                continue;
+            }
+
+            if (hasMoreData)
+                throw new BadResponseException($"Duplicate more-data tags in device info page {page}.");
+
+            hasMoreData = true;
+            if (!element.Value.IsEmpty)
+                remainingPages = element.Value[^1];
+        }
+
+        return remainingPages;
+    }
+
+    private static async Task<byte[]> ReadPageAsync(
         IProtocol protocol,
         byte page,
         CancellationToken cancellationToken)
@@ -126,7 +130,7 @@ internal static class DeviceInfoReader
                 $"Invalid device info length for page {page}: declared {declaredLength}, actual {actualLength}.");
         }
 
-        return TlvHelper.DecodeList(encodedResult.AsSpan()[1..]);
+        return encodedResult;
     }
 
     private static Task<byte[]> ReadRawPageAsync(IProtocol protocol, byte page, CancellationToken cancellationToken) =>

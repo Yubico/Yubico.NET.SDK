@@ -791,7 +791,7 @@ public class Ctap2SessionTests
         var device = new SingleConnectionYubiKey(connection)
         {
             CachedDeviceInfo = cachedMajor is int major && cachedMinor is int minor
-                ? DeviceInfo.CreateFromTlvs([], new FirmwareVersion(major, minor, 0))
+                ? DeviceInfo.Decode([], new FirmwareVersion(major, minor, 0))
                 : null
         };
 
@@ -824,7 +824,7 @@ public class Ctap2SessionTests
         var cachedVersion = qualifier is not null ? new FirmwareVersion(5, 7, 0) : new FirmwareVersion();
         var device = new SingleConnectionYubiKey(connection)
         {
-            CachedDeviceInfo = DeviceInfo.CreateFromTlvs([], cachedVersion) with
+            CachedDeviceInfo = DeviceInfo.Decode([], cachedVersion) with
             {
                 VersionQualifier = qualifier is { } type ? new VersionQualifier(cachedVersion, type, 1) : null!
             }
@@ -863,7 +863,7 @@ public class Ctap2SessionTests
         var cachedVersion = cachedMinor is { } minor ? new FirmwareVersion(5, minor, 0) : FirmwareVersion.Default;
         var device = new SingleConnectionYubiKey(connection)
         {
-            CachedDeviceInfo = DeviceInfo.CreateFromTlvs([], cachedVersion) with
+            CachedDeviceInfo = DeviceInfo.Decode([], cachedVersion) with
             {
                 VersionQualifier = qualifier is { } type ? new VersionQualifier(cachedVersion, type, 1) : null!
             }
@@ -902,7 +902,7 @@ public class Ctap2SessionTests
             [0x90, 0x00], [(byte)CtapStatus.OperationDenied, 0x90, 0x00]);
         var device = new SingleConnectionYubiKey(connection)
         {
-            CachedDeviceInfo = DeviceInfo.CreateFromTlvs([], new FirmwareVersion())
+            CachedDeviceInfo = DeviceInfo.Decode([], new FirmwareVersion())
         };
 
         var error = await Assert.ThrowsAsync<CtapException>(() => device.CreateCtap2SessionAsync(

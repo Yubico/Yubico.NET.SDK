@@ -47,14 +47,18 @@ public static class Crt
 
     private static byte[] BuildCrt(int tag)
     {
-        using var tlv = new Tlv(tag, ReadOnlySpan<byte>.Empty);
-        return tlv.AsSpan().ToArray();
+        using var writer = new TlvWriter(tag, []);
+        return writer.Encode();
     }
 
     private static byte[] BuildAttCrt()
     {
-        using var inner = new Tlv(0x84, [0x81]);
-        using var outer = new Tlv(0xB6, inner.AsSpan());
-        return outer.AsSpan().ToArray();
+        using var writer = new TlvWriter();
+        using (writer.PushNested(0xB6))
+        {
+            writer.Write(0x84, [0x81]);
+        }
+
+        return writer.Encode();
     }
 }

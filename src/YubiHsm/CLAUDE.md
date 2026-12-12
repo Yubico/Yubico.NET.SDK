@@ -161,6 +161,7 @@ Located in `tests/Yubico.YubiKit.YubiHsm.UnitTests/`. Pure helpers and recording
 - `HsmAuthCredentialTests` — Label ordering and all-property record equality
 - `Pbkdf2DerivationTests` — Derivation parameters, split shape and repeatability
 - `HsmAuthSessionByteLevelTests` — Headers, selected TLV bytes/order, context guards and reset override policy
+- `HsmAuthCommandBytesTests` — Complete command data for every TLV command, clearing of secret-carrying commands, LIST and SELECT-version parsing
 - `HsmAuthRetryExceptionTests` — Typed retry translation for nine operation paths, excluding GET_CHALLENGE
 - `TouchNotificationTests` — Recording-prompt policy mapping, request/resolution lifecycle, and no-hardware CALCULATE ordering
 

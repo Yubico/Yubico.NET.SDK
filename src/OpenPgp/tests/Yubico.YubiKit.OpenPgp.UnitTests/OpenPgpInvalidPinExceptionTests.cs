@@ -353,52 +353,24 @@ public sealed class OpenPgpInvalidPinExceptionTests
         var caFingerprints = new byte[60];
         var generationTimes = new byte[12];
 
-        var discretionaryTlvs = new Tlv[]
+        using var writer = new TlvWriter();
+        using (writer.PushNested(0x6E))
         {
-            new(0xC0, extendedCapabilities),
-            new(0xC1, rsa2048Attributes),
-            new(0xC2, rsa2048Attributes),
-            new(0xC3, rsa2048Attributes),
-            new(0xC4, pwStatus),
-            new(0xC5, fingerprints),
-            new(0xC6, caFingerprints),
-            new(0xCD, generationTimes),
-        };
-
-        byte[] discretionaryContent;
-        try
-        {
-            discretionaryContent = TlvHelper.EncodeList(discretionaryTlvs).ToArray();
-        }
-        finally
-        {
-            foreach (var tlv in discretionaryTlvs)
+            writer.Write(0x4F, aid);
+            writer.Write(0x5F52, historicalBytes);
+            using (writer.PushNested(0x73))
             {
-                tlv.Dispose();
+                writer.Write(0xC0, extendedCapabilities);
+                writer.Write(0xC1, rsa2048Attributes);
+                writer.Write(0xC2, rsa2048Attributes);
+                writer.Write(0xC3, rsa2048Attributes);
+                writer.Write(0xC4, pwStatus);
+                writer.Write(0xC5, fingerprints);
+                writer.Write(0xC6, caFingerprints);
+                writer.Write(0xCD, generationTimes);
             }
         }
 
-        var outerTlvs = new Tlv[]
-        {
-            new(0x4F, aid),
-            new(0x5F52, historicalBytes),
-            new(0x73, discretionaryContent),
-        };
-
-        byte[] outerContent;
-        try
-        {
-            outerContent = TlvHelper.EncodeList(outerTlvs).ToArray();
-        }
-        finally
-        {
-            foreach (var tlv in outerTlvs)
-            {
-                tlv.Dispose();
-            }
-        }
-
-        using var result = new Tlv(0x6E, outerContent);
-        return result.AsMemory().ToArray();
+        return writer.Encode();
     }
 }

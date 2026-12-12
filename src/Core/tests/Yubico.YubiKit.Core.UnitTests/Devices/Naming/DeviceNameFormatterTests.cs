@@ -27,12 +27,13 @@ public class DeviceNameFormatterTests
     [InlineData("1206")]
     public void Format_WhenBioUsbCapabilitiesHaveLeadingZeros_PreservesFidoEdition(string usbMask)
     {
-        using var usb = new Tlv(0x01, Convert.FromHexString(usbMask));
-        using var serial = new Tlv(0x02, [0, 0, 0, 123]);
-        using var form = new Tlv(0x04, [(byte)FormFactor.UsbCBiometricKeychain]);
-        using var version = new Tlv(0x05, [5, 7, 0]);
+        var data = DeviceInfoFixtures.Encode(
+            (0x01, Convert.FromHexString(usbMask)),
+            (0x02, [0, 0, 0, 123]),
+            (0x04, [(byte)FormFactor.UsbCBiometricKeychain]),
+            (0x05, [5, 7, 0]));
 
-        var info = DeviceInfo.CreateFromTlvs([usb, serial, form, version], null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.Equal("YubiKey C Bio - FIDO Edition", DeviceNameFormatter.Format(info));
     }
@@ -58,8 +59,8 @@ public class DeviceNameFormatterTests
     public void Format_WhenNamingVersionIsInAnEra_UsesOnlyThatEraFormatter(
         byte[] reported, byte[]? qualifier, int type, string era, string namingVersion)
     {
-        using var fields = DeviceInfoFixtures.ParsedFields(reported, qualifier, type);
-        var info = DeviceInfo.CreateFromTlvs(fields, null);
+        var fields = DeviceInfoFixtures.EncodedFields(reported, qualifier, type);
+        var info = DeviceInfo.Decode(fields, null);
         var version = FirmwareVersion.FromString(namingVersion) ?? throw new ArgumentException("Fixture version is invalid.");
         var names = new Dictionary<string, string>
         {
@@ -111,11 +112,15 @@ public class DeviceNameFormatterTests
     public void Format_WhenYubiKey6BetaPagesAreDecoded_UsesReportedNameOrStandardName(bool keepNameTag, string expected)
     {
         var bytes = YubiKey6BetaPages.SelectMany(page => Convert.FromHexString(page).Skip(1)).ToArray();
-        using var decoded = TlvHelper.DecodeList(bytes);
-        using var tlvs = new DisposableTlvList([.. decoded.Where(tlv => keepNameTag || tlv.Tag != 0x1B)
-            .Select(tlv => new Tlv(tlv.Tag, tlv.Value.Span))]);
+        using var writer = new TlvWriter();
+        var reader = new TlvReader(bytes);
+        while (reader.TryRead(out var element))
+        {
+            if (keepNameTag || element.Tag != 0x1B)
+                writer.WriteRaw(element.EncodedValue);
+        }
 
-        var info = DeviceInfo.CreateFromTlvs(tlvs, null);
+        var info = DeviceInfo.Decode(writer.WrittenSpan, null);
 
         Assert.Equal(expected, DeviceNameFormatter.Format(info));
         Assert.Equal(41088025, info.SerialNumber);
@@ -140,8 +145,7 @@ public class DeviceNameFormatterTests
     [MemberData(nameof(RawPayloads))]
     public void Format_WhenRecordedDeviceInfoPayloadIsDecoded_ReturnsExpectedName(string expected, string hex)
     {
-        using var tlvs = TlvHelper.DecodeList(Convert.FromHexString(hex).AsSpan());
-        var info = DeviceInfo.CreateFromTlvs(tlvs, new FirmwareVersion(5, 3, 0));
+        var info = DeviceInfo.Decode(Convert.FromHexString(hex), new FirmwareVersion(5, 3, 0));
 
         Assert.Equal(expected, DeviceNameFormatter.Format(info));
     }
@@ -153,10 +157,9 @@ public class DeviceNameFormatterTests
     [InlineData("D09AD0BBD18ED18720F09F9880", "Ключ 😀")]
     public void Format_WhenNameTagIsParsed_UsesValidTextOtherwiseStandardName(string hex, string expected)
     {
-        using var tlvs = new DisposableTlvList([new Tlv(0x05, [6, 0, 0]), new Tlv(0x04, [0x83]),
-            new Tlv(0x1B, Convert.FromHexString(hex))]);
+        var data = DeviceInfoFixtures.Encode((0x05, [6, 0, 0]), (0x04, [0x83]), (0x1B, Convert.FromHexString(hex)));
 
-        Assert.Equal(expected, DeviceNameFormatter.Format(DeviceInfo.CreateFromTlvs(tlvs, null)));
+        Assert.Equal(expected, DeviceNameFormatter.Format(DeviceInfo.Decode(data, null)));
     }
 
     [Theory]
@@ -176,8 +179,8 @@ public class DeviceNameFormatterTests
     [InlineData(255, "YubiKey 5C NFC")]
     public void Format_WhenQualifierTypeVaries_OnlyAlphaAndBetaChangeNamingVersion(int type, string expected)
     {
-        using var fields = DeviceInfoFixtures.ParsedFields([5, 7, 0], [5, 2, 2], type);
-        var info = DeviceInfo.CreateFromTlvs(fields, null);
+        var fields = DeviceInfoFixtures.EncodedFields([5, 7, 0], [5, 2, 2], type);
+        var info = DeviceInfo.Decode(fields, null);
 
         Assert.Equal(expected, DeviceNameFormatter.Format(info));
         Assert.Equal((VersionQualifierType)type, info.VersionQualifier.Type);
@@ -192,8 +195,8 @@ public class DeviceNameFormatterTests
     [InlineData(true, true)]
     public void Format_WhenDefaultVersionIsSupplied_NamesForReportedFirmwareAndKeepsFirmwareVersion(bool finalQualifier, bool usbC)
     {
-        using var fields = DeviceInfoFixtures.ParsedFields([5, 7, 0], finalQualifier ? new byte[] { 5, 2, 2 } : null, 2, usbC, nfc: usbC);
-        var info = DeviceInfo.CreateFromTlvs(fields, new FirmwareVersion(5, 2, 2));
+        var fields = DeviceInfoFixtures.EncodedFields([5, 7, 0], finalQualifier ? new byte[] { 5, 2, 2 } : null, 2, usbC, nfc: usbC);
+        var info = DeviceInfo.Decode(fields, new FirmwareVersion(5, 2, 2));
 
         Assert.Equal(usbC ? "YubiKey 5C NFC" : "YubiKey 5A", DeviceNameFormatter.Format(info));
         Assert.Equal(new FirmwareVersion(5, 2, 2), info.FirmwareVersion);
@@ -204,8 +207,8 @@ public class DeviceNameFormatterTests
     [Fact]
     public void Format_WhenNoFirmwareIsReportedAndQualifierIsUnknown_NamesForDefaultVersion()
     {
-        using var fields = DeviceInfoFixtures.ParsedFields(null, [5, 2, 2], 3);
-        var info = DeviceInfo.CreateFromTlvs(fields, new FirmwareVersion(5, 7, 0));
+        var fields = DeviceInfoFixtures.EncodedFields(null, [5, 2, 2], 3);
+        var info = DeviceInfo.Decode(fields, new FirmwareVersion(5, 7, 0));
 
         Assert.Equal("YubiKey 5C NFC", DeviceNameFormatter.Format(info));
         Assert.Equal(new FirmwareVersion(5, 2, 2), info.FirmwareVersion);
@@ -216,8 +219,8 @@ public class DeviceNameFormatterTests
     [InlineData(2, "YubiKey (0.0.1)")]
     public void Format_WhenFirmwareMajorIsZero_UsesQualifierVersionOnlyForAlphaOrBeta(int type, string expected)
     {
-        using var fields = DeviceInfoFixtures.ParsedFields([0, 0, 1], [5, 8, 0], type, form: FormFactor.UsbCBiometricKeychain, usb: F, nfc: false);
-        var info = DeviceInfo.CreateFromTlvs(fields, null);
+        var fields = DeviceInfoFixtures.EncodedFields([0, 0, 1], [5, 8, 0], type, form: FormFactor.UsbCBiometricKeychain, usb: F, nfc: false);
+        var info = DeviceInfo.Decode(fields, null);
 
         Assert.Equal(expected, DeviceNameFormatter.Format(info));
     }
@@ -228,8 +231,8 @@ public class DeviceNameFormatterTests
     public void Format_WhenReportedFirmwareIs424_CorrectsUsbCapabilitiesRegardlessOfQualifier(
         string ordinary, string qualified, int usb, FormFactor form, string expected)
     {
-        using var fields = DeviceInfoFixtures.ParsedFields(VersionBytes(ordinary), VersionBytes(qualified), 0, form: form, usb: usb, nfc: false);
-        var info = DeviceInfo.CreateFromTlvs(fields, null);
+        var fields = DeviceInfoFixtures.EncodedFields(VersionBytes(ordinary), VersionBytes(qualified), 0, form: form, usb: usb, nfc: false);
+        var info = DeviceInfo.Decode(fields, null);
 
         Assert.Equal(expected, DeviceNameFormatter.Format(info));
         Assert.Equal((DeviceCapabilities)usb, info.UsbSupported);
@@ -252,9 +255,9 @@ public class DeviceNameFormatterTests
     [Fact]
     public void Format_WhenOnlyFirmwareIsReported_ReturnsYubiKey5()
     {
-        using var version = new Tlv(0x05, [5, 7, 0]);
+        byte[] data = [0x05, 0x03, 5, 7, 0];
 
-        var info = DeviceInfo.CreateFromTlvs([version], null);
+        var info = DeviceInfo.Decode(data, null);
 
         Assert.Equal("YubiKey 5", DeviceNameFormatter.Format(info));
         Assert.Null(info.SerialNumber);

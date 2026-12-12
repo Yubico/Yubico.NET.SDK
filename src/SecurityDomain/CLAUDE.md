@@ -15,7 +15,6 @@ The Security Domain module manages YubiKey's root security application, which co
 - [`SecurityDomainSession.cs`](src/SecurityDomainSession.cs) - Public facade, lifecycle/state owner, and visible GlobalPlatform APDU flows
 - [`SecurityDomainBackend.cs`](src/Backend/SecurityDomainBackend.cs) - Applet-owned selected SmartCard backend for normal APDU sends
 - [`SecurityDomainKeyMaterial.cs`](src/SecurityDomainKeyMaterial.cs) - Pure SCP key component, KCV, and checksum helpers
-- [`SecurityDomainTlvEncoding.cs`](src/SecurityDomainTlvEncoding.cs) - Pure TLV encoding helpers for delete filters and related payloads
 - Test infrastructure in `tests/Yubico.YubiKit.SecurityDomain.IntegrationTests/`
 
 ## Critical Security Requirements
@@ -35,8 +34,9 @@ The `SecurityDomainKeyMaterial.EncodeKeyComponent()` pattern demonstrates correc
 1. Rent buffer from `ArrayPool`
 2. Copy sensitive data to rented buffer
 3. Perform encryption
-4. Zero the buffer in `finally` block
-5. Return the array to the pool after clearing the used plaintext range
+4. Write the wrapped key into the caller's `TlvWriter`, which clears its own buffer on dispose
+5. Zero the plaintext copy and the wrapped output in a `finally` block
+6. Return the array to the pool after clearing the used plaintext range
 
 This describes that helper's plaintext copy, not a guarantee that every temporary cryptographic value
 in the module or its fixtures is cleared. Supplied keys/parameters remain the caller's responsibility;

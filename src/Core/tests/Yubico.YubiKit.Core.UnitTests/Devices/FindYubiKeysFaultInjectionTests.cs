@@ -22,7 +22,6 @@ using Yubico.YubiKit.Core.Transports.Hid;
 using Yubico.YubiKit.Core.Transports.SmartCard;
 using Yubico.YubiKit.Core.UnitTests.Infrastructure;
 using Yubico.YubiKit.Core.UnitTests.Protocols.SmartCard.Apdu.Fakes;
-using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Core.UnitTests.Devices;
 
@@ -122,10 +121,10 @@ public class FindYubiKeysFaultInjectionTests
 
     private static FakeSmartCardConnection CreateFirmwareOnlyConnection()
     {
-        var encoded = TlvHelper.EncodeAndDisposeList(new Tlv(0x05, [5, 7, 0]));
+        var encoded = DeviceInfoFixtures.Encode((0x05, [5, 7, 0]));
         var connection = new FakeSmartCardConnection();
         connection.EnqueueResponse(new byte[] { 0x90, 0x00 });
-        byte[] response = [(byte)encoded.Length, .. encoded.Span, 0x90, 0x00];
+        byte[] response = [(byte)encoded.Length, .. encoded, 0x90, 0x00];
         connection.EnqueueResponse(response);
         return connection;
     }
@@ -985,9 +984,9 @@ public class FindYubiKeysFaultInjectionTests
             RequestedPages.Add(command.Span[2]);
             if (command.Span[2] == 0)
             {
-                var fields = TlvHelper.EncodeAndDisposeList(new Tlv(0x05, [5, 7, 0]),
-                    new Tlv(0x02, [0, 0, 0, 111]), new Tlv(0x1B, "Prefix"u8), new Tlv(0x10, [1]));
-                byte[] response = [(byte)fields.Length, .. fields.Span, 0x90, 0x00];
+                var fields = DeviceInfoFixtures.Encode((0x05, [5, 7, 0]),
+                    (0x02, [0, 0, 0, 111]), (0x1B, "Prefix"u8.ToArray()), (0x10, [1]));
+                byte[] response = [(byte)fields.Length, .. fields, 0x90, 0x00];
                 return Task.FromResult<ReadOnlyMemory<byte>>(response);
             }
             LaterPageEntered.TrySetResult();
@@ -1077,8 +1076,8 @@ public class FindYubiKeysFaultInjectionTests
                 connection.EnqueueResponse(new byte[] { 0x90, 0x00 });
                 // Only firmware 6 and later reports a name.
                 var response = BuildDeviceInfoResponse(paged.Serial, firmware: [6, 0, 0]);
-                var extra = TlvHelper.EncodeAndDisposeList(new Tlv(0x1B, "Paged Key"u8), new Tlv(0x10, [3]));
-                byte[] firstPage = [(byte)(response[0] + extra.Length), .. response[1..^2], .. extra.Span, 0x90, 0x00];
+                var extra = DeviceInfoFixtures.Encode((0x1B, "Paged Key"u8.ToArray()), (0x10, [3]));
+                byte[] firstPage = [(byte)(response[0] + extra.Length), .. response[1..^2], .. extra, 0x90, 0x00];
                 connection.EnqueueResponse(firstPage);
                 connection.EnqueueResponse(new byte[] { 3, 0x70, 1, 0x01, 0x90, 0x00 });
                 connection.EnqueueResponse(new byte[] { 3, 0x71, 1, 0x02, 0x90, 0x00 });
@@ -1142,27 +1141,27 @@ public class FindYubiKeysFaultInjectionTests
             BinaryPrimitives.WriteInt32BigEndian(serialBytes, serial);
 
             // Required device-info TLV set (mirrors DeviceInfoReaderTests) with a parametrized serial (0x02).
-            var encoded = TlvHelper.EncodeAndDisposeList(
+            var encoded = DeviceInfoFixtures.Encode(
             [
-                new Tlv(0x0A, [0x00]),
-                new Tlv(0x04, [(byte)FormFactor.UsbAKeychain]),
-                new Tlv(0x18, [0x00]),
-                new Tlv(0x03, [0x00, 0x01]),
-                new Tlv(0x01, [0x00, 0x01]),
-                new Tlv(0x0E, [0x00]),
-                new Tlv(0x0D, [0x00]),
-                new Tlv(0x14, [0x00]),
-                new Tlv(0x15, [0x00]),
-                new Tlv(0x06, [0x00, 0x00]),
-                new Tlv(0x07, [0x2A]),
-                new Tlv(0x08, [0x00]),
-                new Tlv(0x05, firmware ?? [0x05, 0x07, 0x02]),
-                new Tlv(0x02, serialBytes)
+                (0x0A, [0x00]),
+                (0x04, [(byte)FormFactor.UsbAKeychain]),
+                (0x18, [0x00]),
+                (0x03, [0x00, 0x01]),
+                (0x01, [0x00, 0x01]),
+                (0x0E, [0x00]),
+                (0x0D, [0x00]),
+                (0x14, [0x00]),
+                (0x15, [0x00]),
+                (0x06, [0x00, 0x00]),
+                (0x07, [0x2A]),
+                (0x08, [0x00]),
+                (0x05, firmware ?? [0x05, 0x07, 0x02]),
+                (0x02, serialBytes)
             ]);
 
             var response = new byte[encoded.Length + 3];
             response[0] = (byte)encoded.Length;
-            encoded.Span.CopyTo(response.AsSpan(1));
+            encoded.CopyTo(response.AsSpan(1));
             response[^2] = 0x90;
             response[^1] = 0x00;
             return response;

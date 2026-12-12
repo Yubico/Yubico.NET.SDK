@@ -202,7 +202,7 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
         EnsureSupports(Features.DeviceInfo);
         var protocol = Protocol ?? throw new InvalidOperationException("Management session is not initialized.");
         // Query current fields while retaining initialization's firmware default; non-final qualifier
-        // precedence belongs to DeviceInfo.CreateFromTlvs. This read does not publish discovery metadata.
+        // precedence belongs to DeviceInfo.Decode. This read does not publish discovery metadata.
         return DeviceInfoReader.ReadAsync(protocol, _version, cancellationToken);
     }
 

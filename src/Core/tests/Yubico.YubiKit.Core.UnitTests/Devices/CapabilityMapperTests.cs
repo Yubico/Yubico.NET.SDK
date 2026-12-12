@@ -240,7 +240,7 @@ public class CapabilityMapperTests
     {
         ReadOnlyMemory<byte> memory = default;
 
-        var result = CapabilityMapper.FromFips(memory);
+        var result = CapabilityMapper.FromFips(memory.Span);
 
         Assert.Equal(DeviceCapabilities.None, result);
     }

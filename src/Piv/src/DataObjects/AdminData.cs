@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Buffers.Binary;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Piv.DataObjects;
@@ -110,6 +111,19 @@ public readonly record struct AdminData
             return ReadOnlyMemory<byte>.Empty;
         }
 
+        using var writer = new TlvWriter();
+        Encode(writer);
+        return writer.Encode();
+    }
+
+    /// <summary>Writes the inner content of the ADMIN DATA object; writes nothing when this instance is empty.</summary>
+    internal void Encode(TlvWriter writer)
+    {
+        if (IsEmpty)
+        {
+            return;
+        }
+
         byte bitField = 0;
         if (IsPukBlocked)
         {
@@ -120,31 +134,18 @@ public readonly record struct AdminData
             bitField |= PinProtectedBit;
         }
 
-        var children = new List<Tlv> { new(BitFieldTag, [bitField]) };
-        if (Salt is { } salt)
+        using (writer.PushNested(EncodingTag))
         {
-            children.Add(new Tlv(SaltTag, salt.Span));
-        }
-        if (PinLastUpdated is { } updated)
-        {
-            children.Add(new Tlv(DateTag, EncodeUnixTimeTrimmed(updated)));
-        }
-
-        ReadOnlyMemory<byte> inner;
-        try
-        {
-            inner = TlvHelper.EncodeList([.. children]);
-        }
-        finally
-        {
-            foreach (var child in children)
+            writer.Write(BitFieldTag, [bitField]);
+            if (Salt is { } salt)
             {
-                child.Dispose();
+                writer.Write(SaltTag, salt.Span);
+            }
+            if (PinLastUpdated is { } updated)
+            {
+                writer.Write(DateTag, EncodeUnixTimeTrimmed(updated));
             }
         }
-
-        using var outer = new Tlv(EncodingTag, inner.Span);
-        return outer.AsMemory().ToArray();
     }
 
     /// <summary>
@@ -156,90 +157,95 @@ public readonly record struct AdminData
     /// <returns><see langword="true"/> if decoding succeeded; otherwise <see langword="false"/>.</returns>
     public static bool TryDecode(ReadOnlyMemory<byte> encodedData, out AdminData value)
     {
-        value = Empty;
-
-        if (encodedData.IsEmpty)
-        {
-            return true;
-        }
-
         try
         {
-            using var outer = Tlv.Create(encodedData.Span);
-            if (outer.Tag != EncodingTag)
-            {
-                return false;
-            }
-
-            // Sequential decoding rejects duplicate and unrecognized fields while keeping each
-            // disposable TLV alive only for this parse.
-            using var children = TlvHelper.DecodeList(outer.Value.Span);
-
-            bool wasBitFieldSeen = false;
-            bool wasSaltSeen = false;
-            bool wasDateSeen = false;
-
-            bool isPukBlocked = false;
-            bool isPinProtected = false;
-            ReadOnlyMemory<byte>? salt = null;
-            DateTimeOffset? pinLastUpdated = null;
-            Span<byte> dateBuffer = stackalloc byte[8];
-
-            foreach (var child in children)
-            {
-                switch (child.Tag)
-                {
-                    case BitFieldTag:
-                        if (wasBitFieldSeen || child.Length != 1)
-                        {
-                            return false;
-                        }
-
-                        wasBitFieldSeen = true;
-                        isPukBlocked = (child.Value.Span[0] & PukBlockedBit) != 0;
-                        isPinProtected = (child.Value.Span[0] & PinProtectedBit) != 0;
-                        break;
-
-                    case SaltTag:
-                        if (wasSaltSeen || child.Length != SaltLength)
-                        {
-                            return false;
-                        }
-
-                        wasSaltSeen = true;
-                        salt = child.Value.ToArray();
-                        break;
-
-                    case DateTag:
-                        if (wasDateSeen || child.Length > 8)
-                        {
-                            return false;
-                        }
-
-                        wasDateSeen = true;
-                        if (child.Length > 0)
-                        {
-                            dateBuffer.Clear();
-                            child.Value.Span.CopyTo(dateBuffer);
-                            long unixSeconds = BinaryPrimitives.ReadInt64LittleEndian(dateBuffer);
-                            pinLastUpdated = DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
-                        }
-                        break;
-
-                    default:
-                        // Unrecognized element inside ADMIN DATA - reject rather than silently ignore.
-                        return false;
-                }
-            }
-
-            value = new AdminData(isPukBlocked, isPinProtected, salt, pinLastUpdated);
+            value = Decode(encodedData.Span);
             return true;
         }
-        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException)
+        catch (BadResponseException)
         {
-            // Truncated/malformed TLV data can throw IndexOutOfRangeException from the
-            // underlying Tlv parser rather than ArgumentException; treat both as decode failure.
+            value = Empty;
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Decodes the inner content of the ADMIN DATA object. Empty data decodes to <see cref="Empty"/>.
+    /// Bytes after the 0x80 element are not read.
+    /// </summary>
+    /// <exception cref="BadResponseException">
+    /// The data does not start with a 0x80 element, or that element holds a field other than the bit field, salt
+    /// and date, a field more than once, or a field of the wrong length.
+    /// </exception>
+    internal static AdminData Decode(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+        {
+            return Empty;
+        }
+
+        var fields = new TlvReader(new TlvReader(data).ReadValue(EncodingTag));
+        byte bitField = 0;
+        ReadOnlyMemory<byte>? salt = null;
+        DateTimeOffset? pinLastUpdated = null;
+
+        // Reading in order rejects repeated and unrecognized fields.
+        int seenFields = 0;
+        while (fields.TryRead(out var field))
+        {
+            int fieldBit = GetFieldBit(field.Tag, field.Value.Length);
+            if (fieldBit == 0 || (seenFields & fieldBit) != 0)
+            {
+                throw new BadResponseException(
+                    $"The ADMIN DATA object has an unrecognized, repeated or wrong-length field with tag 0x{field.Tag:X2}.");
+            }
+
+            seenFields |= fieldBit;
+            switch (field.Tag)
+            {
+                case BitFieldTag:
+                    bitField = field.Value[0];
+                    break;
+                case SaltTag:
+                    salt = field.Value.ToArray();
+                    break;
+                default:
+                    pinLastUpdated = ReadDate(field.Value);
+                    break;
+            }
+        }
+
+        return new AdminData((bitField & PukBlockedBit) != 0, (bitField & PinProtectedBit) != 0, salt, pinLastUpdated);
+    }
+
+    // Returns a distinct bit for each known field of the right length, or 0.
+    private static int GetFieldBit(int tag, int length) => tag switch
+    {
+        BitFieldTag when length == 1 => 1,
+        SaltTag when length == SaltLength => 2,
+        DateTag when length <= 8 => 4,
+        _ => 0
+    };
+
+    // Reads the date as trimmed little-endian Unix seconds; an empty value means no date.
+    private static DateTimeOffset? ReadDate(ReadOnlySpan<byte> value)
+    {
+        if (value.IsEmpty)
+        {
+            return null;
+        }
+
+        Span<byte> buffer = stackalloc byte[8];
+        buffer.Clear();
+        value.CopyTo(buffer);
+        long unixSeconds = BinaryPrimitives.ReadInt64LittleEndian(buffer);
+        try
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new BadResponseException("The ADMIN DATA object has a date outside the supported range.", ex);
         }
     }
 

@@ -64,17 +64,13 @@
     <InternalsVisibleTo Include="Yubico.YubiKit.YubiOtp.UnitTests" />
   </ItemGroup>
 
-  <!-- Tests that build TLV fixtures or DeviceInfo instances with the internal TLV utilities. -->
+  <!-- Tests that build DeviceInfo instances with the internal DeviceInfo.Decode, or that use X963Kdf (Oath.UnitTests). -->
   <ItemGroup>
-    <InternalsVisibleTo Include="Yubico.YubiKit.Core.IntegrationTests" />
     <InternalsVisibleTo Include="Yubico.YubiKit.Cli.Shared.UnitTests" />
     <InternalsVisibleTo Include="Yubico.YubiKit.Management.IntegrationTests" />
     <InternalsVisibleTo Include="Yubico.YubiKit.Oath.UnitTests" />
     <InternalsVisibleTo Include="Yubico.YubiKit.Oath.IntegrationTests" />
-    <InternalsVisibleTo Include="Yubico.YubiKit.OpenPgp.UnitTests" />
-    <InternalsVisibleTo Include="Yubico.YubiKit.OpenPgp.IntegrationTests" />
     <InternalsVisibleTo Include="Yubico.YubiKit.PublicApi.UnitTests" />
-    <InternalsVisibleTo Include="Yubico.YubiKit.SecurityDomain.IntegrationTests" />
   </ItemGroup>
 
 </Project>

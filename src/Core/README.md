@@ -109,7 +109,7 @@ disconnect. When you need current metadata, use the result of `ManagementSession
 for that workflow. Discovery maintains `CachedDeviceInfo` independently of live Management reads. Use
 `device.SerialNumber` for identity; it can retain a known serial even if the latest snapshot omits it.
 
-- `ChallengeResponseTimeout` is a nullable `byte`. A reported value is independent of the input TLV storage;
+- `ChallengeResponseTimeout` is a nullable `byte`. A decoded value is a copy, independent of the response buffer;
   handle `null` as an unreported value and preserve a reported zero.
 - `DeviceCapabilities` is a `uint`-backed flags enum. USB/NFC and reset-blocked masks preserve all 32 bits,
   including unnamed bits, and accept leading zero bytes. Nonzero overflow fails with `BadResponseException`.
@@ -319,6 +319,23 @@ The span overload rejects overlapping byte ranges with `ArgumentException` and a
 text or insufficient space clears the entire destination. Use clearable source storage if you need to
 erase the encoded secret; the decoder leaves source text untouched.
 
+### Read and write TLV data
+
+`TlvReader` and `TlvWriter` in `Yubico.YubiKit.Core.Utilities` read and write the BER-TLV data objects that
+YubiKey applications use, for raw APDUs or for raw bytes an application session returns. `TlvReader` reads
+elements in order (`TryRead`, `ReadValue`, `ThrowIfNotEmpty`) or looks one up by tag (`GetValue`,
+`TryGetValue`), and throws `BadResponseException` for malformed data or a repeated tag you look up.
+`TlvWriter` writes elements, including nested ones with `PushNested`.
+
+- The reader borrows its input and returns slices of it. It is a `ref struct`: finish reading and copy what
+  you keep before the next `await`.
+- The writer owns its buffer and clears it on `Dispose`. `WrittenMemory` is valid until the next write or
+  `Dispose`, so keep the writer undisposed until a command that uses it has been sent. `Encode()` returns a
+  copy that you own and clear.
+
+See [Reading and writing TLV data](../../docs/usage/tlv-processing.md) for examples and the full rules. For
+DER-encoded data such as certificates, use `System.Formats.Asn1`.
+
 ## Advanced: raw access
 
 ### Send raw APDUs
@@ -480,6 +497,7 @@ for choosing by serial or transport, handling multiple keys, and separating pick
   [device discovery guarantees](../../docs/architecture/device-discovery-guarantees.md).
 - [Raw access tiers](../../docs/architecture/raw-access-tiers.md), [device discovery](../../docs/usage/device-discovery.md),
   and [user interaction](../../docs/usage/user-interaction.md).
+- [Reading and writing TLV data](../../docs/usage/tlv-processing.md): `TlvReader` and `TlvWriter`.
 - [Logging](../../docs/LOGGING.md): configure `YubiKitLogging.LoggerFactory` once at startup.
 - [Migration guide](../../docs/migration/v1-to-v2.md) and [developer guide](../../docs/DEV-GUIDE.md).
 - Platform verification covers selected devices, transports, and runtime configurations.

@@ -19,6 +19,7 @@ using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 using Yubico.YubiKit.Core.Sessions;
 using Yubico.YubiKit.Core.Transports.SmartCard;
+using Yubico.YubiKit.Core.Utilities;
 using Yubico.YubiKit.OpenPgp.Backend;
 
 namespace Yubico.YubiKit.OpenPgp;
@@ -306,8 +307,16 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
 
         var data = await GetDataCoreAsync(DataObject.SecuritySupportTemplate, cancellationToken)
             .ConfigureAwait(false);
-        var sst = SecuritySupportTemplate.Parse(data.Span);
-        return sst.SignatureCounter;
+        return ParseSignatureCounter(data.Span);
+    }
+
+    // GET DATA returns the 7A template itself; SecuritySupportTemplate.Parse takes its inner value.
+    private static int ParseSignatureCounter(ReadOnlySpan<byte> response)
+    {
+        var envelope = new TlvReader(response);
+        var template = envelope.ReadValue((int)DataObject.SecuritySupportTemplate);
+        envelope.ThrowIfNotEmpty();
+        return SecuritySupportTemplate.Parse(template).SignatureCounter;
     }
 
     /// <inheritdoc />

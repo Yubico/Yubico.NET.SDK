@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
 using System.Text;
 using Yubico.YubiKit.Core.Utilities;
@@ -28,8 +27,6 @@ namespace Yubico.YubiKit.Core.Devices;
 /// </remarks>
 public readonly record struct DeviceInfo
 {
-    private static readonly ILogger Logger = YubiKitLogging.CreateLogger<DeviceInfo>();
-
     private const int TAG_USB_SUPPORTED = 0x01;
     private const int TAG_SERIAL_NUMBER = 0x02;
     private const int TAG_USB_ENABLED = 0x03;
@@ -193,7 +190,7 @@ public readonly record struct DeviceInfo
         return hash.ToHashCode();
     }
 
-    /// <summary>Decodes device-information TLVs, ignoring unknown tags.</summary>
+    /// <summary>Decodes the device-information fields of every page, ignoring unknown tags.</summary>
     /// <remarks>
     ///     Absent optional fields use false, zero, or null defaults. A supplied firmware version takes precedence
     ///     over tag 0x05, but a present firmware field must still have a valid encoding.
@@ -201,58 +198,67 @@ public readonly record struct DeviceInfo
     ///     firmware version, including an unnamed qualifier type. An omitted challenge-response timeout is null.
     ///     Ordinary capability masks are unsigned big-endian integers. Leading zero bytes are accepted and
     ///     unnamed bits are preserved up to 32 bits; values outside this SDK range are rejected.
+    ///     Unknown tags are ignored, even when repeated. Within the version qualifier, the last occurrence of a
+    ///     repeated child wins.
+    ///     The result copies every value it keeps; <paramref name="data"/> can be cleared or reused after this method returns.
     /// </remarks>
-    /// <param name="tlvs">Decoded device-information fields. Unknown tags are ignored, even when repeated.</param>
+    /// <param name="data">
+    ///     The fields of all pages, concatenated, without each page's length byte and without the more-data tag 0x10.
+    /// </param>
     /// <param name="defaultVersion">Version used in preference to tag 0x05, or null to use that tag.</param>
     /// <returns>The decoded metadata.</returns>
-    /// <exception cref="ArgumentException">The collection repeats a known top-level device-information tag.</exception>
-    /// <exception cref="BadResponseException">A known field is malformed or no firmware version is available.</exception>
-    internal static DeviceInfo CreateFromTlvs(IReadOnlyCollection<Tlv> tlvs, FirmwareVersion? defaultVersion)
+    /// <exception cref="BadResponseException">
+    ///     The data is malformed, a known field occurs more than once or is malformed, or no firmware version is available.
+    /// </exception>
+    internal static DeviceInfo Decode(ReadOnlySpan<byte> data, FirmwareVersion? defaultVersion)
     {
-        ArgumentNullException.ThrowIfNull(tlvs);
+        var reader = new TlvReader(data);
 
-        var tlvDict = IndexKnownFields(tlvs);
+        int? serialNumber = TryReadFixedField(reader, TAG_SERIAL_NUMBER, 4, out var snBytes)
+            ? BinaryPrimitives.ReadInt32BigEndian(snBytes)
+            : null;
 
-        var snBytes = ReadFixedField(tlvDict, TAG_SERIAL_NUMBER, 4);
-        int? serialNumber = snBytes.IsEmpty ? null : BinaryPrimitives.ReadInt32BigEndian(snBytes.Span);
-
-        var isLocked = ReadByte(tlvDict, TAG_CONFIG_LOCKED) == 1;
-        int formFactorTagData = ReadByte(tlvDict, TAG_FORMFACTOR);
+        var isLocked = ReadByte(reader, TAG_CONFIG_LOCKED) == 1;
+        int formFactorTagData = ReadByte(reader, TAG_FORMFACTOR);
         var isFips = (formFactorTagData & 0x80) != 0;
         var isSky = (formFactorTagData & 0x40) != 0;
         var formFactor = (FormFactor)(formFactorTagData & 0x0F);
 
-        var resetBlocked = ReadCapabilities(tlvDict, TAG_RESET_BLOCKED);
-        var usbEnabled = ReadCapabilities(tlvDict, TAG_USB_ENABLED);
-        var usbSupported = ReadCapabilities(tlvDict, TAG_USB_SUPPORTED);
-        var nfcEnabled = ReadCapabilities(tlvDict, TAG_NFC_ENABLED);
-        var nfcSupported = ReadCapabilities(tlvDict, TAG_NFC_SUPPORTED);
-        var fipsCapabilities = ReadFipsCapabilities(tlvDict, TAG_FIPS_CAPABLE);
-        var fipsApprovedCapabilities = ReadFipsCapabilities(tlvDict, TAG_FIPS_APPROVED);
+        var resetBlocked = ReadCapabilities(reader, TAG_RESET_BLOCKED);
+        var usbEnabled = ReadCapabilities(reader, TAG_USB_ENABLED);
+        var usbSupported = ReadCapabilities(reader, TAG_USB_SUPPORTED);
+        var nfcEnabled = ReadCapabilities(reader, TAG_NFC_ENABLED);
+        var nfcSupported = ReadCapabilities(reader, TAG_NFC_SUPPORTED);
+        var fipsCapabilities = ReadFipsCapabilities(reader, TAG_FIPS_CAPABLE);
+        var fipsApprovedCapabilities = ReadFipsCapabilities(reader, TAG_FIPS_APPROVED);
 
-        var isNfcRestricted = ReadByte(tlvDict, TAG_NFC_RESTRICTED) == 1;
-        var hasPinComplexity = ReadByte(tlvDict, TAG_PIN_COMPLEXITY) == 1;
+        var isNfcRestricted = ReadByte(reader, TAG_NFC_RESTRICTED) == 1;
+        var hasPinComplexity = ReadByte(reader, TAG_PIN_COMPLEXITY) == 1;
 
-        string? partNumber = null;
-        if (tlvDict.TryGetSpan(TAG_PART_NUMBER, out var partNumberBytes))
-            partNumber = GetUtf8String(partNumberBytes);
+        var partNumber = reader.TryGetValue(TAG_PART_NUMBER, out var partNumberBytes)
+            ? GetUtf8String(partNumberBytes)
+            : null;
 
-        string? name = null;
-        if (tlvDict.TryGetSpan(TAG_NAME, out var nameBytes))
-            name = GetUtf8String(nameBytes);
+        var name = reader.TryGetValue(TAG_NAME, out var nameBytes)
+            ? GetUtf8String(nameBytes)
+            : null;
 
-        var autoEjectBytes = ReadFixedField(tlvDict, TAG_AUTO_EJECT_TIMEOUT, 2);
-        var autoEjectTimeout = autoEjectBytes.IsEmpty ? (ushort)0 : BinaryPrimitives.ReadUInt16BigEndian(autoEjectBytes.Span);
-        var challengeResponseTimeout = ReadFixedField(tlvDict, TAG_CHALLENGE_RESPONSE_TIMEOUT, 1);
-        var deviceFlags = (DeviceFlags)ReadByte(tlvDict, TAG_DEVICE_FLAGS);
+        var autoEjectTimeout = TryReadFixedField(reader, TAG_AUTO_EJECT_TIMEOUT, 2, out var autoEjectBytes)
+            ? BinaryPrimitives.ReadUInt16BigEndian(autoEjectBytes)
+            : (ushort)0;
+        byte? challengeResponseTimeout =
+            TryReadFixedField(reader, TAG_CHALLENGE_RESPONSE_TIMEOUT, 1, out var timeoutBytes)
+                ? timeoutBytes[0]
+                : null;
+        var deviceFlags = (DeviceFlags)ReadByte(reader, TAG_DEVICE_FLAGS);
 
-        var fpsVersion = ReadComponentVersion(tlvDict, TAG_FPS_VERSION);
-        var stmVersion = ReadComponentVersion(tlvDict, TAG_STM_VERSION);
+        var fpsVersion = ReadComponentVersion(reader, TAG_FPS_VERSION);
+        var stmVersion = ReadComponentVersion(reader, TAG_STM_VERSION);
 
-        var reportedVersion = ReadFirmwareVersion(tlvDict, TAG_FIRMWARE_VERSION);
+        var reportedVersion = ReadFirmwareVersion(reader, TAG_FIRMWARE_VERSION);
         var namingBaseFirmwareVersion = reportedVersion ?? defaultVersion;
         defaultVersion ??= reportedVersion ?? throw new BadResponseException($"Missing device info tag 0x{TAG_FIRMWARE_VERSION:X2}.");
-        var (firmwareVersion, versionQualifier) = DetermineFirmwareVersion(tlvDict, defaultVersion);
+        var (firmwareVersion, versionQualifier) = DetermineFirmwareVersion(reader, defaultVersion);
 
         return new DeviceInfo
         {
@@ -274,92 +280,54 @@ public readonly record struct DeviceInfo
             Name = name,
             IsNfcRestricted = isNfcRestricted,
             AutoEjectTimeout = autoEjectTimeout,
-            ChallengeResponseTimeout = challengeResponseTimeout.IsEmpty ? null : challengeResponseTimeout.Span[0],
+            ChallengeResponseTimeout = challengeResponseTimeout,
             DeviceFlags = deviceFlags,
             FirmwareVersion = firmwareVersion,
             NamingBaseFirmwareVersion = namingBaseFirmwareVersion,
-            HasNfcSupportedTag = tlvDict.ContainsKey(TAG_NFC_SUPPORTED),
+            HasNfcSupportedTag = reader.TryGetValue(TAG_NFC_SUPPORTED, out _),
             VersionQualifier = versionQualifier,
             FpsVersion = fpsVersion,
             StmVersion = stmVersion
         };
     }
 
-    private static Dictionary<int, ReadOnlyMemory<byte>> IndexKnownFields(IReadOnlyCollection<Tlv> tlvs)
-    {
-        var fields = new Dictionary<int, ReadOnlyMemory<byte>>();
-        foreach (var tlv in tlvs)
-        {
-            if (!IsKnownDeviceInfoTag(tlv.Tag))
-            {
-                if (Logger.IsEnabled(LogLevel.Trace))
-                    Logger.LogTrace("Ignoring unknown device-info tag 0x{Tag:X2} ({Length} bytes).", tlv.Tag, tlv.Length);
-                continue;
-            }
-
-            if (!fields.TryAdd(tlv.Tag, tlv.Value))
-                throw new ArgumentException($"Device information contains more than one field with tag 0x{tlv.Tag:X2}.", nameof(tlvs));
-        }
-        return fields;
-    }
-
-    // Keep this list in sync with the top-level fields consumed by the decoder.
-    private static bool IsKnownDeviceInfoTag(int tag) => tag is
-        TAG_USB_SUPPORTED or TAG_SERIAL_NUMBER or TAG_USB_ENABLED or TAG_FORMFACTOR or
-        TAG_FIRMWARE_VERSION or TAG_AUTO_EJECT_TIMEOUT or TAG_CHALLENGE_RESPONSE_TIMEOUT or TAG_DEVICE_FLAGS or
-        TAG_NFC_SUPPORTED or TAG_NFC_ENABLED or TAG_CONFIG_LOCKED or TAG_PART_NUMBER or TAG_NAME or
-        TAG_FIPS_CAPABLE or TAG_FIPS_APPROVED or TAG_PIN_COMPLEXITY or TAG_NFC_RESTRICTED or
-        TAG_RESET_BLOCKED or TAG_VERSION_QUALIFIER or TAG_FPS_VERSION or TAG_STM_VERSION;
-
     // Fixed widths follow the YubiKey configuration reference (serial/version/timeout/scalars).
     // Absence is not a malformed value: older firmware and non-NFC devices omit optional metadata.
-    private static ReadOnlyMemory<byte> ReadFixedField(
-        IDictionary<int, ReadOnlyMemory<byte>> data, int tag, int expectedLength)
+    private static bool TryReadFixedField(in TlvReader reader, int tag, int expectedLength, out ReadOnlySpan<byte> value)
     {
-        if (!data.TryGetValue(tag, out var value))
-            return default;
-        return RequireFieldLength(value, tag, expectedLength);
-    }
-
-    private static ReadOnlyMemory<byte> RequireFieldLength(ReadOnlyMemory<byte> value, int tag, int expectedLength)
-    {
+        if (!reader.TryGetValue(tag, out value))
+            return false;
         if (value.Length != expectedLength)
             throw new BadResponseException($"Invalid device info tag 0x{tag:X2} length {value.Length}; expected {expectedLength}.");
-        return value;
+        return true;
     }
 
-    private static byte ReadByte(IDictionary<int, ReadOnlyMemory<byte>> data, int tag)
-    {
-        var value = ReadFixedField(data, tag, 1);
-        return value.IsEmpty ? (byte)0 : value.Span[0];
-    }
+    private static byte ReadByte(in TlvReader reader, int tag) =>
+        TryReadFixedField(reader, tag, 1, out var value) ? value[0] : (byte)0;
 
-    private static FirmwareVersion? ReadFirmwareVersion(IDictionary<int, ReadOnlyMemory<byte>> data, int tag)
-    {
-        var value = ReadFixedField(data, tag, 3);
-        return value.IsEmpty ? null : FirmwareVersion.FromBytes(value.Span);
-    }
+    private static FirmwareVersion? ReadFirmwareVersion(in TlvReader reader, int tag) =>
+        TryReadFixedField(reader, tag, 3, out var value) ? FirmwareVersion.FromBytes(value) : null;
 
-    private static FirmwareVersion? ReadComponentVersion(IDictionary<int, ReadOnlyMemory<byte>> data, int tag)
+    private static FirmwareVersion? ReadComponentVersion(in TlvReader reader, int tag)
     {
-        var version = ReadFirmwareVersion(data, tag);
+        var version = ReadFirmwareVersion(reader, tag);
         return version is { Major: 0, Minor: 0, Patch: 0 } ? null : version;
     }
 
-    private static DeviceCapabilities ReadCapabilities(IDictionary<int, ReadOnlyMemory<byte>> data, int tag)
+    private static DeviceCapabilities ReadCapabilities(in TlvReader reader, int tag)
     {
-        if (!data.TryGetValue(tag, out var value))
+        if (!reader.TryGetValue(tag, out var value))
             return DeviceCapabilities.None;
         if (value.IsEmpty)
             throw new BadResponseException($"Invalid device info tag 0x{tag:X2} length 0; expected a capability value.");
-        if (!CapabilityMapper.TryFromApp(value.Span, out var capabilities))
+        if (!CapabilityMapper.TryFromApp(value, out var capabilities))
             throw new BadResponseException($"Device info tag 0x{tag:X2} exceeds the SDK's 32-bit capability range.");
         return capabilities;
     }
 
-    private static DeviceCapabilities ReadFipsCapabilities(IDictionary<int, ReadOnlyMemory<byte>> data, int tag)
+    private static DeviceCapabilities ReadFipsCapabilities(in TlvReader reader, int tag)
     {
-        if (!data.TryGetValue(tag, out var value))
+        if (!reader.TryGetValue(tag, out var value))
             return DeviceCapabilities.None;
         if (value.Length is not (1 or 2))
             throw new BadResponseException($"Invalid device info tag 0x{tag:X2} length {value.Length}; expected 1 or 2 bytes.");
@@ -367,10 +335,10 @@ public readonly record struct DeviceInfo
     }
 
     private static (FirmwareVersion, VersionQualifier) DetermineFirmwareVersion(
-        Dictionary<int, ReadOnlyMemory<byte>> dict,
+        in TlvReader reader,
         FirmwareVersion defaultFirmwareVersion)
     {
-        if (!dict.TryGetValue(TAG_VERSION_QUALIFIER, out var versionQualifierBytes))
+        if (!reader.TryGetValue(TAG_VERSION_QUALIFIER, out var versionQualifierBytes))
             return (defaultFirmwareVersion,
                 new VersionQualifier(defaultFirmwareVersion, VersionQualifierType.Final, 0));
 
@@ -378,29 +346,33 @@ public readonly record struct DeviceInfo
         const byte tagType = 0x02;
         const byte tagIteration = 0x03;
 
-        IDictionary<int, Memory<byte>> data;
+        // The container is extensible. Validate its children, not the original 14-byte total.
+        // Repeated children are accepted; the last one wins.
+        var qualifier = new TlvReader(versionQualifierBytes, new TlvReaderOptions { AllowDuplicateTags = true });
         try
         {
-            // The container is extensible. Validate its children, not the original 14-byte total.
-            data = TlvHelper.DecodeDictionary(versionQualifierBytes.Span);
+            while (qualifier.TryRead(out _))
+            {
+            }
         }
-        catch (ArgumentException)
+        catch (BadResponseException ex)
         {
-            throw new BadResponseException($"Invalid device info tag 0x{TAG_VERSION_QUALIFIER:X2} length {versionQualifierBytes.Length}; malformed qualifier TLVs.");
+            throw new BadResponseException($"Invalid device info tag 0x{TAG_VERSION_QUALIFIER:X2} length {versionQualifierBytes.Length}; malformed qualifier TLVs.", ex);
         }
 
         if (versionQualifierBytes.IsEmpty)
             throw new BadResponseException($"Invalid device info tag 0x{TAG_VERSION_QUALIFIER:X2} length 0; expected qualifier TLVs.");
-        if (!data.TryGetValue(tagVersion, out var versionBytes))
+        if (!qualifier.TryGetValue(tagVersion, out _))
             throw new BadResponseException($"Missing version qualifier tag 0x{tagVersion:X2}.");
-        if (!data.TryGetValue(tagType, out var typeBytes))
+        if (!qualifier.TryGetValue(tagType, out _))
             throw new BadResponseException($"Missing version qualifier tag 0x{tagType:X2}.");
-        if (!data.TryGetValue(tagIteration, out var iterationBytes))
+        if (!qualifier.TryGetValue(tagIteration, out var iterationBytes))
             throw new BadResponseException($"Missing version qualifier tag 0x{tagIteration:X2}.");
 
-        var qualifierVersion = FirmwareVersion.FromBytes(RequireFieldLength(versionBytes, tagVersion, 3).Span);
-        var versionType = (VersionQualifierType)RequireFieldLength(typeBytes, tagType, 1).Span[0];
-        long iteration = ReadQualifierIteration(iterationBytes.Span, tagIteration);
+        var qualifierVersion = ReadFirmwareVersion(qualifier, tagVersion)
+            ?? throw new BadResponseException($"Missing version qualifier tag 0x{tagVersion:X2}.");
+        var versionType = (VersionQualifierType)ReadByte(qualifier, tagType);
+        long iteration = ReadQualifierIteration(iterationBytes, tagIteration);
 
         var versionQualifier = new VersionQualifier(
             qualifierVersion,
@@ -460,12 +432,12 @@ internal static class CapabilityMapper
         (0x10, DeviceCapabilities.HsmAuth)
     ];
 
-    public static DeviceCapabilities FromFips(ReadOnlyMemory<byte> value)
+    public static DeviceCapabilities FromFips(ReadOnlySpan<byte> value)
     {
         if (value.IsEmpty)
             return DeviceCapabilities.None;
 
-        int fips = value.Length == 1 ? value.Span[0] : BinaryPrimitives.ReadUInt16BigEndian(value.Span);
+        int fips = value.Length == 1 ? value[0] : BinaryPrimitives.ReadUInt16BigEndian(value);
         DeviceCapabilities capabilities = 0;
 
         foreach (var (bit, cap) in FipsMapping)

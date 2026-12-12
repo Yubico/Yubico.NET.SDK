@@ -15,6 +15,7 @@
 using Microsoft.Extensions.Logging;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
+using Yubico.YubiKit.Core.Utilities;
 using Yubico.YubiKit.Piv.Backends;
 
 namespace Yubico.YubiKit.Piv.DataObjects;
@@ -36,23 +37,27 @@ internal static class TypedDataObjectProtocol
         Logger.LogDebug("PIV: Getting CHUID");
         var raw = await DataObjectProtocol.GetObjectAsync(backend, DataObject.Chuid, cancellationToken).ConfigureAwait(false);
 
-        if (!CardholderUniqueId.TryDecode(raw, out var value))
+        try
         {
-            throw new ApduException("CHUID object is not encoded as expected.");
+            return CardholderUniqueId.Decode(raw);
         }
-
-        return value;
+        catch (BadResponseException ex)
+        {
+            throw new ApduException("CHUID object is not encoded as expected.", ex);
+        }
     }
 
-    internal static Task SetCardholderUniqueIdAsync(
+    internal static async Task SetCardholderUniqueIdAsync(
         IBackend backend,
         CardholderUniqueId cardholderUniqueId,
         CancellationToken cancellationToken = default)
     {
         Logger.LogDebug("PIV: Setting CHUID");
-        var encoded = cardholderUniqueId.Encode();
-        return DataObjectProtocol.PutObjectAsync(
-            backend, DataObject.Chuid, encoded.IsEmpty ? null : encoded, cancellationToken);
+        using var writer = new TlvWriter();
+        cardholderUniqueId.Encode(writer);
+        await DataObjectProtocol.PutObjectAsync(
+                backend, DataObject.Chuid, writer.WrittenSpan.IsEmpty ? null : writer.WrittenMemory, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     internal static async Task<CardCapabilityContainer> GetCardCapabilityContainerAsync(
@@ -62,23 +67,27 @@ internal static class TypedDataObjectProtocol
         Logger.LogDebug("PIV: Getting CCC");
         var raw = await DataObjectProtocol.GetObjectAsync(backend, DataObject.Capability, cancellationToken).ConfigureAwait(false);
 
-        if (!CardCapabilityContainer.TryDecode(raw, out var value))
+        try
         {
-            throw new ApduException("CCC object is not encoded as expected.");
+            return CardCapabilityContainer.Decode(raw);
         }
-
-        return value;
+        catch (BadResponseException ex)
+        {
+            throw new ApduException("CCC object is not encoded as expected.", ex);
+        }
     }
 
-    internal static Task SetCardCapabilityContainerAsync(
+    internal static async Task SetCardCapabilityContainerAsync(
         IBackend backend,
         CardCapabilityContainer cardCapabilityContainer,
         CancellationToken cancellationToken = default)
     {
         Logger.LogDebug("PIV: Setting CCC");
-        var encoded = cardCapabilityContainer.Encode();
-        return DataObjectProtocol.PutObjectAsync(
-            backend, DataObject.Capability, encoded.IsEmpty ? null : encoded, cancellationToken);
+        using var writer = new TlvWriter();
+        cardCapabilityContainer.Encode(writer);
+        await DataObjectProtocol.PutObjectAsync(
+                backend, DataObject.Capability, writer.WrittenSpan.IsEmpty ? null : writer.WrittenMemory, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     internal static async Task<AdminData> GetAdminDataAsync(
@@ -88,23 +97,27 @@ internal static class TypedDataObjectProtocol
         Logger.LogDebug("PIV: Getting ADMIN DATA");
         var raw = await DataObjectProtocol.GetObjectAsync(backend, DataObject.AdminData, cancellationToken).ConfigureAwait(false);
 
-        if (!AdminData.TryDecode(raw, out var value))
+        try
         {
-            throw new ApduException("ADMIN DATA object is not encoded as expected.");
+            return AdminData.Decode(raw);
         }
-
-        return value;
+        catch (BadResponseException ex)
+        {
+            throw new ApduException("ADMIN DATA object is not encoded as expected.", ex);
+        }
     }
 
-    internal static Task SetAdminDataAsync(
+    internal static async Task SetAdminDataAsync(
         IBackend backend,
         AdminData adminData,
         CancellationToken cancellationToken = default)
     {
         Logger.LogDebug("PIV: Setting ADMIN DATA");
-        var encoded = adminData.Encode();
-        return DataObjectProtocol.PutObjectAsync(
-            backend, DataObject.AdminData, encoded.IsEmpty ? null : encoded, cancellationToken);
+        using var writer = new TlvWriter();
+        adminData.Encode(writer);
+        await DataObjectProtocol.PutObjectAsync(
+                backend, DataObject.AdminData, writer.WrittenSpan.IsEmpty ? null : writer.WrittenMemory, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     internal static async Task<KeyHistory> GetKeyHistoryAsync(
@@ -114,22 +127,26 @@ internal static class TypedDataObjectProtocol
         Logger.LogDebug("PIV: Getting Key History");
         var raw = await DataObjectProtocol.GetObjectAsync(backend, DataObject.KeyHistory, cancellationToken).ConfigureAwait(false);
 
-        if (!KeyHistory.TryDecode(raw, out var value))
+        try
         {
-            throw new ApduException("Key History object is not encoded as expected.");
+            return KeyHistory.Decode(raw);
         }
-
-        return value;
+        catch (BadResponseException ex)
+        {
+            throw new ApduException("Key History object is not encoded as expected.", ex);
+        }
     }
 
-    internal static Task SetKeyHistoryAsync(
+    internal static async Task SetKeyHistoryAsync(
         IBackend backend,
         KeyHistory keyHistory,
         CancellationToken cancellationToken = default)
     {
         Logger.LogDebug("PIV: Setting Key History");
-        var encoded = keyHistory.Encode();
-        return DataObjectProtocol.PutObjectAsync(
-            backend, DataObject.KeyHistory, encoded.IsEmpty ? null : encoded, cancellationToken);
+        using var writer = new TlvWriter();
+        keyHistory.Encode(writer);
+        await DataObjectProtocol.PutObjectAsync(
+                backend, DataObject.KeyHistory, writer.WrittenSpan.IsEmpty ? null : writer.WrittenMemory, cancellationToken)
+            .ConfigureAwait(false);
     }
 }

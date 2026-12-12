@@ -26,7 +26,7 @@ public class ConnectionTypeFormatterTests
         var device = new FakeYubiKey();
         var selection = new DeviceSelection(device, null, FormFactor.UsbCKeychain, "5.7.0", ConnectionType.SmartCard)
         {
-            Info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)) with { Name = "Metadata name" }
+            Info = DeviceInfo.Decode([], new FirmwareVersion(5, 7, 0)) with { Name = "Metadata name" }
         };
 
         Assert.Null(selection.DeviceName);
@@ -48,7 +48,7 @@ public class ConnectionTypeFormatterTests
         var changed = selection with
         {
             FormFactor = FormFactor.UsbABiometricKeychain,
-            Info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 8, 0)) with { Name = "Different observation" }
+            Info = DeviceInfo.Decode([], new FirmwareVersion(5, 8, 0)) with { Name = "Different observation" }
         };
 
         Assert.Same(name, changed.DeviceName);

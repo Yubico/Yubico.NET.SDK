@@ -446,12 +446,24 @@ public class OpenPgpSessionTests
         };
     }
 
-    private static async Task<IDictionary<int, Memory<byte>>> ReadSigningKeyFieldsAsync(IOpenPgpSession session)
+    private static async Task<IDictionary<int, ReadOnlyMemory<byte>>> ReadSigningKeyFieldsAsync(IOpenPgpSession session)
     {
         var bytes = await session.GetPublicKeyAsync(KeyRef.Sig);
-        using var outer = Tlv.Create(bytes.Span);
-        Assert.Equal(0x7F49, outer.Tag);
-        return TlvHelper.DecodeDictionary(outer.Value.Span);
+        return ReadPublicKeyFields(bytes.Span);
+    }
+
+    /// <summary>Returns a copy of each field of a 7F49 public key template, by tag; a repeated tag keeps the last.</summary>
+    private static Dictionary<int, ReadOnlyMemory<byte>> ReadPublicKeyFields(ReadOnlySpan<byte> encoded)
+    {
+        var outer = new TlvReader(encoded);
+        var inner = new TlvReader(outer.ReadValue(0x7F49));
+        var fields = new Dictionary<int, ReadOnlyMemory<byte>>();
+        while (inner.TryRead(out var element))
+        {
+            fields[element.Tag] = element.Value.ToArray();
+        }
+
+        return fields;
     }
 
     // ── UIF (Touch Policy) ───────────────────────────────────────────
@@ -551,6 +563,22 @@ public class OpenPgpSessionTests
             {
                 var counter = await session.GetSignatureCounterAsync();
                 Assert.Equal(0, counter);
+            });
+
+    [SkippableTheory]
+    [WithYubiKey(ConnectionType = ConnectionType.SmartCard, MinFirmware = "5.2.0")]
+    public async Task GetSignatureCounter_AfterOneSignature_ReturnsOne(YubiKeyTestState state) =>
+        await state.WithOpenPgpSessionAsync(
+            resetBeforeUse: true,
+            action: async session =>
+            {
+                await session.VerifyAdminAsync(DefaultAdminPin);
+                await session.GenerateKeyAsync(KeyRef.Sig, EcAttributes.Create(KeyRef.Sig, KeyType.Ed25519));
+                await session.VerifyPinAsync(DefaultUserPin);
+                await session.SignAsync("signature counter"u8.ToArray(), HashAlgorithmName.SHA256);
+
+                var counter = await session.GetSignatureCounterAsync();
+                Assert.Equal(1, counter);
             });
 
     // ── Supported Algorithms ─────────────────────────────────────────

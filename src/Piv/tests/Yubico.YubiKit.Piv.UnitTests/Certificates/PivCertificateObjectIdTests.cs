@@ -16,6 +16,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Utilities;
 using Yubico.YubiKit.Piv.Backends;
@@ -137,6 +138,111 @@ public class PivCertificateObjectIdTests
         Assert.Contains("64 KiB", failure.Message);
     }
 
+    [Fact]
+    public async Task StoreCertificateAsync_LargeCertificate_SendsTwoByteLengths()
+    {
+        using var expected = CreateRsaCertificate();
+        byte[] der = expected.RawData;
+        Assert.InRange(der.Length, 256, 1856);
+        var backend = new ScriptedBackend();
+
+        await CertificateProtocol.StoreCertificateAsync(backend, Slot.Signature, expected,
+            CertificateCompression.Automatic, TestContext.Current.CancellationToken);
+
+        int objectLength = 4 + der.Length + 3 + 2;
+        byte[] expectedData =
+        [
+            0x5C, 0x03, 0x5F, 0xC1, 0x0A,
+            0x53, 0x82, (byte)(objectLength >> 8), (byte)objectLength,
+            0x70, 0x82, (byte)(der.Length >> 8), (byte)der.Length, .. der,
+            0x71, 0x01, 0x00,
+            0xFE, 0x00
+        ];
+        var command = Assert.Single(backend.Commands);
+        Assert.Equal(0xDB, command.Ins);
+        Assert.Equal(Convert.ToHexString(expectedData), Convert.ToHexString(backend.SentData[0]));
+    }
+
+    [Fact]
+    public async Task StoreCertificateAsync_AlwaysCompress_MarksCertificateCompressed()
+    {
+        using var expected = CreateRsaCertificate();
+        var backend = new ScriptedBackend();
+
+        await CertificateProtocol.StoreCertificateAsync(backend, Slot.Authentication, expected,
+            CertificateCompression.Always, TestContext.Current.CancellationToken);
+
+        byte[] compressed;
+        byte[] info;
+        byte[] lrc;
+        {
+            var command = new TlvReader(backend.SentData[0]);
+            Assert.Equal([0x5F, 0xC1, 0x05], command.ReadValue(0x5C).ToArray());
+            var certificateObject = new TlvReader(command.ReadValue(0x53));
+            command.ThrowIfNotEmpty();
+            compressed = certificateObject.ReadValue(0x70).ToArray();
+            info = certificateObject.ReadValue(0x71).ToArray();
+            lrc = certificateObject.ReadValue(0xFE).ToArray();
+            certificateObject.ThrowIfNotEmpty();
+        }
+
+        Assert.Equal([0x01], info);
+        Assert.Empty(lrc);
+        using var input = new MemoryStream(compressed);
+        using var gzip = new GZipStream(input, CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        await gzip.CopyToAsync(output, TestContext.Current.CancellationToken);
+        Assert.Equal(expected.RawData, output.ToArray());
+    }
+
+    [Fact]
+    public async Task GetCertificateAsync_RepeatedCertificateTag_UsesLastOne()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=PIV unit test", key, HashAlgorithmName.SHA256);
+        using var expected = request.CreateSelfSigned(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddDays(1));
+        byte[] objectData;
+        using (var writer = new TlvWriter())
+        {
+            using (writer.PushNested(0x53))
+            {
+                writer.Write(0x70, [0xAA]);
+                writer.Write(0x71, [0x00]);
+                writer.Write(0x70, expected.RawData);
+                writer.Write(0xFE, []);
+            }
+
+            objectData = writer.Encode();
+        }
+
+        var backend = new ScriptedBackend([.. objectData, 0x90, 0x00]);
+
+        using var actual = await CertificateProtocol.GetCertificateAsync(backend, Slot.Authentication, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(actual);
+        Assert.Equal(expected.RawData, actual.RawData);
+    }
+
+    [Theory]
+    [InlineData("70820100AABB")]   // certificate shorter than its length
+    [InlineData("7003AABBCC71")]   // info length missing
+    [InlineData("7080AABB0000")]   // indefinite length
+    public async Task GetCertificateAsync_MalformedObject_ThrowsBadResponseException(string objectHex)
+    {
+        byte[] objectData = Convert.FromHexString(objectHex);
+        var backend = new ScriptedBackend([0x53, (byte)objectData.Length, .. objectData, 0x90, 0x00]);
+
+        await Assert.ThrowsAsync<BadResponseException>(() =>
+            CertificateProtocol.GetCertificateAsync(backend, Slot.Authentication, TestContext.Current.CancellationToken));
+    }
+
+    private static X509Certificate2 CreateRsaCertificate()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=PIV unit test with a two-byte length", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        return request.CreateSelfSigned(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddDays(1));
+    }
+
     private static byte[] Compress(byte[] input, bool netId, int lengthDelta = 0)
     {
         using var output = new MemoryStream();
@@ -168,9 +274,11 @@ public class PivCertificateObjectIdTests
             CancellationToken cancellationToken = default)
         {
             Assert.Equal(0xCB, command.Ins);
-            byte[] length = new byte[BerLength.EncodingSize(certificate.Length)];
-            BerLength.Write(length, certificate.Length);
-            return Task.FromResult(new ApduResponse([0x70, .. length, .. certificate, .. certInfo, 0xFE, 0x00], unchecked((short)0x9000)));
+            using var writer = new TlvWriter();
+            writer.Write(0x70, certificate);
+            writer.WriteRaw(certInfo);
+            writer.Write(0xFE, []);
+            return Task.FromResult(new ApduResponse(writer.Encode(), unchecked((short)0x9000)));
         }
     }
 }

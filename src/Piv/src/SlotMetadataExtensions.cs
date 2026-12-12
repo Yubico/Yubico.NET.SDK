@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Utilities;
 
@@ -34,6 +35,7 @@ public static class SlotMetadataExtensions
     /// <returns>An <see cref="RSA"/> instance with the public key imported.</returns>
     /// <exception cref="InvalidOperationException">The slot does not contain an RSA key.</exception>
     /// <exception cref="NotSupportedException">The metadata reports an algorithm not recognized by this SDK.</exception>
+    /// <exception cref="BadResponseException">The public key in the metadata is not valid BER-TLV.</exception>
     /// <remarks>
     /// <para>
     /// The caller owns and disposes the returned public-key object. Use it to encrypt or verify.
@@ -70,16 +72,16 @@ public static class SlotMetadataExtensions
         // SlotMetadata.PublicKey stores the raw PIV TLV-encoded RSA public key:
         //   { tag 0x81: modulus bytes, tag 0x82: exponent bytes }
         // Extract the modulus/exponent fields into host-provider parameters.
-        var rawSpan = metadata.PublicKey.Span;
-        var tlvDict = TlvHelper.DecodeDictionary(rawSpan);
+        // A repeated tag's last value wins.
+        var fields = new TlvReader(metadata.PublicKey.Span, new TlvReaderOptions { AllowDuplicateTags = true });
 
-        if (!tlvDict.TryGetValue(TagRsaModulus, out var modulusMemory))
+        if (!fields.TryGetValue(TagRsaModulus, out var modulus))
         {
             throw new InvalidOperationException(
                 "Public key metadata is missing RSA modulus (tag 0x81).");
         }
 
-        if (!tlvDict.TryGetValue(TagRsaExponent, out var exponentMemory))
+        if (!fields.TryGetValue(TagRsaExponent, out var exponent))
         {
             throw new InvalidOperationException(
                 "Public key metadata is missing RSA public exponent (tag 0x82).");
@@ -87,8 +89,8 @@ public static class SlotMetadataExtensions
 
         var parameters = new RSAParameters
         {
-            Modulus = modulusMemory.ToArray(),
-            Exponent = exponentMemory.ToArray()
+            Modulus = modulus.ToArray(),
+            Exponent = exponent.ToArray()
         };
 
         return RSA.Create(parameters);
@@ -101,6 +103,7 @@ public static class SlotMetadataExtensions
     /// <returns>An <see cref="ECDsa"/> instance with the public key imported.</returns>
     /// <exception cref="InvalidOperationException">The slot does not contain an ECC key supported by ECDsa.</exception>
     /// <exception cref="NotSupportedException">The metadata reports an algorithm not recognized by this SDK.</exception>
+    /// <exception cref="BadResponseException">The public key in the metadata starts with tag 0x86 but is not valid BER-TLV.</exception>
     /// <remarks>
     /// <para>
     /// This method supports P-256 and P-384 curves. Ed25519 and X25519 keys are not supported
@@ -140,10 +143,10 @@ public static class SlotMetadataExtensions
         // SlotMetadata.PublicKey stores the raw PIV TLV-encoded EC point:
         //   [0x86][length][0x04][X bytes][Y bytes]
         // We need to strip the TLV header and build ECParameters from the raw point.
-        ReadOnlyMemory<byte> pointData = metadata.PublicKey;
-        if (!pointData.IsEmpty && pointData.Span[0] == TagPublicPoint)
-            pointData = TlvHelper.GetValue(TagPublicPoint, pointData.Span);
-        ReadOnlySpan<byte> ecPoint = pointData.Span;
+        // Bytes after the 0x86 element are ignored.
+        ReadOnlySpan<byte> ecPoint = metadata.PublicKey.Span;
+        if (!ecPoint.IsEmpty && ecPoint[0] == TagPublicPoint)
+            ecPoint = new TlvReader(ecPoint).ReadValue(TagPublicPoint);
 
         // ecPoint should now be [0x04][X][Y] (uncompressed format)
         if (ecPoint.Length < 3 || ecPoint[0] != UncompressedPoint)

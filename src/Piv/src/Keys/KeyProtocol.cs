@@ -13,7 +13,6 @@
 // limitations under the License.
 
 using Microsoft.Extensions.Logging;
-using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
@@ -37,9 +36,6 @@ internal static class KeyProtocol
     private const byte TagAlgorithm = 0x80;
     private const byte TagPinPolicy = 0xAA;
     private const byte TagTouchPolicy = 0xAB;
-    private const int TagPublicKeyTemplate = 0x7F49;
-    private const byte TagPublicPoint = 0x86;
-    private const byte UncompressedPoint = 0x04;
     private const byte TagRsaP = 0x01;
     private const byte TagRsaQ = 0x02;
     private const byte TagRsaDp = 0x03;
@@ -48,8 +44,6 @@ internal static class KeyProtocol
     private const byte TagEcScalar = 0x06;
     private const byte TagEd25519PrivateKey = 0x07;
     private const byte TagX25519PrivateKey = 0x08;
-    private const byte TagRsaModulus = 0x81;
-    private const byte TagRsaExponent = 0x82;
     private static ReadOnlySpan<byte> RsaPublicExponent => [0x01, 0x00, 0x01];
 
     private static ILogger Logger => YubiKitLogging.CreateLogger(nameof(KeyProtocol));
@@ -336,84 +330,11 @@ internal static class KeyProtocol
     {
         try
         {
-            // The response is exactly one public key template (TAG 0x7F49).
-            var response = new TlvReader(data);
-            ReadOnlySpan<byte> template = response.ReadValue(TagPublicKeyTemplate);
-            response.ThrowIfNotEmpty();
-
-            return keyType switch
-            {
-                KeyType.P256 or KeyType.P384 => ParseEccPublicKey(template, keyType),
-                KeyType.Ed25519 or KeyType.X25519 => ParseCurve25519PublicKey(template, keyType),
-                KeyType.Rsa1024 or KeyType.Rsa2048 or KeyType.Rsa3072 or KeyType.Rsa4096
-                    => ParseRsaPublicKey(template),
-                _ => throw new NotSupportedException($"Unsupported algorithm: {keyType}")
-            };
+            return PublicKeyTemplate.Decode(data, keyType);
         }
         catch (BadResponseException ex)
         {
             throw new ApduException("Invalid public key response format", ex);
         }
-    }
-
-    private static IPublicKey ParseEccPublicKey(ReadOnlySpan<byte> template, KeyType keyType)
-    {
-        // ECC public key format: TAG 0x86 (EC point) first; anything after it is ignored.
-        ReadOnlySpan<byte> point = new TlvReader(template).ReadValue(TagPublicPoint);
-
-        // Convert to ECPublicKey using the Core cryptography types
-        var curveInfo = keyType.GetKeyInfo().Curve
-            ?? throw new NotSupportedException($"Key type {keyType} has no modeled curve.");
-        var curve = ECCurve.CreateFromOid(new Oid(curveInfo.NamedCurveOid
-            ?? throw new NotSupportedException($"Key type {keyType} has no EC curve OID.")));
-        int coordinateSize = curveInfo.CoordinateLengthBytes;
-        if (point.Length != 1 + 2 * coordinateSize || point[0] != UncompressedPoint)
-            throw new ApduException("Invalid uncompressed EC public point length or format.");
-
-        var parameters = new ECParameters
-        {
-            Curve = curve,
-            Q = new ECPoint
-            {
-                X = point.Slice(1, coordinateSize).ToArray(),
-                Y = point.Slice(1 + coordinateSize, coordinateSize).ToArray()
-            }
-        };
-
-        return ECPublicKey.CreateFromParameters(parameters);
-    }
-
-    private static IPublicKey ParseCurve25519PublicKey(ReadOnlySpan<byte> template, KeyType keyType)
-    {
-        // Curve25519 public key format: TAG 0x86 (point) first; anything after it is ignored.
-        ReadOnlySpan<byte> point = new TlvReader(template).ReadValue(TagPublicPoint);
-
-        if (point.Length != keyType.GetKeyInfo().PublicValueLengthBytes)
-            throw new ApduException("Public point length does not match the key definition.");
-        return Curve25519PublicKey.CreateFromValue(point.ToArray(), keyType);
-    }
-
-    private static IPublicKey ParseRsaPublicKey(ReadOnlySpan<byte> template)
-    {
-        // RSA public key format: TAG 0x81 (modulus) + TAG 0x82 (public exponent); a repeated tag's last value wins.
-        var reader = new TlvReader(template, new TlvReaderOptions { AllowDuplicateTags = true });
-
-        if (!reader.TryGetValue(TagRsaModulus, out var modulus))
-        {
-            throw new ApduException("Invalid RSA public key format: missing modulus");
-        }
-
-        if (!reader.TryGetValue(TagRsaExponent, out var exponent))
-        {
-            throw new ApduException("Invalid RSA public key format: missing exponent");
-        }
-
-        var parameters = new RSAParameters
-        {
-            Modulus = modulus.ToArray(),
-            Exponent = exponent.ToArray()
-        };
-
-        return RSAPublicKey.CreateFromParameters(parameters);
     }
 }

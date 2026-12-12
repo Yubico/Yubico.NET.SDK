@@ -71,6 +71,23 @@ Yubico.YubiKit.Core.Devices.YubiKeyMonitor.WatchAsync(System.Threading.Cancellat
 Yubico.YubiKit.Core.Utilities.Base32
 static Yubico.YubiKit.Core.Utilities.Base32.Decode(System.ReadOnlySpan<char> encoded) -> byte[]!
 static Yubico.YubiKit.Core.Utilities.Base32.Decode(System.ReadOnlySpan<char> encoded, System.Span<byte> destination) -> int
+Yubico.YubiKit.Core.Utilities.TlvElement
+Yubico.YubiKit.Core.Utilities.TlvElement.EncodedValue.get -> System.ReadOnlySpan<byte>
+Yubico.YubiKit.Core.Utilities.TlvElement.Tag.get -> int
+Yubico.YubiKit.Core.Utilities.TlvElement.TlvElement() -> void
+Yubico.YubiKit.Core.Utilities.TlvElement.Value.get -> System.ReadOnlySpan<byte>
+Yubico.YubiKit.Core.Utilities.TlvReader
+Yubico.YubiKit.Core.Utilities.TlvReader.GetValue(int tag) -> System.ReadOnlySpan<byte>
+Yubico.YubiKit.Core.Utilities.TlvReader.ReadValue(int expectedTag) -> System.ReadOnlySpan<byte>
+Yubico.YubiKit.Core.Utilities.TlvReader.ThrowIfNotEmpty() -> void
+Yubico.YubiKit.Core.Utilities.TlvReader.TlvReader() -> void
+Yubico.YubiKit.Core.Utilities.TlvReader.TlvReader(System.ReadOnlySpan<byte> data, Yubico.YubiKit.Core.Utilities.TlvReaderOptions options = default(Yubico.YubiKit.Core.Utilities.TlvReaderOptions)) -> void
+Yubico.YubiKit.Core.Utilities.TlvReader.TryGetValue(int tag, out System.ReadOnlySpan<byte> value) -> bool
+Yubico.YubiKit.Core.Utilities.TlvReader.TryRead(out Yubico.YubiKit.Core.Utilities.TlvElement element) -> bool
+Yubico.YubiKit.Core.Utilities.TlvReaderOptions
+Yubico.YubiKit.Core.Utilities.TlvReaderOptions.AllowDuplicateTags.get -> bool
+Yubico.YubiKit.Core.Utilities.TlvReaderOptions.AllowDuplicateTags.init -> void
+Yubico.YubiKit.Core.Utilities.TlvReaderOptions.TlvReaderOptions() -> void
 Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduResponse.Clear() -> void
 
 Yubico.YubiKit.Core.Abstractions.IApplicationSession

@@ -1,8 +1,7 @@
 // Copyright 2026 Yubico AB
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Formats.Asn1;
-using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Utilities;
 using Yubico.YubiKit.Piv.Backends;
@@ -31,14 +30,18 @@ internal sealed class PinOnlyMetadata : IDisposable
     {
         _response = response;
         _wrapper = wrapper;
-        while (!data.IsEmpty)
+
+        // Keep each field's original encoding, including longer-than-needed lengths, for edits.
+        var reader = new TlvReader(data.Span);
+        int offset = 0;
+        while (TryReadField(ref reader, out int tag, out int encodedLength, out int valueLength))
         {
-            byte tag = data.Span[0];
-            var value = ReadField(data, out int consumed);
+            var original = data.Slice(offset, encodedLength);
+            var value = original[(encodedLength - valueLength)..];
             if (IsModeled(wrapper, tag) && (!IsValidLength(tag, value.Length) || Find(tag) >= 0))
                 throw new ApduException("Invalid or duplicated PIN-only metadata field.");
-            _fields.Add(new Field(tag, value, data[..consumed]));
-            data = data[consumed..];
+            _fields.Add(new Field(tag, value, original));
+            offset += encodedLength;
         }
     }
 
@@ -101,68 +104,62 @@ internal sealed class PinOnlyMetadata : IDisposable
         if (IsEmpty)
             return [];
 
-        int contentLength = _fields.Sum(static field => field.EncodedLength);
-        int headerLength = 1 + BerLength.EncodingSize(contentLength);
-        int totalLength = headerLength + contentLength;
-        _ = BerLength.EncodingSize(totalLength); // Check capacity of the PUT DATA 0x53 envelope too.
-        var encoded = new byte[totalLength];
-        try
+        using var writer = new TlvWriter();
+        using (writer.PushNested(_wrapper))
         {
-            EncodeFields(encoded, contentLength, headerLength);
-            return encoded;
+            foreach (var field in _fields)
+            {
+                if (field.Original.IsEmpty)
+                    writer.Write(field.Tag, field.Value.Span);
+                else
+                    writer.WriteRaw(field.Original.Span);
+            }
         }
-        catch
-        {
-            CryptographicOperations.ZeroMemory(encoded);
-            throw;
-        }
-    }
 
-    private void EncodeFields(Span<byte> encoded, int contentLength, int headerLength)
-    {
-        encoded[0] = _wrapper;
-        BerLength.Write(encoded[1..], contentLength);
-        var remaining = encoded[headerLength..];
-        foreach (var field in _fields)
-        {
-            if (field.Original.IsEmpty)
-            {
-                remaining[0] = field.Tag;
-                int offset = 1 + BerLength.Write(remaining[1..], field.Value.Length);
-                field.Value.Span.CopyTo(remaining[offset..]);
-            }
-            else
-            {
-                field.Original.Span.CopyTo(remaining);
-            }
-            remaining = remaining[field.EncodedLength..];
-        }
+        // PUT DATA wraps the object in TAG 0x53; keep the whole object within a two-byte length.
+        if (writer.WrittenSpan.Length > ushort.MaxValue)
+            throw new InvalidOperationException("The PIN-only metadata object is too large to write.");
+        return writer.Encode();
     }
 
     private static ReadOnlyMemory<byte> Unwrap(ReadOnlyMemory<byte> data, byte tag)
     {
         if (data.Span[0] != tag)
             throw new ApduException("Unsupported PIN-only metadata wrapper.");
-        var value = ReadField(data, out int consumed);
-        if (consumed != data.Length)
+        var reader = new TlvReader(data.Span);
+        if (!TryReadField(ref reader, out _, out int encodedLength, out int valueLength) || encodedLength != data.Length)
             throw new ApduException("Unexpected bytes after PIN-only metadata wrapper.");
-        return value;
+        return data[(encodedLength - valueLength)..];
     }
 
-    private static ReadOnlyMemory<byte> ReadField(ReadOnlyMemory<byte> data, out int consumed)
+    // Reads the next field's tag, encoded length and value length. Child payloads are opaque.
+    private static bool TryReadField(ref TlvReader reader, out int tag, out int encodedLength, out int valueLength)
     {
-        // Use the consumed length of the original definite BER encoding. Child payloads are opaque.
-        if (data.Span[0] == 0 || !AsnDecoder.TryReadEncodedValue(data.Span, AsnEncodingRules.BER,
-            out _, out int offset, out int length, out consumed) || offset + length != consumed)
+        TlvElement element;
+        try
+        {
+            if (!reader.TryRead(out element))
+            {
+                (tag, encodedLength, valueLength) = (0, 0, 0);
+                return false;
+            }
+        }
+        catch (BadResponseException ex)
+        {
+            throw new ApduException("Malformed PIN-only metadata TLV.", ex);
+        }
+
+        if (element.Tag == 0)
             throw new ApduException("Malformed PIN-only metadata TLV.");
-        return data.Slice(offset, length);
+        (tag, encodedLength, valueLength) = (element.Tag, element.EncodedValue.Length, element.Value.Length);
+        return true;
     }
 
-    private static bool IsModeled(byte wrapper, byte tag) => wrapper == AdminTag
+    private static bool IsModeled(byte wrapper, int tag) => wrapper == AdminTag
         ? tag is FlagsTag or SaltTag or TimestampTag
         : tag == ManagementKeyTag;
 
-    private static bool IsValidLength(byte tag, int length) => tag switch
+    private static bool IsValidLength(int tag, int length) => tag switch
     {
         FlagsTag => length == 1,
         SaltTag => length == 16,
@@ -171,7 +168,7 @@ internal sealed class PinOnlyMetadata : IDisposable
         _ => false,
     };
 
-    private int Find(byte tag) => _fields.FindIndex(field => field.Tag == tag);
+    private int Find(int tag) => _fields.FindIndex(field => field.Tag == tag);
 
     private ReadOnlyMemory<byte> Get(byte tag)
     {
@@ -195,8 +192,5 @@ internal sealed class PinOnlyMetadata : IDisposable
 
     public void Dispose() => _response.Clear();
 
-    private readonly record struct Field(byte Tag, ReadOnlyMemory<byte> Value, ReadOnlyMemory<byte> Original)
-    {
-        internal int EncodedLength => Original.IsEmpty ? 1 + BerLength.EncodingSize(Value.Length) + Value.Length : Original.Length;
-    }
+    private readonly record struct Field(int Tag, ReadOnlyMemory<byte> Value, ReadOnlyMemory<byte> Original);
 }

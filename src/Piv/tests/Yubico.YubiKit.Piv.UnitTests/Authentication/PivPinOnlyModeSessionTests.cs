@@ -388,23 +388,22 @@ public class PivPinOnlyModeSessionTests
             WitnessSubmissionAttempts.Add(AuthenticationAttempts);
             try
             {
-                using var outer = Tlv.Create(commandData);
-                Assert.Equal(0x7C, outer.Tag);
-                using var fields = TlvHelper.DecodeList(outer.Value.Span);
-                var submittedWitness = Assert.Single(fields, field => field.Tag == 0x80).Value;
-                var challenge = Assert.Single(fields, field => field.Tag == 0x81).Value;
+                var outer = new TlvReader(commandData);
+                var fields = new TlvReader(outer.ReadValue(0x7C));
+                ReadOnlySpan<byte> submittedWitness = fields.GetValue(0x80);
+                ReadOnlySpan<byte> challenge = fields.GetValue(0x81);
                 Assert.Equal(8, submittedWitness.Length);
                 Assert.Equal(8, challenge.Length);
 
                 if (AuthenticationAttempts == 2)
-                    AssertDerivedWitness(submittedWitness.Span);
+                    AssertDerivedWitness(submittedWitness);
 
                 // A stale candidate is rejected only after proving it cannot decrypt the device witness.
                 // Failed restoration uses a changed physical key, not an unconditional canned rejection.
-                if (!CryptographicOperations.FixedTimeEquals(submittedWitness.Span, _witness))
+                if (!CryptographicOperations.FixedTimeEquals(submittedWitness, _witness))
                     return [0x69, 0x82];
 
-                byte[] encryptedChallenge = TransformBlock(ActiveManagementKey, challenge.Span, encrypt: true);
+                byte[] encryptedChallenge = TransformBlock(ActiveManagementKey, challenge, encrypt: true);
                 try
                 {
                     return [0x7C, 0x0A, 0x82, 0x08, .. encryptedChallenge, 0x90, 0x00];

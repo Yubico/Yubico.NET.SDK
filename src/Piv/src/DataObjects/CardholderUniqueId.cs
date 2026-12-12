@@ -14,6 +14,7 @@
 
 using System.Security.Cryptography;
 using System.Text;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Piv.DataObjects;
@@ -106,16 +107,24 @@ public readonly record struct CardholderUniqueId
             return ReadOnlyMemory<byte>.Empty;
         }
 
-        Tlv[] tlvs =
-        [
-            new Tlv(FascNumberTag, FixedFascNumberBytes),
-            new Tlv(GuidTag, _guidValue.Span),
-            new Tlv(ExpirationDateTag, FixedExpirationDateAscii),
-            new Tlv(SignatureTag, ReadOnlySpan<byte>.Empty),
-            new Tlv(LrcTag, ReadOnlySpan<byte>.Empty)
-        ];
+        using var writer = new TlvWriter();
+        Encode(writer);
+        return writer.Encode();
+    }
 
-        return TlvHelper.EncodeAndDisposeList(tlvs).ToArray();
+    /// <summary>Writes the inner content of the CHUID object; writes nothing when this instance is empty.</summary>
+    internal void Encode(TlvWriter writer)
+    {
+        if (IsEmpty)
+        {
+            return;
+        }
+
+        writer.Write(FascNumberTag, FixedFascNumberBytes);
+        writer.Write(GuidTag, _guidValue.Span);
+        writer.Write(ExpirationDateTag, FixedExpirationDateAscii);
+        writer.Write(SignatureTag, []);
+        writer.Write(LrcTag, []);
     }
 
     /// <summary>
@@ -127,54 +136,48 @@ public readonly record struct CardholderUniqueId
     /// <returns><see langword="true"/> if decoding succeeded; otherwise <see langword="false"/>.</returns>
     public static bool TryDecode(ReadOnlyMemory<byte> encodedData, out CardholderUniqueId value)
     {
-        value = Empty;
-
-        if (encodedData.IsEmpty)
-        {
-            return true;
-        }
-
         try
         {
-            using var list = TlvHelper.DecodeList(encodedData.Span);
-            if (list.Count != 5)
-            {
-                return false;
-            }
-
-            if (list[0].Tag != FascNumberTag || !list[0].Value.Span.SequenceEqual(FixedFascNumberBytes))
-            {
-                return false;
-            }
-
-            if (list[1].Tag != GuidTag || list[1].Length != GuidLength)
-            {
-                return false;
-            }
-
-            if (list[2].Tag != ExpirationDateTag || !list[2].Value.Span.SequenceEqual(FixedExpirationDateAscii))
-            {
-                return false;
-            }
-
-            if (list[3].Tag != SignatureTag || list[3].Length != 0)
-            {
-                return false;
-            }
-
-            if (list[4].Tag != LrcTag || list[4].Length != 0)
-            {
-                return false;
-            }
-
-            value = Create(list[1].Value.ToArray());
+            value = Decode(encodedData.Span);
             return true;
         }
-        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException)
+        catch (BadResponseException)
         {
-            // Truncated/malformed TLV data can throw IndexOutOfRangeException from the
-            // underlying Tlv parser rather than ArgumentException; treat both as decode failure.
+            value = Empty;
             return false;
         }
     }
+
+    /// <summary>
+    /// Decodes the inner content of the CHUID object. Empty data decodes to <see cref="Empty"/>.
+    /// </summary>
+    /// <exception cref="BadResponseException">
+    /// The data is not the five fields of this provisioning model, in order and with nothing after them.
+    /// </exception>
+    internal static CardholderUniqueId Decode(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+        {
+            return Empty;
+        }
+
+        var reader = new TlvReader(data);
+        if (!reader.ReadValue(FascNumberTag).SequenceEqual(FixedFascNumberBytes))
+            throw UnexpectedValue(FascNumberTag);
+        ReadOnlySpan<byte> guid = reader.ReadValue(GuidTag);
+        if (guid.Length != GuidLength)
+            throw UnexpectedValue(GuidTag);
+        if (!reader.ReadValue(ExpirationDateTag).SequenceEqual(FixedExpirationDateAscii))
+            throw UnexpectedValue(ExpirationDateTag);
+        if (!reader.ReadValue(SignatureTag).IsEmpty)
+            throw UnexpectedValue(SignatureTag);
+        if (!reader.ReadValue(LrcTag).IsEmpty)
+            throw UnexpectedValue(LrcTag);
+        reader.ThrowIfNotEmpty();
+
+        return Create(guid.ToArray());
+    }
+
+    private static BadResponseException UnexpectedValue(int tag) =>
+        new($"The CHUID object has a value for tag 0x{tag:X2} that this provisioning model does not use.");
 }

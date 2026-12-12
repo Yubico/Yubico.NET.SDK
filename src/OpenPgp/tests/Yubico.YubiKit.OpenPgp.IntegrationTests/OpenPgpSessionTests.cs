@@ -565,6 +565,22 @@ public class OpenPgpSessionTests
                 Assert.Equal(0, counter);
             });
 
+    [SkippableTheory]
+    [WithYubiKey(ConnectionType = ConnectionType.SmartCard, MinFirmware = "5.2.0")]
+    public async Task GetSignatureCounter_AfterOneSignature_ReturnsOne(YubiKeyTestState state) =>
+        await state.WithOpenPgpSessionAsync(
+            resetBeforeUse: true,
+            action: async session =>
+            {
+                await session.VerifyAdminAsync(DefaultAdminPin);
+                await session.GenerateKeyAsync(KeyRef.Sig, EcAttributes.Create(KeyRef.Sig, KeyType.Ed25519));
+                await session.VerifyPinAsync(DefaultUserPin);
+                await session.SignAsync("signature counter"u8.ToArray(), HashAlgorithmName.SHA256);
+
+                var counter = await session.GetSignatureCounterAsync();
+                Assert.Equal(1, counter);
+            });
+
     // ── Supported Algorithms ─────────────────────────────────────────
 
     [SkippableTheory]

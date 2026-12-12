@@ -101,26 +101,22 @@ FidoTool access change-pin
 # Verify current PIN
 FidoTool access verify-pin
 
-# Set a first PIN (the access help lists only change-pin and verify-pin)
+# Set a first PIN (implemented even though current help omits it)
 FidoTool access set-pin
 ```
 
-`verify-pin` asks for a token with the GetAssertion permission but without the RP ID that permission
-requires. An authenticator that supports permissions can reject that request even when the PIN is correct;
-on an authenticator without permission support, the SDK falls back to a plain PIN token. A failure therefore
-does not prove the PIN is wrong. Check the reported error before you try again, because every wrong PIN uses
-up an attempt.
+`verify-pin` requests a PIN token with the getPinToken subcommand, without permissions or an RP ID,
+so authenticators with and without permission tokens accept a correct PIN. A correct PIN resets the
+retry counter; each wrong PIN uses one retry.
 
 ### config
 
 Configure advertised authenticator settings with appropriate PIN authorization. Firmware metadata
-alone is insufficient. alwaysUv affects credential ceremonies, not every CTAP operation. The
-`toggle-always-uv` command reads the current state from GetInfo and asks the SDK's `SetAlwaysUvAsync`
-for the opposite value, so each run flips the setting. After an uncertain outcome, check the current
-state before running it again. The menu also sets minimum-PIN policy in code points; it does not pass an
-RP list, so the RPs allowed to receive the minimum PIN length are left unchanged. The SDK helper sends
-any list it is given, and encodes an empty list as `[]`. This differs from the minPinLength reporting
-extension. Raising the minimum can force a PIN change.
+alone is insufficient. alwaysUv is a toggle affecting credential ceremonies, not every CTAP operation;
+read current GetInfo state before acting and re-read after an uncertain outcome rather than repeating
+the toggle blindly. The menu also sets minimum-PIN policy in code points; it does not expose the helper's
+RP-list argument. This differs from the minPinLength reporting extension. Empty RP lists are omitted by the current helper,
+not a request to clear recipients; raising the minimum can force a PIN change.
 
 ```bash
 # Toggle always-UV setting

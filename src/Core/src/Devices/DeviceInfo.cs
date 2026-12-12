@@ -207,7 +207,7 @@ public readonly record struct DeviceInfo
     /// <returns>The decoded metadata.</returns>
     /// <exception cref="ArgumentException">The collection repeats a known top-level device-information tag.</exception>
     /// <exception cref="BadResponseException">A known field is malformed or no firmware version is available.</exception>
-    public static DeviceInfo CreateFromTlvs(IReadOnlyCollection<Tlv> tlvs, FirmwareVersion? defaultVersion)
+    internal static DeviceInfo CreateFromTlvs(IReadOnlyCollection<Tlv> tlvs, FirmwareVersion? defaultVersion)
     {
         ArgumentNullException.ThrowIfNull(tlvs);
 

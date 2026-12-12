@@ -255,8 +255,8 @@ Account for these decoder differences when porting metadata code:
   with `BadResponseException`; Management configuration writes still use two-byte masks.
 - V1 [`GetDeviceInfoResponseHelper`](https://github.com/Yubico/Yubico.NET.SDK/blob/731225e0f1747f9d54e621409e24017d14503ba5/Yubico.YubiKey/src/Yubico/YubiKey/GetDeviceInfoResponseHelper.cs#L54-L59)
   adds every tag to a dictionary, so a repeated tag fails. V2 rejects repeated known top-level fields and
-  ignores well-formed unknown top-level fields, including repeats. The nested version qualifier uses
-  `TlvHelper.DecodeDictionary`: the last occurrence of a child tag wins. TLV encoding checks still apply.
+  ignores well-formed unknown top-level fields, including repeats. In the nested version qualifier, the last
+  occurrence of a child tag wins. TLV encoding checks still apply.
 
 Current Management qualifications matter when porting configuration and metadata consumers:
 

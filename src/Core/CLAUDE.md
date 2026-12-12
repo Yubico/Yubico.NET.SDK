@@ -500,11 +500,7 @@ Clear invalidates `Data`/`RawData` aliases and status bytes, so inspect status f
 buffers are not owned by the response and remain unchanged. Do not reintroduce a struct owning cloned
 sensitive arrays: copied structs cannot provide a single clear/lifetime owner.
 
-The canonical usage examples for `DecodeList`, `TryFindValue`, `Tlv`, `EncodeList`, nested encoding, and
-`EncodeAndDisposeList` are in [docs/usage/tlv-processing.md](../../docs/usage/tlv-processing.md). Keep the full examples there rather
-than duplicating them in this contributor guide.
-
-Contributor rules:
+Contributor rules for the internal `Tlv`, `TlvHelper`, and `DisposableTlvList` types:
 - Dispose every `Tlv` and `DisposableTlvList`. `EncodeAndDisposeList` disposes the `Tlv` inputs passed to that
   call; `EncodeList` does not.
 - Neither encoding method clears caller-owned source buffers. `EncodeAndDisposeList` also does not clear its

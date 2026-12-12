@@ -252,8 +252,7 @@ Cross-reference `.claude/skills/domain-secure-credential-prompt/SKILL.md` for th
 
 `ApduResponse` owns a constructor copy; `Clear()` reaches that array and its views, including status
 bytes, but leaves source/transport/decrypted-temporary owners separate. `Tlv.Value` borrows the TLV's
-encoding; dispose the TLV/list and clear source, intermediate, and returned encodings separately. Use
-the [TLV guide](usage/tlv-processing.md) for complete nested cleanup scopes.
+encoding; dispose the TLV/list and clear source, intermediate, and returned encodings separately.
 
 Key parameter structs can expose mutable arrays owned by an RSA/EC wrapper. Treat them as aliases,
 not fresh exports to mutate independently. `AsnWriter.Encode()` returns a copy and retains writer storage;

@@ -2,8 +2,8 @@
 
 Core is the foundation every other module builds on. It discovers YubiKeys, opens and owns connections
 over SmartCard (PC/SC) and HID, runs the ISO 7816-4 APDU pipeline with automatic command chaining,
-implements Secure Channel Protocol (SCP03 and SCP11), and supplies shared device metadata, cryptography,
-and TLV types. Install the applet package for applet operations; it brings in Core as a dependency.
+implements Secure Channel Protocol (SCP03 and SCP11), and supplies shared device metadata and
+cryptography. Install the applet package for applet operations; it brings in Core as a dependency.
 
 > The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
 > constraints.
@@ -304,14 +304,6 @@ bytes. Use the resulting `KeyInfo` for size metadata even when CRT components ar
 The factory checks component consistency and copies and pads private arrays, preserving any
 caller-supplied padding in stored parameters. A host provider may still reject the key on import.
 
-### TLV
-
-Use `Tlv` and `TlvHelper` in `Yubico.YubiKit.Core.Utilities`; see [TLV processing](../../docs/usage/tlv-processing.md)
-for parsing and nested encoding examples. Dispose each `Tlv` and the collection returned by `DecodeList`.
-`Tlv.Value` borrows its owner. `EncodeAndDisposeList` disposes its input TLVs; `EncodeList` leaves them to you.
-Clear sensitive source, returned, and intermediate encodings separately in `finally`. `DecodeDictionary` and
-`TryFindValue` return independent writable values; clear sensitive results. The helpers clear discarded copies only.
-
 ### Decode Base32 text
 
 `Yubico.YubiKit.Core.Utilities.Base32`, used by OATH and the CLI, returns independent bytes from
@@ -487,7 +479,7 @@ for choosing by serial or transport, handling multiple keys, and separating pick
 - [Physical device model](../../docs/architecture/physical-device-model.md) and
   [device discovery guarantees](../../docs/architecture/device-discovery-guarantees.md).
 - [Raw access tiers](../../docs/architecture/raw-access-tiers.md), [device discovery](../../docs/usage/device-discovery.md),
-  [user interaction](../../docs/usage/user-interaction.md), and [TLV processing](../../docs/usage/tlv-processing.md).
+  and [user interaction](../../docs/usage/user-interaction.md).
 - [Logging](../../docs/LOGGING.md): configure `YubiKitLogging.LoggerFactory` once at startup.
 - [Migration guide](../../docs/migration/v1-to-v2.md) and [developer guide](../../docs/DEV-GUIDE.md).
 - Platform verification covers selected devices, transports, and runtime configurations.

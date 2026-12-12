@@ -130,6 +130,7 @@ Yubico.YubiKit.Core.Abstractions.IYubiKey.SerialNumber.get -> int?
 Yubico.YubiKit.Core.Abstractions.IYubiKey.SupportsConnection(Yubico.YubiKit.Core.Devices.ConnectionType connectionType) -> bool
 Yubico.YubiKit.Core.BadResponseException
 Yubico.YubiKit.Core.BadResponseException.BadResponseException(string! message) -> void
+Yubico.YubiKit.Core.BadResponseException.BadResponseException(string! message, System.Exception! innerException) -> void
 Yubico.YubiKit.Core.Credentials.ConsoleCredentialReader
 Yubico.YubiKit.Core.Credentials.ConsoleCredentialReader.ConsoleCredentialReader() -> void
 Yubico.YubiKit.Core.Credentials.ConsoleCredentialReader.ReadCredential(Yubico.YubiKit.Core.Credentials.CredentialReaderOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Buffers.IMemoryOwner<byte>?

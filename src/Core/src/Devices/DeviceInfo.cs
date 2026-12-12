@@ -383,9 +383,9 @@ public readonly record struct DeviceInfo
             {
             }
         }
-        catch (BadResponseException)
+        catch (BadResponseException ex)
         {
-            throw new BadResponseException($"Invalid device info tag 0x{TAG_VERSION_QUALIFIER:X2} length {versionQualifierBytes.Length}; malformed qualifier TLVs.");
+            throw new BadResponseException($"Invalid device info tag 0x{TAG_VERSION_QUALIFIER:X2} length {versionQualifierBytes.Length}; malformed qualifier TLVs.", ex);
         }
 
         if (versionQualifierBytes.IsEmpty)

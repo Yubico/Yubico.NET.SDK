@@ -192,6 +192,34 @@ public class SecurityDomainTlvWireTests
         Assert.Equal(expected, Unpad(connection.PutKeyPlaintext));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PutKeyAsync_EcPrivateKey_ClearsWrappedKeyAfterCommand(bool deviceAccepts)
+    {
+        using var connection = new Scp03HandshakeFakeConnection { CaptureFirstPutKey = true, AcceptPutKey = deviceAccepts };
+        using var parameters = Scp03KeyParameters.Default;
+        await using var session = await SecurityDomainSession.CreateAsync(connection,
+            new SessionCreationOptions { ScpKeyParameters = parameters }, TestContext.Current.CancellationToken);
+        byte[]? wrappedKey = null;
+        session.WrappedPrivateKeyObserver = encrypted =>
+        {
+            Assert.Contains(encrypted, value => value != 0);
+            wrappedKey = encrypted;
+        };
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        using var privateKey = ECPrivateKey.CreateFromEcdh(ecdh);
+
+        var error = await Record.ExceptionAsync(() => session.PutKeyAsync(new KeyReference(ScpKid.SCP11b, 0x03),
+            privateKey, KeyReplacement.New, TestContext.Current.CancellationToken));
+
+        if (deviceAccepts)
+            Assert.Null(error);
+        else
+            Assert.IsType<ApduException>(error);
+        Assert.All(Assert.IsType<byte[]>(wrappedKey), value => Assert.Equal(0, value));
+    }
+
     private static async Task<SecurityDomainSession> CreateSessionAsync(
         RecordingSmartCardConnection connection,
         FirmwareVersion? firmwareVersion = null) =>

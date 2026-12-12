@@ -110,6 +110,9 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     // Per-session test seam for observing real certificate lifetimes without replacing the loader.
     internal Action<X509Certificate2>? CertificateLoadedObserver { get; set; }
 
+    // Per-session test seam for checking that the encryptor's wrapped private key is cleared after PUT KEY.
+    internal Action<byte[]>? WrappedPrivateKeyObserver { get; set; }
+
     /// <summary>
     ///     Retains the caller's connection and protocol configuration for asynchronous initialization.
     /// </summary>
@@ -721,9 +724,16 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         var encryptedKey = EncryptData(parameters.D.AsSpan());
         // Do not clear the supplied key's private parameters here. The caller retains responsibility
         // for the ECPrivateKey and should keep it in a using scope.
-
-        await PutEcKeyAsync(keyReference, KeyTypeEccPrivateKey, (ReadOnlyMemory<byte>)encryptedKey, replace,
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            WrappedPrivateKeyObserver?.Invoke(encryptedKey);
+            await PutEcKeyAsync(keyReference, KeyTypeEccPrivateKey, (ReadOnlyMemory<byte>)encryptedKey, replace,
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(encryptedKey);
+        }
     }
 #pragma warning restore RS0026
 

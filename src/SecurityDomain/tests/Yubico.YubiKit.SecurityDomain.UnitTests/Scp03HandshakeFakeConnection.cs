@@ -84,6 +84,12 @@ internal sealed class Scp03HandshakeFakeConnection : ISmartCardConnection
 
     public bool AcceptReinitialization { get; init; }
     public bool CaptureFirstPutKey { get; init; }
+
+    /// <summary>
+    ///     Gets a value that makes the captured PUT KEY succeed with the target version as its protected
+    ///     response, instead of being rejected.
+    /// </summary>
+    public bool AcceptPutKey { get; init; }
     public byte? PutKeyTargetVersion { get; private set; }
 
     /// <summary>Gets the decrypted data field of the captured PUT KEY, including its SCP padding.</summary>
@@ -163,7 +169,9 @@ internal sealed class Scp03HandshakeFakeConnection : ISmartCardConnection
             aes.DecryptCbc(ciphertext, iv, plaintext, PaddingMode.None);
             PutKeyTargetVersion = plaintext[0];
             PutKeyPlaintext = plaintext.ToArray();
-            return Rejected(SWConstants.SecurityStatusNotSatisfied);
+            return AcceptPutKey
+                ? ProtectedSuccess(wire, [plaintext[0]])
+                : Rejected(SWConstants.SecurityStatusNotSatisfied);
         }
         finally
         {
@@ -198,15 +206,17 @@ internal sealed class Scp03HandshakeFakeConnection : ISmartCardConnection
         return Ok(); // Accept without verifying the host cryptogram or command MAC.
     }
 
-    private byte[] HandleGetData(byte[] wire)
+    private byte[] HandleGetData(byte[] wire) => ProtectedSuccess(wire, KeyInformationPlaintext);
+
+    private byte[] ProtectedSuccess(byte[] wire, byte[] plaintext)
     {
         AdvanceMacChain(wire); // macChain used for this response's R-MAC is the chain AFTER this command.
 
         if (_senc is null || _srmac is null)
-            throw new InvalidOperationException("SCP03 handshake state not established before GET DATA.");
+            throw new InvalidOperationException("SCP03 handshake state not established before a protected response.");
 
         const int encCounterForFirstEncryptedExchange = 1; // First encrypted exchange in this fixture sequence.
-        var ciphertext = EncryptResponsePayload(_senc, KeyInformationPlaintext, encCounterForFirstEncryptedExchange);
+        var ciphertext = EncryptResponsePayload(_senc, plaintext, encCounterForFirstEncryptedExchange);
         var rmac = ComputeRMac(_srmac, _macChain, ciphertext, SWConstants.Success);
 
         return Concat(ciphertext, rmac, StatusWordBytes(SWConstants.Success));

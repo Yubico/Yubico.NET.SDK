@@ -250,9 +250,14 @@ public static class OtpHelpers
         return sb.ToString();
     }
 
+    /// <summary>
+    ///     Builds a 6-byte Yubico OTP public ID from a serial number: <c>FF 00</c> followed by the serial
+    ///     as 4 big-endian bytes, the same layout as <c>ykman otp yubiotp --serial-public-id</c>.
+    /// </summary>
     public static byte[] EncodeSerialAsPublicId(int serial)
     {
         byte[] publicId = new byte[6];
+        publicId[0] = 0xFF;
         publicId[2] = (byte)((serial >> 24) & 0xFF);
         publicId[3] = (byte)((serial >> 16) & 0xFF);
         publicId[4] = (byte)((serial >> 8) & 0xFF);

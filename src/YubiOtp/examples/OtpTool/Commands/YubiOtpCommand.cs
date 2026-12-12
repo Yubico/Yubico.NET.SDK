@@ -14,6 +14,7 @@
 
 using Spectre.Console;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Cli.Commands.Otp;
 
 namespace Yubico.YubiKit.YubiOtp.Examples.OtpTool.Commands;
 
@@ -121,7 +122,7 @@ public static class YubiOtpCommand
             if (options.UseSerialPublicId)
             {
                 int serial = await session.GetSerialNumberAsync(ct);
-                publicId = EncodeSerialAsPublicId(serial);
+                publicId = OtpHelpers.EncodeSerialAsPublicId(serial);
 
                 if (!options.UseJson)
                 {
@@ -157,21 +158,6 @@ public static class YubiOtpCommand
             if (privateId is not null) CryptographicOperations.ZeroMemory(privateId);
             CryptographicOperations.ZeroMemory(accessCode);
         }
-    }
-
-    /// <summary>
-    /// Encodes a device serial number as a 6-byte public ID.
-    /// The serial is stored as big-endian in the last 4 bytes, with 2 zero prefix bytes.
-    /// </summary>
-    private static byte[] EncodeSerialAsPublicId(int serial)
-    {
-        byte[] publicId = new byte[6];
-        // Big-endian encoding of serial in bytes 2-5
-        publicId[2] = (byte)((serial >> 24) & 0xFF);
-        publicId[3] = (byte)((serial >> 16) & 0xFF);
-        publicId[4] = (byte)((serial >> 8) & 0xFF);
-        publicId[5] = (byte)(serial & 0xFF);
-        return publicId;
     }
 
     private static string FormatSlot(Slot slot) =>

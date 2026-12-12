@@ -224,7 +224,7 @@ v2 location: `src/YubiOtp/src/**`
   **Severity**: Minor | **Confidence**: Medium
 
 - **Feature/API**: "Use device serial number as Yubico OTP public ID" convenience (`UseSerialNumberAsPublicId`)
-  **v2 status**: Missing from the library configuration API. OtpTool contains a serial-to-six-byte-public-ID helper; callers can implement that convention explicitly using raw public-ID bytes (the key emits modhex characters).
+  **v2 status**: Missing from the library configuration API. OtpTool and `yk` build the six-byte public ID as `FF 00` followed by the 4-byte big-endian serial, as v1 does; callers can implement that convention explicitly using raw public-ID bytes (the key emits modhex characters).
   **Severity**: Minor | **Confidence**: High
 
 - **Feature/API**: In-builder cryptographically random key/private-ID/IMF generation helpers (`GenerateKey`, `GeneratePrivateId`)

@@ -56,18 +56,35 @@ YubiKeys expose multiple HID interfaces:
 - **FIDO interface** - May already work if you have `libfido2` or `libu2f-host` installed (these packages include FIDO udev rules)
 - **OTP/Keyboard interface** - Typically requires additional rules
 
-Without proper udev rules, you'll see `EACCES (Permission denied)` errors when the SDK tries to open HID devices.
+Without proper udev rules, the SDK cannot open the YubiKey's HID nodes and leaves those interfaces out of
+discovery: the FIDO or OTP connection is missing, while the smart card connection may still appear.
 
 ### Installing udev Rules
 
 If the distribution policy does not cover the required HID interface, an administrator can use a
-dedicated group. In this example `yubikey` must already exist, and only authorized user/service accounts
-should belong to it. Create `/etc/udev/rules.d/70-yubikey.rules`:
+dedicated group. Create the group once, if it does not exist yet, and add only authorized user or service
+accounts to it (see [Granting account access](#granting-account-access)):
+
+```bash
+sudo groupadd --system yubikey
+```
+
+Then create `/etc/udev/rules.d/70-yubikey.rules`:
 
 ```udev
 # Scope Yubico hidraw access to authorized members of the local yubikey group.
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1050", MODE="0660", GROUP="yubikey"
 ```
+
+For a desktop user who only needs access while logged in locally, you can instead tag the nodes for
+systemd-logind, which grants the active session user access without a group:
+
+```udev
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1050", TAG+="uaccess"
+```
+
+`uaccess` rules must sort before `73-seat-late.rules`, so keep the `70-` prefix. Services without a local
+session need the group rule.
 
 Then reload and trigger the rules:
 
@@ -95,7 +112,7 @@ enumeration alone does not establish that the account can open or exchange repor
 
 ### Granting account access
 
-After the administrator creates the group, add the intended account:
+After the administrator creates the group, add the intended account (`$USER` is the current account):
 ```bash
 sudo usermod -aG yubikey "$USER"
 # Log out and back in for group membership to take effect
@@ -108,9 +125,10 @@ resource manager, and reader driver. Review those permissions separately. Avoid 
 
 ## Troubleshooting
 
-### Permission Denied Errors
+### HID Interfaces Missing from Discovery
 
-If you get `EACCES` errors:
+If the YubiKey is found only through its smart card interface, or not at all, and its FIDO or OTP
+connection is missing:
 1. Verify udev rules are installed: `cat /etc/udev/rules.d/70-yubikey.rules`
 2. Reload rules: `sudo udevadm control --reload-rules && sudo udevadm trigger`
 3. Unplug and replug the YubiKey

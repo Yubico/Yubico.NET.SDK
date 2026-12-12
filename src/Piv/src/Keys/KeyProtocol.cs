@@ -40,9 +40,6 @@ internal static class KeyProtocol
     private const int TagPublicKeyTemplate = 0x7F49;
     private const byte TagPublicPoint = 0x86;
     private const byte UncompressedPoint = 0x04;
-    private const int ShortTlvHeaderLength = 2;
-    private const int KeyPolicyLength = 3;
-    private const byte SingleByteValueLength = 1;
     private const byte TagRsaP = 0x01;
     private const byte TagRsaQ = 0x02;
     private const byte TagRsaDp = 0x03;
@@ -78,57 +75,25 @@ internal static class KeyProtocol
     {
         Logger.LogDebug("PIV: Generating key in slot 0x{Slot:X2}, key type {KeyType}", (byte)slot, keyType);
 
-        // Build the command data: TAG 0xAC [ TAG 0x80 (algorithm) + optional policies ]
-        // Pre-compute size: 0xAC + len + (0x80,0x01,algo) + optional (0xAA,0x01,pin) + optional (0xAB,0x01,touch)
-        int innerLength = KeyPolicyLength; // TAG 0x80 (algorithm) is always present
-        if (pinPolicy != PinPolicy.Default)
-            innerLength += KeyPolicyLength;
-        if (touchPolicy != TouchPolicy.Default)
-            innerLength += KeyPolicyLength;
-
-        var data = new byte[ShortTlvHeaderLength + innerLength]; // 0xAC + length byte + inner content
-        try
+        // TAG 0xAC [ TAG 0x80 (algorithm) + optional TAG 0xAA (PIN policy) + optional TAG 0xAB (touch policy) ]
+        using var writer = new TlvWriter();
+        using (writer.PushNested(TagGenerationTemplate))
         {
-            int offset = 0;
-
-            data[offset++] = TagGenerationTemplate;
-            data[offset++] = (byte)innerLength;
-
-            data[offset++] = TagAlgorithm;
-            data[offset++] = SingleByteValueLength;
-            data[offset++] = KeyTypeEncoding.EncodeAsymmetric(keyType);
-
-            if (pinPolicy != PinPolicy.Default)
-            {
-                data[offset++] = TagPinPolicy;
-                data[offset++] = SingleByteValueLength;
-                data[offset++] = (byte)pinPolicy;
-            }
-
-            if (touchPolicy != TouchPolicy.Default)
-            {
-                data[offset++] = TagTouchPolicy;
-                data[offset++] = SingleByteValueLength;
-                data[offset++] = (byte)touchPolicy;
-            }
-
-            var command = new ApduCommand(Cla, InsGenerate, 0, (byte)slot, data);
-            var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
-            if (response.SW == SWConstants.InsNotSupported)
-                throw new NotSupportedException("PIV key generation is not supported by this YubiKey.");
-
-            if (!response.IsOK())
-            {
-                throw ApduException.FromStatusWord(response.SW, $"Key generation failed for slot 0x{(byte)slot:X2}");
-            }
-
-            // Parse public key from response (TAG 0x7F49)
-            return ParsePublicKey(response.Data, keyType);
+            writer.Write(TagAlgorithm, [KeyTypeEncoding.EncodeAsymmetric(keyType)]);
+            WritePolicies(writer, pinPolicy, touchPolicy);
         }
-        finally
+
+        var command = new ApduCommand(Cla, InsGenerate, 0, (byte)slot, writer.WrittenMemory);
+        var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
+        if (response.SW == SWConstants.InsNotSupported)
+            throw new NotSupportedException("PIV key generation is not supported by this YubiKey.");
+
+        if (!response.IsOK())
         {
-            CryptographicOperations.ZeroMemory(data);
+            throw ApduException.FromStatusWord(response.SW, $"Key generation failed for slot 0x{(byte)slot:X2}");
         }
+
+        return ParsePublicKey(response.Data.Span, keyType);
     }
 
     /// <summary>
@@ -157,83 +122,57 @@ internal static class KeyProtocol
         var keyType = privateKey.KeyType;
         byte algorithmId = KeyTypeEncoding.EncodeAsymmetric(keyType);
 
-        // Build TLV-encoded key data based on algorithm
-        byte[]? keyData = null;
-        try
+        // The writer clears the private key material when it grows and when it is disposed.
+        using var writer = new TlvWriter();
+        switch (privateKey)
         {
-            keyData = privateKey switch
-            {
-                RSAPrivateKey rsaKey => EncodeRsaPrivateKey(rsaKey),
-                ECPrivateKey ecKey => EncodeEcPrivateKey(ecKey),
-                Curve25519PrivateKey curveKey => EncodeCurve25519PrivateKey(curveKey),
-                _ => throw new NotSupportedException($"Private key type {privateKey.GetType().Name} is not supported")
-            };
-
-            // Add PIN policy TLV if not default
-            if (pinPolicy != PinPolicy.Default)
-            {
-                using var pinPolicyTlv = new Tlv(TagPinPolicy, [(byte)pinPolicy]);
-                keyData = AppendTlvZeroingPrevious(keyData!, pinPolicyTlv);
-            }
-
-            // Add touch policy TLV if not default
-            if (touchPolicy != TouchPolicy.Default)
-            {
-                using var touchPolicyTlv = new Tlv(TagTouchPolicy, [(byte)touchPolicy]);
-                keyData = AppendTlvZeroingPrevious(keyData!, touchPolicyTlv);
-            }
-
-            // Send IMPORT KEY command: INS 0xFE, P1 = algorithm, P2 = slot
-            var command = new ApduCommand(Cla, InsImport, algorithmId, (byte)slot, keyData);
-            var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
-            if (response.SW == SWConstants.InsNotSupported)
-                throw new NotSupportedException("PIV key import is not supported by this YubiKey.");
-
-            if (!response.IsOK())
-            {
-                throw ApduException.FromStatusWord(response.SW, $"Key import failed for slot 0x{(byte)slot:X2}");
-            }
-
-            Logger.LogDebug("PIV: Key imported successfully into slot 0x{Slot:X2}, key type {KeyType}", (byte)slot, keyType);
+            case RSAPrivateKey rsaKey:
+                WriteRsaPrivateKey(writer, rsaKey);
+                break;
+            case ECPrivateKey ecKey:
+                WriteEcPrivateKey(writer, ecKey);
+                break;
+            case Curve25519PrivateKey curveKey:
+                WriteCurve25519PrivateKey(writer, curveKey);
+                break;
+            default:
+                throw new NotSupportedException($"Private key type {privateKey.GetType().Name} is not supported");
         }
-        finally
+
+        WritePolicies(writer, pinPolicy, touchPolicy);
+
+        // Send IMPORT KEY command: INS 0xFE, P1 = algorithm, P2 = slot
+        var command = new ApduCommand(Cla, InsImport, algorithmId, (byte)slot, writer.WrittenMemory);
+        var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
+        if (response.SW == SWConstants.InsNotSupported)
+            throw new NotSupportedException("PIV key import is not supported by this YubiKey.");
+
+        if (!response.IsOK())
         {
-            // Zero sensitive key data
-            if (keyData is not null)
-            {
-                CryptographicOperations.ZeroMemory(keyData);
-            }
+            throw ApduException.FromStatusWord(response.SW, $"Key import failed for slot 0x{(byte)slot:X2}");
         }
+
+        Logger.LogDebug("PIV: Key imported successfully into slot 0x{Slot:X2}, key type {KeyType}", (byte)slot, keyType);
     }
 
-    /// <summary>
-    /// Concatenates <paramref name="previous"/> with the encoded bytes of <paramref name="tlv"/> and
-    /// zeroes <paramref name="previous"/> before returning, since <paramref name="previous"/> is
-    /// raw encoded private-key material that would otherwise be silently orphaned and left unzeroed
-    /// by the caller's reassignment (<c>keyData = AppendTlvZeroingPrevious(keyData, tlv)</c>).
-    /// </summary>
-    internal static byte[] AppendTlvZeroingPrevious(byte[] previous, Tlv tlv)
+    private static void WritePolicies(TlvWriter writer, PinPolicy pinPolicy, TouchPolicy touchPolicy)
     {
-        ArgumentNullException.ThrowIfNull(previous);
-
-        var combined = new byte[previous.Length + tlv.TotalLength];
-        try
+        if (pinPolicy != PinPolicy.Default)
         {
-            previous.CopyTo(combined, 0);
-            tlv.AsSpan().CopyTo(combined.AsSpan(previous.Length));
-            return combined;
+            writer.Write(TagPinPolicy, [(byte)pinPolicy]);
         }
-        finally
+
+        if (touchPolicy != TouchPolicy.Default)
         {
-            CryptographicOperations.ZeroMemory(previous);
+            writer.Write(TagTouchPolicy, [(byte)touchPolicy]);
         }
     }
 
     /// <summary>
-    /// Encodes RSA private key components as TLV for PIV import.
-    /// RSA format: TLV(0x01, P) + TLV(0x02, Q) + TLV(0x03, DP) + TLV(0x04, DQ) + TLV(0x05, InverseQ)
+    /// Writes RSA private key components for PIV import:
+    /// TLV(0x01, P) + TLV(0x02, Q) + TLV(0x03, DP) + TLV(0x04, DQ) + TLV(0x05, InverseQ).
     /// </summary>
-    private static byte[] EncodeRsaPrivateKey(RSAPrivateKey rsaKey)
+    private static void WriteRsaPrivateKey(TlvWriter writer, RSAPrivateKey rsaKey)
     {
         var parameters = rsaKey.Parameters;
 
@@ -252,26 +191,17 @@ internal static class KeyProtocol
         // All components should be half the modulus length
         var componentLength = rsaKey.KeyInfo.KeySizeBytes / 2;
 
-        // Create TLVs for each component, padding to correct length
-        using var pTlv = CreatePaddedComponent(TagRsaP, parameters.P, componentLength);
-        using var qTlv = CreatePaddedComponent(TagRsaQ, parameters.Q, componentLength);
-        using var dpTlv = CreatePaddedComponent(TagRsaDp, parameters.DP, componentLength);
-        using var dqTlv = CreatePaddedComponent(TagRsaDq, parameters.DQ, componentLength);
-        using var iqTlv = CreatePaddedComponent(TagRsaInverseQ, parameters.InverseQ, componentLength);
-
-        // Concatenate all TLVs
-        return [.. pTlv.AsSpan(),
-                .. qTlv.AsSpan(),
-                .. dpTlv.AsSpan(),
-                .. dqTlv.AsSpan(),
-                .. iqTlv.AsSpan()];
+        WritePaddedComponent(writer, TagRsaP, parameters.P, componentLength);
+        WritePaddedComponent(writer, TagRsaQ, parameters.Q, componentLength);
+        WritePaddedComponent(writer, TagRsaDp, parameters.DP, componentLength);
+        WritePaddedComponent(writer, TagRsaDq, parameters.DQ, componentLength);
+        WritePaddedComponent(writer, TagRsaInverseQ, parameters.InverseQ, componentLength);
     }
 
     /// <summary>
-    /// Encodes EC private key D value as TLV for PIV import.
-    /// ECC format: TLV(0x06, D)
+    /// Writes the EC private scalar D for PIV import: TLV(0x06, D).
     /// </summary>
-    private static byte[] EncodeEcPrivateKey(ECPrivateKey ecKey)
+    private static void WriteEcPrivateKey(TlvWriter writer, ECPrivateKey ecKey)
     {
         var parameters = ecKey.Parameters;
 
@@ -283,48 +213,39 @@ internal static class KeyProtocol
         // D should be padded to the curve size
         int scalarLength = ecKey.KeyInfo.PrivateValueLengthBytes
             ?? throw new NotSupportedException("The key has no modeled private scalar representation.");
-        using var dTlv = CreatePaddedComponent(TagEcScalar, parameters.D, scalarLength);
-
-        return dTlv.AsSpan().ToArray();
+        WritePaddedComponent(writer, TagEcScalar, parameters.D, scalarLength);
     }
 
     /// <summary>
-    /// Encodes Curve25519 private key as TLV for PIV import.
+    /// Writes a Curve25519 private key for PIV import.
     /// Ed25519 format: TLV(0x07, privateKey)
     /// X25519 format: TLV(0x08, privateKey)
     /// </summary>
-    private static byte[] EncodeCurve25519PrivateKey(Curve25519PrivateKey curveKey)
+    private static void WriteCurve25519PrivateKey(TlvWriter writer, Curve25519PrivateKey curveKey)
     {
         var tag = curveKey.KeyType == KeyType.Ed25519 ? TagEd25519PrivateKey : TagX25519PrivateKey;
         int privateValueLength = curveKey.KeyInfo.PrivateValueLengthBytes
             ?? throw new NotSupportedException("The key has no modeled private value representation.");
         if (curveKey.PrivateKey.Length != privateValueLength)
             throw new ArgumentException("Private scalar/seed length does not match the key representation.", nameof(curveKey));
-        using var tlv = new Tlv(tag, curveKey.PrivateKey.Span);
-
-        return tlv.AsSpan().ToArray();
+        writer.Write(tag, curveKey.PrivateKey.Span);
     }
 
     /// <summary>
-    /// Pads byte array to target length with leading zeros if needed.
+    /// Writes a component left-padded with zeros to <paramref name="targetLength"/>, without a padded copy.
+    /// Caller-owned key parameters are never cleared.
     /// </summary>
-    private static Tlv CreatePaddedComponent(byte tag, ReadOnlySpan<byte> data, int targetLength)
+    private static void WritePaddedComponent(TlvWriter writer, int tag, ReadOnlySpan<byte> data, int targetLength)
     {
         if (data.Length > targetLength)
             throw new ArgumentException("Private component exceeds the canonical key size.", nameof(data));
-        // Supported PIV components are at most 256 bytes. Tlv takes its own copy; no padded
-        // private-material array is abandoned, and caller-owned key parameters are never cleared.
-        Span<byte> padded = stackalloc byte[targetLength];
-        try
-        {
-            padded.Clear();
-            data.CopyTo(padded[(targetLength - data.Length)..]);
-            return new Tlv(tag, padded);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(padded);
-        }
+
+        // Supported PIV components are at most 256 bytes.
+        Span<byte> padding = stackalloc byte[targetLength - data.Length];
+        padding.Clear();
+        writer.WriteHeader(tag, targetLength);
+        writer.WriteRaw(padding);
+        writer.WriteRaw(data);
     }
 
     /// <summary>
@@ -411,38 +332,34 @@ internal static class KeyProtocol
 #pragma warning restore SYSLIB0057
     }
 
-    private static IPublicKey ParsePublicKey(ReadOnlyMemory<byte> data, KeyType keyType)
+    private static IPublicKey ParsePublicKey(ReadOnlySpan<byte> data, KeyType keyType)
     {
-        // Parse 0x7F49 (Public key template) - Tlv handles 2-byte tags
-        using var template = Tlv.Create(data.Span);
-        if (template.Tag != TagPublicKeyTemplate)
+        try
         {
-            throw new ApduException("Invalid public key response format");
+            // The response is exactly one public key template (TAG 0x7F49).
+            var response = new TlvReader(data);
+            ReadOnlySpan<byte> template = response.ReadValue(TagPublicKeyTemplate);
+            response.ThrowIfNotEmpty();
+
+            return keyType switch
+            {
+                KeyType.P256 or KeyType.P384 => ParseEccPublicKey(template, keyType),
+                KeyType.Ed25519 or KeyType.X25519 => ParseCurve25519PublicKey(template, keyType),
+                KeyType.Rsa1024 or KeyType.Rsa2048 or KeyType.Rsa3072 or KeyType.Rsa4096
+                    => ParseRsaPublicKey(template),
+                _ => throw new NotSupportedException($"Unsupported algorithm: {keyType}")
+            };
         }
-
-        var keyData = template.Value.Span;
-
-        // Parse based on algorithm
-        return keyType switch
+        catch (BadResponseException ex)
         {
-            KeyType.P256 or KeyType.P384 => ParseEccPublicKey(keyData, keyType),
-            KeyType.Ed25519 or KeyType.X25519 => ParseCurve25519PublicKey(keyData, keyType),
-            KeyType.Rsa1024 or KeyType.Rsa2048 or KeyType.Rsa3072 or KeyType.Rsa4096
-                => ParseRsaPublicKey(keyData),
-            _ => throw new NotSupportedException($"Unsupported algorithm: {keyType}")
-        };
+            throw new ApduException("Invalid public key response format", ex);
+        }
     }
 
-    private static IPublicKey ParseEccPublicKey(ReadOnlySpan<byte> data, KeyType keyType)
+    private static IPublicKey ParseEccPublicKey(ReadOnlySpan<byte> template, KeyType keyType)
     {
-        // ECC public key format: TAG 0x86 (EC point)
-        if (data.Length < ShortTlvHeaderLength || data[0] != TagPublicPoint)
-        {
-            throw new ApduException("Invalid ECC public key format");
-        }
-
-        using var pointTlv = Tlv.Create(data);
-        var point = pointTlv.Value.Span;
+        // ECC public key format: TAG 0x86 (EC point) first; anything after it is ignored.
+        ReadOnlySpan<byte> point = new TlvReader(template).ReadValue(TagPublicPoint);
 
         // Convert to ECPublicKey using the Core cryptography types
         var curveInfo = keyType.GetKeyInfo().Curve
@@ -466,41 +383,35 @@ internal static class KeyProtocol
         return ECPublicKey.CreateFromParameters(parameters);
     }
 
-    private static IPublicKey ParseCurve25519PublicKey(ReadOnlySpan<byte> data, KeyType keyType)
+    private static IPublicKey ParseCurve25519PublicKey(ReadOnlySpan<byte> template, KeyType keyType)
     {
-        // Curve25519 public key format: TAG 0x86 (point)
-        if (data.Length < ShortTlvHeaderLength || data[0] != TagPublicPoint)
-        {
-            throw new ApduException("Invalid Curve25519 public key format");
-        }
-
-        using var pointTlv = Tlv.Create(data);
-        var point = pointTlv.Value.Span;
+        // Curve25519 public key format: TAG 0x86 (point) first; anything after it is ignored.
+        ReadOnlySpan<byte> point = new TlvReader(template).ReadValue(TagPublicPoint);
 
         if (point.Length != keyType.GetKeyInfo().PublicValueLengthBytes)
             throw new ApduException("Public point length does not match the key definition.");
         return Curve25519PublicKey.CreateFromValue(point.ToArray(), keyType);
     }
 
-    private static IPublicKey ParseRsaPublicKey(ReadOnlySpan<byte> data)
+    private static IPublicKey ParseRsaPublicKey(ReadOnlySpan<byte> template)
     {
-        // RSA public key format: TAG 0x81 (modulus) + TAG 0x82 (public exponent)
-        var tlvDict = TlvHelper.DecodeDictionary(data);
+        // RSA public key format: TAG 0x81 (modulus) + TAG 0x82 (public exponent); a repeated tag's last value wins.
+        var reader = new TlvReader(template, new TlvReaderOptions { AllowDuplicateTags = true });
 
-        if (!tlvDict.TryGetValue(TagRsaModulus, out var modulusMemory))
+        if (!reader.TryGetValue(TagRsaModulus, out var modulus))
         {
             throw new ApduException("Invalid RSA public key format: missing modulus");
         }
 
-        if (!tlvDict.TryGetValue(TagRsaExponent, out var exponentMemory))
+        if (!reader.TryGetValue(TagRsaExponent, out var exponent))
         {
             throw new ApduException("Invalid RSA public key format: missing exponent");
         }
 
         var parameters = new RSAParameters
         {
-            Modulus = modulusMemory.ToArray(),
-            Exponent = exponentMemory.ToArray()
+            Modulus = modulus.ToArray(),
+            Exponent = exponent.ToArray()
         };
 
         return RSAPublicKey.CreateFromParameters(parameters);

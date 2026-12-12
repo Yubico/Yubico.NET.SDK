@@ -85,81 +85,55 @@ internal static class PrivateKeyOperations
     {
         Logger.LogDebug("PIV: Signing/decrypting with slot 0x{Slot:X2}, key type {KeyType}", (byte)slot, keyType);
 
-        // Size the TAG 81 payload for the algorithm; the bytes are written straight into the APDU buffer below.
+        // TAG 0x7C [ TAG 0x82 (empty, requests the response) + TAG 0x81 (challenge) ].
+        // The writer clears the command data when it grows and when it is disposed.
         int preparedLength = PreparedDataLength(keyType, data.Length);
+        using var writer = new TlvWriter();
+        using (writer.PushNested(TagDynamicAuth))
+        {
+            writer.Write(TagResponse, []);
+            writer.WriteHeader(TagChallenge, preparedLength);
+            WritePreparedData(writer, keyType, data.Span, preparedLength);
+        }
 
-        // Build command data: TAG 0x7C [ TAG 0x82 (response) + TAG 0x81 (challenge) ]
-        // Pre-compute lengths to avoid List<byte> resizing (which can leave unzeroed copies)
+        var command = new ApduCommand(Cla, InsAuthenticate, KeyTypeEncoding.EncodeAsymmetric(keyType), (byte)slot, writer.WrittenMemory);
+        await userPresenceNotification.RequestAsync(cancellationToken).ConfigureAwait(false);
 
-        // Inner content: TAG 0x82 (2 bytes) + TAG 0x81 + length encoding + data
-        int dataLenEncodingSize = BerLength.EncodingSize(preparedLength);
-        int innerLength = 2 + 1 + dataLenEncodingSize + preparedLength; // 0x82,0x00 + 0x81 + len + data
-
-        // Template: TAG 0x7C + length encoding + inner content
-        int templateLenEncodingSize = BerLength.EncodingSize(innerLength);
-        int totalLength = 1 + templateLenEncodingSize + innerLength; // 0x7C + template len + inner
-
-        var commandData = new byte[totalLength];
+        var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
+        byte[]? result = null;
         try
         {
-            int offset = 0;
-
-            commandData[offset++] = TagDynamicAuth;
-
-            // Template length encoding
-            offset += BerLength.Write(commandData.AsSpan(offset), innerLength);
-
-            commandData[offset++] = TagResponse;
-            commandData[offset++] = 0;
-
-            commandData[offset++] = TagChallenge;
-            offset += BerLength.Write(commandData.AsSpan(offset), preparedLength);
-
-            WritePreparedData(keyType, data.Span, commandData.AsSpan(offset, preparedLength));
-
-            var command = new ApduCommand(Cla, InsAuthenticate, KeyTypeEncoding.EncodeAsymmetric(keyType), (byte)slot, commandData);
-            await userPresenceNotification.RequestAsync(cancellationToken).ConfigureAwait(false);
-
-            var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
-            byte[]? result = null;
-            try
+            if (!response.IsOK())
             {
-                if (!response.IsOK())
+                // Check if PIN verification is required
+                if (response.SW == SWConstants.SecurityStatusNotSatisfied)
                 {
-                    // Check if PIN verification is required
-                    if (response.SW == SWConstants.SecurityStatusNotSatisfied)
-                    {
-                        throw new InvalidOperationException(
-                            "Security status not satisfied. PIN verification may be required before this operation.");
-                    }
-
-                    throw ApduException.FromStatusWord(response.SW,
-                        $"Sign/decrypt operation failed for slot 0x{(byte)slot:X2}");
+                    throw new InvalidOperationException(
+                        "Security status not satisfied. PIN verification may be required before this operation.");
                 }
 
-                // Parse response: TAG 0x7C [ TAG 0x82 (response data) ]
-                result = ParseCryptoResponse(response.Data);
-                ValidateSignatureOrRsaResult(keyType, result);
-                byte[] transferredResult = await ResolveAndTransferCryptoResultAsync(
-                        result,
-                        userPresenceNotification)
-                    .ConfigureAwait(false);
-                result = null;
-                return transferredResult;
+                throw ApduException.FromStatusWord(response.SW,
+                    $"Sign/decrypt operation failed for slot 0x{(byte)slot:X2}");
             }
-            finally
-            {
-                if (result is not null)
-                {
-                    CryptographicOperations.ZeroMemory(result);
-                }
 
-                response.Clear();
-            }
+            // Parse response: TAG 0x7C [ TAG 0x82 (response data) ]
+            result = ParseCryptoResponse(response.Data.Span);
+            ValidateSignatureOrRsaResult(keyType, result);
+            byte[] transferredResult = await ResolveAndTransferCryptoResultAsync(
+                    result,
+                    userPresenceNotification)
+                .ConfigureAwait(false);
+            result = null;
+            return transferredResult;
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(commandData);
+            if (result is not null)
+            {
+                CryptographicOperations.ZeroMemory(result);
+            }
+
+            response.Clear();
         }
     }
 
@@ -303,81 +277,52 @@ internal static class PrivateKeyOperations
             _ => throw new ArgumentException("Unsupported public key type for ECDH", nameof(peerPublicKey))
         };
 
-        // Encode peer public key
-        var peerKeyData = EncodePeerPublicKey(peerPublicKey);
+        // TAG 0x7C [ TAG 0x82 (empty, requests the response) + TAG 0x85 (peer public point) ]
+        using var writer = new TlvWriter();
+        using (writer.PushNested(TagDynamicAuth))
+        {
+            writer.Write(TagResponse, []);
+            writer.Write(TagExponentiation, GetPeerPublicPoint(peerPublicKey).Span);
+        }
 
-        // Build command data: TAG 0x7C [ TAG 0x82 (response) + TAG 0x85 (exponentiation) ]
-        // Pre-compute lengths to avoid List<byte> resizing (which can leave unzeroed copies)
+        var command = new ApduCommand(Cla, InsAuthenticate, KeyTypeEncoding.EncodeAsymmetric(keyType), (byte)slot, writer.WrittenMemory);
+        await userPresenceNotification.RequestAsync(cancellationToken).ConfigureAwait(false);
 
-        // Inner content: TAG 0x82 (2 bytes) + TAG 0x85 + length encoding + data
-        int keyLenEncodingSize = BerLength.EncodingSize(peerKeyData.Length);
-        int innerLength = 2 + 1 + keyLenEncodingSize + peerKeyData.Length; // 0x82,0x00 + 0x85 + len + data
-
-        // Template: TAG 0x7C + length encoding + inner content
-        int templateLenEncodingSize = BerLength.EncodingSize(innerLength);
-        int totalLength = 1 + templateLenEncodingSize + innerLength; // 0x7C + template len + inner
-
-        var data = new byte[totalLength];
+        var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
+        byte[]? result = null;
         try
         {
-            int offset = 0;
-
-            data[offset++] = TagDynamicAuth;
-
-            // Template length encoding
-            offset += BerLength.Write(data.AsSpan(offset), innerLength);
-
-            data[offset++] = TagResponse;
-            data[offset++] = 0;
-
-            data[offset++] = TagExponentiation;
-            offset += BerLength.Write(data.AsSpan(offset), peerKeyData.Length);
-
-            peerKeyData.CopyTo(data.AsSpan(offset));
-
-            var command = new ApduCommand(Cla, InsAuthenticate, KeyTypeEncoding.EncodeAsymmetric(keyType), (byte)slot, data);
-            await userPresenceNotification.RequestAsync(cancellationToken).ConfigureAwait(false);
-
-            var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
-            byte[]? result = null;
-            try
+            if (!response.IsOK())
             {
-                if (!response.IsOK())
+                if (response.SW == SWConstants.SecurityStatusNotSatisfied)
                 {
-                    if (response.SW == SWConstants.SecurityStatusNotSatisfied)
-                    {
-                        throw new InvalidOperationException(
-                            "Security status not satisfied. PIN verification may be required before this operation.");
-                    }
-
-                    throw ApduException.FromStatusWord(response.SW,
-                        $"ECDH operation failed for slot 0x{(byte)slot:X2}");
+                    throw new InvalidOperationException(
+                        "Security status not satisfied. PIN verification may be required before this operation.");
                 }
 
-                // Parse response: TAG 0x7C [ TAG 0x82 (shared secret) ]
-                result = ParseCryptoResponse(response.Data);
-                if (result.Length != keyType.GetKeySizeBytes())
-                    throw new ApduException($"Invalid PIV agreement result width for {keyType}.");
-                byte[] transferredResult = await ResolveAndTransferCryptoResultAsync(
-                        result,
-                        userPresenceNotification)
-                    .ConfigureAwait(false);
-                result = null;
-                return transferredResult;
+                throw ApduException.FromStatusWord(response.SW,
+                    $"ECDH operation failed for slot 0x{(byte)slot:X2}");
             }
-            finally
-            {
-                if (result is not null)
-                {
-                    CryptographicOperations.ZeroMemory(result);
-                }
 
-                response.Clear();
-            }
+            // Parse response: TAG 0x7C [ TAG 0x82 (shared secret) ]
+            result = ParseCryptoResponse(response.Data.Span);
+            if (result.Length != keyType.GetKeySizeBytes())
+                throw new ApduException($"Invalid PIV agreement result width for {keyType}.");
+            byte[] transferredResult = await ResolveAndTransferCryptoResultAsync(
+                    result,
+                    userPresenceNotification)
+                .ConfigureAwait(false);
+            result = null;
+            return transferredResult;
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(data);
+            if (result is not null)
+            {
+                CryptographicOperations.ZeroMemory(result);
+            }
+
+            response.Clear();
         }
     }
 
@@ -390,62 +335,72 @@ internal static class PrivateKeyOperations
         keyType.IsRsa() || keyType.IsShortWeierstrass() ? keyType.GetKeySizeBytes() : dataLength;
 
     /// <summary>
-    ///     Writes the TAG 81 payload for <paramref name="keyType" /> into <paramref name="destination" />,
-    ///     whose length is <see cref="PreparedDataLength" />. Throws before writing anything when the input
-    ///     cannot be represented without changing it.
+    ///     Writes the TAG 81 payload for <paramref name="keyType" />, which is
+    ///     <paramref name="preparedLength" /> (<see cref="PreparedDataLength" />) bytes long, without a
+    ///     prepared copy. Throws before writing the payload when the input cannot be represented without
+    ///     changing it.
     /// </summary>
     /// <exception cref="ArgumentException">An RSA block longer than the modulus.</exception>
-    private static void WritePreparedData(KeyType keyType, ReadOnlySpan<byte> data, Span<byte> destination)
+    private static void WritePreparedData(TlvWriter writer, KeyType keyType, ReadOnlySpan<byte> data, int preparedLength)
     {
         if (keyType.IsRsa())
         {
             // A short encoded RSA block is the same integer left-padded. A longer one cannot be
             // represented faithfully: reject it rather than silently truncating caller input.
-            if (data.Length > destination.Length)
-                throw new ArgumentException($"Data exceeds the {keyType} encoded block size ({destination.Length} bytes).", nameof(data));
-            LeftPad(data, destination);
+            if (data.Length > preparedLength)
+                throw new ArgumentException($"Data exceeds the {keyType} encoded block size ({preparedLength} bytes).", nameof(data));
+            WriteLeftPadded(writer, data, preparedLength);
             return;
         }
         if (keyType.IsShortWeierstrass())
         {
             // FIPS 186-5 §6.4.1 uses the leftmost min(N, outlen) bits of the digest.
-            if (data.Length >= destination.Length)
-                data[..destination.Length].CopyTo(destination);
+            if (data.Length >= preparedLength)
+                writer.WriteRaw(data[..preparedLength]);
             else
-                LeftPad(data, destination);
+                WriteLeftPadded(writer, data, preparedLength);
             return;
         }
-        data.CopyTo(destination);
+        writer.WriteRaw(data);
     }
 
-    private static void LeftPad(ReadOnlySpan<byte> data, Span<byte> destination)
+    private static void WriteLeftPadded(TlvWriter writer, ReadOnlySpan<byte> data, int length)
     {
-        destination[..^data.Length].Clear();
-        data.CopyTo(destination[^data.Length..]);
+        // The longest prepared block is an RSA-4096 block of 512 bytes.
+        Span<byte> padding = stackalloc byte[length - data.Length];
+        padding.Clear();
+        writer.WriteRaw(padding);
+        writer.WriteRaw(data);
     }
 
-    private static byte[] ParseCryptoResponse(ReadOnlyMemory<byte> data)
+    private static byte[] ParseCryptoResponse(ReadOnlySpan<byte> data)
     {
-        // Check the remainder of the original BER, not a TLV's re-encoded length.
-        var remainder = data.Span;
-        var (outerTag, _, outerValue) = Tlv.ParseData(ref remainder);
+        // The response is exactly one TAG 0x7C holding exactly one TAG 0x82.
+        ReadOnlySpan<byte> template;
         try
         {
-            if (outerTag != TagDynamicAuth || !remainder.IsEmpty)
-                throw new ApduException("Invalid crypto response format");
-
-            ReadOnlySpan<byte> innerRemainder = outerValue;
-            var (innerTag, _, result) = Tlv.ParseData(ref innerRemainder);
-            if (innerTag == TagResponse && innerRemainder.IsEmpty)
-                return result;
-
-            CryptographicOperations.ZeroMemory(result);
-            throw new ApduException("Invalid crypto response - expected exactly one TAG 0x82");
+            var response = new TlvReader(data);
+            template = response.ReadValue(TagDynamicAuth);
+            response.ThrowIfNotEmpty();
         }
-        finally
+        catch (BadResponseException ex)
         {
-            CryptographicOperations.ZeroMemory(outerValue);
+            throw new ApduException("Invalid crypto response format", ex);
         }
+
+        ReadOnlySpan<byte> result;
+        try
+        {
+            var inner = new TlvReader(template);
+            result = inner.ReadValue(TagResponse);
+            inner.ThrowIfNotEmpty();
+        }
+        catch (BadResponseException ex)
+        {
+            throw new ApduException("Invalid crypto response - expected exactly one TAG 0x82", ex);
+        }
+
+        return result.ToArray();
     }
 
     private static void ValidateSignatureOrRsaResult(KeyType keyType, ReadOnlyMemory<byte> result)
@@ -504,12 +459,12 @@ internal static class PrivateKeyOperations
         }
     }
 
-    private static byte[] EncodePeerPublicKey(IPublicKey publicKey)
+    private static ReadOnlyMemory<byte> GetPeerPublicPoint(IPublicKey publicKey)
     {
         return publicKey switch
         {
-            ECPublicKey ecKey => ecKey.PublicPoint.ToArray(),
-            Curve25519PublicKey cv25519 => cv25519.PublicPoint.ToArray(),
+            ECPublicKey ecKey => ecKey.PublicPoint,
+            Curve25519PublicKey cv25519 => cv25519.PublicPoint,
             _ => throw new ArgumentException("Unsupported public key type", nameof(publicKey))
         };
     }

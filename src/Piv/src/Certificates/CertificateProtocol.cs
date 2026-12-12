@@ -35,8 +35,6 @@ internal static class CertificateProtocol
     private const byte UncompressedCertificate = 0x00;
     private const int MaximumUncompressedCertificateLength = 1856;
     private const int DecompressedCertificateLimit = 64 * 1024;
-    private const int CertificateInfoTlvLength = 3;
-    private const int LrcTlvLength = 2;
 
     private static ILogger Logger => YubiKitLogging.CreateLogger(nameof(CertificateProtocol));
 
@@ -66,15 +64,7 @@ internal static class CertificateProtocol
 
         // Parse TLV: TAG 0x70 (cert) + TAG 0x71 (info) + TAG 0xFE (LRC)
         // Note: GetObjectAsync already unwraps the outer 0x53 tag
-        var tlvDict = TlvHelper.DecodeDictionary(certData.AsSpan());
-
-        byte[]? certBytes = tlvDict.TryGetValue(TagCertificate, out var cert)
-            ? cert.ToArray()
-            : null;
-
-        byte mode = tlvDict.TryGetValue(TagCertificateInfo, out var info) && !info.IsEmpty
-            ? info.Span[0]
-            : UncompressedCertificate;
+        var (certBytes, mode) = ParseCertificateObject(certData);
         if (mode is not (CompressedCertificate or UncompressedCertificate))
             throw new NotSupportedException($"Unsupported PIV certificate compression mode 0x{mode:X2}. Inspect the raw certificate object instead.");
 
@@ -90,6 +80,21 @@ internal static class CertificateProtocol
 #pragma warning disable SYSLIB0057 // X509Certificate2(byte[]) is obsolete
         return new X509Certificate2(certBytes);
 #pragma warning restore SYSLIB0057
+    }
+
+    /// <summary>
+    /// Reads the certificate bytes and the compression mode from a certificate object.
+    /// A repeated tag's last value wins; a missing or empty TAG 0x71 means uncompressed.
+    /// </summary>
+    /// <exception cref="BadResponseException">The object is not valid BER-TLV.</exception>
+    private static (byte[]? Certificate, byte Mode) ParseCertificateObject(ReadOnlySpan<byte> certificateObject)
+    {
+        var reader = new TlvReader(certificateObject, new TlvReaderOptions { AllowDuplicateTags = true });
+        byte[]? certificate = reader.TryGetValue(TagCertificate, out var value) ? value.ToArray() : null;
+        byte mode = reader.TryGetValue(TagCertificateInfo, out var info) && !info.IsEmpty
+            ? info[0]
+            : UncompressedCertificate;
+        return (certificate, mode);
     }
 
     private static async Task<byte[]> DecompressCertificateAsync(byte[] encoded, CancellationToken cancellationToken)
@@ -157,22 +162,10 @@ internal static class CertificateProtocol
 
         // Build TLV: TAG 0x70 (cert) + TAG 0x71 (info) + TAG 0xFE (LRC)
         // Note: PutObjectAsync adds the outer 0x53 wrapper
-        int certLenSize = BerLength.EncodingSize(certBytes.Length);
-        int totalSize = 1 + certLenSize + certBytes.Length + CertificateInfoTlvLength + LrcTlvLength; // 0x70 + len + cert + 0x71 01 xx + 0xFE 00
-        var writer = new ArrayBufferWriter<byte>(totalSize);
-
-        ReadOnlySpan<byte> certTag = [TagCertificate];
-        writer.Write(certTag);
-        var lenSpan = writer.GetSpan(certLenSize);
-        BerLength.Write(lenSpan, certBytes.Length);
-        writer.Advance(certLenSize);
-        writer.Write(certBytes);
-
-        ReadOnlySpan<byte> infoTlv = [TagCertificateInfo, 1, shouldCompress ? CompressedCertificate : UncompressedCertificate];
-        writer.Write(infoTlv);
-
-        ReadOnlySpan<byte> lrcTlv = [TagLrc, 0];
-        writer.Write(lrcTlv);
+        using var writer = new TlvWriter();
+        writer.Write(TagCertificate, certBytes);
+        writer.Write(TagCertificateInfo, [shouldCompress ? CompressedCertificate : UncompressedCertificate]);
+        writer.Write(TagLrc, []);
 
         // Write to object
         int objectId = GetCertificateObjectId(slot);

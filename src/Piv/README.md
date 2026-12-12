@@ -20,7 +20,7 @@ signing, decryption, ECDH key agreement, and attestation, on top of `Yubico.Yubi
 | AES management key | 5.4.0 |
 | Move and delete key, Curve25519, RSA 3072 and 4096 | 5.7.0 |
 
-Yubico dates released-device AES management support to **5.4.2**; the SDK gate is 5.4.0. High-level
+The AES management key needs firmware 5.4; the first released 5.4 firmware is 5.4.2. High-level
 `DecryptAsync` also needs metadata (5.3.0), even where raw RSA operations work on older firmware.
 
 Session creation selects PIV and reads its FD version before configuring framing and optional SCP. The detected

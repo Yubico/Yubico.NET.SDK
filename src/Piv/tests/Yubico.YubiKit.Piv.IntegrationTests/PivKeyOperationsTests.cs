@@ -115,8 +115,7 @@ public class PivKeyOperationsTests
             hash);
 
         // Verify signature with original public key
-        using var ecdsa = ECDsa.Create();
-        ecdsa.ImportSubjectPublicKeyInfo(((ECPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var ecdsa = ((ECPublicKey)publicKey).ToECDsa();
         Assert.True(ecdsa.VerifyHash(hash, signature.Span, DSASignatureFormat.Rfc3279DerSequence));
     }
 

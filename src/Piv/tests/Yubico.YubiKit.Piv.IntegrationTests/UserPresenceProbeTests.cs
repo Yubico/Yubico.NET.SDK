@@ -131,7 +131,7 @@ public class UserPresenceProbeTests(ITestOutputHelper output)
                 digest,
                 operationCts.Token);
 
-            using ECDsa verifier = ECDsa.Create(publicKey.Parameters);
+            using ECDsa verifier = publicKey.ToECDsa();
             Assert.True(verifier.VerifyHash(
                 digest,
                 signature.Span,

@@ -97,8 +97,7 @@ public class PivSlotOverwriteTests
 
         Assert.False(signature.IsEmpty);
 
-        using var ecdsa = ECDsa.Create();
-        ecdsa.ImportSubjectPublicKeyInfo(((ECPublicKey)eccPublicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var ecdsa = ((ECPublicKey)eccPublicKey).ToECDsa();
         Assert.True(ecdsa.VerifyHash(hash, signature.Span, DSASignatureFormat.Rfc3279DerSequence));
     }
 
@@ -175,8 +174,7 @@ public class PivSlotOverwriteTests
 
         Assert.Equal(CryptographicDefinitions.Keys.Rsa2048.KeySizeBytes, signature.Length);
 
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)rsaPublicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)rsaPublicKey).ToRSA();
         Assert.True(rsa.VerifyData(dataToSign, signature.Span, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
     }
 }

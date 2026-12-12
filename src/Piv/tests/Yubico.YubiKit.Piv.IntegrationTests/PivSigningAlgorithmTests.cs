@@ -138,8 +138,7 @@ public class PivSigningAlgorithmTests
 
         Assert.Equal(CryptographicDefinitions.Keys.Rsa2048.KeySizeBytes, signature.Length);
 
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)publicKey).ToRSA();
 #pragma warning disable CA5350
         Assert.True(rsa.VerifyData(dataToSign, signature.Span, HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1));
 #pragma warning restore CA5350
@@ -171,8 +170,7 @@ public class PivSigningAlgorithmTests
 
         Assert.Equal(CryptographicDefinitions.Keys.Rsa2048.KeySizeBytes, signature.Length);
 
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)publicKey).ToRSA();
         Assert.True(rsa.VerifyData(dataToSign, signature.Span, HashAlgorithmName.SHA384, RSASignaturePadding.Pkcs1));
     }
 
@@ -202,8 +200,7 @@ public class PivSigningAlgorithmTests
 
         Assert.Equal(CryptographicDefinitions.Keys.Rsa2048.KeySizeBytes, signature.Length);
 
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)publicKey).ToRSA();
         Assert.True(rsa.VerifyData(dataToSign, signature.Span, HashAlgorithmName.SHA512, RSASignaturePadding.Pkcs1));
     }
 
@@ -225,8 +222,7 @@ public class PivSigningAlgorithmTests
         await session.VerifyPinAsync(DefaultPin);
 
         var plaintext = "OAEP SHA-1 test"u8.ToArray();
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)publicKey).ToRSA();
         var ciphertext = rsa.Encrypt(plaintext, RSAEncryptionPadding.OaepSHA1);
 
         var decrypted = await session.DecryptAsync(
@@ -265,8 +261,7 @@ public class PivSigningAlgorithmTests
 
         Assert.False(signature.IsEmpty);
 
-        using var ecdsa = ECDsa.Create();
-        ecdsa.ImportSubjectPublicKeyInfo(((ECPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var ecdsa = ((ECPublicKey)publicKey).ToECDsa();
         Assert.True(ecdsa.VerifyHash(hash, signature.Span, DSASignatureFormat.Rfc3279DerSequence));
     }
 
@@ -297,8 +292,7 @@ public class PivSigningAlgorithmTests
 
         Assert.False(signature.IsEmpty);
 
-        using var ecdsa = ECDsa.Create();
-        ecdsa.ImportSubjectPublicKeyInfo(((ECPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var ecdsa = ((ECPublicKey)publicKey).ToECDsa();
         Assert.True(ecdsa.VerifyHash(hash, signature.Span, DSASignatureFormat.Rfc3279DerSequence));
     }
 }

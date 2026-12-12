@@ -154,8 +154,7 @@ public class PivDecryptTests
 
         var plaintext = "RSA 4096 decrypt test"u8.ToArray();
 
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)publicKey).ToRSA();
         byte[] ciphertext = rsa.Encrypt(plaintext, RSAEncryptionPadding.Pkcs1);
 
         var decrypted = await session.DecryptAsync(
@@ -193,8 +192,7 @@ public class PivDecryptTests
             KeyType.Rsa2048);
         await session.VerifyPinAsync(DefaultPin);
 
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)publicKey).ToRSA();
         byte[] ciphertext = rsa.Encrypt(plaintext, padding);
 
         var decrypted = await session.DecryptAsync(

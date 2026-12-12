@@ -21,6 +21,7 @@ public sealed class TlvWriterTests
     [Theory]
     [InlineData(0x00, "00")]
     [InlineData(0x05, "05")]
+    [InlineData(0x1F33, "1F33")]
     [InlineData(0x5F48, "5F48")]
     [InlineData(0x7F49, "7F49")]
     [InlineData(0xBF21, "BF21")]

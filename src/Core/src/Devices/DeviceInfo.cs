@@ -200,29 +200,6 @@ public readonly record struct DeviceInfo
         return hash.ToHashCode();
     }
 
-    /// <summary>Decodes device-information TLVs, ignoring unknown tags.</summary>
-    /// <remarks>
-    ///     Encodes the collection and decodes it with <see cref="Decode"/>, whose rules apply.
-    /// </remarks>
-    /// <param name="tlvs">Decoded device-information fields. Unknown tags are ignored; duplicate tags are rejected.</param>
-    /// <param name="defaultVersion">Version used in preference to tag 0x05, or null to use that tag.</param>
-    /// <returns>The decoded metadata.</returns>
-    /// <exception cref="ArgumentException">The collection contains duplicate tags.</exception>
-    /// <exception cref="BadResponseException">A known field is malformed or no firmware version is available.</exception>
-    internal static DeviceInfo CreateFromTlvs(IReadOnlyCollection<Tlv> tlvs, FirmwareVersion? defaultVersion)
-    {
-        var tags = new HashSet<int>();
-        using var writer = new TlvWriter();
-        foreach (var tlv in tlvs)
-        {
-            if (!tags.Add(tlv.Tag))
-                throw new ArgumentException($"Duplicate device info tag 0x{tlv.Tag:X2}.", nameof(tlvs));
-            writer.Write(tlv.Tag, tlv.Value.Span);
-        }
-
-        return Decode(writer.WrittenSpan, defaultVersion);
-    }
-
     /// <summary>Decodes the device-information fields of every page, ignoring unknown tags.</summary>
     /// <remarks>
     ///     Absent optional fields use false, zero, null, or empty-memory defaults. A supplied firmware version takes precedence

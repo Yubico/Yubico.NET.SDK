@@ -798,7 +798,6 @@ Yubico.YubiKit.Core.Transports.SmartCard.PscsConnectionKind.Usb = 2 -> Yubico.Yu
 Yubico.YubiKit.Core.Transports.SmartCard.SmartCardConnectionFactory
 Yubico.YubiKit.Core.Transports.SmartCard.SmartCardConnectionFactory.CreateAsync(Yubico.YubiKit.Core.Transports.SmartCard.IPcscDevice! smartCardDevice, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Core.Transports.SmartCard.ISmartCardConnection!>!
 Yubico.YubiKit.Core.Transports.SmartCard.SmartCardConnectionFactory.SmartCardConnectionFactory() -> void
-Yubico.YubiKit.Core.Utilities.BerLength
 Yubico.YubiKit.Core.Utilities.ByteUtils
 Yubico.YubiKit.Core.Utilities.Crc13239
 Yubico.YubiKit.Core.Utilities.DisposableArrayPoolBuffer
@@ -1118,8 +1117,6 @@ static Yubico.YubiKit.Core.Transports.Hid.Keyboard.HidCodeTranslator.GetInstance
 static Yubico.YubiKit.Core.Transports.SmartCard.DesktopSmartCardDeviceListener.Create() -> Yubico.YubiKit.Core.Transports.SmartCard.DesktopSmartCardDeviceListener!
 static Yubico.YubiKit.Core.Transports.SmartCard.FindPcscDevices.Create(Microsoft.Extensions.Logging.ILogger<Yubico.YubiKit.Core.Transports.SmartCard.FindPcscDevices!>? logger = null) -> Yubico.YubiKit.Core.Transports.SmartCard.FindPcscDevices!
 static Yubico.YubiKit.Core.Transports.SmartCard.SmartCardConnectionFactory.CreateDefault() -> Yubico.YubiKit.Core.Transports.SmartCard.SmartCardConnectionFactory!
-static Yubico.YubiKit.Core.Utilities.BerLength.EncodingSize(int length) -> int
-static Yubico.YubiKit.Core.Utilities.BerLength.Write(System.Span<byte> destination, int length) -> int
 static Yubico.YubiKit.Core.Utilities.ByteUtils.ValidateByte(int byteInt, string! name) -> byte
 static Yubico.YubiKit.Core.Utilities.Crc13239.Calculate(System.ReadOnlySpan<byte> buffer) -> short
 static Yubico.YubiKit.Core.Utilities.DisposableArrayPoolBuffer.CreateFromSpan(System.ReadOnlySpan<byte> source) -> Yubico.YubiKit.Core.Utilities.DisposableArrayPoolBuffer!

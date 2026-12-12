@@ -64,7 +64,7 @@ Yubico.YubiKit.Ctap2/
 │   ├── Config/                     # authenticatorConfig; per-subcommand advertised support
 │   │   ├── ConfigSubCommand.cs
 │   │   └── AuthenticatorConfig.cs
-│   ├── CredentialManagement/       # Credential enumeration/management
+│   ├── CredentialManagement/       # Credential enumeration/management; standard and opt-in prototype requests
 │   │   ├── CredManagementSubCommand.cs
 │   │   ├── CredentialEnumerationResult.cs
 │   │   ├── CredentialManagement.cs
@@ -344,6 +344,11 @@ helpers also borrow these dependencies. `SetAlwaysUvAsync` reads current state b
 after an uncertain outcome, repeat with the same desired state. `SetMinPinLengthAsync` can omit the
 length, send an empty RP list or send explicit false. An empty list is not a revocation request:
 CTAP updates the stored recipient list only for an array containing at least one string.
+
+`CredentialManagement(..., usePreviewCommand: true)` changes only the command byte (0x41 instead of 0x0A);
+subcommands, CBOR and the `subCommand || params` auth transcript are identical, and unit tests pin both
+forms. The prototype defines subcommands 0x01-0x06 only, so `UpdateUserInformationAsync` throws
+`NotSupportedException` before sending. The caller chooses the mode from GetInfo; the helper never probes.
 
 Standard bio requests authenticate modality, subcommand and the exact encoded parameter map when present.
 The opt-in prototype command retains its previous wire profile; it is not a fallback.

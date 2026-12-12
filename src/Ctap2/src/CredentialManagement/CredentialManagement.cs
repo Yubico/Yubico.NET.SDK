@@ -26,14 +26,22 @@ namespace Yubico.YubiKit.Ctap2.CredentialManagement;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Credential management requires authenticator support (credMgmt option) and a
-/// PIN/UV auth token with the <see cref="PinUvAuthTokenPermissions.CredentialManagement"/>
-/// permission.
+/// The helper sends the command chosen at construction and does not read GetInfo. Read a fresh
+/// GetInfo response first and choose the command from its options:
 /// </para>
+/// <list type="bullet">
+/// <item><description>When credMgmt is true, use the standard command (0x0A, the default). It
+/// requires a PIN/UV auth token with the <see cref="PinUvAuthTokenPermissions.CredentialManagement"/>
+/// permission.</description></item>
+/// <item><description>When credMgmt is absent or false, and versions lists FIDO_2_1_PRE with
+/// credentialMgmtPreview true, pass usePreviewCommand: true to send the prototype command (0x41).
+/// It accepts a token without permissions, such as one from <see cref="ClientPin.GetPinTokenAsync"/>,
+/// and does not support <see cref="UpdateUserInformationAsync"/>.</description></item>
+/// </list>
 /// <para>
-/// This helper sends the standard command (0x0A), without prototype-command fallback or
-/// capability checks. Check that a fresh GetInfo response advertises credMgmt=true;
-/// the SDK's firmware feature threshold is not a guarantee of standard-command support.
+/// Both commands use the same subcommands, parameters and pinUvAuthParam. Choose a PIN/UV auth
+/// protocol that GetInfo lists in pinUvAuthProtocols. The SDK's firmware feature threshold does not
+/// tell you which command a device accepts.
 /// </para>
 /// <para>
 /// The session, protocol and token memory are borrowed. Keep the session and protocol alive
@@ -59,24 +67,34 @@ public sealed class CredentialManagement : IDisposable
     private readonly ICtap2Session _session;
     private readonly IPinUvAuthProtocol _protocol;
     private readonly ReadOnlyMemory<byte> _pinUvAuthToken;
+    private readonly byte _command;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CredentialManagement"/> class.
     /// </summary>
     /// <param name="session">The borrowed CTAP2 session to use for communication.</param>
     /// <param name="protocol">The borrowed, authenticator-supported PIN/UV auth protocol.</param>
-    /// <param name="pinUvAuthToken">Borrowed token bytes with credential management permission;
-    /// the caller owns their lifetime and clearing.</param>
+    /// <param name="pinUvAuthToken">Borrowed token bytes, with credential management permission for
+    /// the standard command; the caller owns their lifetime and clearing.</param>
+    /// <param name="usePreviewCommand">
+    /// Sends prototype command 0x41 when true, standard command 0x0A otherwise. The SDK does not
+    /// negotiate. Pass true only when GetInfo lists FIDO_2_1_PRE with credentialMgmtPreview true and
+    /// does not report credMgmt true (CTAP 2.1, 2022-06-21 errata, Section 6.13).
+    /// </param>
     public CredentialManagement(
         ICtap2Session session,
         IPinUvAuthProtocol protocol,
-        ReadOnlyMemory<byte> pinUvAuthToken)
+        ReadOnlyMemory<byte> pinUvAuthToken,
+        bool usePreviewCommand = false)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(protocol);
         _session = session;
         _protocol = protocol;
         _pinUvAuthToken = pinUvAuthToken;
+        _command = usePreviewCommand
+            ? CtapCommand.PrototypeCredentialManagement
+            : CtapCommand.CredentialManagement;
     }
 
     /// <summary>
@@ -275,7 +293,7 @@ public sealed class CredentialManagement : IDisposable
     /// <param name="user">The existing user handle (Id) and replacement Name and DisplayName.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <remarks>
-    /// Requires support for the standard updateUserInformation subcommand. Keep the existing
+    /// Requires the standard command and an authenticator that reports credMgmt true. Keep the existing
     /// user Id: CTAP 2.1 (2022-06-21 errata), Section 6.8.6, requires the authenticator to
     /// reject a different handle. Only Name and DisplayName are replaced. Null or empty
     /// names are omitted by this encoder and request removal of those stored fields, not
@@ -283,12 +301,18 @@ public sealed class CredentialManagement : IDisposable
     /// account. The token must be unbound or scoped to the credential's RP; NoCredentials
     /// is propagated for an unknown credential. Re-enumerate after success to inspect device state.
     /// </remarks>
+    /// <exception cref="NotSupportedException">The helper was created with usePreviewCommand set to
+    /// true. The prototype command has no updateUserInformation subcommand, so nothing is sent.</exception>
     public async Task UpdateUserInformationAsync(
         PublicKeyCredentialDescriptor credentialId,
         PublicKeyCredentialUserEntity user,
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
+        if (_command == CtapCommand.PrototypeCredentialManagement)
+            throw new NotSupportedException(
+                "UpdateUserInformationAsync needs the standard credential-management command. Create CredentialManagement without usePreviewCommand on an authenticator that reports credMgmt.");
+
         var request = BuildUpdateUserRequest(credentialId, user);
         await SendCredentialManagementCommandAsync(request, cancellationToken)
             .ConfigureAwait(false);
@@ -329,7 +353,7 @@ public sealed class CredentialManagement : IDisposable
     private Task<ReadOnlyMemory<byte>> SendContinuationAsync(byte subCommand, CancellationToken cancellationToken)
     {
         // CTAP 2.1 §6.8.3–4: next uses the state established by begin. Each send owns its request.
-        using var request = CtapRequestBuilder.Create(CtapCommand.CredentialManagement).WithInt(1, subCommand);
+        using var request = CtapRequestBuilder.Create(_command).WithInt(1, subCommand);
         return SendCredentialManagementCommandAsync(request.Build(), cancellationToken);
     }
 
@@ -338,7 +362,7 @@ public sealed class CredentialManagement : IDisposable
         byte[]? tag = null;
         try
         {
-            // Credential management authenticates subCommand || parameters, when present.
+            // Both commands authenticate subCommand || parameters, when present.
             Span<byte> transcript = parameters is null ? stackalloc byte[1] : new byte[1 + parameters.Length];
             try
             {
@@ -351,7 +375,7 @@ public sealed class CredentialManagement : IDisposable
                 CryptographicOperations.ZeroMemory(transcript);
             }
 
-            using var request = CtapRequestBuilder.Create(CtapCommand.CredentialManagement)
+            using var request = CtapRequestBuilder.Create(_command)
                 .WithInt(1, subCommand)
                 .WithInt(3, _protocol.Version)
                 .WithBytes(4, tag.AsSpan());

@@ -191,7 +191,7 @@ Yubico.YubiKit.Ctap2.CredentialManagement.CredentialEnumerationResult.Credential
 Yubico.YubiKit.Ctap2.CredentialManagement.CredentialEnumerationResult.Dispose() -> void
 Yubico.YubiKit.Ctap2.CredentialManagement.CredentialEnumerationResult.ReportedTotal.get -> int?
 Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement
-Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement.CredentialManagement(Yubico.YubiKit.Ctap2.ICtap2Session! session, Yubico.YubiKit.Ctap2.Pin.IPinUvAuthProtocol! protocol, System.ReadOnlyMemory<byte> pinUvAuthToken) -> void
+Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement.CredentialManagement(Yubico.YubiKit.Ctap2.ICtap2Session! session, Yubico.YubiKit.Ctap2.Pin.IPinUvAuthProtocol! protocol, System.ReadOnlyMemory<byte> pinUvAuthToken, bool usePreviewCommand = false) -> void
 Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement.DeleteCredentialAsync(Yubico.YubiKit.Ctap2.Credentials.PublicKeyCredentialDescriptor! credentialId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement.Dispose() -> void
 Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement.EnumerateCredentialsAsync(System.ReadOnlyMemory<byte> rpIdHash, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Ctap2.CredentialManagement.CredentialEnumerationResult!>!

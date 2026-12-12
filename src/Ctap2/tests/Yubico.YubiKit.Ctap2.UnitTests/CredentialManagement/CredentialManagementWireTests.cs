@@ -15,6 +15,7 @@
 using NSubstitute;
 using System.Formats.Cbor;
 using System.Reflection;
+using System.Security.Cryptography;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2.CredentialManagement;
 using Yubico.YubiKit.Ctap2.Credentials;
@@ -36,6 +37,7 @@ public sealed class CredentialManagementWireTests
     private readonly ICtap2Session _session = Substitute.For<ICtap2Session>();
     private readonly WirePinUvAuthProtocol _protocol = new();
     private readonly byte[] _pinUvAuthToken = [0x01, 0x02, 0x03, 0x04];
+    private static readonly byte[] SiblingToken = [.. Enumerable.Range(1, 32).Select(value => (byte)value)];
 
     [Fact]
     public void CredentialManagement_ExposesExactlyOnePublicConstructor_TakingICtap2Session()
@@ -323,6 +325,105 @@ public sealed class CredentialManagementWireTests
             () => credentialManagement.EnumerateRelyingPartiesAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(CtapStatus.InvalidCbor, exception.Status);
+    }
+
+    // The expected requests match python-fido2's CredentialManagement output for PIN/UV auth
+    // protocol 1 and a token of bytes 0x01-0x20. Standard and prototype requests differ only in
+    // the command byte; the subcommands, CBOR and pinUvAuthParam are identical.
+    [Theory]
+    [InlineData(false, "0AA3010103010450E8AD8C1D8E445D45F79F2258B38297FC")]
+    [InlineData(true, "41A3010103010450E8AD8C1D8E445D45F79F2258B38297FC")]
+    public async Task GetCredentialsMetadataAsync_SendsPinnedRequestForSelectedCommand(
+        bool usePreviewCommand, string expectedRequest)
+    {
+        ExpectInventoryTrace(Convert.FromHexString(expectedRequest), [], CreateCredentialMetadataResponse());
+        using var protocol = new PinUvAuthProtocolV1();
+        using var credentialManagement = new Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement(
+            _session, protocol, SiblingToken, usePreviewCommand);
+
+        await credentialManagement.GetCredentialsMetadataAsync(TestContext.Current.CancellationToken);
+
+        await _session.Received(1).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(false, "0AA3010203010450C3BE13BF45E16A709331A4BF7E37A150", "0AA10103")]
+    [InlineData(true, "41A3010203010450C3BE13BF45E16A709331A4BF7E37A150", "41A10103")]
+    public async Task EnumerateRelyingPartiesAsync_SendsPinnedRequestsForSelectedCommand(
+        bool usePreviewCommand, string expectedBegin, string expectedNext)
+    {
+        ExpectInventoryTrace(
+            Convert.FromHexString(expectedBegin),
+            Convert.FromHexString(expectedNext),
+            CreateRelyingPartyResponse("first.example", total: 2),
+            CreateRelyingPartyResponse("second.example"));
+        using var protocol = new PinUvAuthProtocolV1();
+        using var credentialManagement = new Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement(
+            _session, protocol, SiblingToken, usePreviewCommand);
+
+        var result = await credentialManagement.EnumerateRelyingPartiesAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, result.RelyingParties.Count);
+    }
+
+    [Theory]
+    [InlineData(
+        false,
+        "0AA4010402A1015820A379A6F6EEAFB9A55E378C118034E2751E682FAB9F2D30AB13D2125586CE1947030104503008D144970E3A029A8D996DD5E128D4",
+        "0AA10105")]
+    [InlineData(
+        true,
+        "41A4010402A1015820A379A6F6EEAFB9A55E378C118034E2751E682FAB9F2D30AB13D2125586CE1947030104503008D144970E3A029A8D996DD5E128D4",
+        "41A10105")]
+    public async Task EnumerateCredentialsAsync_SendsPinnedRequestsForSelectedCommand(
+        bool usePreviewCommand, string expectedBegin, string expectedNext)
+    {
+        ExpectInventoryTrace(
+            Convert.FromHexString(expectedBegin),
+            Convert.FromHexString(expectedNext),
+            CreateStoredCredentialResponse(0x11, total: 2),
+            CreateStoredCredentialResponse(0x22));
+        using var protocol = new PinUvAuthProtocolV1();
+        using var credentialManagement = new Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement(
+            _session, protocol, SiblingToken, usePreviewCommand);
+
+        using var result = await credentialManagement.EnumerateCredentialsAsync(
+            SHA256.HashData("example.com"u8),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, result.Credentials.Count);
+    }
+
+    [Theory]
+    [InlineData(false, "0AA4010602A102A262696442A1A264747970656A7075626C69632D6B6579030104505A568448597B93FB4124ABC3A647E0D3")]
+    [InlineData(true, "41A4010602A102A262696442A1A264747970656A7075626C69632D6B6579030104505A568448597B93FB4124ABC3A647E0D3")]
+    public async Task DeleteCredentialAsync_SendsPinnedRequestForSelectedCommand(
+        bool usePreviewCommand, string expectedRequest)
+    {
+        ExpectInventoryTrace(Convert.FromHexString(expectedRequest), [], ReadOnlyMemory<byte>.Empty);
+        using var protocol = new PinUvAuthProtocolV1();
+        using var credentialManagement = new Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement(
+            _session, protocol, SiblingToken, usePreviewCommand);
+
+        await credentialManagement.DeleteCredentialAsync(
+            new PublicKeyCredentialDescriptor(new byte[] { 0xA1, 0xA2 }),
+            TestContext.Current.CancellationToken);
+
+        await _session.Received(1).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateUserInformationAsync_WithPreviewCommand_ThrowsWithoutSending()
+    {
+        using var credentialManagement = new Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement(
+            _session, _protocol, _pinUvAuthToken, usePreviewCommand: true);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => credentialManagement.UpdateUserInformationAsync(
+            new PublicKeyCredentialDescriptor(new byte[] { 0xA1, 0xA2 }),
+            new PublicKeyCredentialUserEntity(new byte[] { 0x02 }, "n", "N"),
+            TestContext.Current.CancellationToken));
+
+        Assert.Empty(_session.ReceivedCalls());
     }
 
     private static CborReader CborPayloadReader(byte[] request) =>

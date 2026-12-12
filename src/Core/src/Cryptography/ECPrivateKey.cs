@@ -24,7 +24,7 @@ namespace Yubico.YubiKit.Core.Cryptography
     /// and provides factory methods for creating instances from EC parameters
     /// or DER-encoded data.
     /// </remarks>
-    public class ECPrivateKey : PrivateKey // TODO wrap an ECDH
+    public sealed class ECPrivateKey : PrivateKey // TODO wrap an ECDH
     {
         /// <summary>
         /// Gets the Elliptic Curve parameters associated with this instance.

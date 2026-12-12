@@ -25,7 +25,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 ///     The SubjectPublicKeyInfo factory imports through the runtime provider and checks full input
 ///     consumption. Provider acceptance and applet/profile requirements are separate from catalog membership.
 /// </remarks>
-public class ECPublicKey : PublicKey
+public sealed class ECPublicKey : PublicKey
 {
     private readonly byte[] _publicPointBytes;
 

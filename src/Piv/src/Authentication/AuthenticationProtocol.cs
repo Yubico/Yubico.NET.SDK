@@ -41,8 +41,6 @@ internal static class AuthenticationProtocol
     private const byte SetManagementKeyParameter = 0xFF;
     private const byte TouchRequiredParameter = 0xFE;
     private const byte NoTouchParameter = 0xFF;
-    private const byte ShortTlvHeaderLength = 2;
-    private const int AuthenticationHeaderLength = 6;
     private const int ManagementKeyHeaderLength = 3;
     private const int PinPairLength = PinUtilities.PinLength * 2;
     private const int DesBlockSize = 8;
@@ -128,7 +126,7 @@ internal static class AuthenticationProtocol
 
             // Step 1: Request witness from device
             // Send: 7C 02 80 00 (empty witness request)
-            byte[] witnessRequest = [TagDynAuth, ShortTlvHeaderLength, TagAuthWitness, 0];
+            byte[] witnessRequest = [TagDynAuth, 0x02, TagAuthWitness, 0x00];
             var witnessCommand = new ApduCommand(Cla, InsAuthenticate, algorithmId, KeyReference.Management, witnessRequest);
             var witnessResponse = await backend.SendAsync(witnessCommand, throwOnError: false, cancellationToken).ConfigureAwait(false);
 
@@ -138,7 +136,6 @@ internal static class AuthenticationProtocol
             // Step 2: Decrypt witness with our key
             byte[]? decryptedWitness = null;
             byte[]? challenge = null;
-            byte[]? responseBuffer = null;
             byte[]? expectedResponse = null;
             byte[]? encryptedChallenge = null;
 
@@ -153,12 +150,18 @@ internal static class AuthenticationProtocol
 
                 // Step 4: Build and send response with decrypted witness and our challenge
                 // Send: 7C [len] 80 [len] [decrypted witness] 81 [len] [challenge]
-                // Max size: 1 (tag) + 3 (BER len) + 1 (tag) + 3 (BER len) + challengeLength + 1 (tag) + 3 (BER len) + challengeLength
-                int responseSize = AuthenticationHeaderLength + (2 * challengeLength);
-                responseBuffer = ArrayPool<byte>.Shared.Rent(responseSize);
-                int bytesWritten = BuildAuthResponse(decryptedWitness.AsSpan(0, challengeLength), challenge.AsSpan(0, challengeLength), responseBuffer.AsSpan(0, responseSize));
-                var challengeCommand = new ApduCommand(Cla, InsAuthenticate, algorithmId, KeyReference.Management, responseBuffer.AsMemory(0, bytesWritten));
-                var challengeResponse = await backend.SendAsync(challengeCommand, throwOnError: false, cancellationToken).ConfigureAwait(false);
+                ApduResponse challengeResponse;
+                using (var writer = new TlvWriter())
+                {
+                    using (writer.PushNested(TagDynAuth))
+                    {
+                        writer.Write(TagAuthWitness, decryptedWitness.AsSpan(0, challengeLength));
+                        writer.Write(TagAuthChallenge, challenge.AsSpan(0, challengeLength));
+                    }
+
+                    var challengeCommand = new ApduCommand(Cla, InsAuthenticate, algorithmId, KeyReference.Management, writer.WrittenMemory);
+                    challengeResponse = await backend.SendAsync(challengeCommand, throwOnError: false, cancellationToken).ConfigureAwait(false);
+                }
 
                 // Step 5: Verify device's response (encrypted challenge)
                 // Response: 7C [len] 82 [len] [encrypted challenge]
@@ -190,12 +193,6 @@ internal static class AuthenticationProtocol
                 {
                     CryptographicOperations.ZeroMemory(challenge.AsSpan(0, challengeLength));
                     ArrayPool<byte>.Shared.Return(challenge);
-                }
-                if (responseBuffer is not null)
-                {
-                    int responseSize = AuthenticationHeaderLength + (2 * challengeLength);
-                    CryptographicOperations.ZeroMemory(responseBuffer.AsSpan(0, responseSize));
-                    ArrayPool<byte>.Shared.Return(responseBuffer);
                 }
                 if (expectedResponse is not null)
                 {
@@ -232,59 +229,26 @@ internal static class AuthenticationProtocol
     /// </summary>
     private static byte[] ParseAuthResponse(ReadOnlySpan<byte> response, byte expectedInnerTag, int expectedLength)
     {
-        using var outer = Tlv.Create(response);
-        if (outer.Tag != TagDynAuth)
+        ReadOnlySpan<byte> value;
+        try
         {
-            throw new ApduException($"Invalid auth response - expected TAG 0x7C, got 0x{outer.Tag:X2}");
+            var outer = new TlvReader(response);
+            var inner = new TlvReader(outer.ReadValue(TagDynAuth));
+            outer.ThrowIfNotEmpty();
+            value = inner.ReadValue(expectedInnerTag);
+            inner.ThrowIfNotEmpty();
+        }
+        catch (BadResponseException ex)
+        {
+            throw new ApduException("Management key authentication failed - malformed device response", ex);
         }
 
-        using var inner = Tlv.Create(outer.Value.Span);
-        if (inner.Tag != expectedInnerTag)
+        if (value.Length != expectedLength)
         {
-            throw new ApduException($"Invalid auth response - expected TAG 0x{expectedInnerTag:X2}, got 0x{inner.Tag:X2}");
+            throw new ApduException($"Invalid auth response length - expected {expectedLength}, got {value.Length}");
         }
 
-        if (inner.Length != expectedLength)
-        {
-            throw new ApduException($"Invalid auth response length - expected {expectedLength}, got {inner.Length}");
-        }
-
-        return inner.Value.Span.ToArray();
-    }
-
-    /// <summary>
-    /// Builds the authentication response: 7C [len] 80 [len] [decrypted witness] 81 [len] [challenge]
-    /// </summary>
-    /// <param name="decryptedWitness">The decrypted witness data.</param>
-    /// <param name="challenge">The challenge data.</param>
-    /// <param name="destination">Destination buffer, must be at least 6 + witness.Length + challenge.Length bytes.</param>
-    /// <returns>Number of bytes written.</returns>
-    private static int BuildAuthResponse(ReadOnlySpan<byte> decryptedWitness, ReadOnlySpan<byte> challenge, Span<byte> destination)
-    {
-        int witnessLen = decryptedWitness.Length;
-        int challengeLen = challenge.Length;
-
-        // Inner: 80 [len] [witness] 81 [len] [challenge]
-        int witnessLenSize = BerLength.EncodingSize(witnessLen);
-        int challengeLenSize = BerLength.EncodingSize(challengeLen);
-        int innerLen = 1 + witnessLenSize + witnessLen + 1 + challengeLenSize + challengeLen;
-        int outerLenSize = BerLength.EncodingSize(innerLen);
-        int totalLen = 1 + outerLenSize + innerLen;
-
-        // Outer: 7C [len] [inner]
-        int offset = 0;
-
-        destination[offset++] = TagDynAuth;
-        offset += BerLength.Write(destination[offset..], innerLen);
-        destination[offset++] = TagAuthWitness;
-        offset += BerLength.Write(destination[offset..], witnessLen);
-        decryptedWitness.CopyTo(destination[offset..]);
-        offset += witnessLen;
-        destination[offset++] = TagAuthChallenge;
-        offset += BerLength.Write(destination[offset..], challengeLen);
-        challenge.CopyTo(destination[offset..]);
-
-        return totalLen;
+        return value.ToArray();
     }
 
     /// <summary>

@@ -127,6 +127,73 @@ public class BioProtocolTests
         Assert.Equal(0, backend.SendCount);
     }
 
+    [Theory]
+    [InlineData("060104 060102", 2)]       // repeated retries: the last one wins
+    [InlineData("070101 070100 060103", 3)]
+    public async Task GetBioMetadataAsync_RepeatedField_UsesLastOne(string hex, int retries)
+    {
+        var backend = new BioCapturingBackend(Convert.FromHexString(hex.Replace(" ", "")));
+
+        var metadata = await BioProtocol.GetBioMetadataAsync(backend, TestContext.Current.CancellationToken);
+
+        Assert.Equal(retries, metadata.RetriesRemaining);
+    }
+
+    [Theory]
+    [InlineData("060104 060102")]
+    [InlineData("070100 060103 070101")]
+    [InlineData("080100 060103 080100")]
+    public async Task ReadResetPreflightAsync_RepeatedField_ThrowsApduException(string hex)
+    {
+        var backend = new BioCapturingBackend(Convert.FromHexString(hex.Replace(" ", "")));
+
+        await Assert.ThrowsAsync<ApduException>(() =>
+            BioProtocol.ReadResetPreflightAsync(backend, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("060104 0702")]     // value shorter than its length
+    [InlineData("060104 07")]       // length missing
+    [InlineData("0680040000")]      // indefinite length
+    public async Task GetBioMetadataAsync_MalformedResponse_ThrowsApduException(string hex)
+    {
+        var backend = new BioCapturingBackend(Convert.FromHexString(hex.Replace(" ", "")));
+
+        await Assert.ThrowsAsync<ApduException>(() =>
+            BioProtocol.GetBioMetadataAsync(backend, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ApduException>(() =>
+            BioProtocol.ReadResetPreflightAsync(backend, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ReadResetPreflightAsync_ThreeByteUnknownTag_IsSkipped()
+    {
+        // 9F 81 01 is one three-byte tag; reading it as 9F 81 would take 01 as its length.
+        var backend = new BioCapturingBackend(Convert.FromHexString("9F8101020707060103070101"));
+
+        var metadata = await BioProtocol.ReadResetPreflightAsync(backend, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(metadata);
+        Assert.True(metadata.Value.IsConfigured);
+        Assert.Equal(3, metadata.Value.RetriesRemaining);
+    }
+
+    [Fact]
+    public async Task VerifyTemporaryPinAsync_SendsTemporaryPinTagAndClearsCommandData()
+    {
+        byte[] temporaryPin = Enumerable.Range(0x30, 16).Select(i => (byte)i).ToArray();
+        var backend = new ScriptedBackend();
+
+        await BioProtocol.VerifyTemporaryPinAsync(backend, temporaryPin, TestContext.Current.CancellationToken);
+
+        var command = Assert.Single(backend.Commands);
+        Assert.Equal(0x20, command.Ins);
+        Assert.Equal(0x96, command.P2);
+        Assert.Equal([0x01, 0x10, .. temporaryPin], backend.SentData[0]);
+        Assert.True(MemoryMarshal.TryGetArray(command.Data, out var segment));
+        Assert.All(segment.Array!, b => Assert.Equal(0, b));
+    }
+
     private sealed class FixedStatusWordBackend(short statusWord) : IBackend
     {
         public int SendCount { get; private set; }

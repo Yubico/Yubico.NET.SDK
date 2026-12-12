@@ -13,7 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
-using Yubico.YubiKit.Core.Cryptography.Cose;
+using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.Ctap2.Credentials;
 
 namespace Yubico.YubiKit.Ctap2.Cbor;
@@ -121,7 +121,7 @@ internal static class Ctap2SessionRequestEncoding
         IReadOnlyList<PublicKeyCredentialParameters> pubKeyCredParams,
         string paramName = "pubKeyCredParams")
     {
-        var seen = new HashSet<(string Type, CoseAlgorithmIdentifier Algorithm)>();
+        var seen = new HashSet<(string Type, CoseAlgorithm Algorithm)>();
         foreach (var parameter in pubKeyCredParams)
         {
             if (!seen.Add((parameter.Type, parameter.Algorithm)))

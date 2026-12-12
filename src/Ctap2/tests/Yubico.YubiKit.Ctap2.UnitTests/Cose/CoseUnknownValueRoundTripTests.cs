@@ -129,6 +129,7 @@ public class CoseUnknownValueRoundTripTests
 
         var key = Assert.IsType<CoseOtherKey>(CoseKey.Decode(encoded));
 
+        Assert.Equal(keyType, (int)key.KeyType);
         Assert.Equal(algorithm, key.Algorithm.Value);
         Assert.Equal(encoded, key.Encode());
     }

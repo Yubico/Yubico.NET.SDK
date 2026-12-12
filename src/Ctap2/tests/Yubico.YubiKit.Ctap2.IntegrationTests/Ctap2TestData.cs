@@ -14,7 +14,7 @@
 
 using System.Security.Cryptography;
 using System.Text;
-using Yubico.YubiKit.Core.Cryptography.Cose;
+using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.Ctap2.Credentials;
 
 namespace Yubico.YubiKit.Ctap2.IntegrationTests;
@@ -95,11 +95,11 @@ public static class Ctap2TestData
     /// Gets the standard ES256 credential parameters.
     /// </summary>
     public static IReadOnlyList<PublicKeyCredentialParameters> ES256Params =>
-        [new PublicKeyCredentialParameters(CoseAlgorithmIdentifier.Es256)];
+        [new PublicKeyCredentialParameters(CoseAlgorithm.Es256)];
 
     /// <summary>
     /// Gets EdDSA credential parameters.
     /// </summary>
     public static IReadOnlyList<PublicKeyCredentialParameters> EdDSAParams =>
-        [new PublicKeyCredentialParameters(CoseAlgorithmIdentifier.EdDsa)];
+        [new PublicKeyCredentialParameters(CoseAlgorithm.EdDsa)];
 }

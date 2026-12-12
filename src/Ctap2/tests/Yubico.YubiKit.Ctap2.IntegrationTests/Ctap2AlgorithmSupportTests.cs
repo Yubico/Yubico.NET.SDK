@@ -13,8 +13,8 @@
 // limitations under the License.
 
 using System.Security.Cryptography;
-using Yubico.YubiKit.Core.Cryptography.Cose;
 using Yubico.YubiKit.Core.Devices;
+using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.Ctap2.IntegrationTests.TestExtensions;
 using Yubico.YubiKit.Ctap2.Pin;
@@ -43,23 +43,23 @@ public class Ctap2AlgorithmSupportTests
     [WithYubiKey(ConnectionType = ConnectionType.HidFido)]
     [Trait(TestCategories.Category, TestCategories.RequiresUserPresence)]
     public async Task MakeCredential_ES256_ReturnsES256Credential(YubiKeyTestState state) =>
-        await TestAlgorithmAsync(state, CoseAlgorithmIdentifier.Es256);
+        await TestAlgorithmAsync(state, CoseAlgorithm.Es256);
 
     [SkippableTheory]
     [WithYubiKey(ConnectionType = ConnectionType.HidFido)]
     [Trait(TestCategories.Category, TestCategories.RequiresUserPresence)]
     public async Task MakeCredential_EdDSA_ReturnsEdDSACredential(YubiKeyTestState state) =>
-        await TestAlgorithmAsync(state, CoseAlgorithmIdentifier.EdDsa, skipIfUnsupported: true);
+        await TestAlgorithmAsync(state, CoseAlgorithm.EdDsa, skipIfUnsupported: true);
 
     [SkippableTheory]
     [WithYubiKey(ConnectionType = ConnectionType.HidFido)]
     [Trait(TestCategories.Category, TestCategories.RequiresUserPresence)]
     public async Task MakeCredential_ES384_ReturnsES384Credential(YubiKeyTestState state) =>
-        await TestAlgorithmAsync(state, CoseAlgorithmIdentifier.Es384, skipIfUnsupported: true);
+        await TestAlgorithmAsync(state, CoseAlgorithm.Es384, skipIfUnsupported: true);
 
     private static async Task TestAlgorithmAsync(
         YubiKeyTestState state,
-        CoseAlgorithmIdentifier algorithm,
+        CoseAlgorithm algorithm,
         bool skipIfUnsupported = false) =>
         await state.WithCtap2SessionAsync(async session =>
         {

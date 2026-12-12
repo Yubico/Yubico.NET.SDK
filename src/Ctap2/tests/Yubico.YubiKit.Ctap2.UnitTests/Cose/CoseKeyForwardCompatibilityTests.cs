@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
+using Yubico.YubiKit.Core.Cryptography.Cose;
 using Yubico.YubiKit.Ctap2.Cose;
 
 namespace Yubico.YubiKit.Ctap2.UnitTests.Cose;
@@ -38,7 +39,7 @@ public class CoseKeyForwardCompatibilityTests
 
         var key = Assert.IsType<CoseOtherKey>(CoseKey.Decode(encoded));
 
-        Assert.Equal(99, key.KeyType);
+        Assert.Equal((CoseKeyType)99, key.KeyType);
         Assert.Equal(-70000, key.Algorithm.Value);
         Assert.Equal(encoded, key.RawCbor.ToArray());
     }
@@ -60,7 +61,7 @@ public class CoseKeyForwardCompatibilityTests
 
         var key = Assert.IsType<CoseEc2Key>(CoseKey.Decode(encoded));
 
-        Assert.Equal(99, key.Curve);
+        Assert.Equal((CoseEcCurve)99, key.Curve);
     }
 
     [Fact]

@@ -14,6 +14,7 @@
 
 using System.Formats.Cbor;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core.Cryptography;
 
 namespace Yubico.YubiKit.Ctap2.Cose;
 
@@ -130,22 +131,17 @@ public sealed record CoseArkgP256SeedKey(
             throw new InvalidOperationException($"ARKG {keyName} key requires P-256 and two 32-byte coordinates.");
         }
 
-        byte[] x = ec2.X.ToArray();
-        byte[] y = ec2.Y.ToArray();
+        byte[] point = [0x04, .. ec2.X.Span, .. ec2.Y.Span];
         try
         {
-            using var point = ECDsa.Create(new ECParameters
-            {
-                Curve = ECCurve.NamedCurves.nistP256,
-                Q = new ECPoint { X = x, Y = y },
-            });
+            using var ecdsa = ECDsa.Create(ECPublicKey.CreateFromValue(point, Core.Cryptography.KeyType.P256).Parameters);
         }
         catch (CryptographicException ex)
         {
             throw new InvalidOperationException($"ARKG {keyName} key is not a valid P-256 point.", ex);
         }
 
-        return [0x04, .. x, .. y];
+        return point;
     }
 
     /// <summary>

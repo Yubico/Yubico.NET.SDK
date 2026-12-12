@@ -122,8 +122,7 @@ public sealed class OathScp11ResetTests
         {
             Assert.True(command[..4].SequenceEqual(new byte[] { 0x80, 0x82, 0x42, ScpKid.SCP11a }));
             ReadOnlySpan<byte> data = CommandData(command);
-            using var tlvs = TlvHelper.DecodeList(data);
-            ReadOnlySpan<byte> point = tlvs.Single(tlv => tlv.Tag == 0x5F49).Value.Span;
+            ReadOnlySpan<byte> point = new TlvReader(data).GetValue(0x5F49);
             using var ephemeralHost = ECDiffieHellman.Create(new ECParameters
             {
                 Curve = ECCurve.NamedCurves.nistP256,
@@ -132,19 +131,19 @@ public sealed class OathScp11ResetTests
             using var hostPublic = ephemeralHost.PublicKey;
             using var ephemeralCard = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
             var cardPoint = ephemeralCard.ExportParameters(false).Q;
-            using var cardPointTlv = new Tlv(0x5F49, [0x04, .. cardPoint.X.AsSpan(), .. cardPoint.Y.AsSpan()]);
+            using var responseWriter = new TlvWriter(0x5F49, [0x04, .. cardPoint.X.AsSpan(), .. cardPoint.Y.AsSpan()]);
             DeriveCardKeys(ephemeralCard, hostPublic);
             byte[] receiptKey = _derived[..16];
             byte[] receipt;
-            try { receipt = Scp03HandshakeFakeConnection.AesCmac(receiptKey, [.. data, .. cardPointTlv.AsSpan()]); }
+            try { receipt = Scp03HandshakeFakeConnection.AesCmac(receiptKey, [.. data, .. responseWriter.WrittenSpan]); }
             finally { CryptographicOperations.ZeroMemory(receiptKey); }
             try
             {
                 receipt.CopyTo(_chain, 0);
                 if (reject && _selection == 2)
                     receipt[0] ^= 1;
-                using var receiptTlv = new Tlv(0x86, receipt);
-                return [.. cardPointTlv.AsSpan(), .. receiptTlv.AsSpan(), 0x90, 0];
+                responseWriter.Write(0x86, receipt);
+                return [.. responseWriter.WrittenSpan, 0x90, 0];
             }
             finally { CryptographicOperations.ZeroMemory(receipt); }
         }

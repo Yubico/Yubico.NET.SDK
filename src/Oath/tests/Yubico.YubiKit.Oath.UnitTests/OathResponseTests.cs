@@ -126,9 +126,9 @@ public sealed class OathResponseTests
             if (command.Ins == 0xA1)
                 throw ApduException.FromStatusWord(0x6982);
 
-            using var tlvs = TlvHelper.DecodeList(command.Data.Span);
-            Assert.True(CryptographicOperations.FixedTimeEquals(hostProof, tlvs.Single(tlv => tlv.Tag == 0x75).Value.Span));
-            var clientChallenge = tlvs.Single(tlv => tlv.Tag == 0x74).Value.Span;
+            var reader = new TlvReader(command.Data.Span);
+            Assert.True(CryptographicOperations.FixedTimeEquals(hostProof, reader.GetValue(0x75)));
+            var clientChallenge = reader.GetValue(0x74);
             if (mode == "mismatch")
                 firstClientChallenge = clientChallenge.ToArray();
             else if (firstClientChallenge.Length > 0)
@@ -451,6 +451,131 @@ public sealed class OathResponseTests
 
         byte[] command = Assert.Single(backend.Commands);
         Assert.Equal(new byte[] { 0x00, 0x03, 0x00, 0x00, 0x73, 0x00 }, command);
+    }
+
+    public static TheoryData<OathType, OathHashAlgorithm, int, bool, int, int, byte[]> PutCases()
+    {
+        byte[] secret20 = Enumerable.Repeat((byte)0xA5, 20).ToArray();
+        byte[] secret128 = Enumerable.Repeat((byte)0xA5, 128).ToArray();
+        return new()
+        {
+            // TOTP, SHA-1, a one-byte secret padded with zeros to 14 bytes.
+            { OathType.Totp, OathHashAlgorithm.Sha1, 6, false, 0, 1,
+                [0x71, 1, 0x6E, 0x73, 16, 0x21, 6, 0xA5, .. new byte[13]] },
+            // TOTP, SHA-256, eight digits, touch required; the counter is ignored for TOTP.
+            { OathType.Totp, OathHashAlgorithm.Sha256, 8, true, 5, 20,
+                [0x71, 1, 0x6E, 0x73, 22, 0x22, 8, .. secret20, 0x78, 0x02] },
+            // HOTP, SHA-512, seven digits, nonzero counter.
+            { OathType.Hotp, OathHashAlgorithm.Sha512, 7, false, 0x01020304, 20,
+                [0x71, 1, 0x6E, 0x73, 22, 0x13, 7, .. secret20, 0x7A, 4, 1, 2, 3, 4] },
+            // HOTP, SHA-1, touch required and a counter: the property comes before the counter.
+            { OathType.Hotp, OathHashAlgorithm.Sha1, 6, true, 1, 20,
+                [0x71, 1, 0x6E, 0x73, 22, 0x11, 6, .. secret20, 0x78, 0x02, 0x7A, 4, 0, 0, 0, 1] },
+            // HOTP with a zero counter sends no counter element.
+            { OathType.Hotp, OathHashAlgorithm.Sha256, 6, false, 0, 20,
+                [0x71, 1, 0x6E, 0x73, 22, 0x12, 6, .. secret20] },
+            // A 128-byte SHA-512 secret is kept as is, so the key element needs a two-byte length.
+            { OathType.Totp, OathHashAlgorithm.Sha512, 6, false, 0, 128,
+                [0x71, 1, 0x6E, 0x73, 0x81, 130, 0x23, 6, .. secret128] },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(PutCases))]
+    public async Task PutCredentialAsync_SendsNameKeyAndOptionalPropertyAndCounter(
+        OathType type, OathHashAlgorithm algorithm, int digits, bool touch, int counter, int secretLength, byte[] expectedData)
+    {
+        var backend = new ResponseBackend(_ => Response([0x90, 0]));
+        await using var session = await CreateAsync(backend);
+        byte[] secret = Enumerable.Repeat((byte)0xA5, secretLength).ToArray();
+        using var data = new CredentialData
+        {
+            Name = "n", OathType = type, HashAlgorithm = algorithm, Digits = digits,
+            RequireTouch = touch, Counter = counter, Secret = secret
+        };
+
+        await session.PutCredentialAsync(data, TestContext.Current.CancellationToken);
+
+        byte[] command = Assert.Single(backend.Commands);
+        Assert.Equal((byte[])[0x00, 0x01, 0x00, 0x00, .. expectedData], command);
+        Assert.Equal(secret, data.Secret.ToArray());
+    }
+
+    [Fact]
+    public async Task RenameCredentialAsync_SendsOldAndNewIdsAsNameElements()
+    {
+        var backend = new ResponseBackend(_ => Response([0x90, 0]));
+        await using var session = await CreateAsync(backend);
+        var credential = new Credential(session.DeviceId, "old"u8.ToArray(), null, "old", OathType.Totp, 60, null);
+
+        var renamed = await session.RenameCredentialAsync(credential, "i", "new", TestContext.Current.CancellationToken);
+
+        byte[] command = Assert.Single(backend.Commands);
+        Assert.Equal((byte[])[0x00, 0x05, 0x00, 0x00, 0x71, 3, .. "old"u8, 0x71, 8, .. "60/i:new"u8], command);
+        Assert.Equal("60/i:new"u8.ToArray(), renamed.Id.ToArray());
+    }
+
+    [Fact]
+    public async Task CalculateAsync_SendsNameAndChallenge()
+    {
+        var backend = new ResponseBackend(_ => Response([0x75, 21, 6, .. new byte[20], 0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        Memory<byte> result = await session.CalculateAsync(CredentialFor(session), new byte[] { 1, 2, 3 },
+            TestContext.Current.CancellationToken);
+
+        byte[] command = Assert.Single(backend.Commands);
+        Assert.Equal(new byte[] { 0x00, 0xA2, 0x00, 0x00, 0x71, 1, 0x61, 0x74, 3, 1, 2, 3 }, command);
+        Assert.Equal(20, result.Length);
+    }
+
+    [Theory]
+    [InlineData(OathType.Totp, new byte[] { 0x74, 8, 0, 0, 0, 0, 0, 0, 0, 30 })]
+    [InlineData(OathType.Hotp, new byte[] { 0x74, 0 })]
+    public async Task CalculateCodeAsync_SendsNameAndTimeStepOrEmptyChallenge(OathType type, byte[] expectedChallenge)
+    {
+        var backend = new ResponseBackend(_ => Response([0x76, 5, 6, 0, 0, 0, 1, 0x90, 0]));
+        await using var session = await CreateAsync(backend);
+        var credential = new Credential(session.DeviceId, "a"u8.ToArray(), null, "a", type, type == OathType.Totp ? 30 : 0, false);
+
+        await session.CalculateCodeAsync(credential, 900, TestContext.Current.CancellationToken);
+
+        byte[] command = Assert.Single(backend.Commands);
+        Assert.Equal((byte[])[0x00, 0xA2, 0x00, 0x01, 0x71, 1, 0x61, .. expectedChallenge], command);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_SendsResponseThenClientChallenge()
+    {
+        byte[] key = Enumerable.Repeat((byte)0xA5, 16).ToArray();
+        byte[] hostProof = HMACSHA1.HashData(key, (byte[])[1, 2, 3, 4, 5, 6, 7, 8]);
+        var backend = new ResponseBackend(command =>
+            Response([0x75, 20, .. HMACSHA1.HashData(key, command.Data.Span[^8..]), 0x90, 0]));
+        await using var session = await CreateAsync(backend, locked: true);
+
+        await session.ValidateAsync(key, TestContext.Current.CancellationToken);
+
+        byte[] command = Assert.Single(backend.Commands);
+        byte[] clientChallenge = command[^8..];
+        Assert.Equal((byte[])[0x00, 0xA3, 0x00, 0x00, 0x75, 20, .. hostProof, 0x74, 8, .. clientChallenge], command);
+        Assert.False(session.IsLocked);
+    }
+
+    [Fact]
+    public async Task SetKeyAsync_SendsKeyClientChallengeAndResponse()
+    {
+        byte[] key = Enumerable.Repeat((byte)0xA5, 16).ToArray();
+        var backend = new ResponseBackend(_ => Response([0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        await session.SetKeyAsync(key, TestContext.Current.CancellationToken);
+
+        byte[] command = Assert.Single(backend.Commands);
+        byte[] clientChallenge = command[25..33];
+        byte[] expectedResponse = HMACSHA1.HashData(key, clientChallenge);
+        Assert.Equal((byte[])[0x00, 0x03, 0x00, 0x00, 0x73, 17, 0x21, .. key, 0x74, 8, .. clientChallenge,
+            0x75, 20, .. expectedResponse], command);
+        Assert.True(session.IsPasswordProtected);
     }
 
     [Fact]

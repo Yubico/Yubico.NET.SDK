@@ -138,10 +138,10 @@ public sealed class OathProtocolResponseTests(ITestOutputHelper output)
             await using (var raw = await RawSmartCardSession.CreateAsync(connection, token))
             {
                 ReadOnlyMemory<byte> selected = await raw.SelectAsync(ApplicationIds.Oath, token);
-                using var tlvs = TlvHelper.DecodeList(selected.Span);
-                Assert.Equal(3, Assert.Single(tlvs, t => t.Tag == 0x79).Value.Length);
-                Assert.NotEmpty(Assert.Single(tlvs, t => t.Tag == 0x71).Value.ToArray());
-                Assert.Equal(8, Assert.Single(tlvs, t => t.Tag == 0x74).Value.Length);
+                var reader = new TlvReader(selected.Span);
+                Assert.Equal(3, reader.GetValue(0x79).Length);
+                Assert.False(reader.GetValue(0x71).IsEmpty);
+                Assert.Equal(8, reader.GetValue(0x74).Length);
                 output.WriteLine("Protected SELECT: version length=3; device ID present; challenge length=8");
             }
             await using var locked = await OathSession.CreateAsync(connection, cancellationToken: token);

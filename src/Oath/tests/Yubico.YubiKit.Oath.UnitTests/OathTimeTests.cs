@@ -90,10 +90,9 @@ public sealed class OathTimeTests
         Assert.Equal(to, individual.ValidTo);
         foreach (byte[] command in connection.TransmittedCommands.Skip(1))
         {
-            using var tlvs = TlvHelper.DecodeList(command.AsSpan(5, command[4]));
-            var challenge = Assert.Single(tlvs, tlv => tlv.Tag == 0x74).Value;
+            ReadOnlySpan<byte> challenge = new TlvReader(command.AsSpan(5, command[4])).GetValue(0x74);
             Assert.Equal(8, challenge.Length);
-            Assert.Equal(step, BinaryPrimitives.ReadInt64BigEndian(challenge.Span));
+            Assert.Equal(step, BinaryPrimitives.ReadInt64BigEndian(challenge));
         }
     }
 
@@ -119,8 +118,7 @@ public sealed class OathTimeTests
         Assert.Equal(timestamp, code.ValidFrom);
         Assert.Equal(long.MaxValue, code.ValidTo);
         byte[] command = connection.TransmittedCommands[1];
-        using var tlvs = TlvHelper.DecodeList(command.AsSpan(5, command[4]));
-        Assert.Empty(Assert.Single(tlvs, tlv => tlv.Tag == 0x74).Value.ToArray());
+        Assert.True(new TlvReader(command.AsSpan(5, command[4])).GetValue(0x74).IsEmpty);
     }
 
     [Fact]

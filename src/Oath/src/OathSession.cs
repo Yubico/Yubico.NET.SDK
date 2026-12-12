@@ -272,87 +272,54 @@ public sealed class OathSession : ApplicationSession, IOathSession
 
         byte typeByte = (byte)((byte)credentialData.OathType | (byte)credentialData.HashAlgorithm);
 
-        // TAG_KEY value: [type_byte][digits_byte][secret...]
-        byte[] keyValue = [(byte)typeByte, (byte)credentialData.Digits, .. secret];
-
         try
         {
-            byte[]? data = null;
-            try
-            {
-                data = EncodePutCredentialPayload(
-                    credId,
-                    keyValue,
-                    credentialData.RequireTouch,
-                    credentialData.OathType == OathType.Hotp ? credentialData.Counter : 0);
-                var command = new ApduCommand(0x00, OathConstants.InsPut, 0x00, 0x00, data);
-                await SendAsync(command, cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                if (data is not null)
-                {
-                    CryptographicOperations.ZeroMemory(data);
-                }
-            }
+            using var writer = new TlvWriter();
+            WritePutCredentialPayload(
+                writer,
+                credId,
+                typeByte,
+                (byte)credentialData.Digits,
+                secret,
+                credentialData.RequireTouch,
+                credentialData.OathType == OathType.Hotp ? credentialData.Counter : 0);
+            var command = new ApduCommand(0x00, OathConstants.InsPut, 0x00, 0x00, writer.WrittenMemory);
+            await SendAsync(command, cancellationToken).ConfigureAwait(false);
 
             _logger.LogDebug("Credential stored: {CredentialIdLength} bytes", credId.Length);
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(keyValue);
             CryptographicOperations.ZeroMemory(secret);
         }
     }
 
-    private static byte[] EncodePutCredentialPayload(
-        ReadOnlyMemory<byte> credentialId,
-        ReadOnlyMemory<byte> keyValue,
+    private static void WritePutCredentialPayload(
+        TlvWriter writer,
+        ReadOnlySpan<byte> credentialId,
+        byte typeByte,
+        byte digits,
+        ReadOnlySpan<byte> secret,
         bool requireTouch,
         int hotpCounter)
     {
-        using var nameTlv = new Tlv(OathConstants.TagName, credentialId);
-        using var keyTlv = new Tlv(OathConstants.TagKey, keyValue);
+        writer.Write(OathConstants.TagName, credentialId);
 
-        byte[]? propBytes = requireTouch
-            ? [OathConstants.TagProperty, OathConstants.PropRequireTouch]
-            : null;
+        // TAG_KEY value: [type_byte][digits_byte][secret...]
+        writer.WriteHeader(OathConstants.TagKey, 2 + secret.Length);
+        writer.WriteRaw([typeByte, digits]);
+        writer.WriteRaw(secret);
 
-        Tlv? imfTlv = null;
-        try
+        // TAG_PROPERTY is raw bytes [tag, value], NOT TLV-encoded.
+        // This matches ykman Python: struct.pack(">BB", TAG_PROPERTY, PROP_REQUIRE_TOUCH).
+        if (requireTouch)
+            writer.WriteRaw([OathConstants.TagProperty, OathConstants.PropRequireTouch]);
+
+        if (hotpCounter > 0)
         {
-            if (hotpCounter > 0)
-            {
-                Span<byte> imfBytes = stackalloc byte[4];
-                BinaryPrimitives.WriteInt32BigEndian(imfBytes, hotpCounter);
-                imfTlv = new Tlv(OathConstants.TagImf, imfBytes);
-            }
-
-            var totalSize = nameTlv.TotalLength + keyTlv.TotalLength + (propBytes?.Length ?? 0) + (imfTlv?.TotalLength ?? 0);
-            var data = new byte[totalSize];
-            var offset = 0;
-
-            nameTlv.AsSpan().CopyTo(data.AsSpan(offset));
-            offset += nameTlv.TotalLength;
-
-            keyTlv.AsSpan().CopyTo(data.AsSpan(offset));
-            offset += keyTlv.TotalLength;
-
-            // TAG_PROPERTY is raw bytes [tag, value], NOT TLV-encoded.
-            // This matches ykman Python: struct.pack(">BB", TAG_PROPERTY, PROP_REQUIRE_TOUCH).
-            if (propBytes is not null)
-            {
-                propBytes.CopyTo(data.AsSpan(offset));
-                offset += propBytes.Length;
-            }
-
-            imfTlv?.AsSpan().CopyTo(data.AsSpan(offset));
-
-            return data;
-        }
-        finally
-        {
-            imfTlv?.Dispose();
+            Span<byte> imfBytes = stackalloc byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(imfBytes, hotpCounter);
+            writer.Write(OathConstants.TagImf, imfBytes);
         }
     }
 
@@ -382,31 +349,23 @@ public sealed class OathSession : ApplicationSession, IOathSession
         ThrowIfFromAnotherDevice(credential);
         EnsureSupports(Features.RenameCredential);
 
-        ReadOnlyMemory<byte> oldId = credential.Id;
         byte[] newId = Credential.FormatCredentialId(newIssuer, newName, credential.OathType, credential.Period);
 
-        using var oldNameTlv = new Tlv(OathConstants.TagName, oldId);
-        using var newNameTlv = new Tlv(OathConstants.TagName, newId);
-        byte[] data = [.. oldNameTlv.AsSpan(), .. newNameTlv.AsSpan()];
+        using var writer = new TlvWriter();
+        writer.Write(OathConstants.TagName, credential.Id.Span);
+        writer.Write(OathConstants.TagName, newId);
 
-        try
-        {
-            var command = new ApduCommand(0x00, OathConstants.InsRename, 0x00, 0x00, data);
-            await SendAsync(command, cancellationToken).ConfigureAwait(false);
+        var command = new ApduCommand(0x00, OathConstants.InsRename, 0x00, 0x00, writer.WrittenMemory);
+        await SendAsync(command, cancellationToken).ConfigureAwait(false);
 
-            return new Credential(
-                DeviceId,
-                newId,
-                newIssuer,
-                newName,
-                credential.OathType,
-                credential.Period,
-                credential.IsTouchRequired);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(data);
-        }
+        return new Credential(
+            DeviceId,
+            newId,
+            newIssuer,
+            newName,
+            credential.OathType,
+            credential.Period,
+            credential.IsTouchRequired);
     }
 
     /// <inheritdoc />
@@ -419,52 +378,45 @@ public sealed class OathSession : ApplicationSession, IOathSession
         ArgumentNullException.ThrowIfNull(credential);
         ThrowIfFromAnotherDevice(credential);
 
-        using var nameTlv = new Tlv(OathConstants.TagName, credential.Id);
-        using var challengeTlv = new Tlv(OathConstants.TagChallenge, challenge);
+        using var writer = new TlvWriter();
+        writer.Write(OathConstants.TagName, credential.Id.Span);
+        writer.Write(OathConstants.TagChallenge, challenge.Span);
 
-        byte[] data = [.. nameTlv.AsSpan(), .. challengeTlv.AsSpan()];
         UserPresenceNotification userPresenceNotification =
             CreateUserPresenceNotification(CreateUserPresenceContext(credential, UserPresenceOperations.Oath.Calculate));
-        try
-        {
-            return await RunWithUserPresenceNotificationAsync(
-                    userPresenceNotification,
-                    async token =>
+        return await RunWithUserPresenceNotificationAsync(
+                userPresenceNotification,
+                async token =>
+                {
+                    var command = new ApduCommand(0x00, OathConstants.InsCalculate, 0x00, 0x00, writer.WrittenMemory);
+                    var response = await SendAsync(command, token).ConfigureAwait(false);
+                    try
                     {
-                        var command = new ApduCommand(0x00, OathConstants.InsCalculate, 0x00, 0x00, data);
-                        var response = await SendAsync(command, token).ConfigureAwait(false);
-                        try
+                        using var responseTlvs = TlvHelper.DecodeList(response.Data.Span);
+                        foreach (var tlv in responseTlvs)
                         {
-                            using var responseTlvs = TlvHelper.DecodeList(response.Data.Span);
-                            foreach (var tlv in responseTlvs)
-                            {
-                                if (tlv.Tag != OathConstants.TagResponse)
-                                    continue;
+                            if (tlv.Tag != OathConstants.TagResponse)
+                                continue;
 
-                                // YKOATH full response: [digits][HMAC]. The credential does not
-                                // carry an algorithm, so validate structure, not a fixed digest size.
-                                if (tlv.Value.Length < 2)
-                                    throw new BadResponseException("CALCULATE response requires a digit header and HMAC payload.");
+                            // YKOATH full response: [digits][HMAC]. The credential does not
+                            // carry an algorithm, so validate structure, not a fixed digest size.
+                            if (tlv.Value.Length < 2)
+                                throw new BadResponseException("CALCULATE response requires a digit header and HMAC payload.");
 
-                                await userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed)
-                                    .ConfigureAwait(false);
-                                return tlv.Value[1..].ToArray();
-                            }
-
-                            throw new BadResponseException("No TAG_RESPONSE in CALCULATE response.");
+                            await userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed)
+                                .ConfigureAwait(false);
+                            return tlv.Value[1..].ToArray();
                         }
-                        finally
-                        {
-                            CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(response.RawData).Span);
-                        }
-                    },
-                    cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(data);
-        }
+
+                        throw new BadResponseException("No TAG_RESPONSE in CALCULATE response.");
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(response.RawData).Span);
+                    }
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -498,49 +450,42 @@ public sealed class OathSession : ApplicationSession, IOathSession
             challenge = [];
         }
 
-        using var nameTlv = new Tlv(OathConstants.TagName, credential.Id);
-        using var challengeTlv = new Tlv(OathConstants.TagChallenge, challenge);
+        using var writer = new TlvWriter();
+        writer.Write(OathConstants.TagName, credential.Id.Span);
+        writer.Write(OathConstants.TagChallenge, challenge);
 
-        byte[] data = [.. nameTlv.AsSpan(), .. challengeTlv.AsSpan()];
         UserPresenceNotification userPresenceNotification =
             CreateUserPresenceNotification(CreateUserPresenceContext(credential, UserPresenceOperations.Oath.CalculateCode));
-        try
-        {
-            return await RunWithUserPresenceNotificationAsync(
-                    userPresenceNotification,
-                    async token =>
+        return await RunWithUserPresenceNotificationAsync(
+                userPresenceNotification,
+                async token =>
+                {
+                    // P2=0x01 requests truncated response
+                    var command = new ApduCommand(0x00, OathConstants.InsCalculate, 0x00, 0x01, writer.WrittenMemory);
+                    var response = await SendAsync(command, token).ConfigureAwait(false);
+                    try
                     {
-                        // P2=0x01 requests truncated response
-                        var command = new ApduCommand(0x00, OathConstants.InsCalculate, 0x00, 0x01, data);
-                        var response = await SendAsync(command, token).ConfigureAwait(false);
-                        try
+                        using var responseTlvs = TlvHelper.DecodeList(response.Data.Span);
+                        foreach (var tlv in responseTlvs)
                         {
-                            using var responseTlvs = TlvHelper.DecodeList(response.Data.Span);
-                            foreach (var tlv in responseTlvs)
-                            {
-                                if (tlv.Tag != OathConstants.TagTruncated)
-                                    continue;
+                            if (tlv.Tag != OathConstants.TagTruncated)
+                                continue;
 
-                                Code.ParsedCode parsedCode = Code.ParseCode(credential, tlv.Value.Span);
-                                await userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed)
-                                    .ConfigureAwait(false);
-                                return Code.FormatCode(credential, ts, parsedCode);
-                            }
+                            Code.ParsedCode parsedCode = Code.ParseCode(credential, tlv.Value.Span);
+                            await userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed)
+                                .ConfigureAwait(false);
+                            return Code.FormatCode(credential, ts, parsedCode);
+                        }
 
-                            throw new BadResponseException("No TAG_TRUNCATED in CALCULATE response.");
-                        }
-                        finally
-                        {
-                            CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(response.RawData).Span);
-                        }
-                    },
-                    cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(data);
-        }
+                        throw new BadResponseException("No TAG_TRUNCATED in CALCULATE response.");
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(response.RawData).Span);
+                    }
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private UserPresenceContext? CreateUserPresenceContext(Credential credential, string operation)
@@ -751,13 +696,12 @@ public sealed class OathSession : ApplicationSession, IOathSession
             clientResponse = HMACSHA1.HashData(key.Span, _challenge);
             RandomNumberGenerator.Fill(clientChallenge);
 
-            using var responseTlv = new Tlv(OathConstants.TagResponse, clientResponse);
-            using var challengeTlv = new Tlv(OathConstants.TagChallenge, clientChallenge);
-
-            byte[] data = [.. responseTlv.AsSpan(), .. challengeTlv.AsSpan()];
+            using var writer = new TlvWriter();
+            writer.Write(OathConstants.TagResponse, clientResponse);
+            writer.Write(OathConstants.TagChallenge, clientChallenge);
             try
             {
-                var command = new ApduCommand(0x00, OathConstants.InsValidate, 0x00, 0x00, data);
+                var command = new ApduCommand(0x00, OathConstants.InsValidate, 0x00, 0x00, writer.WrittenMemory);
                 var response = await SendAsync(command, cancellationToken).ConfigureAwait(false);
 
                 // Verify device's response
@@ -802,10 +746,6 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 // do not by themselves prove that a user supplied an incorrect password.
                 throw new OathException(OathFailureReason.WrongPassword, ex.SW, ex);
             }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(data);
-            }
         }
         finally
         {
@@ -825,41 +765,30 @@ public sealed class OathSession : ApplicationSession, IOathSession
 
         byte[] clientChallenge = new byte[OathConstants.ChallengeLength];
         byte[]? clientResponse = null;
-        byte[]? keyValue = null;
 
         try
         {
             RandomNumberGenerator.Fill(clientChallenge);
             clientResponse = HMACSHA1.HashData(key.Span, clientChallenge);
 
-            byte typeByte = (byte)((byte)OathType.Totp | (byte)OathHashAlgorithm.Sha1);
-            keyValue = new byte[1 + key.Length];
-            keyValue[0] = typeByte;
-            key.Span.CopyTo(keyValue.AsSpan(1));
+            using var writer = new TlvWriter();
 
-            using var keyTlv = new Tlv(OathConstants.TagKey, keyValue);
-            using var challengeTlv = new Tlv(OathConstants.TagChallenge, clientChallenge);
-            using var responseTlv = new Tlv(OathConstants.TagResponse, clientResponse);
+            // TAG_KEY value: [type_byte][key...]
+            writer.WriteHeader(OathConstants.TagKey, 1 + key.Length);
+            writer.WriteRaw([(byte)((byte)OathType.Totp | (byte)OathHashAlgorithm.Sha1)]);
+            writer.WriteRaw(key.Span);
+            writer.Write(OathConstants.TagChallenge, clientChallenge);
+            writer.Write(OathConstants.TagResponse, clientResponse);
 
-            byte[] data = [.. keyTlv.AsSpan(), .. challengeTlv.AsSpan(), .. responseTlv.AsSpan()];
-            try
-            {
-                var command = new ApduCommand(0x00, OathConstants.InsSetCode, 0x00, 0x00, data);
-                await SendAsync(command, cancellationToken).ConfigureAwait(false);
-                IsPasswordProtected = true;
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(data);
-            }
+            var command = new ApduCommand(0x00, OathConstants.InsSetCode, 0x00, 0x00, writer.WrittenMemory);
+            await SendAsync(command, cancellationToken).ConfigureAwait(false);
+            IsPasswordProtected = true;
         }
         finally
         {
             CryptographicOperations.ZeroMemory(clientChallenge);
             if (clientResponse is not null)
                 CryptographicOperations.ZeroMemory(clientResponse);
-            if (keyValue is not null)
-                CryptographicOperations.ZeroMemory(keyValue);
         }
     }
 

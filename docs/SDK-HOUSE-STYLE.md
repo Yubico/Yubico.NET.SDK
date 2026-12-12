@@ -211,7 +211,8 @@ SmartCard modules should use Core APDU infrastructure directly:
 
 - Use plain `ApduCommand` for APDU construction.
 - Keep CLA, INS, P1, P2, and payload shape visible in the session method or nearby private helper.
-- Use Core `Tlv`, `TlvHelper`, `BerLength`, and APDU status utilities instead of local clones.
+- Use Core `TlvReader` and `TlvWriter` for BER-TLV data, `System.Formats.Asn1` (`AsnReader`, `AsnWriter`) for
+  DER, and Core APDU status utilities, instead of local clones.
 - Use app-specific INS and tag constants, preferably near the session or protocol model.
 - Prefer private static `ParseX(ReadOnlySpan<byte>)` helpers for response parsing.
 - Add fake-protocol tests for byte-level command behavior when hardware is not required.

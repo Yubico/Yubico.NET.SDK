@@ -338,19 +338,18 @@ RSA/ECDSA accept SHA-1, SHA-256, SHA-384 and SHA-512; choose a current algorithm
 Passing SHA-256 with Ed25519 still performs ordinary Ed25519, rather than selecting a prehashed variant.
 
 This P-256 method reads the card's 7F49 public-key template, decodes field 86, and verifies the returned DER signature
-on the host. The template is BER-encoded, so the helper decodes it with `AsnReader` from `System.Formats.Asn1`. The
-helper is included; the input message and PIN remain borrowed. Use a separately trusted public key when verifying
+on the host. The template is BER-TLV, so the helper decodes it with Core's `TlvReader`, which throws
+`BadResponseException` for a malformed template; see [Reading and writing TLV data](../../docs/usage/tlv-processing.md).
+The helper is included; the input message and PIN remain borrowed. Use a separately trusted public key when verifying
 identity—the card read establishes which key verifies the signature, not who owns the device.
 
 ```csharp
-// Also needs: using System.Formats.Asn1;
 static ECParameters DecodeP256PublicKey(ReadOnlyMemory<byte> template)
 {
-    var reader = new AsnReader(template, AsnEncodingRules.BER);
-    var publicKeyTemplate = reader.ReadSequence(new Asn1Tag(TagClass.Application, 0x49, isConstructed: true));
+    var reader = new TlvReader(template.Span);
+    var publicKeyTemplate = new TlvReader(reader.ReadValue(0x7F49));
     reader.ThrowIfNotEmpty();
-    byte[] point = publicKeyTemplate.ReadOctetString(new Asn1Tag(TagClass.ContextSpecific, 0x06));
-    publicKeyTemplate.ThrowIfNotEmpty();
+    byte[] point = publicKeyTemplate.GetValue(0x86).ToArray();
     if (point.Length != 65 || point[0] != 0x04)
         throw new CryptographicException("Expected an uncompressed P-256 point.");
     return new ECParameters

@@ -136,10 +136,12 @@ Once something is public it's a promise, and v1 had made so many promises
 that nearly any internal improvement turned into a breaking change. The SDK
 got slow to move.
 
-V2 keeps that whole class of low-level primitives internal. This is API
+V2 keeps most of those low-level primitives internal. This is API
 discipline, not an oversight. A smaller public surface is what lets v2 keep
 improving without putting you through v1's steady drip of breaking changes.
-If your code leaned on those utilities directly, you'll need your own
+Where applications need a primitive, v2 offers a smaller version: a
+span-based `TlvReader` and `TlvWriter` for TLV data, and Base32 decoding.
+If your code leaned on the other utilities directly, you'll need your own
 replacement — [the v1 to v2 comparison](v1-to-v2-comparison.md) has the full
 list and the reasoning behind each one.
 

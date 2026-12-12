@@ -32,7 +32,7 @@ public class OpenPgpAdvancedTests
                 Assert.Equal(KeyType.X25519, ((EcAttributes)attrs).KeyType);
 
                 var pubKey = await session.GetPublicKeyAsync(KeyRef.Dec);
-                Assert.True(pubKey.Length > 0);
+                Assert.Equal(KeyType.X25519, pubKey.KeyType);
             });
 
     // ── KDF Setup (Iterated-Salted-S2K) ─────────────────────────────
@@ -125,7 +125,7 @@ public class OpenPgpAdvancedTests
                 Assert.Equal(3072, ((RsaAttributes)attrs).NLen);
 
                 var pubKey = await session.GetPublicKeyAsync(KeyRef.Sig);
-                Assert.True(pubKey.Length > 0);
+                Assert.Equal(KeyType.Rsa3072, pubKey.KeyType);
             });
 
     // ── RSA 4096 Key Generation ─────────────────────────────────────
@@ -146,7 +146,7 @@ public class OpenPgpAdvancedTests
                 Assert.Equal(4096, ((RsaAttributes)attrs).NLen);
 
                 var pubKey = await session.GetPublicKeyAsync(KeyRef.Sig);
-                Assert.True(pubKey.Length > 0);
+                Assert.Equal(KeyType.Rsa4096, pubKey.KeyType);
             });
 
     // ── Ed25519 Key Generation and Sign ─────────────────────────────

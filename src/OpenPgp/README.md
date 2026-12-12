@@ -57,7 +57,6 @@ using System.Threading.Tasks;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Devices;
-using Yubico.YubiKit.Core.Utilities;
 using Yubico.YubiKit.OpenPgp;
 
 IYubiKey device = await YubiKeyManager.FindFirstAsync();
@@ -282,16 +281,21 @@ command fails. The sequence has no rollback; after failure/cancellation, inspect
 and public key before retrying. A cache-refresh error can occur after successful provisioning.
 
 ```csharp
-static async Task GenerateSigningKeyAsync(
+static async Task<IPublicKey> GenerateSigningKeyAsync(
     IYubiKey device, ReadOnlyMemory<byte> adminPin, CancellationToken cancellationToken)
 {
     await using var session = await device.CreateOpenPgpSessionAsync(cancellationToken: cancellationToken);
     await session.VerifyAdminAsync(adminPin, cancellationToken);
-    await session.GenerateKeyAsync(KeyRef.Sig,
+    IPublicKey publicKey = await session.GenerateKeyAsync(KeyRef.Sig,
         EcAttributes.Create(KeyRef.Sig, KeyType.P256), cancellationToken);
     Console.WriteLine((await session.ListKeyInformationAsync(cancellationToken))[KeyRef.Sig]);
+    return publicKey;
 }
 ```
+
+`GenerateKeyAsync` returns the new public key, and `GetPublicKeyAsync` reads it again later. Both return an
+`RSAPublicKey`, `ECPublicKey` or `Curve25519PublicKey` matching the slot's algorithm attributes; call
+`ExportSubjectPublicKeyInfo` for the DER SubjectPublicKeyInfo.
 
 Use `RsaAttributes.Create(RsaSize.Rsa2048)` for RSA. Use `EcAttributes.Create`
 with Core's concrete `KeyType` identities for EC, subject to the SDK's 5.2.0 check and the card's advertised curve
@@ -337,38 +341,21 @@ when that is your intent.
 RSA/ECDSA accept SHA-1, SHA-256, SHA-384 and SHA-512; choose a current algorithm suitable for your protocol.
 Passing SHA-256 with Ed25519 still performs ordinary Ed25519, rather than selecting a prehashed variant.
 
-This P-256 method reads the card's 7F49 public-key template, decodes field 86, and verifies the returned DER signature
-on the host. The template is BER-TLV, so the helper decodes it with Core's `TlvReader`, which throws
-`BadResponseException` for a malformed template; see [Reading and writing TLV data](../../docs/usage/tlv-processing.md).
-The helper is included; the input message and PIN remain borrowed. Use a separately trusted public key when verifying
-identity—the card read establishes which key verifies the signature, not who owns the device.
+This P-256 method reads the card's signing public key and verifies the returned DER signature on the host.
+`ToECDsa` returns a new `ECDsa` object holding only the public key; the caller disposes it. The input message and
+PIN remain borrowed. Use a separately trusted public key when verifying identity—the card read establishes which key
+verifies the signature, not who owns the device.
 
 ```csharp
-static ECParameters DecodeP256PublicKey(ReadOnlyMemory<byte> template)
-{
-    var reader = new TlvReader(template.Span);
-    var publicKeyTemplate = new TlvReader(reader.ReadValue(0x7F49));
-    reader.ThrowIfNotEmpty();
-    byte[] point = publicKeyTemplate.GetValue(0x86).ToArray();
-    if (point.Length != 65 || point[0] != 0x04)
-        throw new CryptographicException("Expected an uncompressed P-256 point.");
-    return new ECParameters
-    {
-        Curve = ECCurve.NamedCurves.nistP256,
-        Q = new ECPoint { X = point[1..33], Y = point[33..65] }
-    };
-}
-
 static async Task<bool> SignAndVerifyP256Async(
     IYubiKey device, ReadOnlyMemory<byte> userPin, ReadOnlyMemory<byte> message,
     CancellationToken cancellationToken)
 {
     await using var session = await device.CreateOpenPgpSessionAsync(cancellationToken: cancellationToken);
-    var attributes = await session.GetAlgorithmAttributesAsync(KeyRef.Sig, cancellationToken);
-    if (attributes is not EcAttributes { KeyType: KeyType.P256 })
+    if (await session.GetPublicKeyAsync(KeyRef.Sig, cancellationToken)
+        is not ECPublicKey { KeyType: KeyType.P256 } publicKey)
         throw new InvalidOperationException("Provision a P-256 signing key first.");
-    using var verifier = ECDsa.Create(DecodeP256PublicKey(
-        await session.GetPublicKeyAsync(KeyRef.Sig, cancellationToken)));
+    using ECDsa verifier = publicKey.ToECDsa();
     await session.VerifyPinAsync(userPin, cancellationToken: cancellationToken);
     ReadOnlyMemory<byte> signature = await session.SignAsync(message, HashAlgorithmName.SHA256, cancellationToken);
     try

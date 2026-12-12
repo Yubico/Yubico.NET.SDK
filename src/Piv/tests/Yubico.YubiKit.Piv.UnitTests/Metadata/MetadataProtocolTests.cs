@@ -148,11 +148,11 @@ public class MetadataProtocolTests
         Assert.Equal(PinPolicy.Once, metadata.Value.PinPolicy);
         Assert.Equal(TouchPolicy.Cached, metadata.Value.TouchPolicy);
         Assert.True(metadata.Value.IsGenerated);
-        Assert.Equal(publicKey, metadata.Value.PublicKey.ToArray());
+        Assert.Equal(publicKey, metadata.Value.RawPublicKey.ToArray());
         Assert.Equal(raw, metadata.Value.RawData.ToArray());
 
         Array.Clear(response);
-        Assert.Equal(publicKey, metadata.Value.PublicKey.ToArray());
+        Assert.Equal(publicKey, metadata.Value.RawPublicKey.ToArray());
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public class MetadataProtocolTests
         Assert.NotNull(metadata);
         Assert.Equal(KeyType.Rsa2048, metadata.Value.KeyType);
         Assert.False(metadata.Value.IsGenerated);
-        Assert.Equal(publicKey, metadata.Value.PublicKey.ToArray());
+        Assert.Equal(publicKey, metadata.Value.RawPublicKey.ToArray());
     }
 
     [Theory]

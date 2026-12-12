@@ -84,7 +84,7 @@ public sealed class OpenPgpAuditReproTests
         var kdf = Assert.IsType<KdfIterSaltedS2k>(parsed);
 
         Assert.Equal(expected, kdf.IterationCount);
-        Assert.Equal(countBytes, TlvHelper.DecodeDictionary(kdf.ToBytes())[0x83].ToArray());
+        Assert.Equal(countBytes, new TlvReader(kdf.ToBytes()).GetValue(0x83).ToArray());
     }
 
     /// <summary>One copy + 1 byte: the count is a byte count, so 15 hashes salt+PIN followed by the first salt byte.</summary>
@@ -123,20 +123,24 @@ public sealed class OpenPgpAuditReproTests
     private static byte[] ApplicationData()
     {
         // Application-related data requires all three algorithm attributes and PIN status.
-        using var aid = new Tlv(0x4F, [0xD2, 0x76, 0, 1, 0x24, 1, 3, 4, 0, 6, 0x12, 0x34, 0x56, 0x78]);
-        using var capabilities = new Tlv(0xC0, [0x75, 0, 0, 0xFF, 4, 0x80, 0, 0xFF, 0, 0]);
         byte[] rsa = [1, 8, 0, 0, 0x11, 0];
-        using var sig = new Tlv(0xC1, rsa);
-        using var dec = new Tlv(0xC2, rsa);
-        using var aut = new Tlv(0xC3, rsa);
-        using var pw = new Tlv(0xC4, [0, 0x7F, 0x7F, 0x7F, 3, 0, 3]);
-        using var fingerprints = new Tlv(0xC5, new byte[60]);
-        using var caFingerprints = new Tlv(0xC6, new byte[60]);
-        using var generationTimes = new Tlv(0xCD, new byte[12]);
-        using var discretionary = new Tlv(0x73,
-            [.. capabilities.AsSpan(), .. sig.AsSpan(), .. dec.AsSpan(), .. aut.AsSpan(),
-                .. pw.AsSpan(), .. fingerprints.AsSpan(), .. caFingerprints.AsSpan(), .. generationTimes.AsSpan()]);
-        using var outer = new Tlv(0x6E, [.. aid.AsSpan(), .. discretionary.AsSpan()]);
-        return [.. outer.AsSpan(), 0x90, 0x00];
+        using var writer = new TlvWriter();
+        using (writer.PushNested(0x6E))
+        {
+            writer.Write(0x4F, [0xD2, 0x76, 0, 1, 0x24, 1, 3, 4, 0, 6, 0x12, 0x34, 0x56, 0x78]);
+            using (writer.PushNested(0x73))
+            {
+                writer.Write(0xC0, [0x75, 0, 0, 0xFF, 4, 0x80, 0, 0xFF, 0, 0]);
+                writer.Write(0xC1, rsa);
+                writer.Write(0xC2, rsa);
+                writer.Write(0xC3, rsa);
+                writer.Write(0xC4, [0, 0x7F, 0x7F, 0x7F, 3, 0, 3]);
+                writer.Write(0xC5, new byte[60]);
+                writer.Write(0xC6, new byte[60]);
+                writer.Write(0xCD, new byte[12]);
+            }
+        }
+
+        return [.. writer.WrittenSpan, 0x90, 0x00];
     }
 }

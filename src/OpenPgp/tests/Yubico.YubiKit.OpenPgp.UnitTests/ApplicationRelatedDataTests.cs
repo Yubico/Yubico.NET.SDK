@@ -50,49 +50,25 @@ public class ApplicationRelatedDataTests
         // Generation times (3 x 4 bytes = 12 bytes, all zeros)
         var genTimes = new byte[12];
 
-        // Build discretionary data objects (tag 0x73)
-        var discretionaryTlvs = new Tlv[]
+        using var writer = new TlvWriter();
+        using (writer.PushNested(0x6E))
         {
-            new(0xC0, extCaps),
-            new(0xC1, rsaAttrs),
-            new(0xC2, rsaAttrs),
-            new(0xC3, rsaAttrs),
-            new(0xC4, pwStatus),
-            new(0xC5, fingerprints),
-            new(0xC6, caFingerprints),
-            new(0xCD, genTimes),
-        };
-
-        byte[] discretionaryContent;
-        try
-        {
-            discretionaryContent = TlvHelper.EncodeList(discretionaryTlvs).ToArray();
-        }
-        finally
-        {
-            foreach (var t in discretionaryTlvs) t.Dispose();
+            writer.Write(0x4F, aid);
+            writer.Write(0x5F52, historicalBytes);
+            using (writer.PushNested(0x73))
+            {
+                writer.Write(0xC0, extCaps);
+                writer.Write(0xC1, rsaAttrs);
+                writer.Write(0xC2, rsaAttrs);
+                writer.Write(0xC3, rsaAttrs);
+                writer.Write(0xC4, pwStatus);
+                writer.Write(0xC5, fingerprints);
+                writer.Write(0xC6, caFingerprints);
+                writer.Write(0xCD, genTimes);
+            }
         }
 
-        // Build outer 0x6E
-        var outerTlvs = new Tlv[]
-        {
-            new(0x4F, aid),
-            new(0x5F52, historicalBytes),
-            new(0x73, discretionaryContent),
-        };
-
-        byte[] outerContent;
-        try
-        {
-            outerContent = TlvHelper.EncodeList(outerTlvs).ToArray();
-        }
-        finally
-        {
-            foreach (var t in outerTlvs) t.Dispose();
-        }
-
-        using var result = new Tlv(0x6E, outerContent);
-        return result.AsMemory().ToArray();
+        return writer.Encode();
     }
 
     [Fact]
@@ -413,36 +389,24 @@ public class ApplicationRelatedDataTests
         byte[]? keyInformation = null)
     {
         byte[] rsaAttributes = [0x01, 0x08, 0x00, 0x00, 0x11, 0x00];
-        var tlvs = new List<Tlv>(capacity: 9);
-
-        try
-        {
-            tlvs.Add(new Tlv(0xC0, new byte[] { 0x75, 0x00, 0x00, 0xFF, 0x04, 0x80, 0x00, 0xFF, 0x00, 0x00 }));
-            tlvs.Add(new Tlv(0xC1, rsaAttributes));
-            tlvs.Add(new Tlv(0xC2, rsaAttributes));
-            tlvs.Add(new Tlv(0xC3, rsaAttributes));
-            tlvs.Add(new Tlv(0xC4, new byte[] { 0x00, 0x7F, 0x7F, 0x7F, 0x03, 0x00, 0x03 }));
-            AddOptionalTlv(tlvs, 0xC5, fingerprints);
-            AddOptionalTlv(tlvs, 0xC6, caFingerprints);
-            AddOptionalTlv(tlvs, 0xCD, generationTimes);
-            AddOptionalTlv(tlvs, 0xDE, keyInformation);
-
-            return TlvHelper.EncodeList(tlvs.ToArray()).ToArray();
-        }
-        finally
-        {
-            foreach (Tlv tlv in tlvs)
-            {
-                tlv.Dispose();
-            }
-        }
+        using var writer = new TlvWriter();
+        writer.Write(0xC0, [0x75, 0x00, 0x00, 0xFF, 0x04, 0x80, 0x00, 0xFF, 0x00, 0x00]);
+        writer.Write(0xC1, rsaAttributes);
+        writer.Write(0xC2, rsaAttributes);
+        writer.Write(0xC3, rsaAttributes);
+        writer.Write(0xC4, [0x00, 0x7F, 0x7F, 0x7F, 0x03, 0x00, 0x03]);
+        WriteOptional(writer, 0xC5, fingerprints);
+        WriteOptional(writer, 0xC6, caFingerprints);
+        WriteOptional(writer, 0xCD, generationTimes);
+        WriteOptional(writer, 0xDE, keyInformation);
+        return writer.Encode();
     }
 
-    private static void AddOptionalTlv(List<Tlv> tlvs, int tag, byte[]? value)
+    private static void WriteOptional(TlvWriter writer, int tag, byte[]? value)
     {
         if (value is not null)
         {
-            tlvs.Add(new Tlv(tag, value));
+            writer.Write(tag, value);
         }
     }
 }

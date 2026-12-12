@@ -217,8 +217,13 @@ public class OpenPgpKeyImportTests
     private static async Task<byte[]> ReadEcPublicPointAsync(IOpenPgpSession session, KeyRef keyRef)
     {
         var response = await session.GetPublicKeyAsync(keyRef);
-        using var outer = Tlv.Create(response.Span);
-        Assert.Equal(0x7F49, outer.Tag);
-        return TlvHelper.DecodeDictionary(outer.Value.Span)[0x86].ToArray();
+        return ReadEcPublicPoint(response.Span);
+    }
+
+    private static byte[] ReadEcPublicPoint(ReadOnlySpan<byte> encoded)
+    {
+        var outer = new TlvReader(encoded);
+        var inner = new TlvReader(outer.ReadValue(0x7F49), new TlvReaderOptions { AllowDuplicateTags = true });
+        return inner.GetValue(0x86).ToArray();
     }
 }

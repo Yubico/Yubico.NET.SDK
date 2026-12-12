@@ -290,12 +290,15 @@ public sealed class OpenPgpPutKeyWireTests
         Assert.NotEmpty(imports);
         Assert.All(imports, import => Assert.Equal([0x3F, 0xFF], import[2..4]));
         byte[] data = [.. imports.SelectMany(import => ApduData(import).ToArray())];
-        using var outer = Tlv.Create(data);
-        Assert.Equal(0x4D, outer.Tag);
-        var inner = outer.Value.Span;
-        using var crt = Tlv.Create(inner);
-        var dict = TlvHelper.DecodeDictionary(inner[crt.TotalLength..]);
-        return (crt.AsSpan().ToArray(), dict[0x7F48].ToArray(), dict[0x5F48].ToArray());
+        var outer = new TlvReader(data);
+        var inner = new TlvReader(outer.ReadValue(0x4D));
+        outer.ThrowIfNotEmpty();
+        Assert.True(inner.TryRead(out var crt));
+        byte[] crtBytes = crt.EncodedValue.ToArray();
+        byte[] headers = inner.ReadValue(0x7F48).ToArray();
+        byte[] values = inner.ReadValue(0x5F48).ToArray();
+        inner.ThrowIfNotEmpty();
+        return (crtBytes, headers, values);
     }
 
     private static ReadOnlyMemory<byte> ApduData(byte[] apdu) =>
@@ -322,20 +325,24 @@ public sealed class OpenPgpPutKeyWireTests
 
     private static byte[] ApplicationData(byte capabilityFlags)
     {
-        using var aid = new Tlv(0x4F, [0xD2, 0x76, 0, 1, 0x24, 1, 3, 4, 0, 6, 0x12, 0x34, 0x56, 0x78]);
-        using var capabilities = new Tlv(0xC0, [capabilityFlags, 0, 0, 0xFF, 4, 0x80, 0, 0xFF, 0, 0]);
         byte[] rsa = [1, 8, 0, 0, 0x11, 0];
-        using var sig = new Tlv(0xC1, rsa);
-        using var dec = new Tlv(0xC2, rsa);
-        using var aut = new Tlv(0xC3, rsa);
-        using var pw = new Tlv(0xC4, [0, 0x7F, 0x7F, 0x7F, 3, 0, 3]);
-        using var fingerprints = new Tlv(0xC5, new byte[60]);
-        using var caFingerprints = new Tlv(0xC6, new byte[60]);
-        using var generationTimes = new Tlv(0xCD, new byte[12]);
-        using var discretionary = new Tlv(0x73,
-            [.. capabilities.AsSpan(), .. sig.AsSpan(), .. dec.AsSpan(), .. aut.AsSpan(),
-                .. pw.AsSpan(), .. fingerprints.AsSpan(), .. caFingerprints.AsSpan(), .. generationTimes.AsSpan()]);
-        using var outer = new Tlv(0x6E, [.. aid.AsSpan(), .. discretionary.AsSpan()]);
-        return [.. outer.AsSpan(), 0x90, 0x00];
+        using var writer = new TlvWriter();
+        using (writer.PushNested(0x6E))
+        {
+            writer.Write(0x4F, [0xD2, 0x76, 0, 1, 0x24, 1, 3, 4, 0, 6, 0x12, 0x34, 0x56, 0x78]);
+            using (writer.PushNested(0x73))
+            {
+                writer.Write(0xC0, [capabilityFlags, 0, 0, 0xFF, 4, 0x80, 0, 0xFF, 0, 0]);
+                writer.Write(0xC1, rsa);
+                writer.Write(0xC2, rsa);
+                writer.Write(0xC3, rsa);
+                writer.Write(0xC4, [0, 0x7F, 0x7F, 0x7F, 3, 0, 3]);
+                writer.Write(0xC5, new byte[60]);
+                writer.Write(0xC6, new byte[60]);
+                writer.Write(0xCD, new byte[12]);
+            }
+        }
+
+        return [.. writer.WrittenSpan, 0x90, 0x00];
     }
 }

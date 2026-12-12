@@ -116,13 +116,14 @@ namespace Yubico.YubiKit.Core.Cryptography
         /// <exception cref="CryptographicException">
         /// Thrown if the private key is invalid.
         /// </exception>
+        /// <exception cref="NotSupportedException">The key uses a curve the SDK does not model.</exception>
         /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
         /// <remarks>
         /// Accepts the typed decoder's attribute-free, version-0 PKCS#8 subset. AlgorithmIdentifier
         /// consumption is checked separately from outer and nested trailing-data admission. Scalar-width
         /// checking does not prove range; consistency checking runs when both public coordinates are present.
         /// </remarks>
-        public static ECPrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> encodedKey)
+        public static new ECPrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> encodedKey)
             => CreateFromPkcs8(encodedKey, parametersDecoded: null);
 
         // Test-only observers may retain aliases to inspect clearing after the owner exits; never mutate live arrays.

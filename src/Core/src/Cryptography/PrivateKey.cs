@@ -37,6 +37,35 @@ public abstract class PrivateKey : IPrivateKey, IDisposable
     /// <inheritdoc /> 
     public abstract KeyType KeyType { get; }
 
+    /// <summary>
+    /// Creates a private key of the type that a PKCS#8 private key encodes.
+    /// </summary>
+    /// <param name="encodedKey">
+    /// The borrowed DER-encoded PKCS#8 private key. This method copies the decoded key material and
+    /// does not modify or clear the input.
+    /// </param>
+    /// <returns>
+    /// A new <see cref="ECPrivateKey"/>, <see cref="RSAPrivateKey"/> or <see cref="Curve25519PrivateKey"/>
+    /// that owns and clears its copied private-key material. The caller disposes it.
+    /// </returns>
+    /// <remarks>
+    /// The algorithm identifier selects the type: rsaEncryption, id-ecPublicKey with a modeled named curve,
+    /// X25519 or Ed25519. Each type then applies the same checks as its own <c>CreateFromPkcs8</c> factory,
+    /// such as <see cref="ECPrivateKey.CreateFromPkcs8(ReadOnlyMemory{byte})"/>. Use that factory instead when
+    /// your code accepts only one key type.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">
+    /// The algorithm identifier names an algorithm other than RSA, EC, X25519 or Ed25519, an EC key uses a
+    /// curve the SDK does not model, or the RSA modulus length is not supported.
+    /// </exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">
+    /// The PKCS#8 version or private-key encoding is invalid, or the key components are inconsistent.
+    /// </exception>
+    /// <exception cref="ArgumentException">An EC private value does not have the length its curve requires.</exception>
+    /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
+    public static IPrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> encodedKey) =>
+        AsnPrivateKeyDecoder.CreatePrivateKey(encodedKey);
+
     /// <inheritdoc />
     public abstract byte[] ExportPkcs8PrivateKey();
 

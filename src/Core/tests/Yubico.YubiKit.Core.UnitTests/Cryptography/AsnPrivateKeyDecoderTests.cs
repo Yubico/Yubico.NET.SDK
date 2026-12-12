@@ -138,11 +138,11 @@ public class AsnPrivateKeyDecoderTests
     }
 
     [Fact]
-    public void CreateECParameters_UnsupportedCurveOid_ThrowsInvalidOperationException()
+    public void CreateECParameters_UnsupportedCurveOid_ThrowsNotSupportedException()
     {
         var pkcs8 = BuildEcPkcs8(Oids.EcPublicKey, "1.2.3.4.5", ecVersion: 1, privateKeyValue: new byte[32]);
 
-        Assert.Throws<InvalidOperationException>(() => AsnPrivateKeyDecoder.CreateECParameters(pkcs8));
+        Assert.Throws<NotSupportedException>(() => AsnPrivateKeyDecoder.CreateECParameters(pkcs8));
     }
 
     [Fact]
@@ -390,7 +390,7 @@ public class AsnPrivateKeyDecoderTests
     }
 
     [Fact]
-    public void CreatePrivateKey_UnsupportedAlgorithmOid_ThrowsInvalidOperationException()
+    public void CreatePrivateKey_UnsupportedAlgorithmOid_ThrowsNotSupportedException()
     {
         var writer = new AsnWriter(AsnEncodingRules.DER);
         writer.PushSequence();
@@ -401,7 +401,7 @@ public class AsnPrivateKeyDecoderTests
         writer.WriteOctetString([]);
         writer.PopSequence();
 
-        Assert.Throws<InvalidOperationException>(() => AsnPrivateKeyDecoder.CreatePrivateKey(writer.Encode()));
+        Assert.Throws<NotSupportedException>(() => AsnPrivateKeyDecoder.CreatePrivateKey(writer.Encode()));
     }
 
     [Fact]

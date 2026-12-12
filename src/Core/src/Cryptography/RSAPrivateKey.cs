@@ -116,7 +116,7 @@ public sealed class RSAPrivateKey : PrivateKey
     /// AlgorithmIdentifier consumption and selected algebraic relations are distinct from complete
     /// outer/nested input exhaustion and full mathematical key validation.
     /// </remarks>
-    public static RSAPrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> encodedKey)
+    public static new RSAPrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> encodedKey)
         => CreateFromPkcs8(encodedKey, parametersDecoded: null);
 
     // Test-only observers may retain aliases to inspect clearing after the owner exits; never mutate live arrays.

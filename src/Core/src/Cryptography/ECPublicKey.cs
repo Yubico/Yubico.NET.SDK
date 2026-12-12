@@ -170,7 +170,7 @@ public class ECPublicKey : PublicKey
     /// <exception cref="CryptographicException">
     ///     Thrown if the subjectPublicKeyInfo is invalid.
     /// </exception>
-    public static ECPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo)
+    public static new ECPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo)
     {
         using var ecdh = ECDiffieHellman.Create();
         ecdh.ImportSubjectPublicKeyInfo(subjectPublicKeyInfo.Span, out var bytesRead);

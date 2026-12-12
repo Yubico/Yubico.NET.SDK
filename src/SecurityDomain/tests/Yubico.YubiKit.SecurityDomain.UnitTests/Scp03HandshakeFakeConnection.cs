@@ -86,6 +86,9 @@ internal sealed class Scp03HandshakeFakeConnection : ISmartCardConnection
     public bool CaptureFirstPutKey { get; init; }
     public byte? PutKeyTargetVersion { get; private set; }
 
+    /// <summary>Gets the decrypted data field of the captured PUT KEY, including its SCP padding.</summary>
+    public byte[]? PutKeyPlaintext { get; private set; }
+
     public Transport Transport { get; } = Transport.Usb;
     public ConnectionType Type { get; } = ConnectionType.SmartCard;
 
@@ -159,6 +162,7 @@ internal sealed class Scp03HandshakeFakeConnection : ISmartCardConnection
         {
             aes.DecryptCbc(ciphertext, iv, plaintext, PaddingMode.None);
             PutKeyTargetVersion = plaintext[0];
+            PutKeyPlaintext = plaintext.ToArray();
             return Rejected(SWConstants.SecurityStatusNotSatisfied);
         }
         finally

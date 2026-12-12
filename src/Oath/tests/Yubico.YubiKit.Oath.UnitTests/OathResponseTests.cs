@@ -579,6 +579,132 @@ public sealed class OathResponseTests
     }
 
     [Fact]
+    public async Task ListCredentialsAsync_EntriesAndUnknownElements_ReturnsEachCredential()
+    {
+        var backend = new ResponseBackend(_ => Response([
+            0x72, 4, 0x21, .. "i:a"u8,
+            0x7D, 1, 0xAA,
+            0x72, 5, 0x22, .. "60/b"u8,
+            0x72, 2, 0x13, 0x63,
+            0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        var credentials = await session.ListCredentialsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Collection(credentials,
+            credential => Assert.Equal(("i", "a", OathType.Totp, 30), (credential.Issuer, credential.Name, credential.OathType, credential.Period)),
+            credential => Assert.Equal((null, "b", OathType.Totp, 60), (credential.Issuer, credential.Name, credential.OathType, credential.Period)),
+            credential => Assert.Equal((null, "c", OathType.Hotp, 0), (credential.Issuer, credential.Name, credential.OathType, credential.Period)));
+        Assert.All(credentials, credential => Assert.Null(credential.IsTouchRequired));
+    }
+
+    [Fact]
+    public async Task ListCredentialsAsync_ValueRunsPastEnd_Throws()
+    {
+        var backend = new ResponseBackend(_ => Response([0x72, 2, 0x21, 0x61, 0x72, 5, 0x21, 0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => session.ListCredentialsAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CalculateAsync_ResponseAfterOtherElements_ReturnsFirstResponse()
+    {
+        var backend = new ResponseBackend(_ => Response([0x7D, 1, 0xAA, 0x75, 3, 6, 1, 2, 0x75, 3, 6, 3, 4, 0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        Memory<byte> result = await session.CalculateAsync(CredentialFor(session), new byte[8], TestContext.Current.CancellationToken);
+
+        Assert.Equal(new byte[] { 1, 2 }, result.ToArray());
+        AssertCleared(backend.LastResponse);
+    }
+
+    [Fact]
+    public async Task CalculateAsync_ValueRunsPastEndAfterResponse_ThrowsAndResolvesFailed()
+    {
+        var backend = new ResponseBackend(_ => Response([0x75, 3, 6, 1, 2, 0x7D, 5, 1, 0x90, 0]));
+        var prompt = new PresencePrompt();
+        await using var session = await CreateAsync(backend, prompt: prompt);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => session.CalculateAsync(
+            CredentialFor(session, touch: true), new byte[8], TestContext.Current.CancellationToken));
+
+        Assert.Equal(UserPresenceOutcome.Failed, Assert.Single(prompt.Outcomes));
+        AssertCleared(backend.LastResponse);
+    }
+
+    [Fact]
+    public async Task CalculateCodeAsync_TruncatedAfterOtherElements_ReturnsFirstTruncated()
+    {
+        var backend = new ResponseBackend(_ => Response([0x7D, 1, 0xAA, 0x76, 5, 6, 0, 0, 0, 1,
+            0x76, 5, 6, 0, 0, 0, 2, 0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        var code = await session.CalculateCodeAsync(CredentialFor(session), 900, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new Code("000001", 900, 930), code);
+        AssertCleared(backend.LastResponse);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x76, 5, 6, 0, 0, 0, 1, 0x7D, 5, 1 })] // Value runs past the end after the result.
+    [InlineData(new byte[] { 0x7D, 1, 0xAA })] // No truncated result.
+    [InlineData(new byte[] { 0x76, 4, 6, 0, 0, 1 })] // Truncated result of the wrong length.
+    public async Task CalculateCodeAsync_MalformedOrMissingTruncated_ThrowsAndResolvesFailed(byte[] data)
+    {
+        var backend = new ResponseBackend(_ => Response([.. data, 0x90, 0]));
+        var prompt = new PresencePrompt();
+        await using var session = await CreateAsync(backend, prompt: prompt);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => session.CalculateCodeAsync(
+            CredentialFor(session, touch: true), 900, TestContext.Current.CancellationToken));
+
+        Assert.Equal(UserPresenceOutcome.Failed, Assert.Single(prompt.Outcomes));
+        AssertCleared(backend.LastResponse);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_ResponseAfterOtherElements_UsesFirstResponse()
+    {
+        byte[] key = Enumerable.Repeat((byte)0xA5, 16).ToArray();
+        var backend = new ResponseBackend(command => Response([0x7D, 1, 0xAA,
+            0x75, 20, .. HMACSHA1.HashData(key, command.Data.Span[^8..]),
+            0x75, 20, .. new byte[20], 0x90, 0]));
+        await using var session = await CreateAsync(backend, locked: true);
+
+        await session.ValidateAsync(key, TestContext.Current.CancellationToken);
+
+        Assert.False(session.IsLocked);
+        AssertCleared(backend.LastResponse);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_ValueRunsPastEndAfterResponse_ThrowsAndStaysLocked()
+    {
+        byte[] key = Enumerable.Repeat((byte)0xA5, 16).ToArray();
+        var backend = new ResponseBackend(command => Response([
+            0x75, 20, .. HMACSHA1.HashData(key, command.Data.Span[^8..]), 0x7D, 5, 1, 0x90, 0]));
+        await using var session = await CreateAsync(backend, locked: true);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => session.ValidateAsync(key, TestContext.Current.CancellationToken));
+
+        Assert.True(session.IsLocked);
+        AssertCleared(backend.LastResponse);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x79, 3, 5, 7, 0, 0x71, 4, 1, 2 })] // Value runs past the end.
+    [InlineData(new byte[] { 0x79, 2, 5, 7, 0x79, 3, 5, 7, 0, 0x71, 1, 1 })] // Every version is checked, not only the last.
+    [InlineData(new byte[] { 0x79, 3, 5, 7, 0, 0x71, 0, 0x71, 1, 1 })] // Every device ID is checked, not only the last.
+    public async Task CreateAsync_MalformedSelect_ThrowsBadResponse(byte[] data)
+    {
+        var connection = new RecordingSmartCardConnection([.. data, 0x90, 0]);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => OathSession.CreateAsync(connection,
+            cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ListAndAggregate_EmptySuccessfulResponses_RepresentNoCredentials()
     {
         var backend = new ResponseBackend(_ => Response([0x90, 0]));

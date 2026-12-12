@@ -221,20 +221,19 @@ public sealed class OathSession : ApplicationSession, IOathSession
 
         var command = new ApduCommand(0x00, OathConstants.InsList, 0x00, 0x00);
         var response = await SendAsync(command, cancellationToken).ConfigureAwait(false);
-        var responseData = response.Data;
+        return ParseListResponse(response.Data.Span);
+    }
 
-        if (responseData.Length == 0)
-            return [];
-
+    private List<Credential> ParseListResponse(ReadOnlySpan<byte> data)
+    {
         var credentials = new List<Credential>();
-        using var tlvs = TlvHelper.DecodeList(responseData.Span);
-
-        foreach (var tlv in tlvs)
+        var reader = new TlvReader(data);
+        while (reader.TryRead(out TlvElement element))
         {
-            if (tlv.Tag != OathConstants.TagNameList)
+            if (element.Tag != OathConstants.TagNameList)
                 continue;
 
-            var value = tlv.Value.Span;
+            var value = element.Value;
             if (value.Length < 2)
                 throw new BadResponseException("LIST entry requires a type/algorithm byte and a credential ID.");
 
@@ -390,33 +389,44 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 {
                     var command = new ApduCommand(0x00, OathConstants.InsCalculate, 0x00, 0x00, writer.WrittenMemory);
                     var response = await SendAsync(command, token).ConfigureAwait(false);
+                    byte[] hmac;
                     try
                     {
-                        using var responseTlvs = TlvHelper.DecodeList(response.Data.Span);
-                        foreach (var tlv in responseTlvs)
-                        {
-                            if (tlv.Tag != OathConstants.TagResponse)
-                                continue;
-
-                            // YKOATH full response: [digits][HMAC]. The credential does not
-                            // carry an algorithm, so validate structure, not a fixed digest size.
-                            if (tlv.Value.Length < 2)
-                                throw new BadResponseException("CALCULATE response requires a digit header and HMAC payload.");
-
-                            await userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed)
-                                .ConfigureAwait(false);
-                            return tlv.Value[1..].ToArray();
-                        }
-
-                        throw new BadResponseException("No TAG_RESPONSE in CALCULATE response.");
+                        hmac = ParseCalculateResponse(response.Data.Span);
                     }
                     finally
                     {
                         CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(response.RawData).Span);
                     }
+
+                    try
+                    {
+                        await userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed)
+                            .ConfigureAwait(false);
+                        return hmac;
+                    }
+                    catch
+                    {
+                        CryptographicOperations.ZeroMemory(hmac);
+                        throw;
+                    }
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>Returns a copy of the HMAC from the first full response; the caller owns and clears it.</summary>
+    private static byte[] ParseCalculateResponse(ReadOnlySpan<byte> data)
+    {
+        if (!TryFindFirstValue(data, OathConstants.TagResponse, out ReadOnlySpan<byte> value))
+            throw new BadResponseException("No TAG_RESPONSE in CALCULATE response.");
+
+        // YKOATH full response: [digits][HMAC]. The credential does not
+        // carry an algorithm, so validate structure, not a fixed digest size.
+        if (value.Length < 2)
+            throw new BadResponseException("CALCULATE response requires a digit header and HMAC payload.");
+
+        return value[1..].ToArray();
     }
 
     /// <inheritdoc />
@@ -463,29 +473,51 @@ public sealed class OathSession : ApplicationSession, IOathSession
                     // P2=0x01 requests truncated response
                     var command = new ApduCommand(0x00, OathConstants.InsCalculate, 0x00, 0x01, writer.WrittenMemory);
                     var response = await SendAsync(command, token).ConfigureAwait(false);
+                    Code.ParsedCode parsedCode;
                     try
                     {
-                        using var responseTlvs = TlvHelper.DecodeList(response.Data.Span);
-                        foreach (var tlv in responseTlvs)
-                        {
-                            if (tlv.Tag != OathConstants.TagTruncated)
-                                continue;
-
-                            Code.ParsedCode parsedCode = Code.ParseCode(credential, tlv.Value.Span);
-                            await userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed)
-                                .ConfigureAwait(false);
-                            return Code.FormatCode(credential, ts, parsedCode);
-                        }
-
-                        throw new BadResponseException("No TAG_TRUNCATED in CALCULATE response.");
+                        parsedCode = ParseCalculateCodeResponse(credential, response.Data.Span);
                     }
                     finally
                     {
                         CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(response.RawData).Span);
                     }
+
+                    await userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed)
+                        .ConfigureAwait(false);
+                    return Code.FormatCode(credential, ts, parsedCode);
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private static Code.ParsedCode ParseCalculateCodeResponse(Credential credential, ReadOnlySpan<byte> data)
+    {
+        if (!TryFindFirstValue(data, OathConstants.TagTruncated, out ReadOnlySpan<byte> value))
+            throw new BadResponseException("No TAG_TRUNCATED in CALCULATE response.");
+
+        return Code.ParseCode(credential, value);
+    }
+
+    /// <summary>
+    ///     Finds the first element with <paramref name="tag"/>. Every element is read, so malformed data anywhere
+    ///     in <paramref name="data"/> throws <see cref="BadResponseException"/>, even after the element found.
+    /// </summary>
+    private static bool TryFindFirstValue(ReadOnlySpan<byte> data, int tag, out ReadOnlySpan<byte> value)
+    {
+        bool found = false;
+        value = default;
+        var reader = new TlvReader(data);
+        while (reader.TryRead(out TlvElement element))
+        {
+            if (!found && element.Tag == tag)
+            {
+                value = element.Value;
+                found = true;
+            }
+        }
+
+        return found;
     }
 
     private UserPresenceContext? CreateUserPresenceContext(Credential credential, string operation)
@@ -706,25 +738,9 @@ public sealed class OathSession : ApplicationSession, IOathSession
 
                 // Verify device's response
                 byte[] expectedResponse = HMACSHA1.HashData(key.Span, clientChallenge);
-                byte[]? deviceResponse = null;
                 try
                 {
-                    using var deviceTlvs = TlvHelper.DecodeList(response.Data.Span);
-
-                    foreach (var tlv in deviceTlvs)
-                    {
-                        if (tlv.Tag == OathConstants.TagResponse)
-                        {
-                            deviceResponse = tlv.Value.ToArray();
-                            break;
-                        }
-                    }
-
-                    if (deviceResponse is null)
-                        throw new BadResponseException("No TAG_RESPONSE in VALIDATE response.");
-
-                    if (!CryptographicOperations.FixedTimeEquals(expectedResponse, deviceResponse))
-                        throw new BadResponseException("The OATH device authentication response did not match verification.");
+                    VerifyValidateResponse(response.Data.Span, expectedResponse);
 
                     IsLocked = false;
                     CryptographicOperations.ZeroMemory(_challenge);
@@ -734,8 +750,6 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 {
                     CryptographicOperations.ZeroMemory(MemoryMarshal.AsMemory(response.RawData).Span);
                     CryptographicOperations.ZeroMemory(expectedResponse);
-                    if (deviceResponse is not null)
-                        CryptographicOperations.ZeroMemory(deviceResponse);
                 }
             }
             catch (ApduException ex) when (
@@ -753,6 +767,15 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 CryptographicOperations.ZeroMemory(clientResponse);
             CryptographicOperations.ZeroMemory(clientChallenge);
         }
+    }
+
+    private static void VerifyValidateResponse(ReadOnlySpan<byte> data, ReadOnlySpan<byte> expectedResponse)
+    {
+        if (!TryFindFirstValue(data, OathConstants.TagResponse, out ReadOnlySpan<byte> deviceResponse))
+            throw new BadResponseException("No TAG_RESPONSE in VALIDATE response.");
+
+        if (!CryptographicOperations.FixedTimeEquals(expectedResponse, deviceResponse))
+            throw new BadResponseException("The OATH device authentication response did not match verification.");
     }
 
     /// <inheritdoc />

@@ -261,11 +261,12 @@ public sealed class OpenPgpPutKeyWireTests
             Assert.Equal(new byte[] { 0x92, (byte)scalarLengthBytes }, headers);
             Assert.Equal(scalar, values);
             using var import = PrivateKeyImport.Create(key, KeyRef.Sig, new(5, 7, 2));
-            using var encoded = new DisposableBufferHandle(import.Template.ToBytes(KeyRef.Sig));
+            using var writer = new TlvWriter();
+            import.Template.Encode(writer, KeyRef.Sig);
             // 4D { B600 7F48 { 92 <len> } 5F48 { fixed-width d } }
             byte[] expected = [0x4D, (byte)(scalarLengthBytes + 10), 0xB6, 0x00, 0x7F, 0x48, 0x02,
                 0x92, (byte)scalarLengthBytes, 0x5F, 0x48, (byte)scalarLengthBytes, .. scalar];
-            Assert.Equal(expected, encoded.Data.ToArray());
+            Assert.Equal(expected, writer.WrittenSpan.ToArray());
         }
         finally { CryptographicOperations.ZeroMemory(scalar); }
     }

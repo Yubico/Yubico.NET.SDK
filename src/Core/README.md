@@ -109,8 +109,8 @@ disconnect. When you need current metadata, use the result of `ManagementSession
 for that workflow. Discovery maintains `CachedDeviceInfo` independently of live Management reads. Use
 `device.SerialNumber` for identity; it can retain a known serial even if the latest snapshot omits it.
 
-- `ChallengeResponseTimeout` is a nullable `byte`. A decoded value is a copy, independent of the response buffer;
-  handle `null` as an unreported value and preserve a reported zero.
+- `ChallengeResponseTimeout` is a nullable `byte`. A decoded value is a copy, independent of the response buffer.
+  Handle `null` as an unreported value, and preserve a reported zero.
 - `DeviceCapabilities` is a `uint`-backed flags enum. USB/NFC and reset-blocked masks preserve all 32 bits,
   including unnamed bits, and accept leading zero bytes. Nonzero overflow fails with `BadResponseException`.
   Management configuration writes still use two-byte masks.

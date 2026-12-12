@@ -318,10 +318,40 @@ public class DeviceInfoTests
 
         var error = Assert.Throws<BadResponseException>(() =>
             DeviceInfo.Decode(DeviceInfoFixtures.Encode((0x07, firstValue), (0x07, [(byte)second])), firmware));
-        Assert.Contains("07", error.Message);
+        Assert.Contains("tag 0x07 more than once", error.Message);
         if (malformedFirst)
             Assert.Throws<BadResponseException>(() =>
                 DeviceInfo.Decode(DeviceInfoFixtures.Encode((0x07, [(byte)second]), (0x07, firstValue)), firmware));
+    }
+
+    [Theory]
+    [InlineData(0x01)]
+    [InlineData(0x02)]
+    [InlineData(0x03)]
+    [InlineData(0x04)]
+    [InlineData(0x05)]
+    [InlineData(0x06)]
+    [InlineData(0x07)]
+    [InlineData(0x08)]
+    [InlineData(0x0A)]
+    [InlineData(0x0D)]
+    [InlineData(0x0E)]
+    [InlineData(0x13)]
+    [InlineData(0x14)]
+    [InlineData(0x15)]
+    [InlineData(0x16)]
+    [InlineData(0x17)]
+    [InlineData(0x18)]
+    [InlineData(0x19)]
+    [InlineData(0x1B)]
+    [InlineData(0x20)]
+    [InlineData(0x21)]
+    public void Decode_EveryKnownTagRepeated_IsRejected(int tag)
+    {
+        var data = DeviceInfoFixtures.Encode((tag, [0x01]), (tag, [0x01]));
+
+        var error = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 2)));
+        Assert.Contains($"tag 0x{tag:X2} more than once", error.Message);
     }
 
     [Fact]

@@ -183,10 +183,11 @@ the default implementation returns `null`.
 This is **last-known data, not guaranteed-current state**. Monitoring can
 replace the snapshot on a retained object and emit `DeviceUpdated`; a failed metadata read does
 not erase the last successful value. Replacing the snapshot leaves a value already returned to your code
-unchanged: a `DeviceInfo` read from the device holds its own copy of every field. `DeviceInfo.ChallengeResponseTimeout` is a nullable byte: `null` means
-the device did not report it, not that it reported zero or its default. Metadata
-can be stale after configuration changes, and a retained object can still expose historical data after
-disconnection. Reading the property does not refresh it, and there is no freshness or presence guarantee.
+unchanged: a `DeviceInfo` read from the device holds its own copy of every field.
+`DeviceInfo.ChallengeResponseTimeout` is a nullable byte: `null` means the device did not report it, not
+that it reported zero or its default. Metadata can be stale after configuration changes, and a retained
+object can still expose historical data after disconnection. Reading the property does not refresh it, and
+there is no freshness or presence guarantee.
 
 When current configuration matters, use the existing Management live-read API,
 `ManagementSession.GetDeviceInfoAsync` (or the `device.GetDeviceInfoAsync()` convenience extension from

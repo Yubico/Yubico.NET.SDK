@@ -83,6 +83,12 @@ public interface ISecureCredentialReader
     /// entry after comparison, transfers the first to the caller on a match, and disposes the first
     /// on every other exit. The caller must dispose the successful result.
     /// </para>
+    /// <para>
+    /// A <c>null</c> result does not say whether the entries differed or the person cancelled. To tell
+    /// them apart, call <see cref="ReadCredential"/> twice, compare the two results with
+    /// <see cref="System.Security.Cryptography.CryptographicOperations.FixedTimeEquals"/>, and dispose
+    /// both results so their buffers are cleared.
+    /// </para>
     /// </remarks>
     /// <exception cref="OperationCanceledException">The implementation observes cancellation while reading an entry.</exception>
     IMemoryOwner<byte>? ReadCredentialWithConfirmation(CredentialReaderOptions options, CancellationToken cancellationToken = default);

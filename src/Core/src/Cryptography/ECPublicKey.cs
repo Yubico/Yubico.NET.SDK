@@ -193,4 +193,18 @@ public class ECPublicKey : PublicKey
         using var ecdh = ECDiffieHellman.Create(Parameters);
         return ecdh.PublicKey;
     }
+
+    /// <summary>
+    ///     Creates an <see cref="ECDsa" /> object that holds this public key, for verifying ECDSA signatures on the host.
+    /// </summary>
+    /// <returns>
+    ///     A new <see cref="ECDsa" /> object containing only the public key. The caller owns it and disposes it.
+    /// </returns>
+    /// <remarks>
+    ///     Each call creates a separate object; this key does not track or dispose it. The host cryptography
+    ///     provider must support the key's curve.
+    /// </remarks>
+    /// <exception cref="CryptographicException">The host provider does not support the key's curve.</exception>
+    /// <exception cref="PlatformNotSupportedException">The platform has no ECDSA provider for the key's curve.</exception>
+    public ECDsa ToECDsa() => ECDsa.Create(Parameters);
 }

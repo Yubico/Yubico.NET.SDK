@@ -157,8 +157,8 @@ also fails; do not combine explicit disposal with an implicit owner that can rep
 
 Formatted calculations use nonnegative Unix seconds, with zero preserved as the epoch. `Code.GetTotpWindow`
 checks that the exclusive end fits `Int64` before addition. Individual calculations validate before CALCULATE;
-aggregate calculations validate the default period before transmission and custom periods before followup
-CALCULATE, inside the existing raw-response cleanup. HOTP timestamps are metadata only and may reach `Int64.MaxValue`.
+aggregate calculations validate the default period before transmission and every custom period while parsing
+the response, before the first followup CALCULATE, inside the existing raw-response cleanup. HOTP timestamps are metadata only and may reach `Int64.MaxValue`.
 No `DateTimeOffset` calendar bound is imposed.
 
 Failed verification of the device's VALIDATE HMAC is `BadResponseException`, not `WrongPassword`.

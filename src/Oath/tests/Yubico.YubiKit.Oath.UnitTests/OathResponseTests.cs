@@ -370,6 +370,24 @@ public sealed class OathResponseTests
     }
 
     [Fact]
+    public async Task CalculateAllAsync_LaterCustomWindowOverflow_ThrowsBeforeAnyFollowUpCommand()
+    {
+        // The timestamp fits the 30- and 60-second windows, but not the 32-second window of the second entry.
+        var aggregate = Response([0x71, 4, .. "60/a"u8, 0x76, 5, 6, 0, 0, 0, 1,
+            0x71, 4, .. "32/b"u8, 0x76, 5, 6, 0, 0, 0, 1, 0x90, 0]);
+        var backend = new ResponseBackend(command => command.Ins == OathConstants.InsCalculateAll
+            ? aggregate
+            : Response([0x76, 5, 6, 0, 0, 0, 2, 0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => session.CalculateAllAsync(
+            9223372036854775799L, TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, backend.SendCount);
+        AssertCleared(aggregate);
+    }
+
+    [Fact]
     public async Task CalculateAllAsync_MixedEntries_ReturnsEachResultAndRecalculatesCustomPeriodsInOrder()
     {
         var aggregate = Response([

@@ -587,8 +587,8 @@ public sealed class OathSession : ApplicationSession, IOathSession
         var response = await SendAsync(command, cancellationToken).ConfigureAwait(false);
         try
         {
-            // Every entry is validated before any follow-up CALCULATE is sent.
-            var entries = ParseCalculateAllResponse(response.Data.Span);
+            // Every entry, including its time window, is validated before any follow-up CALCULATE is sent.
+            var entries = ParseCalculateAllResponse(response.Data.Span, ts);
             var result = new Dictionary<Credential, Code?>();
             foreach (var (credential, parsedCode) in entries)
             {
@@ -611,7 +611,9 @@ public sealed class OathSession : ApplicationSession, IOathSession
         }
     }
 
-    private List<(Credential Credential, Code.ParsedCode? ParsedCode)> ParseCalculateAllResponse(ReadOnlySpan<byte> data)
+    private List<(Credential Credential, Code.ParsedCode? ParsedCode)> ParseCalculateAllResponse(
+        ReadOnlySpan<byte> data,
+        long timestamp)
     {
         ReadOnlySpan<int> nonResultTags = [OathConstants.TagName, OathConstants.TagNameList,
             OathConstants.TagKey, OathConstants.TagChallenge, OathConstants.TagResponse,
@@ -652,6 +654,12 @@ public sealed class OathSession : ApplicationSession, IOathSession
 
             bool isTouchRequired = resultElement.Tag == OathConstants.TagTouch;
             var credential = new Credential(DeviceId, credentialId, issuer, name, oathType, period, isTouchRequired);
+
+            // A custom period needs a follow-up CALCULATE. Check its window now, so that no follow-up is
+            // sent when any entry's window does not fit in Int64.
+            if (parsedCode is not null && period != OathConstants.DefaultPeriod)
+                _ = Code.GetTotpWindow(timestamp, period);
+
             entries.Add((credential, parsedCode));
         }
 

@@ -91,8 +91,8 @@ public interface IPivSession : IApplicationSession
     /// <para>
     /// A successful reset clears management-key authentication and refreshes
     /// <see cref="ManagementKeyType"/> from post-reset metadata. If metadata is unavailable, the
-    /// session uses detected firmware (not a compatibility override): AES-192 for 5.7+ and development
-    /// versions, or Triple-DES for older released versions. Unexpected metadata errors propagate,
+    /// session uses detected firmware (not a compatibility override): AES-192 for firmware 5.7 and later, or
+    /// Triple-DES for earlier firmware. Unexpected metadata errors propagate,
     /// including after the physical reset has succeeded. Inspect fresh device state before retrying.
     /// The same session reselects PIV and, if originally configured, reestablishes SCP using the same
     /// caller-owned parameters. Keep them alive through reset. Failure to restore selection or SCP ends the session.

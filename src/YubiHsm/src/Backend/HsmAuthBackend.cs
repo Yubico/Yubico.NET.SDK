@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Sessions;
@@ -37,13 +38,20 @@ internal sealed class HsmAuthBackend(ISmartCardProtocol protocol) : IHsmAuthBack
     {
         try
         {
-            if (!TlvHelper.TryFindValue(HsmAuthSession.TagVersion, response.Span, out var versionData) || versionData.Length != 3)
-                return null;
+            // The first version element wins; elements after it are not read.
+            var reader = new TlvReader(response.Span);
+            while (reader.TryRead(out var element))
+            {
+                if (element.Tag != HsmAuthSession.TagVersion)
+                    continue;
 
-            var span = versionData.Span;
-            return new FirmwareVersion(span[0], span[1], span[2]);
+                var span = element.Value;
+                return span.Length == 3 ? new FirmwareVersion(span[0], span[1], span[2]) : null;
+            }
+
+            return null;
         }
-        catch (ArgumentException)
+        catch (BadResponseException)
         {
             // Version metadata is advisory. SELECT itself is required and not caught here.
             return null;

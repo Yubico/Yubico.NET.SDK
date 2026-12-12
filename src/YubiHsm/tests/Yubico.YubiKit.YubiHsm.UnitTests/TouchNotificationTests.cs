@@ -54,7 +54,7 @@ public class TouchNotificationTests
         using var keys = await session.CalculateSessionKeysAsymmetricAsync(
             "cred",
             Sequence(0x40, 130),
-            HsmAuthSessionByteLevelTests.P256Point(),
+            HsmAuthSessionByteLevelTests.P256PublicKey(),
             password,
             Sequence(0x70, 8),
             TestContext.Current.CancellationToken);

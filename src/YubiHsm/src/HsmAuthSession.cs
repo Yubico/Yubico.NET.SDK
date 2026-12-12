@@ -94,7 +94,6 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     internal const int ManagementKeyLength = 16;
 
     // EC P256 key lengths
-    internal const int EcP256PrivateKeyLength = 32;
     internal const int EcP256PublicKeyLength = 65; // 0x04 + x[32] + y[32]
 
     internal const int SymmetricContextLength = 16; // host challenge[8] + HSM challenge[8]
@@ -527,7 +526,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     public async Task<SessionKeys> CalculateSessionKeysAsymmetricAsync(
         string label,
         ReadOnlyMemory<byte> context,
-        ReadOnlyMemory<byte> publicKey,
+        ECPublicKey publicKey,
         CredentialPassword credentialPassword,
         ReadOnlyMemory<byte> cardCryptogram,
         CancellationToken cancellationToken = default)
@@ -535,13 +534,17 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         ThrowIfDisposed();
         EnsureSupports(Features.Asymmetric);
         ValidateContextLength(context, AsymmetricContextLength);
+        ArgumentNullException.ThrowIfNull(publicKey);
+        if (publicKey.KeyType != KeyType.P256)
+            throw new ArgumentException("The HSM public key must be a P-256 key.", nameof(publicKey));
+
         try
         {
-            ValidateP256Point(publicKey.Span);
+            ThrowIfNotOnCurve(publicKey);
         }
         catch (CryptographicException ex)
         {
-            throw new ArgumentException("The HSM public key must be an uncompressed P-256 point.", nameof(publicKey), ex);
+            throw new ArgumentException("The HSM public key must be a point on the P-256 curve.", nameof(publicKey), ex);
         }
         var labelBytes = ValidateAndEncodeLabel(label);
 
@@ -555,7 +558,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         using var writer = new TlvWriter();
         writer.Write(TagLabel, labelBytes);
         writer.Write(TagContext, context.Span);
-        writer.Write(TagPublicKey, publicKey.Span);
+        writer.Write(TagPublicKey, publicKey.PublicPoint.Span);
         writer.Write(TagResponse, cardCryptogram.Span);
         writer.Write(TagCredentialPassword, credentialPassword.Bytes);
 
@@ -605,7 +608,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     public async Task PutCredentialAsymmetricAsync(
         ReadOnlyMemory<byte> managementKey,
         string label,
-        ReadOnlyMemory<byte> privateKey,
+        ECPrivateKey privateKey,
         CredentialPassword credentialPassword,
         bool requireTouch = false,
         CancellationToken cancellationToken = default)
@@ -614,18 +617,17 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         EnsureSupports(Features.Asymmetric);
         ValidateManagementKey(managementKey.Span);
         var labelBytes = ValidateAndEncodeLabel(label);
-
-        if (privateKey.Length != EcP256PrivateKeyLength)
-            throw new ArgumentException(
-                $"EC P256 private key must be exactly {EcP256PrivateKeyLength} bytes.",
-                nameof(privateKey));
+        ArgumentNullException.ThrowIfNull(privateKey);
+        if (privateKey.KeyType != KeyType.P256)
+            throw new ArgumentException("The private key must be a P-256 key.", nameof(privateKey));
 
         ArgumentNullException.ThrowIfNull(credentialPassword);
+        // The writer copies the scalar out of the borrowed key and clears that copy when disposed.
         using var writer = new TlvWriter();
         writer.Write(TagManagementKey, managementKey.Span);
         writer.Write(TagLabel, labelBytes);
         writer.Write(TagAlgorithm, [(byte)HsmAuthAlgorithm.EcP256YubicoAuthentication]);
-        writer.Write(TagPrivateKey, privateKey.Span);
+        writer.Write(TagPrivateKey, privateKey.Parameters.D);
         writer.Write(TagCredentialPassword, credentialPassword.Bytes);
         writer.Write(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]);
 
@@ -664,7 +666,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     }
 
     /// <inheritdoc />
-    public async Task<ReadOnlyMemory<byte>> GetPublicKeyAsync(
+    public async Task<ECPublicKey> GetPublicKeyAsync(
         string label,
         CancellationToken cancellationToken = default)
     {
@@ -679,28 +681,22 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                 command, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
-        var publicKey = response.Data;
         try
         {
-            ValidateP256Point(publicKey.Span);
+            var publicKey = ECPublicKey.CreateFromValue(response.Data, KeyType.P256);
+            ThrowIfNotOnCurve(publicKey);
+            return publicKey;
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException)
         {
-            throw new BadResponseException("GET PUBLIC KEY did not return an uncompressed P-256 point.");
+            throw new BadResponseException("GET PUBLIC KEY did not return an uncompressed P-256 point.", ex);
         }
-
-        return publicKey;
     }
 
-    private static void ValidateP256Point(ReadOnlySpan<byte> point)
+    // ECPublicKey checks the point framing and coordinate widths; importing the point rejects one off the curve.
+    private static void ThrowIfNotOnCurve(ECPublicKey publicKey)
     {
-        const int coordinateLength = (EcP256PublicKeyLength - 1) / 2;
-        AsnUtilities.ValidateDecodedEcPoint(point, "1.2.840.10045.3.1.7");
-        using var key = ECDiffieHellman.Create(new ECParameters
-        {
-            Curve = ECCurve.NamedCurves.nistP256,
-            Q = new ECPoint { X = point.Slice(1, coordinateLength).ToArray(), Y = point[(1 + coordinateLength)..].ToArray() }
-        });
+        using var key = ECDiffieHellman.Create(publicKey.Parameters);
     }
 
     /// <inheritdoc />

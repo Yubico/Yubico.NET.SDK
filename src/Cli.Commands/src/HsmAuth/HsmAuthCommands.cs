@@ -412,7 +412,7 @@ public sealed class HsmAuthCredentialsGenerateCommand : YkCommandBase<HsmAuthCre
             OutputHelpers.WriteInfo("Private key was generated on-device and never leaves the YubiKey.");
 
             var publicKey = await session.GetPublicKeyAsync(settings.Label);
-            OutputHelpers.WriteHex("Public key", publicKey.Span);
+            OutputHelpers.WriteHex("Public key", publicKey.PublicPoint.Span);
 
             return ExitCode.Success;
         }

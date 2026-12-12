@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using Yubico.YubiKit.Core.Abstractions;
+using Yubico.YubiKit.Core.Cryptography;
 
 namespace Yubico.YubiKit.YubiHsm;
 
@@ -220,8 +221,9 @@ public interface IHsmAuthSession : IApplicationSession
     ///     returned by the YubiHSM connector. The caller must clear it after use.
     /// </param>
     /// <param name="publicKey">
-    ///     The borrowed, trusted static EC P256 public key of the YubiHSM 2 device (65 bytes:
-    ///     0x04 || X || Y), obtained and authenticated through your HSM provisioning process.
+    ///     The borrowed, trusted static P-256 public key of the YubiHSM 2 device, obtained and authenticated
+    ///     through your HSM provisioning process. To build it from the HSM's 65-byte uncompressed point, use
+    ///     <see cref="ECPublicKey.CreateFromValue(ReadOnlyMemory{byte}, KeyType)" /> with <see cref="KeyType.P256" />.
     ///     <see cref="GetPublicKeyAsync" /> returns the YubiKey credential's public key instead;
     ///     use that key for enrollment in the HSM.
     /// </param>
@@ -235,7 +237,9 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Session keys that must be disposed after use.</returns>
     /// <exception cref="ArgumentException"><paramref name="context" /> is not exactly 130 bytes.</exception>
-    /// <exception cref="ArgumentException"><paramref name="publicKey" /> is not an uncompressed P-256 point.</exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="publicKey" /> is not a P-256 key, or its point is not on the P-256 curve.
+    /// </exception>
     /// <remarks>The session takes the keys from the first 48 response bytes and ignores any suffix.</remarks>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The CALCULATE response has fewer than 48 data bytes.</exception>
     /// <exception cref="HsmAuthRetryException">
@@ -245,7 +249,7 @@ public interface IHsmAuthSession : IApplicationSession
     Task<SessionKeys> CalculateSessionKeysAsymmetricAsync(
         string label,
         ReadOnlyMemory<byte> context,
-        ReadOnlyMemory<byte> publicKey,
+        ECPublicKey publicKey,
         CredentialPassword credentialPassword,
         ReadOnlyMemory<byte> cardCryptogram,
         CancellationToken cancellationToken = default);
@@ -286,12 +290,18 @@ public interface IHsmAuthSession : IApplicationSession
     /// <remarks>PUT does not check for an existing label or provide an overwrite guard.</remarks>
     /// <param name="managementKey">The borrowed 16-byte management key. The caller must clear it after use.</param>
     /// <param name="label">The credential label (1-64 UTF-8 bytes).</param>
-    /// <param name="privateKey">The borrowed 32-byte EC P256 private key. The caller must clear it after use.</param>
+    /// <param name="privateKey">
+    ///     The borrowed P-256 private key. Pass a key that has not been disposed or cleared. The session reads
+    ///     the key and does not dispose it; the caller keeps ownership and disposes the key after the operation
+    ///     completes. To wrap a raw 32-byte scalar,
+    ///     use <see cref="ECPrivateKey.CreateFromValue(ReadOnlyMemory{byte}, KeyType)" /> with <see cref="KeyType.P256" />.
+    /// </param>
     /// <param name="credentialPassword">
     ///     The borrowed credential password. The caller disposes it after the operation completes.
     /// </param>
     /// <param name="requireTouch">Whether touch is required to use this credential.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="ArgumentException"><paramref name="privateKey" /> is not a P-256 key.</exception>
     /// <exception cref="HsmAuthRetryException">
     ///     The management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
     ///     reports the remaining management key attempts.
@@ -299,7 +309,7 @@ public interface IHsmAuthSession : IApplicationSession
     Task PutCredentialAsymmetricAsync(
         ReadOnlyMemory<byte> managementKey,
         string label,
-        ReadOnlyMemory<byte> privateKey,
+        ECPrivateKey privateKey,
         CredentialPassword credentialPassword,
         bool requireTouch = false,
         CancellationToken cancellationToken = default);
@@ -334,14 +344,17 @@ public interface IHsmAuthSession : IApplicationSession
     /// </summary>
     /// <param name="label">The credential label.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The 65-byte uncompressed EC point (0x04 + x[32] + y[32]).</returns>
+    /// <returns>
+    ///     The credential's P-256 public key. Its <see cref="ECPublicKey.PublicPoint" /> is the 65-byte
+    ///     uncompressed point (0x04 || X || Y).
+    /// </returns>
     /// <remarks>
     ///     This is the credential's long-lived PK-OCE for enrollment in the HSM authentication object.
     ///     The session validates that the response encodes an uncompressed point on P-256.
     ///     Obtain the HSM's own trusted static public key separately for asymmetric calculation.
     /// </remarks>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The response is not an uncompressed P-256 point.</exception>
-    Task<ReadOnlyMemory<byte>> GetPublicKeyAsync(
+    Task<ECPublicKey> GetPublicKeyAsync(
         string label,
         CancellationToken cancellationToken = default);
 

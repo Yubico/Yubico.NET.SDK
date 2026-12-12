@@ -1236,13 +1236,15 @@ public sealed class OpenPgpSessionWireTests
         Assert.Equal(ExpandHex(expectedDer), Convert.ToHexString(signature.Span));
     }
 
-    [Fact]
-    public async Task FormatResolveAndTransferSignatureAsync_WhenFormattingFails_ZeroesOwnedRawResponseWithoutResolving()
+    [Theory]
+    [InlineData(new byte[] { 0x90, 0x00 })]
+    [InlineData(new byte[] { 0x01, 0x90, 0x00 })]
+    public async Task FormatResolveAndTransferSignatureAsync_WhenFormattingFails_ZeroesOwnedRawResponseWithoutResolving(
+        byte[] ownedRawResponse)
     {
-        byte[] ownedRawResponse = [0x90, 0x00];
         var resolved = false;
 
-        _ = await Assert.ThrowsAsync<IndexOutOfRangeException>(() =>
+        _ = await Assert.ThrowsAsync<BadResponseException>(() =>
             OpenPgpSession.FormatResolveAndTransferSignatureAsync(
                 EcAttributes.Create(KeyRef.Sig, KeyType.P256),
                 ownedRawResponse,

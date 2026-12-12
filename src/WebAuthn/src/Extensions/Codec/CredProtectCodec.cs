@@ -28,8 +28,8 @@ internal static class CredProtectCodec
     /// Applies credProtect input to the CTAP extension builder.
     /// </summary>
     /// <remarks>
-    /// Only the policy integer is encoded on the wire. The builder currently does not implement
-    /// client-side enforcement of EnforceCredentialProtectionPolicy.
+    /// Only the policy integer is encoded on the wire. EnforceCredentialProtectionPolicy is checked
+    /// earlier, in RegistrationExtensionSession, against the authenticator's advertised extensions.
     /// </remarks>
     public static void ApplyToBuilder(ExtensionBuilder builder, CredProtectInput input)
     {

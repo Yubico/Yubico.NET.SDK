@@ -44,8 +44,9 @@ internal sealed class RegistrationExtensionSession : IDisposable
     /// Creates the session for the extensions the relying party asked for and the authenticator
     /// advertises. Most unadvertised requests, including previewSign, are omitted. credProps is
     /// client-side; largeBlob uses separate capability checks and can report false or reject Required.
-    /// Current limitations: credProtect enforcement is not honored, and a nonnull minPinLength input
-    /// requests the extension regardless of its Requested value.
+    /// credProtect with EnforceCredentialProtectionPolicy fails with NotSupported when the authenticator
+    /// does not advertise credProtect; otherwise the request is forwarded and the returned policy is not
+    /// compared with it. minPinLength is requested only when its input sets Requested.
     /// </summary>
     /// <param name="inputs">The relying party's extension inputs, or null.</param>
     /// <param name="options">The registration options (previewSign derives its flags from the UV preference).</param>

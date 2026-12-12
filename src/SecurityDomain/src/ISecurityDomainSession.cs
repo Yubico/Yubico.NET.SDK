@@ -74,7 +74,7 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     descriptors are retained. Use GetDataAsync with object 0xE0 for the raw response bytes.
     /// </remarks>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The response has a malformed key-information entry.</exception>
-    Task<IReadOnlyList<KeyInfo>> ListKeyInformationAsync(
+    Task<IReadOnlyList<SecurityDomainKeyInfo>> ListKeyInformationAsync(
         CancellationToken cancellationToken = default);
 
     /// <summary>

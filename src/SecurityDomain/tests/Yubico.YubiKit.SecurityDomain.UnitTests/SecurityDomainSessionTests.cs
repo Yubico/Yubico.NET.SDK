@@ -408,7 +408,7 @@ public class SecurityDomainSessionTests
 
         // Assert
         Assert.NotNull(keyInfo);
-        Assert.IsAssignableFrom<IReadOnlyList<KeyInfo>>(keyInfo);
+        Assert.IsAssignableFrom<IReadOnlyList<SecurityDomainKeyInfo>>(keyInfo);
     }
 
     [Fact]

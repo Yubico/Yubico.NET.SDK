@@ -15,7 +15,7 @@ public sealed class YkDeviceContextTests
     public void DisplayBanner_SelectionHasName_ShowsItInsteadOfPartNumberOrNewerMetadata()
     {
         var device = new FakeYubiKey();
-        var info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)) with { PartNumber = "cached-part", Name = "Observation" };
+        var info = DeviceInfo.Decode([], new FirmwareVersion(5, 7, 0)) with { PartNumber = "cached-part", Name = "Observation" };
         var selection = new DeviceSelection(device, 222, FormFactor.UsbCKeychain, "5.7.0", ConnectionType.SmartCard | ConnectionType.HidFido)
         {
             DeviceName = "Security Key [blue]Ключ[/]", Info = info
@@ -33,7 +33,7 @@ public sealed class YkDeviceContextTests
         var device = new FakeYubiKey();
         var selection = new DeviceSelection(device, null, FormFactor.UsbCKeychain, "5.7.0", ConnectionType.SmartCard);
         var context = new YkDeviceContext { Device = device, Selection = selection,
-            Info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)) with { PartNumber = "cached-part" } };
+            Info = DeviceInfo.Decode([], new FirmwareVersion(5, 7, 0)) with { PartNumber = "cached-part" } };
 
         Assert.Equal("YubiKey · SmartCard", context.DisplayBanner);
     }

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using Yubico.YubiKit.Core.Protocols;
+using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Piv.Authentication;
 using Yubico.YubiKit.Piv.Backends;
 using Yubico.YubiKit.Tests.Shared;
@@ -96,5 +97,87 @@ public class PinOnlyProtocolTests
             Assert.Null(metadata);
         else
             Assert.True(Assert.IsType<PinOnlyMetadata>(metadata).StoredKey.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(32)]
+    public async Task StorePinProtectedManagementKeyAsync_SendsNestedKeyAndClearsCommandData(int keyLength)
+    {
+        byte[] key = Enumerable.Range(1, keyLength).Select(i => (byte)i).ToArray();
+        var backend = new ScriptedBackend();
+
+        await PinOnlyProtocol.StorePinProtectedManagementKeyAsync(backend, key, TestContext.Current.CancellationToken);
+
+        var command = Assert.Single(backend.Commands);
+        Assert.Equal(0xDB, command.Ins);
+        byte[] expected =
+        [
+            0x5C, 0x03, 0x5F, 0xC1, 0x09,
+            0x53, (byte)(keyLength + 4), 0x88, (byte)(keyLength + 2), 0x89, (byte)keyLength, .. key
+        ];
+        Assert.Equal(expected, backend.SentData[0]);
+        Assert.True(System.Runtime.InteropServices.MemoryMarshal.TryGetArray(command.Data, out var segment));
+        Assert.All(segment.Array!, b => Assert.Equal(0, b));
+    }
+
+    [Fact]
+    public async Task PinOnlyMetadata_Encode_KeepsOriginalFieldEncodingsAndAppendsNewFields()
+    {
+        // 84 81 01 AA uses a longer-than-needed length; it must be written back unchanged.
+        byte[] admin = Convert.FromHexString("800B" + "848101AA" + "810102" + "83020102");
+        var backend = new ScriptedBackend([0x53, (byte)admin.Length, .. admin, 0x90, 0x00]);
+        byte[] salt = Enumerable.Range(0xB0, 16).Select(i => (byte)i).ToArray();
+
+        using var metadata = await PinOnlyMetadata.ReadAsync(backend, DataObject.AdminData, TestContext.Current.CancellationToken);
+        metadata.SetSalt(salt);
+        metadata.SetFlags(0x03);
+        byte[] encoded = metadata.Encode();
+
+        Assert.Equal("801D" + "848101AA" + "810103" + "83020102" + "8210" + Convert.ToHexString(salt), Convert.ToHexString(encoded));
+    }
+
+    [Fact]
+    public async Task PinOnlyMetadata_Encode_LongContent_UsesLongFormLength()
+    {
+        byte[] opaque = new byte[200];
+        byte[] admin = [0x80, 0x81, 0xCE, 0x84, 0x81, 0xC8, .. opaque, 0x81, 0x01, 0x02];
+        var backend = new ScriptedBackend([0x53, 0x81, (byte)admin.Length, .. admin, 0x90, 0x00]);
+
+        using var metadata = await PinOnlyMetadata.ReadAsync(backend, DataObject.AdminData, TestContext.Current.CancellationToken);
+        metadata.SetFlags(0x00);
+
+        Assert.Equal([0x80, 0x81, 0xCE, 0x84, 0x81, 0xC8, .. opaque, 0x81, 0x01, 0x00], metadata.Encode());
+    }
+
+    [Fact]
+    public async Task PinOnlyMetadata_Encode_EmptyObjectWithNewField_WritesWrapper()
+    {
+        var backend = new ScriptedBackend([0x6A, 0x82]);
+        byte[] key = Enumerable.Range(1, 24).Select(i => (byte)i).ToArray();
+
+        using var metadata = await PinOnlyMetadata.ReadAsync(backend, DataObject.PrintedInformation, TestContext.Current.CancellationToken);
+        metadata.SetStoredKey(key);
+
+        Assert.Equal([0x88, 0x1A, 0x89, 0x18, .. key], metadata.Encode());
+    }
+
+    [Theory]
+    [InlineData("53068004810501 02")]  // field longer than the wrapper
+    [InlineData("530480038101")]       // field value shorter than its length
+    [InlineData("53068003810102AA")]   // byte after the wrapper inside 53
+    [InlineData("530480020000")]       // tag 00
+    [InlineData("5303800181")]         // field length missing
+    [InlineData("530480028180")]       // indefinite length
+    [InlineData("5303810100")]         // wrong wrapper tag
+    public async Task PinOnlyMetadata_MalformedObject_ThrowsApduExceptionOrIsSkippedForRecovery(string hex)
+    {
+        byte[] response = [.. Convert.FromHexString(hex.Replace(" ", "")), 0x90, 0x00];
+
+        await Assert.ThrowsAsync<ApduException>(() => PinOnlyMetadata.ReadAsync(
+            new ScriptedBackend((byte[])response.Clone()), DataObject.AdminData, TestContext.Current.CancellationToken));
+        using var recovered = await PinOnlyMetadata.ReadForRecoveryAsync(
+            new ScriptedBackend((byte[])response.Clone()), DataObject.AdminData, TestContext.Current.CancellationToken);
+        Assert.Null(recovered);
     }
 }

@@ -33,11 +33,14 @@ evolve without removing every low-level consumer API.
 
 | V1 capability | V2 status | Why |
 |---|---|---|
-| `TlvReader`/`TlvWriter` typed, sequential TLV parsing | Replaced by a thinner `Tlv`/`TlvHelper`/`DisposableTlvList` surface — tag/value containers and static helpers only | V1's public typed TLV API was a broad extensibility surface; every change to it was a breaking change |
+| `TlvReader`/`TlvWriter`/`TlvObject`/`TlvObjects` typed TLV parsing and building | Replaced by public span-based `TlvReader` (a `ref struct`) and disposable `TlvWriter` in `Core.Utilities`, without typed helpers or `TlvObject`/`TlvObjects` | V1's typed TLV API was a broad surface where every change was a breaking change. The v2 pair reads and writes bytes only: the reader allocates nothing, the writer clears its buffer, and lookups reject repeated tags unless you allow them |
 | `Base16`/`Base32`/`Bcd`/`ModHex` standalone codecs | The full codec surface is not restored; public `Core.Utilities.Base32` provides decoding only | The small shared decoder supports OATH input without restoring the v1 encoding framework |
 | Pluggable crypto primitives (`IAesGcmPrimitives`, `IEcdhPrimitives`, `ICmacPrimitives`) | No longer public extension points | Same reasoning; AES-CMAC is now hardcoded internal to SCP code |
 
-If your code used the removed APIs directly, you'll need an alternative. For Base32 decoding, use
+If your code used the removed APIs directly, you'll need an alternative. For TLV data, use `TlvReader` and
+`TlvWriter`; [Reading and writing TLV data](usage/tlv-processing.md) shows the replacements, and the main
+differences are that values are spans (finish reading before any `await`), the writer must be disposed, and
+there are no typed `ReadUInt16`-style helpers. For Base32 decoding, use
 [`Yubico.YubiKit.Core.Utilities.Base32`](../src/Core/README.md#decode-base32-text); it does not provide encoding
 or replacements for the other codecs.
 

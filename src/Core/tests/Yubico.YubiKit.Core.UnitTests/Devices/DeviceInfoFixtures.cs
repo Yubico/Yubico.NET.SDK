@@ -48,17 +48,31 @@ internal static class DeviceInfoFixtures
             HasPinComplexity = pin
         };
 
-    internal static DisposableTlvList ParsedFields(byte[]? version, byte[]? qualifier = null, int type = 2,
+    // Encodes the device-information fields of one naming vector, in the form DeviceInfo.Decode reads.
+    internal static byte[] EncodedFields(byte[]? version, byte[]? qualifier = null, int type = 2,
         bool usbC = true, FormFactor? form = null, int usb = MultiProtocol, bool nfc = true)
     {
-        var fields = new List<Tlv> { new(0x04, [(byte)(form ?? (usbC ? FormFactor.UsbCKeychain : FormFactor.UsbAKeychain))]),
-            new(0x02, [0, 0, 0, 123]), new(0x01, [(byte)(usb >> 8), (byte)usb]) };
+        List<(int Tag, byte[] Value)> fields =
+        [
+            (0x04, [(byte)(form ?? (usbC ? FormFactor.UsbCKeychain : FormFactor.UsbAKeychain))]),
+            (0x02, [0, 0, 0, 123]),
+            (0x01, [(byte)(usb >> 8), (byte)usb])
+        ];
         if (version is not null)
-            fields.Add(new Tlv(0x05, version));
+            fields.Add((0x05, version));
         if (nfc)
-            fields.Add(new Tlv(0x0D, [0]));
+            fields.Add((0x0D, [0]));
         if (qualifier is not null)
-            fields.Add(new Tlv(0x19, [0x01, 3, .. qualifier, 0x02, 1, (byte)type, 0x03, 1, 3]));
-        return new DisposableTlvList(fields);
+            fields.Add((0x19, [0x01, 3, .. qualifier, 0x02, 1, (byte)type, 0x03, 1, 3]));
+        return Encode([.. fields]);
+    }
+
+    // Writes each field as one TLV element, in order.
+    internal static byte[] Encode(params ReadOnlySpan<(int Tag, byte[] Value)> fields)
+    {
+        using var writer = new TlvWriter();
+        foreach (var (tag, value) in fields)
+            writer.Write(tag, value);
+        return writer.Encode();
     }
 }

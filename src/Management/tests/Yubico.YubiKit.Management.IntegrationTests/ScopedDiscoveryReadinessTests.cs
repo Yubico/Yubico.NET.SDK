@@ -104,7 +104,7 @@ public class ScopedDiscoveryReadinessTests(ITestOutputHelper output)
     }
 
     private static DeviceInfo Metadata(int? serial) =>
-        DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 8, 0)) with { SerialNumber = serial };
+        DeviceInfo.Decode([], new FirmwareVersion(5, 8, 0)) with { SerialNumber = serial };
 
     private sealed class FixtureAllowListProvider : IAllowListProvider
     {

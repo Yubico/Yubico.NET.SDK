@@ -186,10 +186,9 @@ public class PinOnlyWorkflowTests
                 var witness = aes.EncryptEcb(new byte[16], PaddingMode.None);
                 return Response([0x7C, 0x12, 0x80, 0x10, .. witness, 0x90, 0x00]);
             }
-            using var outer = Tlv.Create(data.Span);
-            using var fields = TlvHelper.DecodeList(outer.Value.Span);
-            var challenge = fields.Single(field => field.Tag == 0x81).Value;
-            var encrypted = aes.EncryptEcb(challenge.Span, PaddingMode.None);
+            var outer = new TlvReader(data.Span);
+            var fields = new TlvReader(outer.ReadValue(0x7C));
+            var encrypted = aes.EncryptEcb(fields.GetValue(0x81), PaddingMode.None);
             return Response([0x7C, 0x12, 0x82, 0x10, .. encrypted, 0x90, 0x00]);
         }
 

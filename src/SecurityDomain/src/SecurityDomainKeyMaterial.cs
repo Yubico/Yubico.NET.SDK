@@ -32,23 +32,24 @@ internal static class SecurityDomainKeyMaterial
     internal static void EncodeKeyComponent(
         ReadOnlySpan<byte> key,
         DataEncryptor encryptor,
-        ArrayBufferWriter<byte> buffer)
+        TlvWriter writer)
     {
         Span<byte> kcv = stackalloc byte[3];
         CalculateKcv(key, kcv);
 
         byte[]? keyBuffer = null;
+        byte[]? encrypted = null;
         try
         {
             keyBuffer = ArrayPool<byte>.Shared.Rent(key.Length);
             key.CopyTo(keyBuffer);
-            var encrypted = encryptor(keyBuffer.AsSpan(0, key.Length));
+            encrypted = encryptor(keyBuffer.AsSpan(0, key.Length));
 
-            using var keyTlv = new Tlv(KeyTypeAes, encrypted);
-            buffer.Write(keyTlv.AsSpan());
+            writer.Write(KeyTypeAes, encrypted);
 
-            buffer.Write([(byte)kcv.Length]);
-            buffer.Write(kcv);
+            // The check value is length-prefixed without a tag.
+            writer.WriteRaw([(byte)kcv.Length]);
+            writer.WriteRaw(kcv);
         }
         finally
         {
@@ -57,6 +58,9 @@ internal static class SecurityDomainKeyMaterial
                 CryptographicOperations.ZeroMemory(keyBuffer.AsSpan(0, key.Length));
                 ArrayPool<byte>.Shared.Return(keyBuffer);
             }
+
+            if (encrypted is not null)
+                CryptographicOperations.ZeroMemory(encrypted);
         }
     }
 

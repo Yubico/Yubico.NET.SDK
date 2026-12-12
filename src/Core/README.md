@@ -196,12 +196,12 @@ it does not promise to update discovery metadata. Continue using `device.SerialN
 identity: its independent contract can retain a known serial even when the latest snapshot omits it.
 See [cached device metadata](../../docs/usage/device-discovery.md#cached-device-metadata) for details.
 
-`DeviceInfo` copies scalar fields when returned, but `ChallengeResponseTimeout` currently retains read-only
-memory backed by the input TLV. A read-only view prevents writes through that view; it does not create
-independent storage or guarantee stability after the backing owner is cleared. Avoid treating the
-whole value as an immutable cache key. Firmware, enabled-capability fields, and transport presence also
-answer different questions: use the applet operation's prerequisites rather than inferring success
-from any one of them. Major-zero firmware versions, including `0.0.0`, pass optimistic SDK feature
+A `DeviceInfo` decoded by the SDK holds its own copy of every field, including `ChallengeResponseTimeout`.
+A value you initialize yourself keeps the `ChallengeResponseTimeout` memory you give it, and copies of the
+value share that memory.
+
+Firmware, enabled-capability fields, and transport presence answer different questions: use the applet
+operation's prerequisites rather than inferring success from any one of them. Major-zero firmware versions, including `0.0.0`, pass optimistic SDK feature
 checks; that is compatibility policy, not evidence that hardware implements every feature.
 
 ### PC/SC sharing policy and migration
@@ -625,6 +625,23 @@ fails admission with `OverflowException`. After admission, malformed text or ins
 the **entire destination**, including its unused tail. Borrowed source text is never modified. Clear successful
 secret output after use; the decoder cannot erase immutable encoded strings.
 
+### Read and write TLV data
+
+`TlvReader` and `TlvWriter` in `Yubico.YubiKit.Core.Utilities` read and write the BER-TLV data objects that
+YubiKey applications use, for raw APDUs or for raw bytes an application session returns. `TlvReader` reads
+elements in order (`TryRead`, `ReadValue`, `ThrowIfNotEmpty`) or looks one up by tag (`GetValue`,
+`TryGetValue`), and throws `BadResponseException` for malformed data or a repeated tag you look up.
+`TlvWriter` writes elements, including nested ones with `PushNested`.
+
+- The reader borrows its input and returns slices of it. It is a `ref struct`: finish reading and copy what
+  you keep before the next `await`.
+- The writer owns its buffer and clears it on `Dispose`. `WrittenMemory` is valid until the next write or
+  `Dispose`, so keep the writer undisposed until a command that uses it has been sent. `Encode()` returns a
+  copy that you own and clear.
+
+See [Reading and writing TLV data](../../docs/usage/tlv-processing.md) for examples and the full rules. For
+DER-encoded data such as certificates, use `System.Formats.Asn1`.
+
 ## Cryptographic metadata
 
 `CryptographicDefinitions` is an immediately usable, thread-safe catalog with three routes. `KeyType`
@@ -761,5 +778,6 @@ metadata is available through `keyInfo.GetOpenPgpInfo()` when the OpenPgp packag
 - [Device discovery guarantees](../../docs/architecture/device-discovery-guarantees.md): grouping guarantees per platform.
 - [Raw access tiers](../../docs/architecture/raw-access-tiers.md): applet sessions, raw sessions, raw connections.
 - [Device discovery](../../docs/usage/device-discovery.md) and [User interaction](../../docs/usage/user-interaction.md).
+- [Reading and writing TLV data](../../docs/usage/tlv-processing.md): `TlvReader` and `TlvWriter`.
 - [Logging](../../docs/LOGGING.md): configure `YubiKitLogging.LoggerFactory` once at startup.
 - [Developer guide](../../docs/DEV-GUIDE.md): building, testing, and contributing.

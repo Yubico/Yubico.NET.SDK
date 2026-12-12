@@ -14,15 +14,16 @@ public class DeviceInfoNamingContractTests
     [InlineData("D09AD0BBD18ED18720F09F9880", "Ключ 😀")]
     [InlineData("", null)]
     [InlineData("C328", null)]
-    public void DeviceInfoName_CreatedFromTlvs_HoldsOnlyValidReportedText(string hex, string? expected)
+    public void DeviceInfoName_DecodedFromTlvs_HoldsOnlyValidReportedText(string hex, string? expected)
     {
-        using var firmware = new Tlv(0x05, [6, 0, 0]);
-        using var name = new Tlv(0x1B, Convert.FromHexString(hex));
+        using var writer = new TlvWriter(0x05, [6, 0, 0]);
+        var firmwareOnly = writer.Encode();
+        writer.Write(0x1B, Convert.FromHexString(hex));
 
-        var info = DeviceInfo.CreateFromTlvs([firmware, name], null);
+        var info = DeviceInfo.Decode(writer.WrittenSpan, null);
 
         Assert.Equal(expected, info.Name);
-        Assert.Null(DeviceInfo.CreateFromTlvs([firmware], null).Name);
+        Assert.Null(DeviceInfo.Decode(firmwareOnly, null).Name);
     }
 
     [Fact]
@@ -164,14 +165,16 @@ public class DeviceInfoNamingContractTests
             Assert.Equal(0x1D, command.Span[1]);
             InfoReadCount++;
             var version = InfoReadCount == 1 ? new byte[] { 5, 2, 2 } : new byte[] { 5, 7, 0 };
-            var fields = new List<Tlv> { new(0x05, version), new(0x04, [usbC ? (byte)3 : (byte)1]),
-                new(0x01, [0x02, 0x11]), new(0x02, [0, 0, 0, 123]) };
+            using var fields = new TlvWriter();
+            fields.Write(0x05, version);
+            fields.Write(0x04, [usbC ? (byte)3 : (byte)1]);
+            fields.Write(0x01, [0x02, 0x11]);
+            fields.Write(0x02, [0, 0, 0, 123]);
             if (usbC)
-                fields.Add(new Tlv(0x0D, [0]));
+                fields.Write(0x0D, [0]);
             if (qualifierType >= 0 && InfoReadCount > 1)
-                fields.Add(new Tlv(0x19, [0x01, 3, 5, 2, 2, 0x02, 1, (byte)qualifierType, 0x03, 1, 0]));
-            var encoded = TlvHelper.EncodeAndDisposeList([.. fields]);
-            byte[] response = [(byte)encoded.Length, .. encoded.Span, 0x90, 0x00];
+                fields.Write(0x19, [0x01, 3, 5, 2, 2, 0x02, 1, (byte)qualifierType, 0x03, 1, 0]);
+            byte[] response = [(byte)fields.WrittenSpan.Length, .. fields.WrittenSpan, 0x90, 0x00];
             return Task.FromResult<ReadOnlyMemory<byte>>(response);
         }
 

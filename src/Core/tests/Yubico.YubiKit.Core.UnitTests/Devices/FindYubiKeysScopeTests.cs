@@ -21,7 +21,6 @@ using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Transports.Hid;
 using Yubico.YubiKit.Core.Transports.SmartCard;
 using Yubico.YubiKit.Core.UnitTests.Protocols.SmartCard.Apdu.Fakes;
-using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Core.UnitTests.Devices;
 
@@ -447,17 +446,17 @@ public class FindYubiKeysScopeTests
             inner.EnqueueResponse(new byte[] { 0x90, 0x00 });
             var serialBytes = new byte[4];
             BinaryPrimitives.WriteInt32BigEndian(serialBytes, serial);
-            var encoded = TlvHelper.EncodeAndDisposeList(
+            var encoded = DeviceInfoFixtures.Encode(
             [
-                new Tlv(0x0A, [0x00]), new Tlv(0x04, [(byte)FormFactor.UsbAKeychain]),
-                new Tlv(0x18, [0x00]), new Tlv(0x03, [0x00, 0x01]), new Tlv(0x01, [0x00, 0x01]),
-                new Tlv(0x0E, [0x00]), new Tlv(0x0D, [0x00]), new Tlv(0x14, [0x00]), new Tlv(0x15, [0x00]),
-                new Tlv(0x06, [0x00, 0x00]), new Tlv(0x07, [0x2A]), new Tlv(0x08, [0x00]),
-                new Tlv(0x05, [0x05, 0x07, 0x02]), new Tlv(0x02, serialBytes)
+                (0x0A, [0x00]), (0x04, [(byte)FormFactor.UsbAKeychain]),
+                (0x18, [0x00]), (0x03, [0x00, 0x01]), (0x01, [0x00, 0x01]),
+                (0x0E, [0x00]), (0x0D, [0x00]), (0x14, [0x00]), (0x15, [0x00]),
+                (0x06, [0x00, 0x00]), (0x07, [0x2A]), (0x08, [0x00]),
+                (0x05, [0x05, 0x07, 0x02]), (0x02, serialBytes)
             ]);
             var response = new byte[encoded.Length + 3];
             response[0] = (byte)encoded.Length;
-            encoded.Span.CopyTo(response.AsSpan(1));
+            encoded.CopyTo(response.AsSpan(1));
             response[^2] = 0x90;
             inner.EnqueueResponse(response);
             var connection = new IdentityConnection(inner);

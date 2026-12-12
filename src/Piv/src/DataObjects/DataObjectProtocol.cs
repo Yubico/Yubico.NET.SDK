@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Utilities;
 using Yubico.YubiKit.Piv.Backends;
@@ -58,23 +58,25 @@ internal static class DataObjectProtocol
         }
     }
 
-    internal static Task<ApduResponse> GetObjectResponseAsync(IBackend backend, int objectId, CancellationToken cancellationToken)
+    internal static async Task<ApduResponse> GetObjectResponseAsync(IBackend backend, int objectId, CancellationToken cancellationToken)
     {
-        var command = new ApduCommand(Cla, InsGetData, ObjectDataP1, ObjectDataP2, EncodeObjectId(objectId));
-        return backend.SendAsync(command, throwOnError: false, cancellationToken);
+        using var writer = new TlvWriter();
+        WriteObjectId(writer, objectId);
+        var command = new ApduCommand(Cla, InsGetData, ObjectDataP1, ObjectDataP2, writer.WrittenMemory);
+        return await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Unwraps a GET DATA response that is wrapped in TAG 0x53.
+    /// Unwraps a GET DATA response that is wrapped in TAG 0x53. Bytes after the 0x53 element are ignored.
     /// </summary>
+    /// <exception cref="BadResponseException">The 0x53 element is malformed.</exception>
     private static byte[] UnwrapDataObjectResponse(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
             return [];
         if (data[0] != TagData)
             return data.ToArray();
-        using var wrapper = Tlv.Create(data);
-        return wrapper.Value.ToArray();
+        return new TlvReader(data).ReadValue(TagData).ToArray();
     }
 
     /// <summary>
@@ -89,52 +91,35 @@ internal static class DataObjectProtocol
         ReadOnlyMemory<byte>? data,
         CancellationToken cancellationToken = default)
     {
-        // Build command data: TAG 0x5C [ object ID ] + TAG 0x53 [ data ]
-        var objectIdBytes = EncodeObjectId(objectId);
-        int dataLen = data.HasValue && !data.Value.IsEmpty ? data.Value.Length : 0;
-        int dataLenSize = BerLength.EncodingSize(dataLen);
-        byte[] encoded = new byte[objectIdBytes.Length + 1 + dataLenSize + dataLen];
-        try
-        {
-            objectIdBytes.CopyTo(encoded, 0);
-            int offset = objectIdBytes.Length;
-            encoded[offset++] = TagData;
-            offset += BerLength.Write(encoded.AsSpan(offset), dataLen);
-            if (data is { } value)
-                value.Span.CopyTo(encoded.AsSpan(offset));
-            var command = new ApduCommand(Cla, InsPutData, ObjectDataP1, ObjectDataP2, encoded);
-            var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
+        // TAG 0x5C [ object ID ] + TAG 0x53 [ data ]; the data can hold a management key, which the writer clears.
+        using var writer = new TlvWriter();
+        WriteObjectId(writer, objectId);
+        writer.Write(TagData, data is { } value ? value.Span : []);
+        var command = new ApduCommand(Cla, InsPutData, ObjectDataP1, ObjectDataP2, writer.WrittenMemory);
+        var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
 
-            if (!response.IsOK())
-            {
-                throw ApduException.FromStatusWord(response.SW,
-                    $"Failed to write data object 0x{objectId:X6}");
-            }
-        }
-        finally
+        if (!response.IsOK())
         {
-            CryptographicOperations.ZeroMemory(encoded);
+            throw ApduException.FromStatusWord(response.SW,
+                $"Failed to write data object 0x{objectId:X6}");
         }
     }
 
     /// <summary>
-    /// Encodes an object ID as a TLV with tag 0x5C.
+    /// Writes an object ID as TAG 0x5C with its 1 to 3 big-endian bytes, without leading zero bytes.
     /// </summary>
-    private static byte[] EncodeObjectId(int objectId)
+    private static void WriteObjectId(TlvWriter writer, int objectId)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(objectId);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(objectId, 0xFFFFFF);
 
-        if (objectId <= byte.MaxValue)
+        ReadOnlySpan<byte> id = [(byte)(objectId >> 16), (byte)(objectId >> 8), (byte)objectId];
+        int length = objectId switch
         {
-            return [TagObjectId, 0x01, (byte)objectId];
-        }
-
-        if (objectId <= ushort.MaxValue)
-        {
-            return [TagObjectId, 0x02, (byte)(objectId >> 8), (byte)(objectId & byte.MaxValue)];
-        }
-
-        return [TagObjectId, 0x03, (byte)(objectId >> 16), (byte)((objectId >> 8) & byte.MaxValue), (byte)(objectId & byte.MaxValue)];
+            <= byte.MaxValue => 1,
+            <= ushort.MaxValue => 2,
+            _ => 3
+        };
+        writer.Write(TagObjectId, id[^length..]);
     }
 }

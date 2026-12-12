@@ -167,7 +167,7 @@ public sealed class OathLifecycleTimeTests(ITestOutputHelper output)
         };
         var cleanupBody = new LifecycleConnection(SelectResponse());
         var device = new LifecycleDevice(connection, cleanupConnection, cleanupBody);
-        var info = DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0));
+        var info = DeviceInfo.Decode([], new FirmwareVersion(5, 7, 0));
         var state = new YubiKeyTestState(device, info, ConnectionType.SmartCard);
         var session = await device.CreateOathSessionAsync();
 
@@ -197,7 +197,7 @@ public sealed class OathLifecycleTimeTests(ITestOutputHelper output)
         var reset = new LifecycleConnection(SelectResponse(), [0x90, 0], SelectResponse(), [0x90, 0]);
         var body = new LifecycleConnection(SelectResponse(), [0x90, 0]);
         var device = new LifecycleDevice(reset, body);
-        var state = new YubiKeyTestState(device, DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)), ConnectionType.SmartCard);
+        var state = new YubiKeyTestState(device, DeviceInfo.Decode([], new FirmwareVersion(5, 7, 0)), ConnectionType.SmartCard);
 
         await state.WithOathSessionAsync(async session =>
         {
@@ -226,7 +226,7 @@ public sealed class OathLifecycleTimeTests(ITestOutputHelper output)
             DisposeFailure = disposalFailure
         };
         var device = new LifecycleDevice(reset);
-        var state = new YubiKeyTestState(device, DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)), ConnectionType.SmartCard);
+        var state = new YubiKeyTestState(device, DeviceInfo.Decode([], new FirmwareVersion(5, 7, 0)), ConnectionType.SmartCard);
 
         var failure = await Record.ExceptionAsync(() => state.WithOathSessionAsync(_ =>
             throw new InvalidOperationException("The test body must not run.")));
@@ -247,7 +247,7 @@ public sealed class OathLifecycleTimeTests(ITestOutputHelper output)
             DisposeFailure = new InvalidOperationException("Body connection teardown failed.")
         };
         var device = new LifecycleDevice(body);
-        var state = new YubiKeyTestState(device, DeviceInfo.CreateFromTlvs([], new FirmwareVersion(5, 7, 0)), ConnectionType.SmartCard);
+        var state = new YubiKeyTestState(device, DeviceInfo.Decode([], new FirmwareVersion(5, 7, 0)), ConnectionType.SmartCard);
 
         var failure = await Record.ExceptionAsync(() => state.WithOathSessionAsync(
             session => session.ListCredentialsAsync(), resetBeforeUse: false));

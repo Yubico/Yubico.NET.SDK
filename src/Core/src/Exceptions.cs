@@ -15,8 +15,20 @@
 namespace Yubico.YubiKit.Core;
 
 /// <summary>Reports invalid data in a YubiKey response.</summary>
-public class BadResponseException(string message) : Exception(message)
+public class BadResponseException : Exception
 {
+    /// <summary>Initializes a new instance with the specified message.</summary>
+    /// <param name="message">A description of the invalid data. It must not contain response bytes.</param>
+    public BadResponseException(string message) : base(message)
+    {
+    }
+
+    /// <summary>Initializes a new instance with the specified message and the exception that caused it.</summary>
+    /// <param name="message">A description of the invalid data. It must not contain response bytes.</param>
+    /// <param name="innerException">The exception that reported the invalid data, such as a TLV parse failure.</param>
+    public BadResponseException(string message, Exception innerException) : base(message, innerException)
+    {
+    }
 }
 
 /// <summary>

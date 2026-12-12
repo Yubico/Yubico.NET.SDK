@@ -80,6 +80,9 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     private const byte TagControlReference = 0xA6;
     private const byte TagKidKvn = 0x83;
     private const byte TagCaIssuerSki = 0x42;
+    private const byte TagKlcc = 0x80;
+    private const byte TagKid = 0xD0;
+    private const byte TagKvn = 0xD2;
 
     private const byte DeleteLastFlag = 0x01; // P2 flag for "delete last"
 
@@ -106,6 +109,9 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
 
     // Per-session test seam for observing real certificate lifetimes without replacing the loader.
     internal Action<X509Certificate2>? CertificateLoadedObserver { get; set; }
+
+    // Per-session test seam for checking that the encryptor's wrapped private key is cleared after PUT KEY.
+    internal Action<byte[]>? WrappedPrivateKeyObserver { get; set; }
 
     /// <summary>
     ///     Retains the caller's connection and protocol configuration for asynchronous initialization.
@@ -291,13 +297,17 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         if (response.IsEmpty)
             return [];
 
-        var keyInformation = new List<KeyInfo>();
+        return ParseKeyInformation(response.Span);
+    }
 
-        using var tlvList = DecodeListing(response.Span);
-        foreach (var tlv in tlvList)
+    private static List<KeyInfo> ParseKeyInformation(ReadOnlySpan<byte> response)
+    {
+        var keyInformation = new List<KeyInfo>();
+        var reader = new TlvReader(response);
+        while (TryReadListingElement(ref reader, out var element))
         {
-            var valueSpan = tlv.Value.Span;
-            if (tlv.Tag != TagKeyInformationData || valueSpan.Length < 2 || valueSpan.Length % 2 != 0)
+            var valueSpan = element.Value;
+            if (element.Tag != TagKeyInformationData || valueSpan.Length < 2 || valueSpan.Length % 2 != 0)
                 throw new BadResponseException("Malformed key information entry.");
             var keyRef = new KeyReference(valueSpan[0], valueSpan[1]);
 
@@ -326,12 +336,17 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         _logger.LogDebug("Getting card recognition data");
 
         var response = await GetDataAsync(TagCardData, cancellationToken: cancellationToken).ConfigureAwait(false);
-        var cardRecognitionData = TlvHelper.GetValue(TagCardRecognitionData, response.Span);
+        return ReadCardRecognitionData(response.Span);
+    }
 
-        if (cardRecognitionData.IsEmpty)
+    private static byte[] ReadCardRecognitionData(ReadOnlySpan<byte> response)
+    {
+        // Only the first element is read; anything after it is ignored.
+        var reader = new TlvReader(response);
+        if (!reader.TryRead(out var element) || element.Tag != TagCardRecognitionData || element.Value.IsEmpty)
             throw new InvalidOperationException("Card recognition data not found in response");
 
-        return cardRecognitionData;
+        return element.Value.ToArray();
     }
 
     /// <inheritdoc />
@@ -342,23 +357,42 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         ThrowIfDisposed();
 
         _logger.LogDebug("Getting certificates for Key Reference: {KeyReference}", keyReference);
-        using var kidKvnTlv = new Tlv(TagKidKvn, keyReference.AsSpan());
-        using var nestedTlvObj = new Tlv(TagControlReference, kidKvnTlv.AsSpan());
-        var nestedTlv = nestedTlvObj.AsMemory();
-
-        var certificateTlvData =
-            await GetDataAsync(TagCertificateStore, nestedTlv, cancellationToken: cancellationToken)
-                .ConfigureAwait(false);
+        ReadOnlyMemory<byte> certificateTlvData;
+        using (var request = new TlvWriter())
+        {
+            WriteControlReference(request, keyReference);
+            certificateTlvData =
+                await GetDataAsync(TagCertificateStore, request.WrittenMemory, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+        }
 
         _logger.LogDebug("Certificates retrieved (KeyReference: {KeyReference})", keyReference);
-        using var tlvList = TlvHelper.DecodeList(certificateTlvData);
-        // Reserve capacity before loading so adding a certificate cannot require another allocation.
-        var certificates = new List<X509Certificate2>(tlvList.Count);
+        return LoadCertificates(certificateTlvData.Span);
+    }
+
+    /// <summary>Writes the control reference template: A6 { 83 [KID, KVN] }.</summary>
+    private static void WriteControlReference(TlvWriter writer, KeyReference keyReference)
+    {
+        using (writer.PushNested(TagControlReference))
+            writer.Write(TagKidKvn, keyReference.AsSpan());
+    }
+
+    private List<X509Certificate2> LoadCertificates(ReadOnlySpan<byte> certificateTlvData)
+    {
+        // Check the whole bundle and reserve capacity before loading, so a malformed bundle loads nothing
+        // and adding a certificate cannot require another allocation.
+        var counter = new TlvReader(certificateTlvData);
+        var count = 0;
+        while (counter.TryRead(out _))
+            count++;
+
+        var certificates = new List<X509Certificate2>(count);
         try
         {
-            foreach (var tlv in tlvList)
+            var reader = new TlvReader(certificateTlvData);
+            while (reader.TryRead(out var element))
             {
-                var certificate = X509CertificateLoader.LoadCertificate(tlv.AsSpan());
+                var certificate = X509CertificateLoader.LoadCertificate(element.EncodedValue);
                 certificates.Add(certificate);
                 CertificateLoadedObserver?.Invoke(certificate);
             }
@@ -416,38 +450,31 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
 
     private static void AppendCaIdentifiers(ReadOnlySpan<byte> response, List<CaIdentifier> caIdentifiers)
     {
-        using var caTlvList = DecodeListing(response);
-        var caTlvObjects = caTlvList.AsSpan();
-        if (caTlvObjects.Length % 2 != 0)
-            throw new BadResponseException("CA identifier listing contains an incomplete pair.");
-
-        while (!caTlvObjects.IsEmpty)
+        var reader = new TlvReader(response);
+        while (TryReadListingElement(ref reader, out var caIdentifierTlv))
         {
-            var caIdentifierTlv = caTlvObjects[0];
-            var keyReferenceTlv = caTlvObjects[1];
+            if (!TryReadListingElement(ref reader, out var keyReferenceTlv))
+                throw new BadResponseException("CA identifier listing contains an incomplete pair.");
 
-            var keyReferenceData = keyReferenceTlv.Value.Span;
+            var keyReferenceData = keyReferenceTlv.Value;
             if (caIdentifierTlv.Tag != TagCaIssuerSki || keyReferenceTlv.Tag != TagKidKvn ||
                 keyReferenceData.Length != 2)
                 throw new BadResponseException("Malformed CA identifier or key reference.");
 
             var keyReference = new KeyReference(keyReferenceData[0], keyReferenceData[1]);
             caIdentifiers.Add(new CaIdentifier(keyReference, caIdentifierTlv.Value.ToArray()));
-
-            caTlvObjects = caTlvObjects[2..];
         }
-
     }
 
-    private static DisposableTlvList DecodeListing(ReadOnlySpan<byte> response)
+    private static bool TryReadListingElement(ref TlvReader reader, out TlvElement element)
     {
         try
         {
-            return TlvHelper.DecodeList(response);
+            return reader.TryRead(out element);
         }
-        catch (ArgumentException)
+        catch (BadResponseException ex)
         {
-            throw new BadResponseException("Malformed TLV in Security Domain listing.");
+            throw new BadResponseException("Malformed TLV in Security Domain listing.", ex);
         }
     }
 
@@ -461,38 +488,28 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
 
         _logger.LogDebug("Storing certificate bundle (KeyReference: {KeyReference})", keyReference);
 
-        var buffer = new ArrayBufferWriter<byte>();
-        try
+        // Control Reference (0xA6) containing Key ID/KVN (0x83), then Certificate Store (0xBF21)
+        // containing the concatenated DER-encoded certificates.
+        using var storeData = new TlvWriter();
+        WriteControlReference(storeData, keyReference);
+        using (storeData.PushNested(TagCertificateStore))
         {
-            // Write each certificate's DER-encoded data
             foreach (var cert in certificates)
             {
                 try
                 {
-                    buffer.Write(cert.RawData);
+                    storeData.WriteRaw(cert.RawData);
                 }
                 catch (CryptographicException e)
                 {
                     throw new ArgumentException("Failed to get encoded version of certificate", e);
                 }
             }
-
-            // Build the TLV structure:
-            // - Control Reference (0xA6) containing Key ID/KVN (0x83)
-            // - Certificate Store (0xBF21) containing the concatenated certificate data
-            using var kidKvnTlv = new Tlv(TagKidKvn, keyReference.AsSpan());
-            using var controlRefTlv = new Tlv(TagControlReference, kidKvnTlv.AsSpan());
-            using var certStoreTlv = new Tlv(TagCertificateStore, buffer.WrittenSpan);
-            var storeData = TlvHelper.EncodeList([controlRefTlv, certStoreTlv]);
-
-            await StoreDataAsync(storeData, cancellationToken).ConfigureAwait(false);
-
-            _logger.LogInformation("Certificate bundle stored (KeyReference: {KeyReference})", keyReference);
         }
-        finally
-        {
-            buffer.Clear();
-        }
+
+        await StoreDataAsync(storeData.WrittenMemory, cancellationToken).ConfigureAwait(false);
+
+        _logger.LogInformation("Certificate bundle stored (KeyReference: {KeyReference})", keyReference);
     }
 
     /// <inheritdoc />
@@ -515,11 +532,11 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         // Get session encryptor (requires active SCP session with DEK)
         var encryptor = EncryptData;
 
-        var buffer = new ArrayBufferWriter<byte>();
+        using var buffer = new TlvWriter();
         try
         {
             // Write KVN
-            buffer.Write([keyReference.Kvn]);
+            buffer.WriteRaw([keyReference.Kvn]);
 
             // Encrypt and encode each key component (ENC, MAC, DEK)
             SecurityDomainKeyMaterial.EncodeKeyComponent(staticKeys.Enc, encryptor, buffer);
@@ -550,10 +567,6 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
             _logger.LogError(ex, "Failed to import SCP03 keys for Key Reference: {KeyReference}", keyReference);
             throw;
         }
-        finally
-        {
-            buffer.Clear();
-        }
     }
 #pragma warning restore RS0026
 
@@ -565,8 +578,19 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     {
         ThrowIfDisposed();
 
-        var (kid, kvn) = SecurityDomainTlvEncoding.NormalizeDeletePolicy(keyReference);
-        var payload = SecurityDomainTlvEncoding.EncodeDeleteFilter(kid, kvn);
+        var (kid, kvn) = NormalizeDeletePolicy(keyReference);
+
+        // The filter is not secret; the command keeps its own copy beyond this method.
+        byte[] payload;
+        using (var filter = new TlvWriter())
+        {
+            if (kid != 0)
+                filter.Write(TagKid, [kid]);
+            if (kvn != 0)
+                filter.Write(TagKvn, [kvn]);
+            payload = filter.Encode();
+        }
+
         var command = new ApduCommand
         {
             Cla = ClaGlobalPlatform,
@@ -580,6 +604,21 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
             keyReference, deleteLastKey ? " (allow delete last)" : string.Empty);
 
         return TransmitAndGetResponseDataAsync(command, cancellationToken);
+    }
+
+    private static (byte Kid, byte Kvn) NormalizeDeletePolicy(KeyReference keyReference)
+    {
+        var kid = keyReference.Kid;
+        var kvn = keyReference.Kvn;
+
+        if (kid is 0x01 or 0x02 or 0x03)
+            kid = 0;
+
+        if (kid == 0 && kvn == 0)
+            throw new ArgumentException("Deletion requires a nonzero filter; SCP03 requires a nonzero KVN.",
+                nameof(keyReference));
+
+        return (kid, kvn);
     }
 
     /// <inheritdoc />
@@ -640,8 +679,14 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         if (response.IsEmpty)
             throw new BadResponseException("Generate EC key response was empty.");
 
-        var publicPoint = TlvHelper.GetValue(KeyTypeEccPublicKey, response.Span);
-        return ECPublicKey.CreateFromValue(publicPoint, KeyType.P256);
+        return ECPublicKey.CreateFromValue(ReadGeneratedPublicPoint(response.Span), KeyType.P256);
+    }
+
+    private static byte[] ReadGeneratedPublicPoint(ReadOnlySpan<byte> response)
+    {
+        // Only the first element is read; anything after it is ignored.
+        var reader = new TlvReader(response);
+        return reader.ReadValue(KeyTypeEccPublicKey).ToArray();
     }
 
     /// <inheritdoc />
@@ -679,9 +724,16 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         var encryptedKey = EncryptData(parameters.D.AsSpan());
         // Do not clear the supplied key's private parameters here. The caller retains responsibility
         // for the ECPrivateKey and should keep it in a using scope.
-
-        await PutEcKeyAsync(keyReference, KeyTypeEccPrivateKey, (ReadOnlyMemory<byte>)encryptedKey, replace,
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            WrappedPrivateKeyObserver?.Invoke(encryptedKey);
+            await PutEcKeyAsync(keyReference, KeyTypeEccPrivateKey, (ReadOnlyMemory<byte>)encryptedKey, replace,
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(encryptedKey);
+        }
     }
 #pragma warning restore RS0026
 
@@ -704,19 +756,13 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         _logger.LogInformation("Importing SCP11 {KeyKind} key into Key Reference: {KeyReference}",
             keyKindLabel, keyReference);
 
-        var buffer = new ArrayBufferWriter<byte>();
+        using var buffer = new TlvWriter();
         try
         {
-            buffer.Write([keyReference.Kvn]);
-
-            // Write the EC key data TLV
-            using var keyTlv = new Tlv(keyType, keyData.Span);
-            buffer.Write(keyTlv.AsSpan());
-
-            // Write the EC parameters
-            using var paramsTlv = new Tlv(KeyTypeEccKeyParams, (ReadOnlySpan<byte>)[0x00]); // NIST P-256
-            buffer.Write(paramsTlv.AsSpan());
-            buffer.Write((ReadOnlySpan<byte>)[0]);
+            buffer.WriteRaw([keyReference.Kvn]);
+            buffer.Write(keyType, keyData.Span);
+            buffer.Write(KeyTypeEccKeyParams, [0x00]); // NIST P-256
+            buffer.WriteRaw([0x00]);
 
             // Create and send the command
             var command = new ApduCommand(ClaGlobalPlatform, InsPutKey, replace.Kvn, keyReference.Kid,
@@ -736,10 +782,6 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
                 keyKindLabel, keyReference);
             throw;
         }
-        finally
-        {
-            buffer.Clear();
-        }
     }
 
     /// <inheritdoc />
@@ -757,24 +799,20 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
 
         _logger.LogDebug("Storing allow list (KeyReference: {KeyReference})", keyReference);
 
-        var buffer = new ArrayBufferWriter<byte>();
-        foreach (var serial in serials)
+        using var data = new TlvWriter();
+        WriteControlReference(data, keyReference);
+        using (data.PushNested(TagSerialsAllowList))
         {
-            using var serialTlv = EncodeAllowListSerial(serial);
-            buffer.Write(serialTlv.AsSpan());
+            foreach (var serial in serials)
+                WriteAllowListSerial(data, serial);
         }
 
-        using var kidKvnTlv = new Tlv(TagKidKvn, keyReference.AsSpan());
-        using var controlRefTlv = new Tlv(TagControlReference, kidKvnTlv.AsSpan());
-        using var serialsListTlv = new Tlv(TagSerialsAllowList, buffer.WrittenSpan);
-        var serialsDataTl = TlvHelper.EncodeList([controlRefTlv, serialsListTlv]);
-
-        await StoreDataAsync(serialsDataTl, cancellationToken).ConfigureAwait(false);
+        await StoreDataAsync(data.WrittenMemory, cancellationToken).ConfigureAwait(false);
 
         _logger.LogInformation("Allow list stored (KeyReference: {KeyReference})", keyReference);
     }
 
-    private static Tlv EncodeAllowListSerial(string serial)
+    private static void WriteAllowListSerial(TlvWriter writer, string serial)
     {
         ReadOnlySpan<byte> value = Convert.FromHexString(serial);
         if (value.IsEmpty)
@@ -784,9 +822,10 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         while (value.Length > 1 && value[0] == 0)
             value = value[1..];
 
-        return (value[0] & 0x80) == 0
-            ? new Tlv(TagSerial, value)
-            : new Tlv(TagSerial, (ReadOnlySpan<byte>)[0x00, .. value]);
+        if ((value[0] & 0x80) == 0)
+            writer.Write(TagSerial, value);
+        else
+            writer.Write(TagSerial, [0x00, .. value]);
     }
 
     /// <inheritdoc />
@@ -799,12 +838,11 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         _logger.LogDebug("Clearing allow list (KeyReference: {KeyReference})", keyReference);
 
         // Explicit removal uses an empty tag 0x70; an empty input to StoreAllowListAsync is rejected.
-        using var kidKvnTlv = new Tlv(TagKidKvn, keyReference.AsSpan());
-        using var controlRefTlv = new Tlv(TagControlReference, kidKvnTlv.AsSpan());
-        using var emptyListTlv = new Tlv(TagSerialsAllowList, []);
-        var data = TlvHelper.EncodeList([controlRefTlv, emptyListTlv]);
+        using var data = new TlvWriter();
+        WriteControlReference(data, keyReference);
+        data.Write(TagSerialsAllowList, []);
 
-        await StoreDataAsync(data, cancellationToken).ConfigureAwait(false);
+        await StoreDataAsync(data.WrittenMemory, cancellationToken).ConfigureAwait(false);
 
         _logger.LogInformation("Allow list cleared (KeyReference: {KeyReference})", keyReference);
     }
@@ -834,15 +872,15 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
             _ => 0
         };
 
-        // Create and serialize data
-        using var klccTlv = new Tlv(ClaGlobalPlatform, [klcc]);
-        using var skiTlv = new Tlv(TagCaIssuerSki, ski.Span);
-        using var kidKvnTlv = new Tlv(TagKidKvn, keyReference.AsSpan());
-        var encodedList = TlvHelper.EncodeList([klccTlv, skiTlv, kidKvnTlv]);
-        using var caIssuerData = new Tlv(TagControlReference, encodedList.Span);
+        using var caIssuerData = new TlvWriter();
+        using (caIssuerData.PushNested(TagControlReference))
+        {
+            caIssuerData.Write(TagKlcc, [klcc]);
+            caIssuerData.Write(TagCaIssuerSki, ski.Span);
+            caIssuerData.Write(TagKidKvn, keyReference.AsSpan());
+        }
 
-        // Send store data command
-        await StoreDataAsync(caIssuerData.AsMemory(), cancellationToken).ConfigureAwait(false);
+        await StoreDataAsync(caIssuerData.WrittenMemory, cancellationToken).ConfigureAwait(false);
 
         _logger.LogInformation("CA issuer SKI stored (KeyReference: {KeyReference})", keyReference);
     }

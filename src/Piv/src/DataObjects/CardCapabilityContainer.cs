@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Piv.DataObjects;
@@ -139,21 +140,28 @@ public readonly record struct CardCapabilityContainer
             return ReadOnlyMemory<byte>.Empty;
         }
 
+        using var writer = new TlvWriter();
+        Encode(writer);
+        return writer.Encode();
+    }
+
+    /// <summary>Writes the inner content of the CCC object; writes nothing when this instance is empty.</summary>
+    internal void Encode(TlvWriter writer)
+    {
+        if (IsEmpty)
+        {
+            return;
+        }
+
         Span<byte> uniqueCardId = stackalloc byte[UniqueCardIdLength];
         FixedApplicationIdentifierBytes.CopyTo(uniqueCardId);
         _cardIdentifier.Span.CopyTo(uniqueCardId[AidLength..]);
+        writer.Write(UniqueCardIdTag, uniqueCardId);
 
-        var tlvs = new Tlv[1 + FixedFields.Length];
-        tlvs[0] = new Tlv(UniqueCardIdTag, uniqueCardId);
-        for (int i = 0; i < FixedFields.Length; i++)
+        foreach (var (tag, length, value) in FixedFields)
         {
-            var (tag, length, value) = FixedFields[i];
-            tlvs[i + 1] = length == 0
-                ? new Tlv(tag, ReadOnlySpan<byte>.Empty)
-                : new Tlv(tag, [value]);
+            writer.Write(tag, length == 0 ? [] : [value]);
         }
-
-        return TlvHelper.EncodeAndDisposeList(tlvs).ToArray();
     }
 
     /// <summary>
@@ -165,54 +173,47 @@ public readonly record struct CardCapabilityContainer
     /// <returns><see langword="true"/> if decoding succeeded; otherwise <see langword="false"/>.</returns>
     public static bool TryDecode(ReadOnlyMemory<byte> encodedData, out CardCapabilityContainer value)
     {
-        value = Empty;
-
-        if (encodedData.IsEmpty)
-        {
-            return true;
-        }
-
         try
         {
-            using var list = TlvHelper.DecodeList(encodedData.Span);
-            if (list.Count != 1 + FixedFields.Length)
-            {
-                return false;
-            }
-
-            if (list[0].Tag != UniqueCardIdTag || list[0].Length != UniqueCardIdLength)
-            {
-                return false;
-            }
-
-            if (!list[0].Value.Span[..AidLength].SequenceEqual(FixedApplicationIdentifierBytes))
-            {
-                return false;
-            }
-
-            for (int i = 0; i < FixedFields.Length; i++)
-            {
-                var (tag, length, expectedValue) = FixedFields[i];
-                var tlv = list[i + 1];
-                if (tlv.Tag != tag || tlv.Length != length)
-                {
-                    return false;
-                }
-
-                if (length == 1 && tlv.Value.Span[0] != expectedValue)
-                {
-                    return false;
-                }
-            }
-
-            value = Create(list[0].Value[AidLength..].ToArray());
+            value = Decode(encodedData.Span);
             return true;
         }
-        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException)
+        catch (BadResponseException)
         {
-            // Truncated/malformed TLV data can throw IndexOutOfRangeException from the
-            // underlying Tlv parser rather than ArgumentException; treat both as decode failure.
+            value = Empty;
             return false;
         }
     }
+
+    /// <summary>
+    /// Decodes the inner content of the CCC object. Empty data decodes to <see cref="Empty"/>.
+    /// </summary>
+    /// <exception cref="BadResponseException">
+    /// The data is not the thirteen fields of this provisioning model, in order and with nothing after them.
+    /// </exception>
+    internal static CardCapabilityContainer Decode(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+        {
+            return Empty;
+        }
+
+        var reader = new TlvReader(data);
+        ReadOnlySpan<byte> uniqueCardId = reader.ReadValue(UniqueCardIdTag);
+        if (uniqueCardId.Length != UniqueCardIdLength || !uniqueCardId[..AidLength].SequenceEqual(FixedApplicationIdentifierBytes))
+            throw UnexpectedValue(UniqueCardIdTag);
+
+        foreach (var (tag, length, expectedValue) in FixedFields)
+        {
+            ReadOnlySpan<byte> field = reader.ReadValue(tag);
+            if (field.Length != length || (length == 1 && field[0] != expectedValue))
+                throw UnexpectedValue(tag);
+        }
+
+        reader.ThrowIfNotEmpty();
+        return Create(uniqueCardId[AidLength..].ToArray());
+    }
+
+    private static BadResponseException UnexpectedValue(int tag) =>
+        new($"The CCC object has a value for tag 0x{tag:X2} that this provisioning model does not use.");
 }

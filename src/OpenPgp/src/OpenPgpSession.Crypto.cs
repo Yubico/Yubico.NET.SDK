@@ -13,8 +13,10 @@
 // limitations under the License.
 
 using Microsoft.Extensions.Logging;
+using System.Formats.Asn1;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Utilities;
@@ -285,101 +287,53 @@ public sealed partial class OpenPgpSession
     /// </summary>
     private static byte[] FormatEcDecryptPayload(ReadOnlySpan<byte> ephemeralPublicKey)
     {
-        using var innerTlv = new Tlv(0x86, ephemeralPublicKey);
-        using var middleTlv = new Tlv(0x7F49, innerTlv.AsSpan());
-        using var outerTlv = new Tlv(0xA6, middleTlv.AsSpan());
-        return outerTlv.AsSpan().ToArray();
+        using var writer = new TlvWriter();
+        using (writer.PushNested(0xA6))
+        using (writer.PushNested(0x7F49))
+        {
+            writer.Write(0x86, ephemeralPublicKey);
+        }
+
+        return writer.Encode();
     }
 
     /// <summary>
     ///     DER-encodes an ECDSA signature from raw (r || s) concatenation to ASN.1 SEQUENCE.
     /// </summary>
+    /// <exception cref="BadResponseException">The raw signature is shorter than two bytes.</exception>
     private static byte[] EncodeDerSignature(ReadOnlySpan<byte> rawSignature)
     {
-        var half = rawSignature.Length / 2;
-        var r = rawSignature[..half];
-        var s = rawSignature[half..];
+        if (rawSignature.Length < 2)
+            throw new BadResponseException("The ECDSA signature from the card is too short.");
 
-        var rDer = EncodeAsn1Integer(r);
-        byte[]? sDer = null;
+        var half = rawSignature.Length / 2;
+        var writer = new AsnWriter(AsnEncodingRules.DER);
         try
         {
-            sDer = EncodeAsn1Integer(s);
-
-            // SEQUENCE { r INTEGER, s INTEGER }
-            var seqLength = rDer.Length + sDer.Length;
-
-            byte[] result;
-            int contentOffset;
-
-            if (seqLength >= 128)
+            using (writer.PushSequence())
             {
-                // Long-form DER length encoding: 0x30 0x81 <length> <content>
-                result = new byte[3 + seqLength];
-                result[0] = 0x30;
-                result[1] = 0x81;
-                result[2] = (byte)seqLength;
-                contentOffset = 3;
-            }
-            else
-            {
-                // Short-form DER length encoding: 0x30 <length> <content>
-                result = new byte[2 + seqLength];
-                result[0] = 0x30;
-                result[1] = (byte)seqLength;
-                contentOffset = 2;
+                writer.WriteIntegerUnsigned(TrimLeadingZeros(rawSignature[..half]));
+                writer.WriteIntegerUnsigned(TrimLeadingZeros(rawSignature[half..]));
             }
 
-            rDer.CopyTo(result.AsSpan(contentOffset));
-            sDer.CopyTo(result.AsSpan(contentOffset + rDer.Length));
-
-            return result;
+            return writer.Encode();
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(rDer);
-            if (sDer is not null)
-            {
-                CryptographicOperations.ZeroMemory(sDer);
-            }
+            writer.Reset();
         }
     }
 
-    /// <summary>
-    ///     Encodes a big-endian unsigned integer as ASN.1 INTEGER.
-    ///     Trims leading zeros, adds a 0x00 pad if the high bit is set,
-    ///     and uses BER length encoding to support values longer than 127 bytes.
-    /// </summary>
-    private static byte[] EncodeAsn1Integer(ReadOnlySpan<byte> value)
+    // WriteIntegerUnsigned rejects redundant leading zero bytes; keep at least one byte.
+    private static ReadOnlySpan<byte> TrimLeadingZeros(ReadOnlySpan<byte> value)
     {
-        // Trim leading zeros (keep at least one byte)
-        var startIndex = 0;
-        while (startIndex < value.Length - 1 && value[startIndex] == 0)
+        var start = 0;
+        while (start < value.Length - 1 && value[start] == 0)
         {
-            startIndex++;
+            start++;
         }
 
-        var trimmed = value[startIndex..];
-        var needsPadding = (trimmed[0] & 0x80) != 0;
-        var integerLength = trimmed.Length + (needsPadding ? 1 : 0);
-
-        // tag (0x02) + BER length + value
-        var headerSize = 1 + BerLength.EncodingSize(integerLength);
-        var result = new byte[headerSize + integerLength];
-        result[0] = 0x02; // INTEGER tag
-        var offset = 1 + BerLength.Write(result.AsSpan(1), integerLength);
-
-        if (needsPadding)
-        {
-            result[offset] = 0x00;
-            trimmed.CopyTo(result.AsSpan(offset + 1));
-        }
-        else
-        {
-            trimmed.CopyTo(result.AsSpan(offset));
-        }
-
-        return result;
+        return value[start..];
     }
 
     private static int GetHashSize(HashAlgorithmName hashAlgorithm) =>

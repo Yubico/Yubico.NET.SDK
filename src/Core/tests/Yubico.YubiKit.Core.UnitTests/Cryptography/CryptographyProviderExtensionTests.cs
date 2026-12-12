@@ -32,13 +32,13 @@ public class CryptographyProviderExtensionTests
             encodedPoint[0] = 0x04;
             deviceParameters.Q.X.AsSpan().CopyTo(encodedPoint.AsSpan(1, 32));
             deviceParameters.Q.Y.AsSpan().CopyTo(encodedPoint.AsSpan(33, 32));
-            using var encodedDeviceKey = new Tlv(0x5F49, encodedPoint);
+            using var encodedDeviceKey = new TlvWriter(0x5F49, encodedPoint);
 
             Span<byte> secret = Scp11X963Kdf.GetSharedSecret(
                 hostKey,
                 hostKey,
                 deviceKey.PublicKey,
-                encodedDeviceKey.AsMemory());
+                encodedDeviceKey.WrittenMemory);
 
             Assert.Equal(2, primitive.ComputeSharedSecretCalls);
             CryptographicOperations.ZeroMemory(secret);
@@ -63,13 +63,13 @@ public class CryptographyProviderExtensionTests
             using var staticSdKey = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
             using ECDiffieHellmanPublicKey staticSdPublicKey = staticSdKey.PublicKey;
             using var ephemeralSdKey = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-            using var ephemeralSdPublicKey = new Tlv(0x5F49, ExportUncompressedPoint(ephemeralSdKey));
+            using var ephemeralSdPublicKey = new TlvWriter(0x5F49, ExportUncompressedPoint(ephemeralSdKey));
 
             Assert.Throws<CryptographicException>(() => Scp11X963Kdf.GetSharedSecret(
                 ephemeralOceKey,
                 staticOceKey,
                 staticSdPublicKey,
-                ephemeralSdPublicKey.AsMemory(),
+                ephemeralSdPublicKey.WrittenMemory,
                 parameters => ephemeralSdKeyOwner = ECDiffieHellman.Create(parameters)));
         }
         finally
@@ -198,20 +198,23 @@ public class CryptographyProviderExtensionTests
             using var hostKey = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
             using var deviceKey = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
             byte[] devicePoint = ExportUncompressedPoint(deviceKey);
-            using var devicePointTlv = new Tlv(0x5F49, devicePoint);
-            Memory<byte> hostAuthenticateData = TlvHelper.EncodeAndDisposeList(
-                new Tlv(0xA6, TlvHelper.EncodeAndDisposeList(
-                    new Tlv(0x95, [0x3C]),
-                    new Tlv(0x80, [0x88]),
-                    new Tlv(0x81, [0x10]))),
-                new Tlv(0x5F49, ExportUncompressedPoint(hostKey)));
+            using var devicePointTlv = new TlvWriter(0x5F49, devicePoint);
+            using var hostAuthenticateData = new TlvWriter();
+            using (hostAuthenticateData.PushNested(0xA6))
+            {
+                hostAuthenticateData.Write(0x95, [0x3C]);
+                hostAuthenticateData.Write(0x80, [0x88]);
+                hostAuthenticateData.Write(0x81, [0x10]);
+            }
+
+            hostAuthenticateData.Write(0x5F49, ExportUncompressedPoint(hostKey));
 
             Assert.Throws<BadResponseException>(() => Scp11X963Kdf.DeriveSessionKeys(
                 hostKey,
                 hostKey,
-                hostAuthenticateData,
+                hostAuthenticateData.WrittenMemory,
                 deviceKey.PublicKey,
-                devicePointTlv.AsMemory(),
+                devicePointTlv.WrittenMemory,
                 new byte[15]));
 
             Assert.Equal(2, primitive.SharedSecrets.Count);

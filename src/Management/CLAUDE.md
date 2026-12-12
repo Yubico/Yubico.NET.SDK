@@ -840,12 +840,15 @@ Device information uses TLV (Tag-Length-Value) encoding. The current reader is
 
 1. Read page zero using the supplied protocol, then verify the one-byte declared response length against
    the actual TLV body. OTP response CRC is checked before stripping its CRC trailer.
-2. Decode each page and reject duplicate more-data tags (0x10) within that page. A nonempty tag's final
-   byte supplies the remaining-page count, not a boolean `hasMore` flag.
-3. Accumulate non-pagination TLVs, request subsequent pages, and reject more data beyond the byte-sized
-   page index (256 pages). Each page is its own guarded exchange; callers must sequence public operations.
-4. Parse the accumulated metadata through `DeviceInfo.CreateFromTlvs`, with discovered firmware as the
-   session's fallback. Do not route reads through a nonexistent backend `ReadConfigAsync` method.
+2. Read each page's elements with `TlvReader.TryRead` and reject duplicate more-data tags (0x10) within that
+   page. A nonempty tag's final byte supplies the remaining-page count, not a boolean `hasMore` flag.
+3. Copy every other element unchanged (`EncodedValue`) into one `TlvWriter` that spans all pages, clear the
+   page buffer, request subsequent pages, and reject more data beyond the byte-sized page index (256 pages).
+   Each page is its own guarded exchange; callers must sequence public operations.
+4. Decode the accumulated fields with the internal `DeviceInfo.Decode(ReadOnlySpan<byte>, FirmwareVersion?)`,
+   with discovered firmware as the session's fallback. `Decode` rejects a field it reads that occurs more than
+   once, including across pages, and ignores unknown tags. Do not route reads through a nonexistent backend
+   `ReadConfigAsync` method.
 
 Writes use one total-length byte followed by the modeled TLVs. Null fields are omitted, including a null
 NFC restriction. True/false restriction values encode 0x01/0x00 respectively, but the false request is not
@@ -855,8 +858,9 @@ seconds; the NDEF URL remains readable while restricted. Do not invent a touch o
 `DeviceConfig.GetBytes` emits a fixed local order (reboot/current authorization first when present), not
 a protocol-mandated sort order. The configuration reference contains a conflicting NFC write-tag row;
 current encoding uses 0x0E, not the reboot tag 0x0C. The exact-byte test's pinned sibling citation supports
-its fixture order, not a general conformance claim. TLV copies and the intermediate encoding are cleared
-locally; the returned encoded buffer escapes to the session, which clears it after the backend completes.
+its fixture order, not a general conformance claim. `GetBytes` writes into a `TlvWriter`, whose disposal
+clears the copied lock codes; the returned length-prefixed buffer escapes to the session, which clears it
+after the backend completes.
 
 ## Debugging Tips
 

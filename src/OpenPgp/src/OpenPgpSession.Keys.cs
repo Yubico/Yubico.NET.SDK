@@ -14,11 +14,11 @@
 
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
-using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
+using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.OpenPgp;
 
@@ -84,10 +84,9 @@ public sealed partial class OpenPgpSession
             throw new NotSupportedException("This YubiKey only supports RSA 2048 keys.");
         }
 
-        byte[]? templateBytes = null;
-        try
+        using (var writer = new TlvWriter())
         {
-            templateBytes = import.Template.ToBytes(keyRef);
+            import.Template.Encode(writer, keyRef);
 
             var command = new ApduCommand
             {
@@ -95,17 +94,10 @@ public sealed partial class OpenPgpSession
                 Ins = (byte)Ins.PutDataOdd,
                 P1 = 0x3F,
                 P2 = 0xFF,
-                Data = templateBytes,
+                Data = writer.WrittenMemory,
             };
 
             await TransmitAsync(command, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (templateBytes is not null)
-            {
-                CryptographicOperations.ZeroMemory(templateBytes);
-            }
         }
 
         // Refresh cached app data after key import

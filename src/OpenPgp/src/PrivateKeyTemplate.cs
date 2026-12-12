@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using System.Security.Cryptography;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.OpenPgp;
@@ -33,89 +32,45 @@ namespace Yubico.YubiKit.OpenPgp;
 /// </remarks>
 internal abstract class PrivateKeyTemplate
 {
-    /// <summary>
-    ///     Gets the list of TLV components that make up the key data.
-    ///     Each TLV has a tag identifying the component and the raw key bytes as value.
-    /// </summary>
-    protected abstract Tlv[] GetComponents();
+    private const int TagExtendedHeaderList = 0x4D;
+    private const int TagPrivateKeyTemplate = 0x7F48;
+    private const int TagConcatenatedKeyData = 0x5F48;
 
     /// <summary>
-    ///     Serializes the private key template to its wire format for PUT_DATA_ODD, addressed to <paramref name="keyRef" />.
+    ///     Gets the components that make up the key data, in wire order: the tag identifying each component and
+    ///     its borrowed key bytes.
     /// </summary>
-    /// <returns>Caller-owned encoded private material; clear after transmission, including failure paths.</returns>
+    protected abstract (int Tag, ReadOnlyMemory<byte> Value)[] GetComponents();
+
+    /// <summary>
+    ///     Writes the private key template for PUT DATA ODD, addressed to <paramref name="keyRef" />, into
+    ///     <paramref name="writer" />.
+    /// </summary>
     /// <remarks>
-    ///     After GetComponents returns, the finally scopes dispose those copied TLVs and clear concatenated
-    ///     values and inner encoding. PutKeyAsync clears the returned encoding separately. Source key memory
-    ///     remains with its original owner. Partial allocation inside GetComponents precedes these cleanup scopes.
+    ///     The writer holds a copy of the private key material; dispose it after the command is sent, including
+    ///     on failure. Source key memory remains with its original owner.
     /// </remarks>
-    public byte[] ToBytes(KeyRef keyRef)
+    public void Encode(TlvWriter writer, KeyRef keyRef)
     {
-        var crtBytes = keyRef.GetCrt();
         var components = GetComponents();
-        try
+        using (writer.PushNested(TagExtendedHeaderList))
         {
-            // Build the header list: tag+length for each component (no value)
-            var headerSize = 0;
-            foreach (var c in components)
-            {
-                headerSize += c.TotalLength - c.Length;
-            }
+            writer.WriteRaw(keyRef.GetCrt().Span);
 
-            var headers = new byte[headerSize];
-            var headerOffset = 0;
-            foreach (var c in components)
+            using (writer.PushNested(TagPrivateKeyTemplate))
             {
-                var fullBytes = c.AsSpan();
-                var headerLen = c.TotalLength - c.Length;
-                fullBytes[..headerLen].CopyTo(headers.AsSpan(headerOffset));
-                headerOffset += headerLen;
-            }
-
-            // Build the concatenated values
-            var valueSize = 0;
-            foreach (var c in components)
-            {
-                valueSize += c.Length;
-            }
-
-            var values = new byte[valueSize];
-            byte[]? inner = null;
-            try
-            {
-                var valueOffset = 0;
-                foreach (var c in components)
+                foreach (var (tag, value) in components)
                 {
-                    c.Value.Span.CopyTo(values.AsSpan(valueOffset));
-                    valueOffset += c.Length;
-                }
-
-                // Build the final structure: CRT + TLV(0x7F48, headers) + TLV(0x5F48, values)
-                using var headerTlv = new Tlv(0x7F48, headers);
-                using var valueTlv = new Tlv(0x5F48, values);
-
-                var innerSize = crtBytes.Length + headerTlv.TotalLength + valueTlv.TotalLength;
-                inner = new byte[innerSize];
-                crtBytes.Span.CopyTo(inner);
-                headerTlv.AsSpan().CopyTo(inner.AsSpan(crtBytes.Length));
-                valueTlv.AsSpan().CopyTo(inner.AsSpan(crtBytes.Length + headerTlv.TotalLength));
-
-                using var outerTlv = new Tlv(0x4D, inner);
-                return outerTlv.AsSpan().ToArray();
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(values);
-                if (inner is not null)
-                {
-                    CryptographicOperations.ZeroMemory(inner);
+                    writer.WriteHeader(tag, value.Length);
                 }
             }
-        }
-        finally
-        {
-            foreach (var c in components)
+
+            using (writer.PushNested(TagConcatenatedKeyData))
             {
-                c.Dispose();
+                foreach (var (_, value) in components)
+                {
+                    writer.WriteRaw(value.Span);
+                }
             }
         }
     }
@@ -149,11 +104,11 @@ internal class RsaKeyTemplate : PrivateKeyTemplate
     }
 
     /// <inheritdoc />
-    protected override Tlv[] GetComponents() =>
+    protected override (int Tag, ReadOnlyMemory<byte> Value)[] GetComponents() =>
     [
-        new Tlv(0x91, E.Span),
-        new Tlv(0x92, P.Span),
-        new Tlv(0x93, Q.Span),
+        (0x91, E),
+        (0x92, P),
+        (0x93, Q),
     ];
 }
 
@@ -200,13 +155,13 @@ internal sealed class RsaCrtKeyTemplate : RsaKeyTemplate
     }
 
     /// <inheritdoc />
-    protected override Tlv[] GetComponents() =>
+    protected override (int Tag, ReadOnlyMemory<byte> Value)[] GetComponents() =>
     [
         .. base.GetComponents(),
-        new Tlv(0x94, Iqmp.Span),
-        new Tlv(0x95, Dmp1.Span),
-        new Tlv(0x96, Dmq1.Span),
-        new Tlv(0x97, N.Span),
+        (0x94, Iqmp),
+        (0x95, Dmp1),
+        (0x96, Dmq1),
+        (0x97, N),
     ];
 }
 
@@ -232,17 +187,17 @@ internal sealed class EcKeyTemplate : PrivateKeyTemplate
     }
 
     /// <inheritdoc />
-    protected override Tlv[] GetComponents()
+    protected override (int Tag, ReadOnlyMemory<byte> Value)[] GetComponents()
     {
         if (PublicKey is { } pubKey)
         {
             return
             [
-                new Tlv(0x92, PrivateKey.Span),
-                new Tlv(0x99, pubKey.Span),
+                (0x92, PrivateKey),
+                (0x99, pubKey),
             ];
         }
 
-        return [new Tlv(0x92, PrivateKey.Span)];
+        return [(0x92, PrivateKey)];
     }
 }

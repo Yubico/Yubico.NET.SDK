@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Buffers.Binary;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.OpenPgp;
@@ -32,14 +33,15 @@ public sealed class SecuritySupportTemplate
     ///     Parses the Security Support Template from the inner value of DO 0x7A.
     /// </summary>
     /// <param name="encoded">The inner TLV data of the 0x7A template.</param>
+    /// <remarks>When the counter occurs more than once, the last occurrence is used.</remarks>
+    /// <exception cref="BadResponseException">A TLV is malformed.</exception>
     public static SecuritySupportTemplate Parse(ReadOnlySpan<byte> encoded)
     {
-        var data = TlvHelper.DecodeDictionary(encoded);
+        var data = new TlvReader(encoded, new TlvReaderOptions { AllowDuplicateTags = true });
 
         var counter = 0;
-        if (data.TryGetValue((int)DataObject.SignatureCounter, out var counterBytes))
+        if (data.TryGetValue((int)DataObject.SignatureCounter, out var span))
         {
-            var span = counterBytes.Span;
             // Counter is encoded as a 3-byte big-endian integer
             counter = span.Length switch
             {

@@ -13,7 +13,6 @@
 // limitations under the License.
 
 using Microsoft.Extensions.Logging;
-using System.Security.Cryptography;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Utilities;
@@ -33,7 +32,6 @@ internal static class BioProtocol
     private const byte TagRequestTemporaryPin = 0x02;
     private const byte TagVerifyUv = 0x03;
     private const int TemporaryPinLength = 16;
-    private const int ShortTlvHeaderLength = 2;
     private static ILogger Logger => YubiKitLogging.CreateLogger(nameof(BioProtocol));
 
     internal static async Task<BioMetadata> GetBioMetadataAsync(IBackend backend, CancellationToken cancellationToken = default) =>
@@ -54,11 +52,7 @@ internal static class BioProtocol
                 return null;
             if (!response.IsOK())
                 throw ApduException.FromStatusWord(response.SW, "Biometric operation failed");
-            return ParseBioMetadata(response.Data, isForReset);
-        }
-        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException)
-        {
-            throw new ApduException("Malformed biometric metadata response.", ex);
+            return ParseBioMetadata(response.Data.Span, isForReset);
         }
         finally
         {
@@ -66,40 +60,33 @@ internal static class BioProtocol
         }
     }
 
-    private static BioMetadata ParseBioMetadata(ReadOnlyMemory<byte> data, bool isForReset)
+    private static BioMetadata ParseBioMetadata(ReadOnlySpan<byte> data, bool isForReset)
     {
         // Retries is required. The configured and temporary-PIN flags are optional and read as 0 (false)
-        // when absent, so metadata that omits them still parses.
-        using var tlvs = TlvHelper.DecodeList(data);
-        var fields = new Dictionary<int, ReadOnlyMemory<byte>>();
-        foreach (var tlv in tlvs)
+        // when absent, so metadata that omits them still parses. Before reset a repeated field is rejected;
+        // otherwise its last value wins.
+        var fields = new TlvReader(data, new TlvReaderOptions { AllowDuplicateTags = !isForReset });
+        byte retries;
+        byte configured;
+        byte temporaryPin;
+        try
         {
-            RejectUnsupportedResetTag(tlv.Tag, isForReset);
-            if (tlv.Tag is not (TagRetries or TagConfigured or TagTemporaryPinActive))
-                continue;
-            if (isForReset && fields.ContainsKey(tlv.Tag))
-                throw new ApduException($"Duplicate biometric metadata field 0x{tlv.Tag:X2}.");
-            fields[tlv.Tag] = tlv.Value;
+            retries = ReadByte(fields, TagRetries, isRequired: true);
+            configured = ReadByte(fields, TagConfigured);
+            temporaryPin = ReadByte(fields, TagTemporaryPinActive);
+        }
+        catch (BadResponseException ex)
+        {
+            throw new ApduException("Malformed biometric metadata response.", ex);
         }
 
-        byte retries = ReadByte(fields, TagRetries, isRequired: true);
-        byte configured = ReadByte(fields, TagConfigured);
-        byte temporaryPin = ReadByte(fields, TagTemporaryPinActive);
         if (configured > 1 || temporaryPin > 1)
             throw new ApduException("Invalid biometric metadata flag.");
         Logger.LogDebug("PIV: Biometric metadata configured={Configured}, retries={Retries}, temporary PIN active={Active}", configured == 1, retries, temporaryPin == 1);
         return new BioMetadata(configured == 1, retries, temporaryPin == 1);
     }
 
-    private static void RejectUnsupportedResetTag(int tag, bool isForReset)
-    {
-        // The Core decoder reads at most two tag octets. A continuation bit on the
-        // second can shift field boundaries and hide the configured flag before reset.
-        if (isForReset && tag > byte.MaxValue && (tag & 0x80) != 0)
-            throw new ApduException("Unsupported biometric metadata tag continuation.");
-    }
-
-    private static byte ReadByte(IDictionary<int, ReadOnlyMemory<byte>> fields, byte tag, bool isRequired = false)
+    private static byte ReadByte(in TlvReader fields, byte tag, bool isRequired = false)
     {
         if (!fields.TryGetValue(tag, out var value))
         {
@@ -109,7 +96,7 @@ internal static class BioProtocol
         }
         if (value.Length != 1)
             throw new ApduException($"Invalid biometric metadata field 0x{tag:X2}.");
-        return value.Span[0];
+        return value[0];
     }
 
     internal static async Task<byte[]?> VerifyUvAsync(
@@ -146,26 +133,17 @@ internal static class BioProtocol
     {
         if (temporaryPin.Length != TemporaryPinLength)
             throw new ArgumentException("Temporary PIN must be exactly 16 bytes.", nameof(temporaryPin));
-        byte[] data = new byte[ShortTlvHeaderLength + TemporaryPinLength];
+        // TAG 0x01 [ temporary PIN ]; the writer clears the PIN when it is disposed.
+        using var writer = new TlvWriter(TagTemporaryPin, temporaryPin.Span);
+        var command = new ApduCommand(Cla, InsVerify, 0, KeyReference.Bio, writer.WrittenMemory);
+        var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
         try
         {
-            data[0] = TagTemporaryPin;
-            data[1] = TemporaryPinLength;
-            temporaryPin.Span.CopyTo(data.AsSpan(ShortTlvHeaderLength));
-            var command = new ApduCommand(Cla, InsVerify, 0, KeyReference.Bio, data);
-            var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
-            try
-            {
-                EnsureVerified(response);
-            }
-            finally
-            {
-                response.Clear();
-            }
+            EnsureVerified(response);
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(data);
+            response.Clear();
         }
     }
 

@@ -233,8 +233,14 @@ Cross-reference `.claude/skills/domain-secure-credential-prompt/SKILL.md` for th
   caller arrays, exports, SDK temporaries, and other copies. Disposal is not a universal native-erasure proof.
 
 `ApduResponse` owns a constructor copy; `Clear()` reaches that array and its views, including status
-bytes, but leaves source/transport/decrypted-temporary owners separate. `Tlv.Value` borrows the TLV's
-encoding; dispose the TLV/list and clear source, intermediate, and returned encodings separately.
+bytes, but leaves source/transport/decrypted-temporary owners separate.
+
+`TlvReader` borrows its input: every value it returns is a slice of that input, so clear the input, and any
+copy you made with `ToArray()`, when it holds secrets. `TlvWriter` owns one plain array (not pooled); it clears
+the old array when it grows and the current one on `Dispose`. `WrittenSpan` and `WrittenMemory` are views
+valid until the next write or `Dispose`, so a writer whose bytes go into an `ApduCommand` must stay undisposed
+until the exchange finishes. `Encode()` returns a copy that the caller owns and clears. Data passed to
+`Write` or `WriteRaw` stays owned by the caller. See [Reading and writing TLV data](usage/tlv-processing.md#memory-ownership).
 
 Key parameter structs can expose mutable arrays owned by an RSA/EC wrapper. Treat them as aliases,
 not fresh exports to mutate independently. `AsnWriter.Encode()` returns a copy and retains writer storage;

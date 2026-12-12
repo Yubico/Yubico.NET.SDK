@@ -88,9 +88,9 @@ share the revision. Metadata lives on retained mutable device objects; a revisio
 Diffing and metadata refresh occur outside the feed gate, so atomic publication is a membership/change
 boundary, not transactional isolation of device properties.
 
-`DeviceInfo` scalar fields in a returned value survive snapshot replacement. Its `ChallengeResponseTimeout`
-memory currently aliases an input TLV, however, so read-only metadata is not a general independent-storage
-or post-disposal stability guarantee. See [cached metadata](../usage/device-discovery.md#cached-device-metadata).
+A `DeviceInfo` value already returned survives snapshot replacement unchanged: decoding copies every field,
+including `ChallengeResponseTimeout`, so a snapshot never aliases a response buffer. See
+[cached metadata](../usage/device-discovery.md#cached-device-metadata).
 
 ## Publication and subscription
 

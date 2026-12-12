@@ -42,8 +42,8 @@ public class DeviceInfoNamingExtensionsTests
     [Fact]
     public void NamingUsbCapabilities_WhenQualifierNames424_DoesNotCorrect()
     {
-        using var fields = DeviceInfoFixtures.ParsedFields([5, 7, 0], [4, 2, 4], 0, usb: 0x0003);
-        var info = DeviceInfo.CreateFromTlvs(fields, null);
+        var fields = DeviceInfoFixtures.EncodedFields([5, 7, 0], [4, 2, 4], 0, usb: 0x0003);
+        var info = DeviceInfo.Decode(fields, null);
 
         Assert.Equal((DeviceCapabilities)0x0003, info.NamingUsbCapabilities);
     }

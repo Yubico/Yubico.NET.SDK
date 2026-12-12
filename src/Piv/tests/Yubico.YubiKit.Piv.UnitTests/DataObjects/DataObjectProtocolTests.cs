@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Runtime.InteropServices;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Piv.Backends;
 using Yubico.YubiKit.Piv.DataObjects;
@@ -176,6 +177,54 @@ public class DataObjectProtocolTests
             backend, DataObject.Chuid, TestContext.Current.CancellationToken);
 
         Assert.Equal(notWrapped, result.ToArray());
+    }
+
+    [Theory]
+    [InlineData(0, "5300")]
+    [InlineData(127, "537F")]
+    [InlineData(128, "538180")]
+    [InlineData(255, "5381FF")]
+    [InlineData(256, "53820100")]
+    [InlineData(3000, "53820BB8")]
+    public async Task PutObjectAsync_WrapsDataInMinimalLengthDataTag(int dataLength, string expectedHeader)
+    {
+        byte[] data = Enumerable.Range(0, dataLength).Select(i => (byte)i).ToArray();
+        var backend = new ScriptedBackend();
+
+        await DataObjectProtocol.PutObjectAsync(backend, DataObject.Authentication, data, TestContext.Current.CancellationToken);
+
+        var command = Assert.Single(backend.Commands);
+        Assert.Equal(0xDB, command.Ins);
+        Assert.Equal(0x3F, command.P1);
+        Assert.Equal(0xFF, command.P2);
+        Assert.Equal("5C035FC105" + expectedHeader + Convert.ToHexString(data), Convert.ToHexString(backend.SentData[0]));
+    }
+
+    [Theory]
+    [InlineData("5303AABBCC", "AABBCC")]
+    [InlineData("538103AABBCC", "AABBCC")]   // longer-than-needed length
+    [InlineData("5300", "")]
+    [InlineData("5301AA5300", "AA")]         // bytes after the 53 element are ignored
+    public async Task GetObjectAsync_ReturnsValueOfDataTag(string response, string expected)
+    {
+        var backend = new ScriptedBackend([.. Convert.FromHexString(response), 0x90, 0x00]);
+
+        byte[] result = await DataObjectProtocol.GetObjectAsync(backend, DataObject.Chuid, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, Convert.ToHexString(result));
+    }
+
+    [Theory]
+    [InlineData("5305AABB")]   // value shorter than its length
+    [InlineData("53")]         // length missing
+    [InlineData("5380AA0000")] // indefinite length
+    [InlineData("5385000000000001")] // five length bytes
+    public async Task GetObjectAsync_MalformedDataTag_ThrowsBadResponseException(string response)
+    {
+        var backend = new ScriptedBackend([.. Convert.FromHexString(response), 0x90, 0x00]);
+
+        await Assert.ThrowsAsync<BadResponseException>(() =>
+            DataObjectProtocol.GetObjectAsync(backend, DataObject.Chuid, TestContext.Current.CancellationToken));
     }
 
     private sealed class GetDataCapturingBackend(byte[] responseWithoutSw) : IBackend

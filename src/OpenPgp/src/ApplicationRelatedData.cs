@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.OpenPgp;
@@ -65,54 +66,51 @@ public sealed class ApplicationRelatedData
     ///     Parses Application Related Data from the raw TLV response of GET DATA(0x6E).
     /// </summary>
     /// <param name="encoded">The full TLV-encoded 0x6E response including the outer tag.</param>
+    /// <remarks>
+    ///     When a data object occurs more than once, the last occurrence is used. Unknown data objects are ignored.
+    /// </remarks>
+    /// <exception cref="BadResponseException">
+    ///     The data is not exactly one 0x6E element, a TLV is malformed, or a required data object is missing.
+    /// </exception>
     public static ApplicationRelatedData Parse(ReadOnlySpan<byte> encoded)
     {
-        // Unwrap the outer 0x6E tag
-        var remainder = encoded;
-        var (tag, _, outerBytes) = Tlv.ParseData(ref remainder);
-        if (tag != (int)DataObject.ApplicationRelatedData || !remainder.IsEmpty)
-            throw new ArgumentException("Expected exactly one application-related data TLV.", nameof(encoded));
+        var lastWins = new TlvReaderOptions { AllowDuplicateTags = true };
 
-        ReadOnlySpan<byte> outerValue = outerBytes;
+        var envelope = new TlvReader(encoded);
+        var outerValue = envelope.ReadValue((int)DataObject.ApplicationRelatedData);
+        envelope.ThrowIfNotEmpty();
 
-        var data = TlvHelper.DecodeDictionary(outerValue);
+        var outer = new TlvReader(outerValue, lastWins);
 
-        // Parse optional Extended Length Info
         ExtendedLengthInfo? extLenInfo = null;
-        if (data.TryGetValue((int)DataObject.ExtendedLengthInfo, out var extLenData))
+        if (outer.TryGetValue((int)DataObject.ExtendedLengthInfo, out var extLenData))
         {
-            extLenInfo = ExtendedLengthInfo.Parse(extLenData.Span);
+            extLenInfo = ExtendedLengthInfo.Parse(extLenData);
         }
 
-        // Parse optional General Feature Management
         GeneralFeatureManagement? generalFeatures = null;
-        if (data.TryGetValue((int)DataObject.GeneralFeatureManagement, out var gfmData))
+        if (outer.TryGetValue((int)DataObject.GeneralFeatureManagement, out var gfmData))
         {
             // GFM contains a nested TLV with tag 0x81, the first byte of which is the flags
-            var gfmDict = TlvHelper.DecodeDictionary(gfmData.Span);
-            if (gfmDict.TryGetValue(0x81, out var gfmValue) && gfmValue.Length > 0)
+            var gfm = new TlvReader(gfmData, lastWins);
+            if (gfm.TryGetValue(0x81, out var gfmValue) && !gfmValue.IsEmpty)
             {
-                generalFeatures = (GeneralFeatureManagement)gfmValue.Span[0];
+                generalFeatures = (GeneralFeatureManagement)gfmValue[0];
             }
         }
 
-        // Parse Discretionary Data Objects -- may be under tag 0x73 or at the outer level
-        ReadOnlySpan<byte> discretionaryBytes;
-        if (data.TryGetValue((int)DataObject.DiscretionaryDataObjects, out var discData))
-        {
-            discretionaryBytes = discData.Span;
-        }
-        else
-        {
-            // Older keys: discretionary data is at the outer level
-            discretionaryBytes = outerValue;
-        }
+        // Older keys put the discretionary data objects straight into 0x6E instead of 0x73.
+        var discretionaryBytes = outer.TryGetValue((int)DataObject.DiscretionaryDataObjects, out var discData)
+            ? discData
+            : outerValue;
 
         return new ApplicationRelatedData
         {
             Raw = encoded.ToArray(),
-            Aid = OpenPgpAid.Parse(data[(int)DataObject.Aid].Span),
-            HistoricalBytes = data.TryGetValue((int)DataObject.HistoricalBytes, out var hb) ? hb : ReadOnlyMemory<byte>.Empty,
+            Aid = OpenPgpAid.Parse(outer.GetValue((int)DataObject.Aid)),
+            HistoricalBytes = outer.TryGetValue((int)DataObject.HistoricalBytes, out var hb)
+                ? hb.ToArray()
+                : ReadOnlyMemory<byte>.Empty,
             ExtendedLengthInfo = extLenInfo,
             GeneralFeatures = generalFeatures,
             Discretionary = DiscretionaryDataObjects.Parse(discretionaryBytes),

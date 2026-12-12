@@ -51,11 +51,11 @@ public class CoreNumericBoundaryAuditReproTests
         Assert.Equal(protocol.RequestedPages.Count, protocol.RequestedPages.Distinct().Count());
     }
 
-    // ---- #25 e) and #20: Tlv long-form length decoding ----------------------------------------
+    // ---- #25 e) and #20: TLV long-form length decoding ----------------------------------------
 
     /// <summary>
     ///     Regression for a declared length of 2^32 + 1 that formerly wrapped a 32-bit accumulator.
-    ///     The parser now rejects values above Int32.MaxValue before slicing the value.
+    ///     The reader accepts at most four length bytes, so the five-byte length is rejected before slicing the value.
     /// </summary>
     [Fact]
     [Trait("Audit", "YESDK-1633")]
@@ -63,25 +63,22 @@ public class CoreNumericBoundaryAuditReproTests
     {
         byte[] encoded = [0x5A, 0x85, 0x01, 0x00, 0x00, 0x00, 0x01, 0xAA];
 
-        Assert.ThrowsAny<ArgumentException>(() => Tlv.Create(encoded));
+        Assert.Throws<BadResponseException>(() => new TlvReader(encoded).TryRead(out _));
     }
 
-    /// <summary>
-    ///     The unsigned length FF FF FF FF exceeds Int32.MaxValue and reaches the explicit range
-    ///     guard. The assertion allows any ArgumentException subtype rather than a slicing failure.
-    /// </summary>
+    /// <summary>The unsigned length FF FF FF FF exceeds Int32.MaxValue and is rejected, not used to slice.</summary>
     [Fact]
     [Trait("Audit", "YESDK-1633")]
     public void YESDK1633_TlvFourByteLengthNegative_Rejected()
     {
         byte[] encoded = [0x5A, 0x84, 0xFF, 0xFF, 0xFF, 0xFF, 0xAA];
 
-        Assert.ThrowsAny<ArgumentException>(() => Tlv.Create(encoded));
+        Assert.Throws<BadResponseException>(() => new TlvReader(encoded).TryRead(out _));
     }
 
     /// <summary>
-    ///     Truncated long-form length headers must be rejected like every other truncation in the parser
-    ///     ("Insufficient data for ..."), not with IndexOutOfRangeException.
+    ///     Truncated long-form length headers must be rejected like every other truncation in the reader,
+    ///     not with IndexOutOfRangeException.
     /// </summary>
     [Theory]
     [Trait("Audit", "YESDK-1628")]
@@ -89,8 +86,8 @@ public class CoreNumericBoundaryAuditReproTests
     [InlineData(new byte[] { 0x5A, 0x82, 0x01 })]
     public void YESDK1628_TlvTruncatedLongFormLength_ThrowsParseError(byte[] encoded)
     {
-        Assert.ThrowsAny<ArgumentException>(() => Tlv.Create(encoded));
-        Assert.ThrowsAny<ArgumentException>(() => TlvHelper.DecodeList(encoded).Dispose());
+        Assert.Throws<BadResponseException>(() => new TlvReader(encoded).TryRead(out _));
+        Assert.Throws<BadResponseException>(() => new TlvReader(encoded).TryGetValue(0x5A, out _));
     }
 
     /// <summary>X.690 §8.1.3.5 c): the initial length octet 0xFF is reserved.</summary>
@@ -100,7 +97,7 @@ public class CoreNumericBoundaryAuditReproTests
     {
         byte[] encoded = [0x5A, 0xFF, .. new byte[127]];
 
-        Assert.ThrowsAny<ArgumentException>(() => Tlv.Create(encoded));
+        Assert.Throws<BadResponseException>(() => new TlvReader(encoded).TryRead(out _));
     }
 
     /// <summary>X.690 §8.1.3.5 Note 2: redundant leading zero length octets are valid BER.</summary>
@@ -108,33 +105,34 @@ public class CoreNumericBoundaryAuditReproTests
     [Trait("Audit", "YESDK-1633")]
     public void YESDK1633_TlvLeadingZeroLengthOctets_Accepted()
     {
-        byte[] encoded = [0x5A, 0x85, 0x00, 0x00, 0x00, 0x00, 0x01, 0xAA];
+        byte[] encoded = [0x5A, 0x84, 0x00, 0x00, 0x00, 0x01, 0xAA];
+        var reader = new TlvReader(encoded);
 
-        using var tlv = Tlv.Create(encoded);
+        Assert.True(reader.TryRead(out var element));
 
-        Assert.Equal(0x5A, tlv.Tag);
-        Assert.Equal(new byte[] { 0xAA }, tlv.Value.ToArray());
+        Assert.Equal(0x5A, element.Tag);
+        Assert.Equal(new byte[] { 0xAA }, element.Value.ToArray());
     }
 
-    // ---- #25 f) TlvHelper.EncodeDictionary ----------------------------------------------------
+    // ---- #25 f) TLV encoding size -------------------------------------------------------------
 
     /// <summary>
-    ///     Regression inputs exceed the former one-byte-tag/one-byte-length estimate. Encoding now
-    ///     sizes from each TLV's exact TotalLength; the assertion compares the complete encoded bytes.
+    ///     Regression inputs exceed the former one-byte-tag/one-byte-length estimate. The assertion compares
+    ///     the complete encoded bytes.
     /// </summary>
     [Theory]
     [Trait("Audit", "YESDK-1633")]
-    [InlineData(0x7F49, 126)] // estimate 128, actual 2 + 1 + 126 = 129
-    [InlineData(0x53, 254)] // estimate 256, actual 1 + 2 + 254 = 257
-    public void YESDK1633_EncodeDictionaryLongTagOrLength_EncodesAllBytes(int tag, int valueLength)
+    [InlineData(0x7F49, 126, new byte[] { 0x7F, 0x49, 0x7E })] // estimate 128, actual 2 + 1 + 126 = 129
+    [InlineData(0x53, 254, new byte[] { 0x53, 0x81, 0xFE })] // estimate 256, actual 1 + 2 + 254 = 257
+    public void YESDK1633_EncodeLongTagOrLength_EncodesAllBytes(int tag, int valueLength, byte[] expectedHeader)
     {
         var value = new byte[valueLength];
         value.AsSpan().Fill(0xA5);
-        using var expected = new Tlv(tag, value);
+        using var writer = new TlvWriter();
 
-        var actual = TlvHelper.EncodeDictionary(new Dictionary<int, byte[]?> { [tag] = value });
+        writer.Write(tag, value);
 
-        Assert.Equal(expected.AsSpan().ToArray(), actual.ToArray());
+        Assert.Equal([.. expectedHeader, .. value], writer.Encode());
     }
 
     private static string FirstRepeatedIndex(List<byte> pages)

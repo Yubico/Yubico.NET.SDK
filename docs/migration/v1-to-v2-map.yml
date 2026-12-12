@@ -717,6 +717,22 @@ mappings:
       - yubikit:src/Core/src/Credentials/UserPresenceOperations.cs
       - yubikit:src/Core/src/Credentials/UserPresenceApplications.cs
     notes: Coordinated pre-release rename, not a reinterpretation of earlier historical commits. Update package references, namespaces, factories, and named arguments such as ctap2Session wherever the public signature was renamed. CtapCommand, CtapStatus, and CtapException are directly in Yubico.YubiKit.Ctap2, without a nested Ctap namespace. Replace ApplicationIds.Fido2 with ApplicationIds.Fido for the shared FIDO smart-card AID; FidoU2f is its explicit alias, not a separate or CTAP2-specific AID. UserPresenceOperations.Ctap2 emits Ctap2.Method strings; UserPresenceApplications.Fido2 remains FIDO2. DeviceCapabilities.Fido2 and FIDO HID transport identifiers remain unchanged. Internal ICtap2Backend, Ctap2SessionRequestEncoding, and Ctap2TransportOrder follow the CTAP2 module name; IFidoHidProtocol.SendCommandAsync describes shared CTAPHID command dispatch, not only vendor commands. No protocol bytes, control flow, or connection ownership change. Historical v1 names, stable mapping IDs, python-fido2/libfido2 package names, and commit subjects retain their original spelling.
+  - id: core-tlv-reader-writer
+    status: manual
+    confidence: high
+    migration_kind: type
+    v1: Yubico.Core.Tlv.TlvReader / TlvWriter / TlvObject / TlvObjects / TlvException
+    v2: Yubico.YubiKit.Core.Utilities.TlvReader / TlvElement / TlvReaderOptions / TlvWriter; Yubico.YubiKit.Core.BadResponseException
+    evidence:
+      - develop:Yubico.Core/src/Yubico/Core/Tlv/TlvReader.cs
+      - develop:Yubico.Core/src/Yubico/Core/Tlv/TlvWriter.cs
+      - develop:Yubico.Core/src/Yubico/Core/Tlv/TlvObjects.cs
+      - yubikit:src/Core/src/Utilities/TlvReader.cs
+      - yubikit:src/Core/src/Utilities/TlvWriter.cs
+      - yubikit:src/Core/src/Utilities/TlvReaderOptions.cs
+      - yubikit:docs/usage/tlv-processing.md
+    notes: "TlvReader is a ref struct over ReadOnlySpan<byte> and returns spans, so finish reading and copy what you keep before any await. ReadValue(tag) keeps its v1 name; ReadNestedTlv(tag) becomes new TlvReader(reader.ReadValue(tag)); ReadEncoded becomes TryRead plus TlvElement.EncodedValue; HasData/PeekTag loops become TryRead loops. There are no typed ReadByte/ReadUInt16/ReadInt32/ReadString or matching Write helpers: decode or encode the value bytes with BinaryPrimitives or Encoding. GetValue/TryGetValue look a tag up anywhere in the input and throw BadResponseException when it occurs more than once; TlvReaderOptions.AllowDuplicateTags gives TlvObjects.DecodeDictionary's last-wins result. TlvWriter.WriteValue becomes Write, WriteNestedTlv becomes PushNested, WriteEncoded becomes WriteRaw, and Clear becomes disposing the writer. TlvWriter is IDisposable and clears its buffer; WrittenMemory is valid until the next write or Dispose, so keep the writer undisposed until a command that uses it has been sent, or use Encode() for a caller-owned copy. TlvObject/TlvObjects have no equivalent. Malformed data throws BadResponseException instead of TlvException. DER and ASN.1 stay on System.Formats.Asn1."
+    last_reviewed_commit: 1df942380d58fae741440b58cb231fe99cd75daa
 manual_review:
   - device discovery call sites
   - low-level transport listener Changed callback signatures

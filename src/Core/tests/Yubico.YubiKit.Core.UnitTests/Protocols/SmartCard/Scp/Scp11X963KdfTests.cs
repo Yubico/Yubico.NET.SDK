@@ -16,7 +16,6 @@ using System.Security.Cryptography;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 using Yubico.YubiKit.Core.UnitTests.Cryptography;
-using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.Core.UnitTests.Protocols.SmartCard.Scp;
 
@@ -242,26 +241,12 @@ public class Scp11X963KdfTests
         // YubiKey's static public key (same as OCE public key in this artificial test)
         var pkSdEcka = CreatePublicKeyFromUncompressedPoint(publicKey);
 
-        // SCP11b parameters
-        byte[] keyUsage = [0x3C]; // AUTHENTICATED | C_MAC | C_DECRYPTION | R_MAC | R_ENCRYPTION
-        byte[] keyType = [0x88]; // AES
-        byte[] keyLen = [16]; // 128-bit
-        const byte scpTypeParam = 0x00; // SCP11b
-
-        var hostAuthenticateTlvBytes = TlvHelper.EncodeList(
-        [
-            new Tlv(0xA6, TlvHelper.EncodeList(
-            [
-                new Tlv(0x90, [0x11, scpTypeParam]),
-                new Tlv(0x95, keyUsage),
-                new Tlv(0x80, keyType),
-                new Tlv(0x81, keyLen)
-            ])),
-            new Tlv(0x5F49, publicKey)
-        ]);
+        // SCP11b request: A6 { 90 [11 00], 95 [3C], 80 [88], 81 [10] }, 5F49 [OCE public key]
+        byte[] hostAuthenticateTlvBytes =
+            [.. Convert.FromHexString("A60D9002110095013C8001888101105F4941"), .. publicKey];
 
         // Call DeriveSessionKeys - it should compute the same receipt as expectedSdReceipt
-        var sessionKeys = Scp11X963Kdf.DeriveSessionKeys(
+        using var sessionKeys = Scp11X963Kdf.DeriveSessionKeys(
             ephemeralOceEcka,
             skOceEcka,
             hostAuthenticateTlvBytes,
@@ -269,11 +254,33 @@ public class Scp11X963KdfTests
             epkSdEckaTlvBytes,
             expectedSdReceipt);
 
-        // Assert session keys were derived successfully
-        Assert.NotNull(sessionKeys);
+        // Not throwing means the computed receipt matched expectedSdReceipt. The key values below are a
+        // regression record of this derivation, not independently sourced vectors.
+        Assert.Equal("7D972141209B4AE90AA9A5BEB38F4D08", Convert.ToHexString(sessionKeys.Senc));
+        Assert.Equal("725C9E4AC672FEC3ACB753FBF60A3EBB", Convert.ToHexString(sessionKeys.Smac));
+        Assert.Equal("332F95CDA678EBF704251F8A1E4C25E2", Convert.ToHexString(sessionKeys.Srmac));
+        Assert.Equal("7FEAEB208F4D910A60EF7804AFB33D83", Convert.ToHexString(sessionKeys.Dek));
+    }
 
-        // The fact that DeriveSessionKeys didn't throw means the computed receipt matched expectedSdReceipt
-        // This checks receipt agreement and a nonnull owner, not each returned session-key value or wire step.
+    [Fact]
+    public void DeriveSessionKeys_HostDataWithoutKeyAgreementTemplate_ThrowsInvalidOperationException()
+    {
+        using var key = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        using ECDiffieHellmanPublicKey publicKey = key.PublicKey;
+
+        Assert.Throws<InvalidOperationException>(() => Scp11X963Kdf.DeriveSessionKeys(
+            key, key, Convert.FromHexString("950101"), publicKey, CreateTestEpkSdEckaTlv(), new byte[16]));
+    }
+
+    [Fact]
+    public void GetSharedSecret_SdKeyWithWrongTag_ThrowsBadResponseException()
+    {
+        using var key = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        using ECDiffieHellmanPublicKey publicKey = key.PublicKey;
+        byte[] wrongTag = CreateTestEpkSdEckaTlv().ToArray();
+        wrongTag[1] = 0x48;
+
+        Assert.Throws<BadResponseException>(() => Scp11X963Kdf.GetSharedSecret(key, key, publicKey, wrongTag));
     }
 
     private static ECDiffieHellman CreateECDiffieHellmanFromPrivateKey(byte[] privateKeyBytes)

@@ -706,6 +706,34 @@ or stored symmetric/25519 width. `KeySizeBits` preserves the corresponding nomin
 for mathematics and `PrivateValueLengthBytes`/`PublicValueLengthBytes` for scalar/seed and public encodings.
 The 25519 field has 255 bits despite its 32-byte storage. Ordinary EC points are uncompressed `04 || X || Y`.
 
+To load a key whose type you don't know in advance, use `PrivateKey.CreateFromPkcs8` or
+`PublicKey.CreateFromSubjectPublicKeyInfo`. The algorithm identifier selects an EC, RSA or Curve25519 key
+object; other algorithms and unmodeled curves are rejected with `NotSupportedException`. To wrap a key held
+by a .NET `ECDsa`, `RSA` or `ECDiffieHellman` object, use `ECPrivateKey.CreateFromECDsa`,
+`RSAPrivateKey.CreateFromRSA` or `ECPrivateKey.CreateFromEcdh`.
+These copy the key and clear the private values they export; you still own and dispose the .NET object.
+
+Every `IPrivateKey` owns copies of its private material and is disposable. Dispose it to clear them. Import
+methods such as PIV `ImportKeyAsync` borrow the key, so keep it alive until their task completes.
+`Scp11KeyParameters` is the exception: it takes ownership of its off-card entity private key. This fragment
+assumes `pkcs8`, a DER-encoded PKCS#8 private key that your code owns:
+
+```csharp
+using System.Security.Cryptography;
+using Yubico.YubiKit.Core.Cryptography;
+
+try
+{
+    using IPrivateKey privateKey = PrivateKey.CreateFromPkcs8(pkcs8);
+    Console.WriteLine(privateKey.KeyInfo.DisplayName); // for example, P-256
+    // Await any import that uses privateKey here, before the using scope disposes it.
+}
+finally
+{
+    CryptographicOperations.ZeroMemory(pkcs8);
+}
+```
+
 `RSAPrivateKey.CreateFromParameters` determines RSA size from the modulus byte width, ignoring leading
 zero bytes. Short or zero-padded CRT components therefore do not change `KeyInfo` or reject an otherwise
 supported size. The factory still checks component consistency and copies/pads private arrays; it does

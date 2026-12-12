@@ -49,7 +49,7 @@ public class ECPublicKey : PublicKey
             throw new ArgumentException(
                 "Parameters must contain public key data (Q.X and Q.Y values)", nameof(parameters));
 
-        var curveInfo = CryptographicDefinitions.Curves.GetByOid(parameters.Curve.Oid.Value ?? string.Empty);
+        var curveInfo = CryptographicDefinitions.Curves.GetByOid(parameters.Curve.Oid?.Value ?? string.Empty);
         KeyInfo = CryptographicDefinitions.Keys.GetNamedEcByCurve(curveInfo);
         _publicPointBytes = AsnUtilities.BuildUncompressedEcPoint(parameters.Q.X, parameters.Q.Y,
             curveInfo.NamedCurveOid ?? throw new NotSupportedException("An ordinary EC key requires a named-curve OID."), nameof(parameters));

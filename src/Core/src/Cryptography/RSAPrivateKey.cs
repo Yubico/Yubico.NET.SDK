@@ -165,4 +165,50 @@ public sealed class RSAPrivateKey : PrivateKey
         RSAParameters parameters,
         Action<RSAParameters>? parametersCopied) =>
         new(parameters, parametersCopied);
+
+    /// <summary>
+    /// Creates a new instance of <see cref="RSAPrivateKey"/> from an <see cref="RSA"/> instance.
+    /// </summary>
+    /// <param name="rsa">
+    /// The borrowed <see cref="RSA"/> instance containing the private key. This method does not dispose it;
+    /// the caller still owns it and disposes it.
+    /// </param>
+    /// <returns>
+    /// A new disposable key that owns and clears its copied private-key material.
+    /// </returns>
+    /// <remarks>
+    /// This method exports the private key parameters from <paramref name="rsa"/>, copies them into the new
+    /// key, and clears the exported private components, including when construction fails.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="rsa"/> is null.</exception>
+    /// <exception cref="CryptographicException">
+    /// The key cannot be exported with its private components, or the RFC 8017 relations between the
+    /// components do not hold.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The RSA key length is not supported.</exception>
+    public static RSAPrivateKey CreateFromRSA(RSA rsa)
+        => CreateFromRSA(rsa, parametersExported: null);
+
+    // Test-only observers may retain aliases to inspect clearing after the owner exits; never mutate live arrays.
+    internal static RSAPrivateKey CreateFromRSA(
+        RSA rsa,
+        Action<RSAParameters>? parametersExported)
+    {
+        ArgumentNullException.ThrowIfNull(rsa);
+        var parameters = rsa.ExportParameters(includePrivateParameters: true);
+        try
+        {
+            parametersExported?.Invoke(parameters);
+            return new RSAPrivateKey(parameters);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(parameters.D);
+            CryptographicOperations.ZeroMemory(parameters.P);
+            CryptographicOperations.ZeroMemory(parameters.Q);
+            CryptographicOperations.ZeroMemory(parameters.DP);
+            CryptographicOperations.ZeroMemory(parameters.DQ);
+            CryptographicOperations.ZeroMemory(parameters.InverseQ);
+        }
+    }
 }

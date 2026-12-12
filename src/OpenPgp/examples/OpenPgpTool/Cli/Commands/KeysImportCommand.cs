@@ -113,14 +113,14 @@ public sealed class KeysImportCommand : OpenPgpCommand<KeysImportCommand.Setting
         {
             using var rsa = RSA.Create();
             rsa.ImportFromPem(pem);
-            return RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(includePrivateParameters: true));
+            return RSAPrivateKey.CreateFromRSA(rsa);
         }
 
         if (label == "EC PRIVATE KEY")
         {
             using var ec = ECDsa.Create();
             ec.ImportFromPem(pem);
-            return ECPrivateKey.CreateFromParameters(ec.ExportParameters(includePrivateParameters: true));
+            return ECPrivateKey.CreateFromECDsa(ec);
         }
 
         throw new NotSupportedException($"Unsupported PEM label '{label}'. Expected PRIVATE KEY, RSA PRIVATE KEY or EC PRIVATE KEY.");

@@ -29,7 +29,7 @@ public class OpenPgpDecryptTests
 
                 // Import an RSA 2048 key into the decryption slot
                 using var rsa = RSA.Create(2048);
-                using var key = RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(includePrivateParameters: true));
+                using var key = RSAPrivateKey.CreateFromRSA(rsa);
                 await session.PutKeyAsync(KeyRef.Dec, key);
 
                 // Encrypt a message using the public key

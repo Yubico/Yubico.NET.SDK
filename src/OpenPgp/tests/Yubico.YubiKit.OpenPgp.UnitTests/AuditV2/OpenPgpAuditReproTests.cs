@@ -24,7 +24,7 @@ public sealed class OpenPgpAuditReproTests
         await using var session = await OpenPgpSession.CreateAsync(connection,
             cancellationToken: TestContext.Current.CancellationToken);
         using var rsa = RSA.Create(2048);
-        using var key = RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(includePrivateParameters: true));
+        using var key = RSAPrivateKey.CreateFromRSA(rsa);
 
         await session.PutKeyAsync(keyRef, key, TestContext.Current.CancellationToken);
 

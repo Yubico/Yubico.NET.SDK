@@ -1002,6 +1002,7 @@ static Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey.CreateFromSubjectPub
 static Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey.CreateFromValue(System.ReadOnlyMemory<byte> publicPoint, Yubico.YubiKit.Core.Cryptography.KeyType keyType) -> Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey!
 static Yubico.YubiKit.Core.Cryptography.ECParametersExtensions.DeepCopy(this System.Security.Cryptography.ECParameters original) -> System.Security.Cryptography.ECParameters
 static Yubico.YubiKit.Core.Cryptography.ECParametersExtensions.ToUncompressedPoint(this System.Security.Cryptography.ECParameters original) -> byte[]!
+static Yubico.YubiKit.Core.Cryptography.ECPrivateKey.CreateFromECDsa(System.Security.Cryptography.ECDsa! ecdsa) -> Yubico.YubiKit.Core.Cryptography.ECPrivateKey!
 static Yubico.YubiKit.Core.Cryptography.ECPrivateKey.CreateFromEcdh(System.Security.Cryptography.ECDiffieHellman! ecdh) -> Yubico.YubiKit.Core.Cryptography.ECPrivateKey!
 static Yubico.YubiKit.Core.Cryptography.ECPrivateKey.CreateFromParameters(System.Security.Cryptography.ECParameters parameters) -> Yubico.YubiKit.Core.Cryptography.ECPrivateKey!
 static Yubico.YubiKit.Core.Cryptography.ECPrivateKey.CreateFromPkcs8(System.ReadOnlyMemory<byte> encodedKey) -> Yubico.YubiKit.Core.Cryptography.ECPrivateKey!
@@ -1029,6 +1030,7 @@ static Yubico.YubiKit.Core.Cryptography.PublicKey.CreateFromSubjectPublicKeyInfo
 static Yubico.YubiKit.Core.Cryptography.RSAParametersExtensions.DeepCopy(this System.Security.Cryptography.RSAParameters original) -> System.Security.Cryptography.RSAParameters
 static Yubico.YubiKit.Core.Cryptography.RSAPrivateKey.CreateFromParameters(System.Security.Cryptography.RSAParameters parameters) -> Yubico.YubiKit.Core.Cryptography.RSAPrivateKey!
 static Yubico.YubiKit.Core.Cryptography.RSAPrivateKey.CreateFromPkcs8(System.ReadOnlyMemory<byte> encodedKey) -> Yubico.YubiKit.Core.Cryptography.RSAPrivateKey!
+static Yubico.YubiKit.Core.Cryptography.RSAPrivateKey.CreateFromRSA(System.Security.Cryptography.RSA! rsa) -> Yubico.YubiKit.Core.Cryptography.RSAPrivateKey!
 static Yubico.YubiKit.Core.Cryptography.RSAPublicKey.CreateFromParameters(System.Security.Cryptography.RSAParameters parameters) -> Yubico.YubiKit.Core.Cryptography.RSAPublicKey!
 static Yubico.YubiKit.Core.Cryptography.RSAPublicKey.CreateFromSubjectPublicKeyInfo(System.ReadOnlyMemory<byte> subjectPublicKeyInfo) -> Yubico.YubiKit.Core.Cryptography.RSAPublicKey!
 static Yubico.YubiKit.Core.Devices.ConnectionTypeMapper.SupportsConnectionType(Yubico.YubiKit.Core.Transports.Hid.HidInterfaceType interfaceType, Yubico.YubiKit.Core.Devices.ConnectionType connectionType) -> bool

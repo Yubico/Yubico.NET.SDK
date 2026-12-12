@@ -20,7 +20,8 @@ using Yubico.YubiKit.Tests.Shared;
 namespace Yubico.YubiKit.Core.UnitTests.Cryptography;
 
 /// <summary>
-/// Tests for <see cref="PublicKey.CreateFromSubjectPublicKeyInfo"/>.
+/// Tests for <see cref="PublicKey.CreateFromSubjectPublicKeyInfo"/> and for the curve check that
+/// <see cref="ECPublicKey"/> applies to its parameters.
 /// </summary>
 /// <remarks>
 /// EC and RSA inputs come from the .NET runtime, so the expected values do not depend on the SDK encoder.
@@ -146,5 +147,23 @@ public class PublicKeyTests
         writer.PopSequence();
 
         Assert.Throws<AsnContentException>(() => PublicKey.CreateFromSubjectPublicKeyInfo(writer.Encode()));
+    }
+
+    [Fact]
+    public void ECPublicKey_CreateFromParameters_ExplicitCurve_ThrowsNotSupportedException()
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        ECParameters explicitParameters;
+        try
+        {
+            explicitParameters = ecdsa.ExportExplicitParameters(includePrivateParameters: false);
+        }
+        catch (PlatformNotSupportedException)
+        {
+            Assert.Skip("Host provider does not export explicit EC curve parameters.");
+            throw;
+        }
+
+        Assert.Throws<NotSupportedException>(() => ECPublicKey.CreateFromParameters(explicitParameters));
     }
 }

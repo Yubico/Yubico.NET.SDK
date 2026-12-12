@@ -42,7 +42,7 @@ public class OpenPgpKeyImportTests
             {
                 await session.VerifyAdminAsync(DefaultAdminPin);
                 using var rsa = RSA.Create(2048);
-                using var key = RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(includePrivateParameters: true));
+                using var key = RSAPrivateKey.CreateFromRSA(rsa);
 
                 await session.PutKeyAsync(KeyRef.Sig, key);
 
@@ -66,7 +66,7 @@ public class OpenPgpKeyImportTests
             {
                 await session.VerifyAdminAsync(DefaultAdminPin);
                 using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-                using var key = ECPrivateKey.CreateFromParameters(ecdsa.ExportParameters(includePrivateParameters: true));
+                using var key = ECPrivateKey.CreateFromECDsa(ecdsa);
 
                 await session.PutKeyAsync(KeyRef.Sig, key);
 
@@ -89,7 +89,7 @@ public class OpenPgpKeyImportTests
             {
                 await session.VerifyAdminAsync(DefaultAdminPin);
                 using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
-                using var key = ECPrivateKey.CreateFromParameters(ecdsa.ExportParameters(includePrivateParameters: true));
+                using var key = ECPrivateKey.CreateFromECDsa(ecdsa);
 
                 await session.PutKeyAsync(KeyRef.Sig, key);
 
@@ -187,7 +187,7 @@ public class OpenPgpKeyImportTests
             {
                 await session.VerifyAdminAsync(DefaultAdminPin);
                 using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-                using var key = ECPrivateKey.CreateFromParameters(ecdsa.ExportParameters(includePrivateParameters: true));
+                using var key = ECPrivateKey.CreateFromECDsa(ecdsa);
 
                 await session.PutKeyAsync(KeyRef.Aut, key);
 

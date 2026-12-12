@@ -13,6 +13,8 @@
 // limitations under the License.
 
 using System.Runtime.InteropServices;
+using Yubico.YubiKit.Core;
+using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.OpenPgp.UnitTests;
@@ -148,6 +150,207 @@ public class ApplicationRelatedDataTests
         var parsed = ApplicationRelatedData.Parse(data);
 
         Assert.Null(parsed.ExtendedLengthInfo);
+    }
+
+    // Shaped like a YubiKey 5 response: 2-byte 6E length, 7F74 and 7F66 in the outer template, four algorithm
+    // attribute slots, 80-byte fingerprint lists, key information and UIF objects inside 73.
+    private const string RealDeviceLikeData =
+        "6E820143" +
+        "4F10D2760001240103040006012345670000" +
+        "5F52080073000080059000" +
+        "7F7403810120" +
+        "7F66080202080002020800" +
+        "73820111" +
+        "C00A7D000BFE080000FF0000" +
+        "C106010800001100" +
+        "C20B122B060104019755010501" +
+        "C30A162B06010401DA470F01" +
+        "DA09132A8648CE3D030107" +
+        "C407017F7F7F030003" +
+        "C550" + "0102030405060708090A0B0C0D0E0F1011121314" + ZeroBytes60 +
+        "C650" + ZeroBytes60 + "0000000000000000000000000000000000000000" +
+        "CD105F5E1000000000000000000000000000" +
+        "DE080101020203008101" +
+        "D6020120" + "D7020020" + "D8020220" + "D9020320";
+
+    private const string ZeroBytes60 =
+        "000000000000000000000000000000000000000000000000000000000000" +
+        "000000000000000000000000000000000000000000000000000000000000";
+
+    [Fact]
+    public void Parse_RealDeviceLikeData_ReadsEveryModeledField()
+    {
+        byte[] encoded = Convert.FromHexString(RealDeviceLikeData);
+
+        var parsed = ApplicationRelatedData.Parse(encoded);
+
+        Assert.Equal(encoded, parsed.Raw.ToArray());
+        Assert.Equal((3, 4), (parsed.Aid.Version.Major, parsed.Aid.Version.Minor));
+        Assert.Equal(6, parsed.Aid.Manufacturer);
+        Assert.Equal(1234567, parsed.Aid.Serial);
+        Assert.Equal("0073000080059000", Convert.ToHexString(parsed.HistoricalBytes.Span));
+        Assert.Equal(GeneralFeatureManagement.Button, parsed.GeneralFeatures);
+        Assert.NotNull(parsed.ExtendedLengthInfo);
+        Assert.Equal(0x0800, parsed.ExtendedLengthInfo.RequestMaxBytes);
+        Assert.Equal(0x0800, parsed.ExtendedLengthInfo.ResponseMaxBytes);
+
+        var discretionary = parsed.Discretionary;
+        Assert.Equal(0x0BFE, discretionary.ExtendedCapabilities.ChallengeMaxLength);
+        Assert.Equal(2048, Assert.IsType<RsaAttributes>(discretionary.AlgorithmAttributesSig).NLen);
+        Assert.Equal(KeyType.X25519, Assert.IsType<EcAttributes>(discretionary.AlgorithmAttributesDec).KeyType);
+        Assert.Equal(KeyType.Ed25519, Assert.IsType<EcAttributes>(discretionary.AlgorithmAttributesAut).KeyType);
+        Assert.Equal(KeyType.P256, Assert.IsType<EcAttributes>(discretionary.AlgorithmAttributesAtt).KeyType);
+        Assert.Equal(PinPolicy.Once, discretionary.PwStatus.SignaturePinPolicy);
+        Assert.Equal(
+            "0102030405060708090A0B0C0D0E0F1011121314",
+            Convert.ToHexString(discretionary.KeyFingerprints[KeyRef.Sig].Span));
+        Assert.Equal(4, discretionary.KeyFingerprints.Count);
+        Assert.Equal(4, discretionary.CaKeyFingerprints.Count);
+        Assert.Equal(0x5F5E1000u, discretionary.GenerationTimes[KeyRef.Sig]);
+        Assert.Equal(KeyStatus.Generated, discretionary.KeyInformation[KeyRef.Sig]);
+        Assert.Equal(KeyStatus.Imported, discretionary.KeyInformation[KeyRef.Dec]);
+        Assert.Equal(KeyStatus.None, discretionary.KeyInformation[KeyRef.Aut]);
+        Assert.Equal(KeyStatus.Generated, discretionary.KeyInformation[KeyRef.Att]);
+        Assert.Equal(Uif.On, discretionary.UifSig);
+        Assert.Equal(Uif.Off, discretionary.UifDec);
+        Assert.Equal(Uif.Fixed, discretionary.UifAut);
+        Assert.Equal(Uif.Cached, discretionary.UifAtt);
+    }
+
+    [Fact]
+    public void Parse_ModelCopiesValues_InputCanBeCleared()
+    {
+        byte[] encoded = Convert.FromHexString(RealDeviceLikeData);
+
+        var parsed = ApplicationRelatedData.Parse(encoded);
+        encoded.AsSpan().Clear();
+
+        Assert.Equal("0073000080059000", Convert.ToHexString(parsed.HistoricalBytes.Span));
+        Assert.Equal(1234567, parsed.Aid.Serial);
+        Assert.Equal(0x6E, parsed.Raw.Span[0]);
+    }
+
+    [Fact]
+    public void Parse_WithoutDiscretionaryTemplate_ReadsDataObjectsFromOuterTemplate()
+    {
+        // Older keys put the discretionary data objects straight into 6E.
+        byte[] encoded = Convert.FromHexString(
+            "6E3F" +
+            "4F10D2760001240102010006123456780000" +
+            "C00A7D000BFE080000FF0000" +
+            "C106010800001100" +
+            "C206010800001100" +
+            "C306010800001100" +
+            "C407007F7F7F030003");
+
+        var parsed = ApplicationRelatedData.Parse(encoded);
+
+        Assert.Equal(2, parsed.Aid.Version.Major);
+        Assert.True(parsed.HistoricalBytes.IsEmpty);
+        Assert.Null(parsed.GeneralFeatures);
+        Assert.Equal(2048, Assert.IsType<RsaAttributes>(parsed.Discretionary.AlgorithmAttributesAut).NLen);
+        Assert.Equal(PinPolicy.Always, parsed.Discretionary.PwStatus.SignaturePinPolicy);
+    }
+
+    [Fact]
+    public void Parse_RepeatedOuterObject_UsesLastOccurrence()
+    {
+        byte[] encoded = Convert.FromHexString(
+            "6E55" +
+            "4F10D2760001240103040006123456780000" +
+            "5F520100" +
+            "5F520101" +
+            "7F7403810100" +
+            "7F7403810120" +
+            "732D" +
+            "C00A7D000BFE080000FF0000" +
+            "C106010800001100" +
+            "C206010800001100" +
+            "C306010800001100" +
+            "C407007F7F7F030003");
+
+        var parsed = ApplicationRelatedData.Parse(encoded);
+
+        Assert.Equal("01", Convert.ToHexString(parsed.HistoricalBytes.Span));
+        Assert.Equal(GeneralFeatureManagement.Button, parsed.GeneralFeatures);
+    }
+
+    [Fact]
+    public void Parse_EmptyGeneralFeatureValue_LeavesGeneralFeaturesNull()
+    {
+        byte[] encoded = Convert.FromHexString(
+            "6E46" +
+            "4F10D2760001240103040006123456780000" +
+            "7F74028100" +
+            "732D" +
+            "C00A7D000BFE080000FF0000" +
+            "C106010800001100" +
+            "C206010800001100" +
+            "C306010800001100" +
+            "C407007F7F7F030003");
+
+        var parsed = ApplicationRelatedData.Parse(encoded);
+
+        Assert.Null(parsed.GeneralFeatures);
+    }
+
+    [Theory]
+    // Truncated element inside 73.
+    [InlineData("6E1C4F10D27600012401030400061234567800007308C00A7D000BFE0800")]
+    // Truncated element inside 7F74.
+    [InlineData("6E184F10D27600012401030400061234567800007F7403810520")]
+    // Outer tag is not 6E.
+    [InlineData("6F124F10D2760001240103040006123456780000")]
+    // Bytes after the 6E element.
+    [InlineData("6E124F10D2760001240103040006123456780000" + "00")]
+    // The 6E length runs past the end of the data.
+    [InlineData("6E204F10D2760001240103040006123456780000")]
+    public void Parse_MalformedData_ThrowsBadResponseException(string hex)
+    {
+        Assert.Throws<BadResponseException>(() => ApplicationRelatedData.Parse(Convert.FromHexString(hex)));
+    }
+
+    [Fact]
+    public void Parse_MissingAid_ThrowsBadResponseException()
+    {
+        byte[] encoded = Convert.FromHexString(
+            "6E2F" +
+            "732D" +
+            "C00A7D000BFE080000FF0000" +
+            "C106010800001100" +
+            "C206010800001100" +
+            "C306010800001100" +
+            "C407007F7F7F030003");
+
+        Assert.Throws<BadResponseException>(() => ApplicationRelatedData.Parse(encoded));
+    }
+
+    [Fact]
+    public void DiscretionaryParse_MissingPinStatus_ThrowsBadResponseException()
+    {
+        byte[] encoded = Convert.FromHexString(
+            "C00A7D000BFE080000FF0000" +
+            "C106010800001100" +
+            "C206010800001100" +
+            "C306010800001100");
+
+        Assert.Throws<BadResponseException>(() => DiscretionaryDataObjects.Parse(encoded));
+    }
+
+    [Fact]
+    public void DiscretionaryParse_RepeatedObject_UsesLastOccurrence()
+    {
+        byte[] encoded = Convert.FromHexString(
+            "C00A7D000BFE080000FF0000" +
+            "C106010800001100" +
+            "C106010C00001100" +
+            "C206010800001100" +
+            "C306010800001100" +
+            "C407007F7F7F030003");
+
+        var parsed = DiscretionaryDataObjects.Parse(encoded);
+
+        Assert.Equal(3072, Assert.IsType<RsaAttributes>(parsed.AlgorithmAttributesSig).NLen);
     }
 
     [Fact]

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Buffers.Binary;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.OpenPgp;
@@ -38,19 +39,24 @@ public sealed class ExtendedLengthInfo
     /// <summary>
     ///     Parses extended length info from the encoded TLV data.
     /// </summary>
+    /// <remarks>
+    ///     The first 0x02 element is the request size and the last later one is the response size. Other
+    ///     elements are ignored.
+    /// </remarks>
+    /// <exception cref="BadResponseException">A TLV is malformed.</exception>
     public static ExtendedLengthInfo Parse(ReadOnlySpan<byte> encoded)
     {
-        using var tlvs = TlvHelper.DecodeList(encoded);
+        var reader = new TlvReader(encoded);
 
         var requestMax = 0;
         var responseMax = 0;
         var index = 0;
 
-        foreach (var tlv in tlvs)
+        while (reader.TryRead(out var element))
         {
-            if (tlv.Tag == 0x02)
+            if (element.Tag == 0x02)
             {
-                var value = BinaryPrimitives.ReadUInt16BigEndian(tlv.Value.Span);
+                var value = BinaryPrimitives.ReadUInt16BigEndian(element.Value);
                 if (index == 0)
                 {
                     requestMax = value;

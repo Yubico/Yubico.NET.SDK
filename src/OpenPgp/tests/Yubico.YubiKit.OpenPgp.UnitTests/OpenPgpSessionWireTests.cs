@@ -78,7 +78,7 @@ public sealed class OpenPgpSessionWireTests
         using var connection = new RecordingSmartCardConnection(OkResponse(), VersionResponse(), wire, wire);
         if (trailing)
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => OpenPgpSession.CreateAsync(connection, cancellationToken: token));
+            await Assert.ThrowsAsync<BadResponseException>(() => OpenPgpSession.CreateAsync(connection, cancellationToken: token));
         }
         else
         {
@@ -186,7 +186,7 @@ public sealed class OpenPgpSessionWireTests
         }
         else
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => session.GetSupportedAlgorithmsAsync(token));
+            await Assert.ThrowsAsync<BadResponseException>(() => session.GetSupportedAlgorithmsAsync(token));
         }
     }
 
@@ -656,6 +656,52 @@ public sealed class OpenPgpSessionWireTests
             session.GetCertificateAsync(keyRef, TestContext.Current.CancellationToken));
 
         AssertCertificateReadCommands(connection, keyRef);
+    }
+
+    [Theory]
+    [InlineData(KeyRef.Sig)]
+    [InlineData(KeyRef.Aut)]
+    public async Task GetCertificateAsync_FirmwareBeforeSelectDataFix_PrefixesSelectDataWithLength(KeyRef keyRef)
+    {
+        var connection = new RecordingSmartCardConnection(
+            [OkResponse(), [0x05, 0x04, 0x03, 0x90, 0x00], ApplicationRelatedDataResponse(), OkResponse(), OkResponse()]);
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        using var certificate = await session.GetCertificateAsync(keyRef, token);
+
+        byte[] select = connection.TransmittedCommands[3];
+        Assert.Equal([0x00, 0xA5, (byte)(3 - (byte)keyRef), 0x04], select[..4]);
+        Assert.Equal([0x06, 0x60, 0x04, 0x5C, 0x02, 0x7F, 0x21], CommandData(select).ToArray());
+    }
+
+    [Fact]
+    public async Task SetKdfAsync_IterSaltedS2k_WritesF9WithEveryField()
+    {
+        byte[] userHash = Enumerable.Range(0xA0, 32).Select(static value => (byte)value).ToArray();
+        byte[] adminHash = Enumerable.Range(0xC0, 32).Select(static value => (byte)value).ToArray();
+        using var kdf = new KdfIterSaltedS2k
+        {
+            HashAlgorithm = KdfHashAlgorithm.Sha256,
+            IterationCount = 0x780000,
+            SaltUser = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 },
+            SaltReset = new byte[] { 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18 },
+            SaltAdmin = new byte[] { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28 },
+            InitialHashUser = userHash,
+            InitialHashAdmin = adminHash,
+        };
+        var connection = CreateInitializedConnection(OkResponse());
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        await session.SetKdfAsync(kdf, token);
+
+        byte[] command = LastCommand(connection);
+        Assert.Equal([0x00, 0xDA, 0x00, 0xF9], command[..4]);
+        Assert.Equal(
+            "810103" + "820108" + "830400780000" + "84080102030405060708" + "85081112131415161718" +
+            "86082122232425262728" + "8720" + Convert.ToHexString(userHash) + "8820" + Convert.ToHexString(adminHash),
+            Convert.ToHexString(CommandData(command)));
     }
 
     [Fact]
@@ -1163,6 +1209,33 @@ public sealed class OpenPgpSessionWireTests
         Assert.All(ownedRawResponse, value => Assert.Equal(0, value));
     }
 
+    [Theory]
+    // r and s have the high bit set, so each INTEGER needs a 0x00 pad.
+    [InlineData(KeyType.P256, "80" + "[11x31]" + "FF" + "[22x31]",
+        "3046" + "022100" + "80" + "[11x31]" + "022100" + "FF" + "[22x31]")]
+    // Leading zero bytes are removed; s keeps one 0x00 because its next byte has the high bit set.
+    [InlineData(KeyType.P256, "00007F" + "[33x29]" + "0080" + "[44x30]",
+        "3042" + "021E" + "7F" + "[33x29]" + "0220" + "0080" + "[44x30]")]
+    // An all-zero r is the single-byte INTEGER 0.
+    [InlineData(KeyType.P256, "[00x32]" + "[00x31]" + "05", "3006" + "020100" + "020105")]
+    [InlineData(KeyType.P384, "C0" + "[55x47]" + "[01x48]",
+        "3065" + "023100" + "C0" + "[55x47]" + "0230" + "[01x48]")]
+    // 136 content bytes need the long-form 0x81 sequence length.
+    [InlineData(KeyType.P521, "01" + "[FFx65]" + "01" + "[AAx65]",
+        "308188" + "0242" + "01" + "[FFx65]" + "0242" + "01" + "[AAx65]")]
+    public async Task FormatResolveAndTransferSignatureAsync_Ecdsa_WritesDerSequence(
+        KeyType keyType, string rawSignature, string expectedDer)
+    {
+        byte[] ownedRawResponse = [.. Convert.FromHexString(ExpandHex(rawSignature)), 0x90, 0x00];
+
+        ReadOnlyMemory<byte> signature = await OpenPgpSession.FormatResolveAndTransferSignatureAsync(
+            EcAttributes.Create(KeyRef.Sig, keyType),
+            ownedRawResponse,
+            () => ValueTask.CompletedTask);
+
+        Assert.Equal(ExpandHex(expectedDer), Convert.ToHexString(signature.Span));
+    }
+
     [Fact]
     public async Task FormatResolveAndTransferSignatureAsync_WhenFormattingFails_ZeroesOwnedRawResponseWithoutResolving()
     {
@@ -1202,6 +1275,27 @@ public sealed class OpenPgpSessionWireTests
         Assert.Equal([0x00, 0x2A, 0x80, 0x86], command[..4]);
         Assert.Equal([0xA6, 0x25, 0x7F, 0x49, 0x22, 0x86, 0x20, .. point], CommandData(command).ToArray());
         Assert.Equal(secret, result.ToArray());
+    }
+
+    [Theory]
+    // 65-byte uncompressed point: short-form lengths throughout.
+    [InlineData(KeyType.P256, 65, "A646" + "7F4943" + "8641")]
+    // 133-byte point: every length needs the long form.
+    [InlineData(KeyType.P521, 133, "A6818C" + "7F498188" + "868185")]
+    public async Task DecryptAsync_Ecdh_WrapsPeerPointInCipherDo(KeyType keyType, int pointLength, string expectedHeaders)
+    {
+        byte[] point = [0x04, .. Enumerable.Range(1, pointLength - 1).Select(static value => (byte)value)];
+        var connection = new RecordingSmartCardConnection(
+            [OkResponse(), VersionResponse(), ApplicationRelatedDataResponse(dec: Uif.Off,
+                decipherAttributes: EcAttributes.Create(KeyRef.Dec, keyType)), [0x01, 0x02, 0x90, 0x00]]);
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        _ = await session.DecryptAsync(point, token);
+
+        byte[] command = Assert.Single(connection.TransmittedCommands.Skip(3));
+        Assert.Equal([0x00, 0x2A, 0x80, 0x86], command[..4]);
+        Assert.Equal(expectedHeaders + Convert.ToHexString(point), Convert.ToHexString(CommandData(command)));
     }
 
     [Theory]
@@ -1693,6 +1787,12 @@ public sealed class OpenPgpSessionWireTests
         Assert.Equal([0xCA, 0x20, 0x20, 0xE6, 0x44, 0xA4, 0xF1, 0xCA],
             connection.TransmittedCommands.Skip(3).Take(8).Select(command => command[1]).ToArray());
     }
+
+    /// <summary>Expands "[ABx3]" into "ABABAB"; other characters are copied unchanged.</summary>
+    private static string ExpandHex(string pattern) =>
+        System.Text.RegularExpressions.Regex.Replace(pattern, "\\[([0-9A-F]{2})x([0-9]+)\\]",
+            match => string.Concat(Enumerable.Repeat(match.Groups[1].Value, int.Parse(match.Groups[2].Value,
+                System.Globalization.CultureInfo.InvariantCulture))));
 
     private static RecordingSmartCardConnection CreateCertificateReadConnection(KeyRef keyRef, byte[] response) =>
         keyRef is KeyRef.Att

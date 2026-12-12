@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using Microsoft.Extensions.Logging;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Utilities;
@@ -130,24 +131,7 @@ public sealed partial class OpenPgpSession
         var rawData = await GetDataCoreAsync(DataObject.AlgorithmInformation, cancellationToken)
             .ConfigureAwait(false);
 
-        // Unwrap the outer 0xFA TLV to get the inner list.
-        // Some firmware versions return malformed TLV — pad and retry (matches ykman pattern:
-        // yubikit/openpgp.py Tlv.unpack(DO.ALGORITHM_INFORMATION, buf + b"\0\0")[:-2])
-        var innerSpan = UnwrapAlgorithmInformation(rawData.Span);
-        var result = new List<SupportedAlgorithm>();
-        while (!innerSpan.IsEmpty)
-        {
-            var (tag, _, value) = Tlv.ParseData(ref innerSpan);
-
-            // Tag is the DO (0xC1, 0xC2, 0xC3, 0xDA); value is algorithm attributes bytes
-            if (!AlgoAttributeToKeyRef.TryGetValue((DataObject)tag, out var keyRef))
-            {
-                continue;
-            }
-
-            var attrs = AlgorithmAttributes.Parse(value);
-            result.Add(new SupportedAlgorithm(keyRef, attrs));
-        }
+        var result = ParseAlgorithmInformation(rawData.Span);
 
         // Fix Curve25519 entries for firmware < 5.6.1
         if (!FirmwareVersion.IsAlphaOrBeta && FirmwareVersion < AlgorithmInfoFixVersion)
@@ -158,30 +142,49 @@ public sealed partial class OpenPgpSession
         return result.AsReadOnly();
     }
 
+    private static List<SupportedAlgorithm> ParseAlgorithmInformation(ReadOnlySpan<byte> encoded)
+    {
+        var reader = new TlvReader(UnwrapAlgorithmInformation(encoded));
+        var result = new List<SupportedAlgorithm>();
+        while (reader.TryRead(out var element))
+        {
+            // Tag is the DO (0xC1, 0xC2, 0xC3, 0xDA); value is algorithm attributes bytes
+            if (!AlgoAttributeToKeyRef.TryGetValue((DataObject)element.Tag, out var keyRef))
+            {
+                continue;
+            }
+
+            result.Add(new SupportedAlgorithm(keyRef, AlgorithmAttributes.Parse(element.Value)));
+        }
+
+        return result;
+    }
+
     private static ReadOnlySpan<byte> UnwrapAlgorithmInformation(ReadOnlySpan<byte> encoded)
     {
         if (encoded.IsEmpty || encoded[0] != (byte)DataObject.AlgorithmInformation)
-            throw new ArgumentException("Expected OpenPGP algorithm information tag FA.", nameof(encoded));
+            throw new BadResponseException("Expected OpenPGP algorithm information tag FA.");
 
-        var remainder = encoded;
-        byte[] value;
+        // Some firmware versions declare exactly two bytes more than they send; pad and retry (matches ykman:
+        // yubikit/openpgp.py Tlv.unpack(DO.ALGORITHM_INFORMATION, buf + b"\0\0")[:-2]).
+        var reader = new TlvReader(encoded);
+        ReadOnlySpan<byte> value;
         try
         {
-            (_, _, value) = Tlv.ParseData(ref remainder);
+            value = reader.ReadValue((int)DataObject.AlgorithmInformation);
         }
-        catch (ArgumentException)
+        catch (BadResponseException)
         {
-            // Legacy firmware declares exactly two bytes more than it sends (ykman compatibility).
             byte[] padded = [.. encoded, 0, 0];
-            remainder = padded;
-            (_, _, value) = Tlv.ParseData(ref remainder);
-            if (!remainder.IsEmpty || value.Length < 2)
+            var paddedReader = new TlvReader(padded);
+            value = paddedReader.ReadValue((int)DataObject.AlgorithmInformation);
+            if (value.Length < 2)
                 throw;
-            return value.AsSpan(0, value.Length - 2);
+            paddedReader.ThrowIfNotEmpty();
+            return value[..^2];
         }
 
-        if (!remainder.IsEmpty)
-            throw new ArgumentException("Trailing data after OpenPGP algorithm information.", nameof(encoded));
+        reader.ThrowIfNotEmpty();
         return value;
     }
 

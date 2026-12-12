@@ -14,6 +14,7 @@
 
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.OpenPgp;
@@ -75,35 +76,36 @@ public abstract class Kdf : IDisposable
     ///     to derive credentials; use raw GET DATA to inspect them. The caller owns the returned object and
     ///     the supplied encoding separately.
     /// </remarks>
+    /// <exception cref="FormatException">
+    ///     A TLV is malformed, a field occurs more than once, or a known field is missing or has the wrong length.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The algorithm or hash algorithm is not supported.</exception>
     public static Kdf Parse(ReadOnlySpan<byte> encoded)
     {
-        var data = new Dictionary<int, ReadOnlyMemory<byte>>();
-        var fields = new List<byte[]>();
+        var data = new TlvReader(encoded);
+        var tags = new HashSet<int>();
         try
         {
-            while (!encoded.IsEmpty)
+            while (data.TryRead(out var element))
             {
-                var (tag, _, value) = Tlv.ParseData(ref encoded);
-                fields.Add(value);
-                if (!data.TryAdd(tag, value))
+                if (!tags.Add(element.Tag))
                     throw new FormatException("Duplicate OpenPGP KDF field.");
             }
-
-            if (!data.TryGetValue(0x81, out var algorithm) || algorithm.Length != 1)
-                throw new FormatException("Missing or malformed OpenPGP KDF algorithm.");
-
-            return algorithm.Span[0] switch
-            {
-                0 => new KdfNone(),
-                KdfIterSaltedS2k.KdfAlgorithm => KdfIterSaltedS2k.ParseData(data),
-                _ => throw new NotSupportedException("Unsupported OpenPGP KDF algorithm."),
-            };
         }
-        finally
+        catch (BadResponseException ex)
         {
-            foreach (var field in fields)
-                CryptographicOperations.ZeroMemory(field);
+            throw new FormatException("Malformed OpenPGP KDF data.", ex);
         }
+
+        if (!data.TryGetValue(0x81, out var algorithm) || algorithm.Length != 1)
+            throw new FormatException("Missing or malformed OpenPGP KDF algorithm.");
+
+        return algorithm[0] switch
+        {
+            0 => new KdfNone(),
+            KdfIterSaltedS2k.KdfAlgorithm => KdfIterSaltedS2k.ParseData(data),
+            _ => throw new NotSupportedException("Unsupported OpenPGP KDF algorithm."),
+        };
     }
 }
 
@@ -365,43 +367,70 @@ public sealed class KdfIterSaltedS2k : Kdf
         base.Dispose();
     }
 
-    internal static KdfIterSaltedS2k ParseData(IDictionary<int, ReadOnlyMemory<byte>> data)
+    internal static KdfIterSaltedS2k ParseData(TlvReader data)
     {
-        var hashId = ReadField(data, 0x82, 1, isRequired: true).GetValueOrDefault();
-        var algorithm = (KdfHashAlgorithm)hashId.Span[0];
+        var hashId = ReadField(data, 0x82, 1);
+        var algorithm = (KdfHashAlgorithm)hashId[0];
         int digestLength = algorithm switch
         {
             KdfHashAlgorithm.Sha256 => 32,
             KdfHashAlgorithm.Sha512 => 64,
             _ => throw new NotSupportedException("Unsupported OpenPGP KDF hash algorithm."),
         };
-        var iterations = ReadField(data, 0x83, 4, isRequired: true).GetValueOrDefault();
+        var iterations = ReadField(data, 0x83, 4);
         // RFC 4880 iterated-and-salted S2K uses eight salt octets. Optional per-PW salts
         // may be omitted, in which case derivation uses the User salt.
-        var user = ReadField(data, 0x84, 8, isRequired: true).GetValueOrDefault();
-        var reset = ReadField(data, 0x85, 8);
-        var admin = ReadField(data, 0x86, 8);
-        var userHash = ReadField(data, 0x87, digestLength);
-        var adminHash = ReadField(data, 0x88, digestLength);
-        return new()
+        byte[]? user = null;
+        byte[]? reset = null;
+        byte[]? admin = null;
+        byte[]? userHash = null;
+        byte[]? adminHash = null;
+        try
         {
-            HashAlgorithm = algorithm,
-            IterationCount = BinaryPrimitives.ReadUInt32BigEndian(iterations.Span),
-            SaltUser = user,
-            SaltReset = reset,
-            SaltAdmin = admin,
-            InitialHashUser = userHash,
-            InitialHashAdmin = adminHash,
-        };
+            // The init setters copy again; these arrays are cleared below.
+            user = ReadField(data, 0x84, 8).ToArray();
+            reset = ReadOptionalField(data, 0x85, 8);
+            admin = ReadOptionalField(data, 0x86, 8);
+            userHash = ReadOptionalField(data, 0x87, digestLength);
+            adminHash = ReadOptionalField(data, 0x88, digestLength);
+            return new()
+            {
+                HashAlgorithm = algorithm,
+                IterationCount = BinaryPrimitives.ReadUInt32BigEndian(iterations),
+                SaltUser = user,
+                SaltReset = AsOptional(reset),
+                SaltAdmin = AsOptional(admin),
+                InitialHashUser = AsOptional(userHash),
+                InitialHashAdmin = AsOptional(adminHash),
+            };
+        }
+        finally
+        {
+            Clear(user);
+            Clear(reset);
+            Clear(admin);
+            Clear(userHash);
+            Clear(adminHash);
+        }
     }
 
-    private static ReadOnlyMemory<byte>? ReadField(
-        IDictionary<int, ReadOnlyMemory<byte>> data, int tag, int width, bool isRequired = false)
+    private static byte[]? ReadOptionalField(TlvReader data, int tag, int width) =>
+        data.TryGetValue(tag, out _) ? ReadField(data, tag, width).ToArray() : null;
+
+    private static ReadOnlySpan<byte> ReadField(TlvReader data, int tag, int width)
     {
         if (data.TryGetValue(tag, out var value) && value.Length == width)
             return value;
-        if (!isRequired && !data.ContainsKey(tag))
-            return null;
         throw new FormatException($"Missing or malformed OpenPGP KDF field 0x{tag:X2}.");
+    }
+
+    // A null byte[] converts to an empty, non-null ReadOnlyMemory<byte>?; keep absent fields null.
+    private static ReadOnlyMemory<byte>? AsOptional(byte[]? buffer) =>
+        buffer is null ? (ReadOnlyMemory<byte>?)null : buffer;
+
+    private static void Clear(byte[]? buffer)
+    {
+        if (buffer is not null)
+            CryptographicOperations.ZeroMemory(buffer);
     }
 }

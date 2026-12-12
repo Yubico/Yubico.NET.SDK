@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Buffers.Binary;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.OpenPgp;
@@ -106,40 +107,47 @@ public sealed class DiscretionaryDataObjects
     ///     Parses discretionary data objects from the TLV-encoded data.
     /// </summary>
     /// <param name="encoded">The inner bytes of the 0x73 TLV.</param>
+    /// <remarks>
+    ///     When a data object occurs more than once, the last occurrence is used. Unknown data objects are ignored.
+    /// </remarks>
+    /// <exception cref="BadResponseException">
+    ///     A TLV is malformed, or the extended capabilities, an ordinary-slot algorithm attributes object or the
+    ///     PIN status is missing.
+    /// </exception>
     public static DiscretionaryDataObjects Parse(ReadOnlySpan<byte> encoded)
     {
-        var data = TlvHelper.DecodeDictionary(encoded);
+        var data = new TlvReader(encoded, new TlvReaderOptions { AllowDuplicateTags = true });
 
         return new DiscretionaryDataObjects
         {
             ExtendedCapabilities = ExtendedCapabilities.Parse(
-                data[(int)DataObject.ExtendedCapabilitiesTag].Span),
+                data.GetValue((int)DataObject.ExtendedCapabilitiesTag)),
             AlgorithmAttributesSig = AlgorithmAttributes.Parse(
-                data[(int)DataObject.AlgorithmAttributesSig].Span),
+                data.GetValue((int)DataObject.AlgorithmAttributesSig)),
             AlgorithmAttributesDec = AlgorithmAttributes.Parse(
-                data[(int)DataObject.AlgorithmAttributesDec].Span),
+                data.GetValue((int)DataObject.AlgorithmAttributesDec)),
             AlgorithmAttributesAut = AlgorithmAttributes.Parse(
-                data[(int)DataObject.AlgorithmAttributesAut].Span),
+                data.GetValue((int)DataObject.AlgorithmAttributesAut)),
             AlgorithmAttributesAtt = data.TryGetValue((int)DataObject.AlgorithmAttributesAtt, out var attData)
-                ? AlgorithmAttributes.Parse(attData.Span)
+                ? AlgorithmAttributes.Parse(attData)
                 : null,
-            PwStatus = PwStatus.Parse(data[(int)DataObject.PwStatusBytes].Span),
+            PwStatus = PwStatus.Parse(data.GetValue((int)DataObject.PwStatusBytes)),
             KeyFingerprints = ParseKeyFingerprints(data.TryGetValue((int)DataObject.Fingerprints, out var fp)
-                ? fp.Span
+                ? fp
                 : ReadOnlySpan<byte>.Empty),
             CaKeyFingerprints = ParseKeyFingerprints(data.TryGetValue((int)DataObject.CaFingerprints, out var caFp)
-                ? caFp.Span
+                ? caFp
                 : ReadOnlySpan<byte>.Empty),
             GenerationTimes = ParseGenerationTimes(data.TryGetValue((int)DataObject.GenerationTimes, out var gt)
-                ? gt.Span
+                ? gt
                 : ReadOnlySpan<byte>.Empty),
             KeyInformation = ParseKeyInformation(data.TryGetValue((int)DataObject.KeyInformation, out var ki)
-                ? ki.Span
+                ? ki
                 : ReadOnlySpan<byte>.Empty),
-            UifSig = data.TryGetValue((int)DataObject.UifSig, out var uifSig) ? UifExtensions.ParseUif(uifSig.Span) : null,
-            UifDec = data.TryGetValue((int)DataObject.UifDec, out var uifDec) ? UifExtensions.ParseUif(uifDec.Span) : null,
-            UifAut = data.TryGetValue((int)DataObject.UifAut, out var uifAut) ? UifExtensions.ParseUif(uifAut.Span) : null,
-            UifAtt = data.TryGetValue((int)DataObject.UifAtt, out var uifAtt) ? UifExtensions.ParseUif(uifAtt.Span) : null,
+            UifSig = data.TryGetValue((int)DataObject.UifSig, out var uifSig) ? UifExtensions.ParseUif(uifSig) : null,
+            UifDec = data.TryGetValue((int)DataObject.UifDec, out var uifDec) ? UifExtensions.ParseUif(uifDec) : null,
+            UifAut = data.TryGetValue((int)DataObject.UifAut, out var uifAut) ? UifExtensions.ParseUif(uifAut) : null,
+            UifAtt = data.TryGetValue((int)DataObject.UifAtt, out var uifAtt) ? UifExtensions.ParseUif(uifAtt) : null,
         };
     }
 

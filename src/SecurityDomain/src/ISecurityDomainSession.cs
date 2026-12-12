@@ -260,8 +260,9 @@ public interface ISecurityDomainSession : IApplicationSession
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <remarks>
     ///     Requires device-accepted administrative authority. A filter may match multiple keys. SCP03
-    ///     component KIDs 0x01, 0x02 and 0x03 are normalized to a KVN-only filter, so supply a nonzero KVN:
-    ///     deletion affects the whole matching set, not just one component. The SDK rejects empty
+    ///     component KIDs 0x01, 0x02 and 0x03 are normalized to a KVN-only filter, so supply a nonzero KVN.
+    ///     The SDK then deletes every key with that KVN: the whole SCP03 key set, and any SCP11 or CA key
+    ///     that uses the same KVN. Give each SCP03 key set a KVN that no other key uses. The SDK rejects empty
     ///     filters before sending DELETE, including an SCP03 component with KVN 0.
     ///     Yubico documents last-SCP03-set deletion as restoring the default set. This is destructive,
     ///     not a way to leave the device protected with no keys.

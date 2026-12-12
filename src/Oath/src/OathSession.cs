@@ -365,8 +365,8 @@ public sealed class OathSession : ApplicationSession, IOathSession
         ArgumentNullException.ThrowIfNull(credential);
         ThrowIfFromAnotherDevice(credential);
 
-        using var nameTlv = new Tlv(OathConstants.TagName, credential.Id);
-        var command = new ApduCommand(0x00, OathConstants.InsDelete, 0x00, 0x00, nameTlv.AsMemory());
+        using var writer = new TlvWriter(OathConstants.TagName, credential.Id.Span);
+        var command = new ApduCommand(0x00, OathConstants.InsDelete, 0x00, 0x00, writer.WrittenMemory);
         await SendAsync(command, cancellationToken).ConfigureAwait(false);
     }
 
@@ -869,8 +869,8 @@ public sealed class OathSession : ApplicationSession, IOathSession
         ThrowIfDisposed();
 
         // Send SET CODE with empty key TLV to clear the access key
-        using var keyTlv = new Tlv(OathConstants.TagKey, ReadOnlySpan<byte>.Empty);
-        var command = new ApduCommand(0x00, OathConstants.InsSetCode, 0x00, 0x00, keyTlv.AsMemory());
+        using var writer = new TlvWriter(OathConstants.TagKey, ReadOnlySpan<byte>.Empty);
+        var command = new ApduCommand(0x00, OathConstants.InsSetCode, 0x00, 0x00, writer.WrittenMemory);
         await SendAsync(command, cancellationToken).ConfigureAwait(false);
         IsPasswordProtected = false;
     }

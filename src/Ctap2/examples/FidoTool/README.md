@@ -101,14 +101,15 @@ FidoTool access change-pin
 # Verify current PIN
 FidoTool access verify-pin
 
-# Set a first PIN (implemented even though current help omits it)
+# Set a first PIN (the access help lists only change-pin and verify-pin)
 FidoTool access set-pin
 ```
 
-The current `verify-pin` helper requests GetAssertion permission without its required RP ID.
-A permission-capable authenticator can reject that request even with the correct PIN; legacy fallback
-drops the requested permission/RP scope. Failure is not proof of a wrong PIN. Do not blindly retry;
-the request-scope correction remains pending.
+`verify-pin` asks for a token with the GetAssertion permission but without the RP ID that permission
+requires. An authenticator that supports permissions can reject that request even when the PIN is correct;
+on an authenticator without permission support, the SDK falls back to a plain PIN token. A failure therefore
+does not prove the PIN is wrong. Check the reported error before you try again, because every wrong PIN uses
+up an attempt.
 
 ### config
 

@@ -86,7 +86,9 @@ public interface IPivSession : IApplicationSession
     /// The SDK blocks the PIN and PUK, then resets normal key slots, certificates, objects and
     /// credentials. The F9 attestation key and certificate survive normal PIV reset. Management
     /// authentication is unnecessary. Failure or cancellation before RESET can leave retries consumed.
-    /// Configured biometrics are detected before consuming retries. Use the product's device-reset procedure instead.
+    /// On a YubiKey with enrolled fingerprints, the SDK detects them before using any retries and throws
+    /// <see cref="InvalidOperationException"/>; reset the whole YubiKey with
+    /// <c>ManagementSession.ResetDeviceAsync</c> in <c>Yubico.YubiKit.Management</c> instead.
     /// </para>
     /// <para>
     /// A successful reset clears management-key authentication and refreshes
@@ -99,6 +101,7 @@ public interface IPivSession : IApplicationSession
     /// </para>
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="InvalidOperationException">Fingerprints are enrolled on the YubiKey.</exception>
     /// <exception cref="ApduException">The device rejects reset.</exception>
     /// <exception cref="InvalidOperationException">
     /// Biometrics are configured, or the YubiKey accepted the empty PIN or PUK used to block it. The SDK does not send RESET.

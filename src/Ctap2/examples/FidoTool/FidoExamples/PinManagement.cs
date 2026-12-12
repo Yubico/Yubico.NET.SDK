@@ -141,9 +141,9 @@ public static class PinManagement
     /// Verifies the PIN by attempting to obtain a PIN token.
     /// </summary>
     /// <remarks>
-    /// The current permission-token request asks for GetAssertion without its required RP ID; permission-
-    /// capable devices can reject it for request scope, not a wrong PIN. Legacy fallback drops permissions.
-    /// Executable request correction is deferred. This method does not perform an RP assertion/verification.
+    /// The token request asks for the GetAssertion permission without the RP ID that permission requires, so an
+    /// authenticator that supports permissions can reject it even when the PIN is correct. Without permission
+    /// support, the SDK falls back to a plain PIN token. This method does not perform an RP assertion.
     /// </remarks>
     /// <param name="yubiKey">The YubiKey device.</param>
     /// <param name="pin">The PIN as UTF-8 bytes to verify.</param>

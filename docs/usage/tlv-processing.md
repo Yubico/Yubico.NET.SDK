@@ -115,9 +115,11 @@ static byte[] ParseCryptogram(ReadOnlySpan<byte> data)
     var outer = new TlvReader(data);
     var inner = new TlvReader(outer.ReadValue(0x7C));
     outer.ThrowIfNotEmpty();
-    byte[] cryptogram = inner.ReadValue(0x82).ToArray();
+    ReadOnlySpan<byte> cryptogram = inner.ReadValue(0x82);
     inner.ThrowIfNotEmpty();
-    return cryptogram;
+
+    // Copy only after every check has passed, so a malformed response leaves no copy behind.
+    return cryptogram.ToArray();
 }
 ```
 

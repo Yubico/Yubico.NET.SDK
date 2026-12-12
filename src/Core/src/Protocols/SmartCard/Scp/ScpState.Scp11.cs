@@ -129,7 +129,8 @@ internal partial class ScpState
         if (response.SW != SWConstants.Success)
             throw ApduException.FromResponse(response, authenticateCommand, "SCP11 authentication failed");
 
-        var (epkSdEckaTlv, sdReceipt) = ParseAuthenticateResponse(response.Data.Span);
+        var (epkSdEckaRange, receiptRange) = ParseAuthenticateResponse(response.Data.Span);
+        ReadOnlyMemory<byte> sdReceipt = response.Data[receiptRange];
 
         // Oce static host key private key (SCP11a/c), or ephemeral key again (SCP11b)
         using ECDiffieHellman? staticOceKey = keyParams.SkOceEcka?.ToECDiffieHellman();
@@ -142,10 +143,11 @@ internal partial class ScpState
             skOceEcka, // Host static or ephemeral private key
             oceAuthenticateData.WrittenMemory, // Host Authenticate EC KeyAgreement TLV Bytes
             staticSdPublicKey, // Yubikey Public Key
-            epkSdEckaTlv, // Returned SD key TLV (static for c)
+            response.Data[epkSdEckaRange], // Returned SD key TLV (static for c)
             sdReceipt); // Yubikey receipt
 
-        return new ScpState(sessionKeys, sdReceipt);
+        // Copy the receipt only after it has been verified, so a failed setup leaves no copy to clear.
+        return new ScpState(sessionKeys, sdReceipt.ToArray());
     }
 
     /// <summary>
@@ -154,25 +156,28 @@ internal partial class ScpState
     ///     carries the static SD key; a/b carry an ephemeral SD key. Further elements must be well formed and
     ///     are ignored.
     /// </summary>
-    /// <returns>A copy of the complete SD key element (tag, length and value) and a copy of the receipt.</returns>
+    /// <returns>
+    ///     Where the complete SD key element (tag, length and value) and the receipt value are in
+    ///     <paramref name="data"/>. Nothing is copied.
+    /// </returns>
     /// <exception cref="BadResponseException">
     ///     The response is malformed, or does not start with the SD key followed by the receipt.
     /// </exception>
-    private static (byte[] EpkSdEckaTlv, byte[] Receipt) ParseAuthenticateResponse(ReadOnlySpan<byte> data)
+    private static (Range EpkSdEckaTlv, Range Receipt) ParseAuthenticateResponse(ReadOnlySpan<byte> data)
     {
         const string message =
             "Malformed SCP11 authentication response: expected ePK.SD.ECKA (5F49) followed by receipt (86)";
 
-        bool hasSdKeyFirst;
+        bool isWellFormed;
         TlvElement epkSdEcka = default;
-        ReadOnlySpan<byte> receipt = default;
+        TlvElement receipt = default;
         try
         {
             var reader = new TlvReader(data);
-            hasSdKeyFirst = reader.TryRead(out epkSdEcka) && epkSdEcka.Tag == TagEpkSdEcka;
-            if (hasSdKeyFirst)
+            isWellFormed = reader.TryRead(out epkSdEcka) && epkSdEcka.Tag == TagEpkSdEcka
+                && reader.TryRead(out receipt) && receipt.Tag == TagReceipt;
+            if (isWellFormed)
             {
-                receipt = reader.ReadValue(TagReceipt);
                 while (reader.TryRead(out _))
                 {
                 }
@@ -183,10 +188,13 @@ internal partial class ScpState
             throw new BadResponseException(message, ex);
         }
 
-        if (!hasSdKeyFirst)
+        if (!isWellFormed)
             throw new BadResponseException(message);
 
-        return (epkSdEcka.EncodedValue.ToArray(), receipt.ToArray());
+        // The SD key is the first element; the receipt element follows it, and its value ends that element.
+        int epkLength = epkSdEcka.EncodedValue.Length;
+        int receiptEnd = epkLength + receipt.EncodedValue.Length;
+        return (..epkLength, (receiptEnd - receipt.Value.Length)..receiptEnd);
     }
 
     /// <summary>

@@ -220,13 +220,13 @@ public class BoundaryInventoryTests
         var root = BoundaryScanner.CoreSourceRoot();
         var sites = BoundaryScanner.ScanDirectory(root);
         // Status-bearing macOS registry lookup replaces one import with three; other site counts are unchanged.
-        Assert.Equal(236, sites.Count);
+        Assert.Equal(234, sites.Count);
         Assert.Equal(sites.Count, sites.Select(site => site.Id).Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(132, sites.Count(site => site.Kind == "native-import"));
+        Assert.Equal(131, sites.Count(site => site.Kind == "native-import"));
         Assert.Equal(46, sites.Count(site => site.Kind == "blocking-wait"));
         Assert.Equal(22, sites.Count(site => site.Kind == "scheduling"));
         Assert.Equal(22, sites.Count(site => site.Kind == "dispatch-gap"));
-        Assert.Equal(7, sites.Count(site => site.Kind == "callback-registration"));
+        Assert.Equal(6, sites.Count(site => site.Kind == "callback-registration"));
         Assert.Equal(2, sites.Count(site => site.Kind == "runtime-native-call"));
         Assert.Equal(0, sites.Count(site => site.Kind == "callback-conversion"));
         Assert.Equal(2, sites.Count(site => site.Kind == "callback-address"));

@@ -278,32 +278,6 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int IOHIDDeviceGetService(IntPtr device);
 
-    /*! @function   IOHIDDeviceRegisterInputReportCallback
-        @abstract   Registers a callback to be used when an input report is issued
-                    by the device.
-        @discussion An input report is an interrupt driver report issued by the
-                    device.
-                    If a dispatch queue is set, this call must occur before activation.
-        @param      device Reference to an IOHIDDevice.
-        @param      report Pointer to pre-allocated buffer in which to copy inbound
-                    report data.
-        @param      reportLength Length of pre-allocated buffer.
-        @param      callback Pointer to a callback method of type
-                    IOHIDReportCallback.
-        @param      context Pointer to data to be passed to the callback.
-    */
-    [LibraryImport(Libraries.IOKitFramework)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    // Registration retains the native buffer beyond this call: any use of this array seam needs a persistent
-    // pin and rooted context until callbacks drain. Active FIDO input uses the bridge's native-owned buffer.
-    public static partial void IOHIDDeviceRegisterInputReportCallback(
-        IntPtr device, // IOHIDDeviceRef
-        byte[] report, // uint8_t*
-        long reportLength, // CFIndex (size_t)
-        IntPtr callback, // IOHIDReportCallback (void*, IOReturn, void*, IOHIDReportType, uint32_t, uint8_t*, CFIndex) -> void
-        IntPtr context); // void* (optional)
-
-
     /*! @function   IOHIDDeviceScheduleWithRunLoop
         @abstract   Schedules HID device with run loop.
         @discussion Formally associates device with client's run loop. Scheduling

@@ -375,9 +375,11 @@ remain outside that view's cleanup scope.
 
 Resolution uses an uncancelled token and can delay return after cancellation; a failed request callback
 disables resolution. Completed describes CTAP status before decoding, not an entire WebAuthn ceremony
-or RP acceptance. Baseline Windows HID uses synchronous report I/O without native read interruption;
-neither keep-alive cancellation nor async disposal imposes a completion deadline. Dispose and reopen
-after uncertain framing, transport or teardown state rather than promising universal reuse.
+or RP acceptance. The built-in Windows FIDO HID owner requests cancellation of dispatched report I/O
+via `CancelIoEx` and waits for native completion and request retirement. Native success can win.
+Keep this report-level cancellation separate from CTAPHID keep-alive cancellation. Neither cancellation
+nor async disposal imposes a completion deadline. Dispose and reopen after uncertain framing, transport
+or teardown state.
 
 Selection and Reset carry null-scope context for an authoritative HID keep-alive, but do not predict
 touch on SmartCard. Once typed Reset observes a successful status, it rebuilds the protocol, reselects

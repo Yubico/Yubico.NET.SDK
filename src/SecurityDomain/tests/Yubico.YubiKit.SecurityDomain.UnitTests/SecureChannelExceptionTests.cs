@@ -169,7 +169,7 @@ public class SecureChannelExceptionTests
 
         Assert.Null(ex.StatusWord);
         var inner = Assert.IsType<BadResponseException>(ex.InnerException);
-        Assert.Contains("Wrong SCP03 key set", inner.Message);
+        Assert.Contains("SCP03 card cryptogram verification failed", inner.Message);
         Assert.Same(inner, ex.InnerException);
     }
 

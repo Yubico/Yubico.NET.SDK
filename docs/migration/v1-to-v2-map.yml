@@ -1,6 +1,7 @@
 format_version: 1
 generated_from:
   v1_baseline: develop
+  v1_baseline_commit: 731225e0f1747f9d54e621409e24017d14503ba5
   v2_branch: yubikit
   initial_snapshot_commit: e348013685d92a6a665cd0b8bd7e8b05850fddd5
 mapping_status_values:
@@ -99,7 +100,7 @@ mappings:
       - yubikit:src/Core/src/Devices/YubiKeyManager.cs
       - yubikit:src/Core/src/Devices/DeviceChange.cs
       - yubikit:src/Core/src/Devices/YubiKeyMonitor.cs
-    notes: "V1 low-level HID consumers handled Arrived/Removed EventHandler<HidDeviceEventArgs> with per-interface payloads; device-level consumers used YubiKeyDeviceListener and the FindAll cache. V2 Changed callbacks are hints, not physical-device truth. manager watch creates a producer; monitor watch subscribes to an existing one. Both return IAsyncEnumerable<DeviceChange> with DeviceAdded replay, SnapshotComplete even when empty, then live DeviceAdded/DeviceRemoved/DeviceUpdated records carrying a scan Revision. Capture and registration are atomic on first enumeration. Each subscriber has an independent 256-change buffer; overflow faults only it. Clear its projection and re-enumerate the same monitor to recover. Dispose shared monitors with await using; monitor-watch cancellation ends only its subscription. Rx Where becomes an if inside await foreach. The SDK has no reactive or hosting dependency."
+    notes: "V1 low-level HID consumers handled Arrived/Removed EventHandler<HidDeviceEventArgs> with per-interface payloads; device-level consumers used YubiKeyDeviceListener and the FindAll cache. V2 Changed callbacks are hints, not physical-device truth. manager watch creates a producer; monitor watch subscribes to an existing one. Both return IAsyncEnumerable<DeviceChange> with DeviceAdded replay, SnapshotComplete even when empty, then live DeviceAdded/DeviceRemoved/DeviceUpdated records carrying a scan Revision. Capture and registration are atomic on first enumeration. Each subscriber has an independent 256-change buffer; overflow faults only it. Clear its projection and re-enumerate the same monitor to recover. Dispose shared monitors with await using; monitor-watch cancellation ends only its subscription. Consume changes with await foreach. The SDK has no reactive or hosting dependency."
     last_reviewed_commit: e97b10d1602289f04615e6ce74b049f823acf6c2
   - id: hid-usage-page-to-interface-type
     status: assisted
@@ -114,7 +115,7 @@ mappings:
       - yubikit:src/Core/src/Transports/Hid/HidInterfaceType.cs
       - yubikit:src/Core/src/Transports/Hid/HidInterfaceClassifier.cs
       - yubikit:src/Core/src/Transports/Hid/IHidInterface.cs
-    notes: V1's public IHidDevice.UsagePage classified a device from the HID UsagePage field alone; Keyboard = 1 was actually the Generic Desktop usage page (0x01), not specifically a keyboard, so v1's internal IsFido()/IsKeyboard() extension helpers (IHidDeviceExtension, not public) used UsagePage == HidUsagePage.Fido/Keyboard to detect the YubiKey FIDO and OTP/keyboard-emulation interfaces respectively. V2 initially carried a same-shaped HidUsagePage (Unknown=0, Fido=0xF1D0, Keyboard=1) as a near-direct v1 port, marked [Obsolete] in favor of HidInterfaceType (Unknown/Fido/Otp) plus HidInterfaceClassifier, which classify from the full UsagePage+Usage pair. This range's refactor(core)! change removing the three obsolete public members deleted the obsolete v2 HidUsagePage entirely (it had zero callers), so it is no longer available even as a same-named decoy. Migrate v1 UsagePage == HidUsagePage.Fido to InterfaceType == HidInterfaceType.Fido, and v1 IsKeyboard()/UsagePage == HidUsagePage.Keyboard to InterfaceType == HidInterfaceType.Otp. This is low-level HID interface access; most applications should prefer YubiKeyManager/IYubiKey discovery and ConnectionType over raw IHidInterface classification.
+    notes: V1's public IHidDevice.UsagePage classified a device from the HID UsagePage field alone; Keyboard = 1 was actually the Generic Desktop usage page (0x01), not specifically a keyboard, so v1's internal IsFido()/IsKeyboard() extension helpers (IHidDeviceExtension, not public) used UsagePage == HidUsagePage.Fido/Keyboard to detect the YubiKey FIDO and OTP/keyboard-emulation interfaces respectively. V2 classifies from the full UsagePage+Usage pair. Migrate v1 UsagePage == HidUsagePage.Fido to InterfaceType == HidInterfaceType.Fido, and v1 IsKeyboard()/UsagePage == HidUsagePage.Keyboard to InterfaceType == HidInterfaceType.Otp. This is low-level HID interface access; most applications should prefer YubiKeyManager/IYubiKey discovery and ConnectionType over raw IHidInterface classification.
     last_reviewed_commit: c3b7e206fd900413cf0a64b0efa75badbe71fd49
   - id: session-lifecycle
     status: manual
@@ -148,7 +149,7 @@ mappings:
       - yubikit:src/YubiOtp/src/YubiOtpSession.cs
       - yubikit:src/YubiHsm/src/HsmAuthSession.cs
       - yubikit:docs/usage/user-interaction.md
-    notes: V2 uses one asynchronous, cancellable request/resolution contract for touch notification across PIV, FIDO2/WebAuthn, OATH, OpenPGP, YubiOTP, and YubiHSM Auth. FIDO HID and OTP HID can report DeviceWaiting from live transport status. Smart-card paths use PolicyRequires when policy is known and PolicyMayRequire for cached or unknown policy; they do not infer a smart-card timeout. YubiHSM Auth specifically remains silent when a requested label is absent from a successful LIST, while an unknown touch value on a found credential or LIST failure maps to PolicyMayRequire. The same UserPresenceContext instance correlates Requested and Resolved. This is not PIN KeyCollector parity; most PIN, PUK, password, and key inputs remain direct parameters, and retry behavior remains operation-specific. The alpha-only PIV and YubiHSM Auth OnTouchRequired properties were removed outright with no compatibility adapter. See `user-presence-operation-and-intent` for the later addition of stable operation identifiers and caller-supplied intent text to the same context.
+    notes: V2 uses one asynchronous, cancellable request/resolution contract for touch notification across PIV, FIDO2/WebAuthn, OATH, OpenPGP, YubiOTP, and YubiHSM Auth. FIDO HID and OTP HID can report DeviceWaiting from live transport status. Smart-card paths use PolicyRequires when policy is known and PolicyMayRequire for cached or unknown policy; they do not infer a smart-card timeout. YubiHSM Auth specifically remains silent when a requested label is absent from a successful LIST, while an unknown touch value on a found credential or LIST failure maps to PolicyMayRequire. The same UserPresenceContext instance correlates Requested and Resolved. This is not PIN KeyCollector parity; most PIN, PUK, password, and key inputs remain direct parameters, and retry behavior remains operation-specific. See `user-presence-operation-and-intent` for stable operation identifiers and caller-supplied intent text to the same context.
     last_reviewed_commit: 2918ae0774e182a58cbc98c03c27defc5d18bc43
   - id: user-presence-operation-and-intent
     status: assisted
@@ -164,7 +165,7 @@ mappings:
       - yubikit:src/Core/src/Credentials/UserPresenceNotification.cs
       - yubikit:src/Cli.Shared/src/Output/ConsoleUserPresencePrompt.cs
       - yubikit:docs/usage/user-interaction.md
-    notes: Purely additive to the `user-presence-prompt` contract, so it requires no v1 call-site change on its own. `Operation` is always set on SDK-created contexts (one unique, stable identifier per applet method, named after the method without `Async`) and may be null on caller-created contexts; treat it as an open set and keep a default branch. `Intent` is optional application-supplied display text attached by wrapping an SDK call in `UserPresenceIntent.BeginScope("...")`; the scope follows the async flow (AsyncLocal-based, like Activity.Current), the innermost undisposed scope wins, and the SDK copies the value into the context when the operation starts so it survives to wherever the notification is later raised. Both fields are excluded from UserPresenceContext.ToString(). Applications migrating a v1 touch callback can adopt Operation/Intent to replace ad hoc per-call-site wording, but adoption is optional; the prompt still works with only Application and Basis.
+    notes: SDK-created contexts always set `Operation` to a unique, stable identifier for the applet method without `Async`. Caller-created contexts may omit it; treat the value as an open set and keep a default branch. Optional `Intent` comes from the innermost active `UserPresenceIntent.BeginScope` in the async flow when the operation starts. Both fields are excluded from UserPresenceContext.ToString(). V1 touch callback migrations may use them, but the prompt also works with only Application and Basis.
     last_reviewed_commit: a58815339e8b0569e5988a07c675392f413718c5
   - id: applet-piv
     status: assisted
@@ -175,7 +176,7 @@ mappings:
     evidence:
       - develop:Yubico.YubiKey/src/Yubico/YubiKey/Piv/PivSession.cs
       - yubikit:src/Piv/
-    notes: Security-sensitive operations still require manual behavior review. PIV PIN, PUK, and management-key inputs remain explicit. Migrate v1 TouchNotificationCallback or the removed alpha PivSession.OnTouchRequired property to SessionCreationOptions.UserPresencePrompt; PIV touch notifications are policy-based.
+    notes: Security-sensitive operations still require manual behavior review. PIV PIN, PUK, and management-key inputs remain explicit. Migrate v1 TouchNotificationCallback to SessionCreationOptions.UserPresencePrompt; PIV touch notifications are policy-based.
     last_reviewed_commit: 2918ae0774e182a58cbc98c03c27defc5d18bc43
   - id: applet-fido2
     status: assisted
@@ -211,16 +212,17 @@ mappings:
     notes: Review replacement versus complete masked updates, current/new access-code retention, cached status, and device/transport command support manually; see src/YubiOtp/README.md for current HOTP IMF, scan-map and sample limitations.
     last_reviewed_commit: e348013685d92a6a665cd0b8bd7e8b05850fddd5
   - id: applet-openpgp
-    status: assisted
+    status: manual
     confidence: high
     migration_kind: package
-    v1: v1 OpenPGP APIs
-    v2: Yubico.YubiKit.OpenPgp
+    v1: Raw OpenPGP applet selection via YubiKeyApplication.OpenPgp or its AID; no typed OpenPGP session
+    v2: Yubico.YubiKit.OpenPgp.OpenPgpSession and IYubiKey.CreateOpenPgpSessionAsync
     evidence:
-      - develop:Yubico.YubiKey/src/Yubico/YubiKey/OpenPgp/
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/YubiKeyApplication.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/IYubiKeyDevice.cs
       - yubikit:src/OpenPgp/
-    notes: Review User/Admin PIN authorization, KDF transitions, raw crypto formats, key slots and persistent state manually. DecryptAsync returns caller-owned writable Memory<byte>; clear its span directly. GenerationTimes and SetGenerationTimeAsync use uint seconds since 1970-01-01 UTC, with zero meaning unspecified. See src/OpenPgp/README.md. Historical v1 availability remains unverified against the separate first-in-v2 narrative.
-    last_reviewed_commit: e348013685d92a6a665cd0b8bd7e8b05850fddd5
+    notes: Review User/Admin PIN authorization, KDF transitions, raw crypto formats, key slots and persistent state manually. DecryptAsync returns caller-owned writable Memory<byte>; clear its span directly. GenerationTimes and SetGenerationTimeAsync use uint seconds since 1970-01-01 UTC, with zero meaning unspecified. See src/OpenPgp/README.md.
+    last_reviewed_commit: c68d8279aad361cc7be0a3dd1f08f46bda579511
   - id: applet-security-domain
     status: manual
     confidence: high
@@ -272,12 +274,9 @@ mappings:
       - yubikit:src/Management/src/IYubiKeyExtensions.cs
       - yubikit:src/Piv/CLAUDE.md
     notes: >-
-      Every applet package exposes a Create{Applet}SessionAsync(...) extension method as the standard construction entry point,
-      superseding manual ConnectAsync<TConnection>() plus direct session-constructor call sites shown in earlier session-pattern diffs.
-      Underlying transport defaults, SCP key parameter handling, and connection disposal semantics still require manual review at each v1 call site.
-      PivSession was the last applet session with a public constructor; `refactor(piv)!: make the PivSession constructor internal` closed that gap,
-      so every applet package now has this extension method as its only public construction entry point (BREAKING for any v1-to-v2 code calling
-      `new PivSession(connection, scpKeyParams)` directly).
+      Use the applet's device extension to open and own a connection, or the static CreateAsync factory
+      to borrow an already-open connection. Review transport defaults, secure-channel parameters, and
+      disposal at each v1 call site.
     last_reviewed_commit: 9347ee29bb628d0904a968d70c9e06572d34a0d2
   - id: scp-protocol-construction
     status: assisted
@@ -293,13 +292,9 @@ mappings:
       - yubikit:src/Core/src/Devices/YubiKeyConnectionExtensions.cs
       - yubikit:src/Core/src/Sessions/RawSmartCardSession.cs
     notes: >-
-      Superseded by `refactor(core): internalize protocol machinery`. ISmartCardProtocol, ProtocolFactory, and PcscProtocolScp are now all
-      internal implementation machinery; PcscProtocolScp is no longer a public type and ISmartCardProtocol.WithScpAsync(...) is no longer
-      a caller-facing extension method. The supported advanced-caller path is the public RawSmartCardSession, constructed via the
-      IYubiKey.CreateRawSmartCardSessionAsync(scpKeyParameters, firmwareVersion, protocolConfiguration, cancellationToken) extension method,
-      which reuses Core's SCP processor and exchange guard so plain and encrypted traffic cannot interleave on the wire. Applet sessions
-      still normally reach SCP through key parameters passed to Create{Applet}SessionAsync(...) rather than any protocol- or raw-session-level
-      API. See Raw Access Tiers (docs/architecture/raw-access-tiers.md), which already documents this in v1-to-v2.md.
+      Pass key parameters to an applet factory for applet operations. For raw APDUs use RawSmartCardSession,
+      which shares Core's SCP processor and exchange guard. ISmartCardProtocol, ProtocolFactory and
+      PcscProtocolScp are internal. See docs/architecture/raw-access-tiers.md for setup and ownership.
     last_reviewed_commit: 9347ee29bb628d0904a968d70c9e06572d34a0d2
   - id: recipe-device-discovery-find-by-transport
     status: assisted
@@ -421,7 +416,7 @@ mappings:
       - develop:Yubico.YubiKey/src/Yubico/YubiKey/Oath/OathSession.cs
       - yubikit:src/Oath/src/IOathSession.cs
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
-    notes: V2 initially only exposed `IsLocked` (which becomes false after `ValidateAsync` even though the device stays password-protected), losing the v1 signal for "does the device have a password at all" (historical gap 11). The `yubikit-gaps` remediation effort restored a dedicated `IsPasswordProtected` property on `IOathSession` that stays true for the life of the session as long as a password is configured, independent of `IsLocked`'s per-session unlock state.
+    notes: IOathSession.IsPasswordProtected describes whether a password is configured independently of the session's IsLocked state.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: oath-authenticate-and-retry
     status: manual
@@ -433,7 +428,7 @@ mappings:
       - develop:Yubico.YubiKey/src/Yubico/YubiKey/Oath/OathSession.cs
       - yubikit:src/Oath/src/IOathSession.cs
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
-    notes: V1's global `KeyCollector` transparently retried locked-applet operations after collecting a password; the initial v2 snapshot let a locked-device error surface as a raw `ApduException` with no retry helper (historical gap 11). The `yubikit-gaps` remediation effort added `AuthenticateAndRetryAsync`, a module-appropriate (not global-`KeyCollector`) retry wrapper that runs the supplied operation, and on an `OathException` with `Reason == OathFailureReason.Locked` collects a password via the caller-supplied provider, derives and validates the access key, zeroes the derived key, and retries the operation exactly once. Review each v1 KeyCollector-driven OATH call site manually; the retry shape (one retry, explicit password provider callback) differs from v1's unbounded KeyCollector loop.
+    notes: V1's global `KeyCollector` transparently retried locked-applet operations after collecting a password. V2 `AuthenticateAndRetryAsync` runs the supplied operation, and on an `OathException` with `Reason == OathFailureReason.Locked` collects a password via the caller-supplied provider, derives and validates the access key, zeroes the derived key, and retries the operation exactly once. Review each v1 KeyCollector-driven OATH call site manually; the retry shape (one retry, explicit password provider callback) differs from v1's unbounded KeyCollector loop.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: oath-exception
     status: assisted
@@ -457,7 +452,7 @@ mappings:
       - develop:Yubico.YubiKey/src/Yubico/YubiKey/Otp/Operations/ConfigureStaticPassword.cs
       - yubikit:src/YubiOtp/src/StaticPasswordSlotConfiguration.cs
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
-    notes: The string/layout constructor restores the historical missing entry point. It validates characters before allocating translated scan codes and clears the intermediate after copying into the configuration; it cannot erase the immutable source string. The raw overload takes translated scan codes, not UTF-8. OtpTool currently makes that encoding mistake and ignores layout, so use the public constructor as the migration route. Library generation helpers and NDEF read-back remain absent.
+    notes: The string/layout constructor validates characters before allocating translated scan codes and clears the intermediate after copying into the configuration; it cannot erase the immutable source string. The raw overload takes translated scan codes, not UTF-8. Library generation helpers and NDEF read-back remain absent.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: yubiotp-yubico-otp-challenge-response
     status: manual
@@ -470,7 +465,7 @@ mappings:
       - yubikit:src/YubiOtp/src/YubicoOtpChallengeResponseSlotConfiguration.cs
       - yubikit:src/YubiOtp/src/IYubiOtpSession.cs
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
-    notes: The restored AES configuration requires an exact 16-byte key; CalculateYubicoOtpAsync sends six challenge bytes and returns a caller-owned 16-byte encrypted Yubico ticket, not deterministic raw challenge encryption. The application verifies decrypted challenge, ticket CRC and replay policy. TOTP time/period/code conveniences are separate and remain absent. Review persistent slot effects, explicit OTP HID selection, touch notifications and current/new access-code behavior manually.
+    notes: The AES configuration requires an exact 16-byte key; CalculateYubicoOtpAsync sends six challenge bytes and returns a caller-owned 16-byte encrypted Yubico ticket, not deterministic raw challenge encryption. The application verifies decrypted challenge, ticket CRC and replay policy. TOTP time/period/code conveniences are separate and remain absent. Review persistent slot effects, explicit OTP HID selection, touch notifications and current/new access-code behavior manually.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: yubihsm-retry-exception
     status: assisted
@@ -481,7 +476,7 @@ mappings:
     evidence:
       - yubikit:src/YubiHsm/src/HsmAuthRetryException.cs
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
-    notes: The initial v2 snapshot embedded retry counts in exception messages (historical gap 13). Current enrollment, deletion, management-key changes, both CALCULATE methods and both password-change methods translate retry-count statuses into HsmAuthRetryException.RetriesRemaining. The type derives from ApduException. GetChallengeAsync uses general ApduException errors, including with a password; inspect its status word when applying retry policy. Each SDK call makes one attempt; the application decides whether to prompt and retry.
+    notes: Enrollment, deletion, management-key changes, both CALCULATE methods and both password-change methods translate retry-count statuses into HsmAuthRetryException.RetriesRemaining. The type derives from ApduException. GetChallengeAsync uses general ApduException errors, including with a password; inspect its status word when applying retry policy. Each SDK call makes one attempt; the application decides whether to prompt and retry.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: yubihsm-touch-notify
     status: assisted
@@ -494,18 +489,18 @@ mappings:
       - yubikit:src/Core/src/Sessions/SessionCreationOptions.cs
       - yubikit:src/YubiHsm/src/HsmAuthSession.cs
       - yubikit:docs/usage/user-interaction.md
-    notes: The initial v2 snapshot had no "please touch" signal (historical gap 13), and an intermediate alpha added HsmAuthSession.OnTouchRequired. That alpha property was removed outright in favor of the cross-applet IUserPresencePrompt supplied through SessionCreationOptions. A known touch-required credential produces PolicyRequires; an unknown touch value on a found credential or LIST failure produces PolicyMayRequire and should be debounced; a credential label absent from a successful LIST remains silent. Context includes the credential label as Scope, so terminal implementations may omit Scope to avoid exposing metadata. Implementations must return promptly and must not call back into the session. See user-presence-prompt for the shared contract.
+    notes: A known touch-required credential produces PolicyRequires; an unknown touch value on a found credential or LIST failure produces PolicyMayRequire and should be debounced; a credential label absent from a successful LIST remains silent. Context includes the credential label as Scope, so terminal implementations may omit Scope to avoid exposing metadata. Implementations must return promptly and must not call back into the session. See user-presence-prompt for the shared contract.
     last_reviewed_commit: 2918ae0774e182a58cbc98c03c27defc5d18bc43
   - id: yubihsm-credential-retries-remaining-rename
     status: automatic
     confidence: high
     migration_kind: member
     v1: HsmAuthAuthenticationInfo/credential list trailing byte documented as "retries remaining before deletion"
-    v2: HsmAuthCredential.RetriesRemaining (renamed from an earlier v2-only Counter member)
+    v2: HsmAuthCredential.RetriesRemaining
     evidence:
       - yubikit:src/YubiHsm/src/HsmAuthCredential.cs
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
-    notes: An earlier v2-only Counter member described this byte as a usage counter (historical gap 13). The rename to RetriesRemaining followed a recorded 8-to-7 failed-authentication observation. Current LIST results are snapshots. Yubico's descriptive YubiHSM Auth overview says successful authentication before exhaustion restores retries to eight; exhaustion deletes the credential. Management-key exhaustion instead blocks management operations until destructive applet reset. Refresh LIST or the management retry query to observe current state; historical observation scope remains in the remediation records.
+    notes: LIST results are snapshots. Yubico's descriptive YubiHSM Auth overview says successful authentication before exhaustion restores retries to eight; exhaustion deletes the credential. Management-key exhaustion instead blocks management operations until destructive applet reset. Refresh LIST or the management retry query to observe current state; historical observation scope remains in the remediation records.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: securitydomain-exception
     status: assisted
@@ -525,16 +520,18 @@ mappings:
       and later per-operation failures retain their original exception types.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: openpgp-exception
-    status: assisted
+    status: manual
     confidence: high
     migration_kind: behavior
-    v1: OpenPGP PIN verification failures (status-word-derived retry reporting, no dedicated exception type)
+    v1: Caller-handled status words from raw OpenPGP commands; no typed OpenPGP session or PIN exception
     v2: Yubico.YubiKit.OpenPgp.OpenPgpInvalidPinException.RetriesRemaining
     evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/YubiKeyApplication.cs
+      - develop:Yubico.Core/src/Yubico/Core/Iso7816/ResponseApdu.cs
       - yubikit:src/OpenPgp/src/OpenPgpInvalidPinException.cs
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
-    notes: The initial v2 snapshot had zero dedicated OpenPGP exception types (historical gap 9). Selected VERIFY, CHANGE and Reset-Code responses now produce OpenPgpInvalidPinException (an ApduException), retaining SW and command header. Other statuses and administrator-authenticated recovery failures retain general APDU errors. Both User VERIFY references use PW1 for KDF and retry counts. An unavailable count is null, and an ambiguous 6982 is not a reason to retry automatically. See src/OpenPgp/README.md for the firmware and command-specific mappings.
-    last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
+    notes: Selected VERIFY, CHANGE and Reset-Code responses produce OpenPgpInvalidPinException (an ApduException), retaining SW and command header. Other statuses and administrator-authenticated recovery failures retain general APDU errors. Both User VERIFY references use PW1 for KDF and retry counts. An unavailable count is null, and an ambiguous 6982 is not a reason to retry automatically. See src/OpenPgp/README.md for the firmware and command-specific mappings.
+    last_reviewed_commit: c68d8279aad361cc7be0a3dd1f08f46bda579511
   - id: webauthn-credential-prompt
     status: assisted
     confidence: medium
@@ -548,80 +545,58 @@ mappings:
       - yubikit:src/WebAuthn/src/Client/WebAuthnClient.cs
       - yubikit:src/WebAuthn/src/Client/WebAuthnClientOptions.cs
       - yubikit:src/WebAuthn/CLAUDE.md
-    notes: V1 had no WebAuthn package; interactive PIN retry for FIDO2 operations went through the global, cross-applet Fido2Session.KeyCollector. V2 introduces Yubico.YubiKit.WebAuthn, a new higher-level package built on Yubico.YubiKit.Ctap2 (ICtap2Session); its WebAuthnClient accepts an optional Yubico.YubiKit.Core.Credentials.ICredentialPrompt (set via WebAuthnClientOptions.CredentialPrompt - see `webauthn-client-construction-and-streams` for the options-record construction change), an async, cancellable, context-carrying callback (CredentialPromptContext, carrying Kind, Scope, RetriesRemaining, and IsRetry) invoked when an operation needs a PIN and the caller did not pass pinBytes directly. The client, not the prompt, owns the bounded retry loop (WebAuthnClientOptions.MaxPromptAttempts, default 3, now caller-configurable); returning null from the prompt means the user declined, not a retry request. This replaces the credential-collection part of KeyCollector only for WebAuthn; lower-level CTAP callers pass PIN bytes to ClientPin to acquire a token, then supply PinUvAuthParam/PinUvAuthProtocol through credential options on ICtap2Session (omitting the mutually exclusive uv key). Touch is separate; supply IUserPresencePrompt through CTAP2 SessionCreationOptions. HID reports DeviceWaiting on a user-presence-needed keep-alive; SmartCard ordinary creation/assertion reports PolicyRequires before the APDU, while generic helper traffic has no modeled notification. A notification is not proof of gesture, UV or RP acceptance. Review the credential prompt's exactly-sized-buffer and ownership-transfer contract against any existing v1 KeyCollector implementation being carried forward.
+    notes: V1 had no WebAuthn package; interactive PIN retry for FIDO2 operations went through the global, cross-applet Fido2Session.KeyCollector. V2 introduces Yubico.YubiKit.WebAuthn, a new higher-level package built on Yubico.YubiKit.Ctap2 (ICtap2Session); its WebAuthnClient accepts an optional Yubico.YubiKit.Core.Credentials.ICredentialPrompt (set via WebAuthnClientOptions.CredentialPrompt), an async, cancellable, context-carrying callback (CredentialPromptContext, carrying Kind, Scope, RetriesRemaining, and IsRetry) invoked when an operation needs a PIN and the caller did not pass pinBytes directly. The client, not the prompt, owns the bounded retry loop (WebAuthnClientOptions.MaxPromptAttempts, default 3); returning null from the prompt means the user declined, not a retry request. This replaces the credential-collection part of KeyCollector only for WebAuthn; lower-level CTAP callers pass PIN bytes to ClientPin to acquire a token, then supply PinUvAuthParam/PinUvAuthProtocol through credential options on ICtap2Session (omitting the mutually exclusive uv key). Touch is separate; supply IUserPresencePrompt through CTAP2 SessionCreationOptions. HID reports DeviceWaiting on a user-presence-needed keep-alive; SmartCard ordinary creation/assertion reports PolicyRequires before the APDU, while generic helper traffic has no modeled notification. A notification is not proof of gesture, UV or RP acceptance. Review the credential prompt's exactly-sized-buffer and ownership-transfer contract against any existing v1 KeyCollector implementation being carried forward.
     last_reviewed_commit: a05f96552f504a031823fd8c315df4e37656abff
   - id: yubihsm-credential-password-bytes
     status: assisted
     confidence: high
     migration_kind: member
-    v1: YubiHsmAuthSession credential-password parameters (ReadOnlyMemory<byte> in Symmetric.cs; string in Aes128CredentialWithSecrets.cs and related asymmetric/admin members)
+    v1: YubiHsmAuthSession and Aes128CredentialWithSecrets credential-password inputs such as ReadOnlyMemory<byte>
     v2: IHsmAuthSession/HsmAuthSession uses disposable CredentialPassword for credentialPassword, currentPassword, and newPassword; derivationPassword remains borrowed UTF-8 ReadOnlyMemory<byte>
     evidence:
       - yubikit:src/YubiHsm/src/HsmAuthSession.cs
       - yubikit:src/YubiHsm/src/IHsmAuthSession.cs
       - yubikit:src/YubiHsm/src/CredentialPassword.cs
-      - yubikit:docs/migration/v1-to-v2-changelog.md
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/YubiHsmAuth/Aes128CredentialWithSecrets.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/YubiHsmAuth/YubiHsmAuthSession.Symmetric.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/YubiHsmAuth/YubiHsmAuthSession.Asymmetric.cs
     notes: >-
       Migrate PutCredentialSymmetricAsync, PutCredentialDerivedAsync, CalculateSessionKeysSymmetricAsync,
       CalculateSessionKeysAsymmetricAsync, GetChallengeAsync, PutCredentialAsymmetricAsync,
       GenerateCredentialAsymmetricAsync, ChangeCredentialPasswordAsync, and ChangeCredentialPasswordAdminAsync
-      to the disposable holder, with no legacy overload. Use FromUtf8 on clearable encoded input (up to 16 bytes,
+      to the disposable holder. Use FromUtf8 on clearable encoded input (up to 16 bytes,
       zero-padded), or FromRaw on exactly 16 opaque bytes. Dispose the holder after the awaited operation;
       separately clear the caller-owned source. The derivation password remains borrowed UTF-8 ReadOnlyMemory<byte>
-      and PBKDF2-HMAC-SHA256 derivation is unchanged. GetChallengeAsync supports the command from 5.6.0;
+      for PBKDF2-HMAC-SHA256 derivation. GetChallengeAsync supports the command from 5.6.0;
       5.7.1 adds the optional password field. The symmetric and asymmetric contexts are 16 and 130 bytes respectively.
     last_reviewed_commit: 277920d9de48d4aedad7ecc5d00201a015b5a297
   - id: core-device-serial-and-correlation
     status: assisted
     confidence: high
     migration_kind: member
-    v1: No direct equivalent; correlating a physical key across discovery events required an explicit Management session read of DeviceInfo.SerialNumber or ad hoc per-transport device-path comparison
+    v1: IYubiKeyDevice.SerialNumber and IEquatable<IYubiKeyDevice>.Equals; YubiKeyDevice.FindAll() groups interfaces where possible
     v2: IYubiKey.SerialNumber (int?, populated by discovery without opening a session) and IYubiKey.SameDeviceAs(IYubiKey) -> DeviceCorrelation (Unknown/Same/Different)
     evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/IYubiKeyDevice.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/YubiKeyDevice.Instance.cs
       - yubikit:src/Core/src/Abstractions/IYubiKey.cs
       - yubikit:src/Core/src/Abstractions/DeviceCorrelation.cs
       - yubikit:docs/architecture/device-identity.md
-    notes: Additive default-interface members on the public IYubiKey; existing implementers still compile unchanged. SerialNumber is null until a discovery metadata read succeeds (and possibly forever - reads can fail persistently, and whole device classes such as the Security Key series report no serial at all); once non-null it never reverts to null. SameDeviceAs evaluates reference identity first, then compares known serials, returning Unknown (not a guess) when either side's serial is unknown - this is a three-valued correlation, not a total equality predicate, and must not be coerced to true/false for deduplication. This complements, not replaces, recipe-management-device-info. Core CachedDeviceInfo now exposes optional last-known metadata; Management remains the live source for firmware/configuration. The serial latch remains independent of metadata replacement.
+    notes: SerialNumber is null until a discovery metadata read succeeds (and possibly forever - reads can fail persistently, and whole device classes such as the Security Key series report no serial at all); once non-null it never reverts to null. SameDeviceAs evaluates reference identity first, then compares known serials, returning Unknown (not a guess) when either side's serial is unknown - this is a three-valued correlation, not a total equality predicate, and must not be coerced to true/false for deduplication. This complements, not replaces, recipe-management-device-info. Core CachedDeviceInfo exposes optional last-known metadata; Management remains the live source for firmware/configuration. The serial latch remains independent of metadata replacement.
     last_reviewed_commit: 277920d9de48d4aedad7ecc5d00201a015b5a297
-  - id: webauthn-client-construction-and-streams
-    status: assisted
-    confidence: medium
-    migration_kind: construction
-    v1: No v1 equivalent (v1 had no WebAuthn package)
-    v2: WebAuthnClient(ICtap2Session, origin, WebAuthnClientOptions options) / IYubiKeyExtensions.CreateWebAuthnClientAsync(origin, WebAuthnClientOptions clientOptions, SessionCreationOptions? sessionOptions = null, cancellationToken); WebAuthnClientOptions { required RpIdValidator, MaxPromptAttempts, CredentialPrompt }
-    evidence:
-      - yubikit:src/WebAuthn/src/Client/WebAuthnClient.cs
-      - yubikit:src/WebAuthn/src/Client/WebAuthnClientOptions.cs
-      - yubikit:src/WebAuthn/src/IYubiKeyExtensions.cs
-      - yubikit:src/WebAuthn/CLAUDE.md
-    notes: >-
-      V2-internal evolution of the alpha-only Yubico.YubiKit.WebAuthn surface, recorded because it changes shapes documented earlier in this guide.
-      `refactor(webauthn)!: internalize the backend seam and rename it WebAuthnBackend` (a4091ebf) and `feat(webauthn)!: add WebAuthnClientOptions and forward it from the factory`
-      (9920b301) replaced the constructors' positional `enterpriseRpIds`/`prompt` parameters with a single `WebAuthnClientOptions` record;
-      `MaxPromptAttempts` (default 3) is now caller-configurable instead of fixed. The checker subsequently moved from a standalone
-      constructor/factory parameter to required, non-null `WebAuthnClientOptions.PublicSuffixChecker`; the options argument is now mandatory,
-      while `CredentialPrompt` remains nullable and optional. The `IWebAuthnBackend`-accepting constructor overload became internal along with
-      `IWebAuthnBackend` itself. Separately, `refactor(webauthn)!: remove the ceremony status streams` (485330e0) removed
-      `WebAuthnClient.MakeCredentialStreamAsync`/`GetAssertionStreamAsync` and the public
-      `WebAuthnStatus`/`WebAuthnStatusProcessing`/`WebAuthnStatusFinished<T>`/`WebAuthnStatusFailed` types outright, with no shim; only the plain async
-      `MakeCredentialAsync`/`GetAssertionAsync` remain. Anyone who adopted the streaming ceremony-status API from an earlier v2 alpha must switch to
-      the plain async methods; there is no v1 comparison point for either change because the package itself postdates v1.
-      `refactor(webauthn)!: name the factory's two options clientOptions and sessionOptions` (95b83655) renamed
-      `IYubiKeyExtensions.CreateWebAuthnClientAsync`'s `WebAuthnClientOptions` parameter from `options` to `clientOptions`, so the name would not
-      collide with the `SessionCreationOptions` convention (`options`) used elsewhere; the `WebAuthnClient` constructor's own `options` parameter is unchanged.
-    last_reviewed_commit: a05f96552f504a031823fd8c315df4e37656abff
   - id: webauthn-application-rp-authorization
     status: assisted
     confidence: high
     migration_kind: behavior
-    v1: No v1 WebAuthn package; earlier v2 PublicSuffixChecker, WebAuthnClientOptions.EnterpriseRpIds, and WebAuthnOrigin.IsRpIdValid
+    v1: No v1 WebAuthn package or equivalent RP authorization callback
     v2: Required WebAuthnClientOptions.RpIdValidator(WebAuthnOrigin origin, string rpId) delegate returning bool
     evidence:
       - yubikit:src/WebAuthn/src/Client/RpIdValidator.cs
       - yubikit:src/WebAuthn/src/Client/WebAuthnClient.Validation.cs
       - yubikit:src/WebAuthn/tests/Yubico.YubiKit.WebAuthn.UnitTests/Client/RpAuthorizationTests.cs
       - yubikit:src/WebAuthn/README.md
-    notes: YESDK-1623 / audit 15 removes all three overlapping earlier APIs. The application owns RP validity, including domain/URI syntax, AND the complete caller/RP binding policy. Both ceremonies present wire-valid RP text unchanged to the synchronous callback before device I/O; false and non-cancellation exceptions map to Security and callback cancellation propagates. Only null/empty RP IDs and invalid UTF-16 that cannot be encoded faithfully as UTF-8 map to InvalidRequest before callback invocation. The SDK adds no domain/URI parser, IDNA conversion, PSL check, or browser syntax/binding policy. Callbacks from earlier development builds that checked only authorization must now also own RP validity; the independent syntax gate was removed. Passing the callback is an application decision, not a blanket browser-conformance claim. WebAuthnOrigin parsing remains HTTPS or HTTP localhost / *.localhost only; arbitrary native origins are not representable. See the module README for exact-RP, origin/RP allowlist, and application-service examples and independent RP-server checks. Historical construction notes above describe removed alpha contracts, not the current policy.
+    notes: The application owns RP validity, including domain/URI syntax, AND the complete caller/RP binding policy. Both ceremonies present wire-valid RP text unchanged to the synchronous callback before device I/O; false and non-cancellation exceptions map to Security and callback cancellation propagates. Only null/empty RP IDs and invalid UTF-16 that cannot be encoded faithfully as UTF-8 map to InvalidRequest before callback invocation. The SDK adds no domain/URI parser, IDNA conversion, PSL check, or browser syntax/binding policy. Passing the callback is an application decision, not a blanket browser-conformance claim. WebAuthnOrigin accepts HTTPS or HTTP localhost / *.localhost only; arbitrary native origins are not representable. See the module README for exact-RP, origin/RP allowlist, and application-service examples and independent RP-server checks.
+    last_reviewed_commit: c68d8279aad361cc7be0a3dd1f08f46bda579511
   - id: fido2-forward-compat-raw-data
     status: assisted
     confidence: high
@@ -638,9 +613,7 @@ mappings:
       src/Ctap2/CLAUDE.md) - typed properties still model only known fields, but callers who need a field this SDK version does not yet expose can
       parse RawData themselves instead of being blocked. Populated only by the Decode(ReadOnlyMemory<byte>) path; empty on caller-constructed
       instances. Not a v1-to-v2 API mapping (v1 had no raw-response escape hatch here at all), but relevant to anyone porting v1 code that reached
-      into ad hoc CBOR parsing to read fields the typed model omitted. Related, lower-confidence behavior note: the same range's COSE key decoding
-      refactor (`48d49523`, `01eff955`) made CoseKey.Decode tolerant of unexpected CBOR value types for unmodeled parameters/labels (previously an
-      InvalidOperationException) instead of throwing; code that relied on that exception to detect malformed-shaped keys will no longer see it.
+      into ad hoc CBOR parsing to read fields the typed model omitted.
     last_reviewed_commit: 277920d9de48d4aedad7ecc5d00201a015b5a297
   - id: core-find-first-discovery-helpers
     status: assisted
@@ -653,57 +626,41 @@ mappings:
       - yubikit:src/Core/src/Devices/FindYubiKeys.cs
       - yubikit:src/Core/tests/Yubico.YubiKit.Core.UnitTests/Devices/YubiKeyManagerStaticTests.cs
       - yubikit:docs/usage/device-discovery.md
-    notes: "FindFirstAsync returns the first matching IYubiKey or throws InvalidOperationException; FindFirstOrDefaultAsync returns null for no match. Both perform one independent fresh FindAllAsync operation with the same interfaces scope, cancellation, and exception propagation; they never wait for insertion or use stable ordering. Predicates are optional. Token-only forwarding overloads were removed; use cancellationToken: named arguments. This supersedes devices.First() for single-device callers. Remove forceRescan and ScanAsync; use FindAllAsync for fresh discovery or build a projection from monitor replay through SnapshotComplete and the live tail."
+    notes: "FindFirstAsync returns the first matching IYubiKey or throws InvalidOperationException; FindFirstOrDefaultAsync returns null for no match. Both perform one independent fresh FindAllAsync operation with the same interfaces scope, cancellation, and exception propagation; they never wait for insertion or use stable ordering. Predicates are optional. Use the named cancellationToken argument; use FindAllAsync for fresh discovery or build a projection from monitor replay through SnapshotComplete and the live tail."
     last_reviewed_commit: 7c534e8b7b8ad8cf53b964f972cd9a45e9ebd857
   - id: security-domain-openpgp-key-info-rename
-    status: automatic
+    status: assisted
     confidence: high
     migration_kind: member
-    v1: SecurityDomainSession.GetKeyInformation() (synchronous, returning IReadOnlyDictionary<KeyReference, Dictionary<byte, byte>>); OpenPgpSession key-status, fingerprint, and generation-time accessors
-    v2: ISecurityDomainSession/SecurityDomainSession.ListKeyInformationAsync(cancellationToken) and IYubiKeyExtensions.ListKeyInformationAsync(options, cancellationToken) (still Task<IReadOnlyList<KeyInfo>>); IOpenPgpSession/OpenPgpSession.ListKeyInformationAsync(...), GetKeyFingerprintsAsync(...), SetKeyFingerprintAsync(keyRef, fingerprint, ...); DiscretionaryDataObjects.KeyFingerprints / CaKeyFingerprints / KeyInformation; KeyRefExtensions.KeyFingerprintDo(keyRef)
+    v1: SecurityDomainSession.GetKeyInformation() returns IReadOnlyDictionary<KeyReference, Dictionary<byte, byte>>
+    v2: SecurityDomainSession.ListKeyInformationAsync(cancellationToken) returns Task<IReadOnlyList<KeyInfo>>
     evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Scp/SecurityDomainSession.cs
       - yubikit:src/SecurityDomain/src/ISecurityDomainSession.cs
       - yubikit:src/SecurityDomain/src/SecurityDomainSession.cs
-      - yubikit:src/SecurityDomain/src/IYubiKeyExtensions.cs
-      - yubikit:src/OpenPgp/src/IOpenPgpSession.cs
-      - yubikit:src/OpenPgp/src/OpenPgpSession.Keys.cs
-      - yubikit:src/OpenPgp/src/DiscretionaryDataObjects.cs
-      - yubikit:src/OpenPgp/src/KeyInformation.cs
-      - yubikit:src/OpenPgp/src/KeyFingerprints.cs
-      - yubikit:src/OpenPgp/src/GenerationTimes.cs
-      - yubikit:src/OpenPgp/src/KeyRef.cs
-      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Scp/SecurityDomainSession.cs
-      - yubikit:docs/plans/2026-09-14-public-return-contracts.md
-    notes: "`refactor(applets)!: clarify public return contracts` (`84889b92`, PR #667) renamed `ISecurityDomainSession`/`SecurityDomainSession.GetKeyInfoAsync` and the device extension `GetSecurityDomainKeyInfoAsync` to `ListKeyInformationAsync`; the `Task<IReadOnlyList<KeyInfo>>` return shape is unchanged, so only the member name moves. (V1's synchronous `SecurityDomainSession.GetKeyInformation()` returned a raw nested `IReadOnlyDictionary<KeyReference, Dictionary<byte, byte>>` instead; that shape difference predates this range and is unaffected by it.) The same commit stopped OpenPGP's `KeyInformation`, `Fingerprints`, and `GenerationTimes` from publicly inheriting mutable `Dictionary<TKey, TValue>` -- no public constructor, collection initializer, or inherited mutator remains -- moving each to its own file as a sealed `IReadOnlyDictionary` implementation with an internal constructor, and renamed `Fingerprints` to `KeyFingerprints` to disambiguate it from biometric fingerprint operations. `DiscretionaryDataObjects.Fingerprints`/`CaFingerprints`/`KeyInfo` became `KeyFingerprints`/`CaKeyFingerprints`/`KeyInformation`; `IOpenPgpSession.GetKeyInformationAsync`/`GetFingerprintsAsync`/`SetFingerprintAsync` became `ListKeyInformationAsync`/`GetKeyFingerprintsAsync`/`SetKeyFingerprintAsync`; `KeyRefExtensions.FingerprintDo` became `KeyFingerprintDo`. Protocol tag identifiers such as `DataObject.Fingerprints`/`CaFingerprints` keep their specification names. Indexing, `ContainsKey`, `TryGetValue`, `Keys`, `Values`, `Count`, and enumeration remain available on all three renamed types. The same commit already added the `docs/migration/v1-to-v2.md` 'Current public return-contract migration' table documenting these renames; this entry supplies the map record the guide's own convention requires to back it."
-    last_reviewed_commit: 2f1d912a1c8d4779c7e6a9ca9b7753417287f99c
+    notes: Await the list and read each entry's key reference and typed components. Review code that assumed dictionary indexing or uniqueness; v2 returns a list.
+    last_reviewed_commit: c68d8279aad361cc7be0a3dd1f08f46bda579511
   - id: fido2-openpgp-webauthn-typed-result-contracts
-    status: automatic
+    status: assisted
     confidence: high
     migration_kind: member
-    v1: GetPinRetriesResponse/GetUvRetriesResponse implementing IYubiKeyResponseWithData<(int retries, bool? powerCycleRequired)>; IOpenPgpSession.GetAlgorithmInformationAsync returning (KeyRef, AlgorithmAttributes) tuples; Fido2 credential-management enumeration exposing only a flat credential/RP list with the reported total discoverable solely on the first entry; positional WebAuthn extension-output records; MatchedCredential.RequiresSelection
-    v2: ClientPin.GetPinRetriesAsync()/GetUvRetriesAsync() returning PinRetryStatus/UserVerificationRetryStatus (RetriesRemaining, IsPowerCycleRequired); IOpenPgpSession.GetSupportedAlgorithmsAsync() returning IReadOnlyList<SupportedAlgorithm> (KeyRef, Attributes); CredentialManagement.EnumerateRelyingPartiesAsync()/EnumerateCredentialsAsync() returning RelyingPartyEnumerationResult / disposable CredentialEnumerationResult (RelyingParties/Credentials plus ReportedTotal); WebAuthn RegistrationExtensionOutputs/AuthenticationExtensionOutputs as non-positional records with optional init properties; MatchedCredential.RequiresSelection removed outright (use IReadOnlyList<MatchedCredential>.Count)
+    v1: GetPinRetriesResponse.GetData() returns (int retriesRemaining, bool? powerCycleRequired); GetUvRetriesResponse.GetData() returns int. Fido2Session.EnumerateRelyingParties() and EnumerateCredentialsForRelyingParty(relyingParty) return read-only lists.
+    v2: ClientPin.GetPinRetriesAsync() and GetUvRetriesAsync() return PinRetryStatus and UserVerificationRetryStatus. CredentialManagement.EnumerateRelyingPartiesAsync() and EnumerateCredentialsAsync(rpIdHash) return RelyingPartyEnumerationResult and disposable CredentialEnumerationResult.
     evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Commands/GetPinRetriesResponse.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Commands/GetUvRetriesResponse.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Fido2Session.CredMgmt.cs
       - yubikit:src/Ctap2/src/Pin/ClientPin.cs
-      - yubikit:src/Ctap2/src/Pin/PinRetryStatus.cs
-      - yubikit:src/Ctap2/src/Pin/UserVerificationRetryStatus.cs
-      - yubikit:src/OpenPgp/src/IOpenPgpSession.cs
-      - yubikit:src/OpenPgp/src/OpenPgpSession.Config.cs
-      - yubikit:src/OpenPgp/src/SupportedAlgorithm.cs
       - yubikit:src/Ctap2/src/CredentialManagement/CredentialManagement.cs
       - yubikit:src/Ctap2/src/CredentialManagement/CredentialEnumerationResult.cs
       - yubikit:src/Ctap2/src/CredentialManagement/RelyingPartyEnumerationResult.cs
-      - yubikit:src/Ctap2/src/CredentialManagement/StoredCredentialInfo.cs
-      - yubikit:src/WebAuthn/src/Extensions/WebAuthnExtensionOutputs.cs
-      - yubikit:src/WebAuthn/src/Client/Authentication/MatchedCredential.cs
-      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Commands/GetPinRetriesResponse.cs
-      - yubikit:docs/plans/2026-09-14-public-return-contracts.md
-    notes: "`refactor(applets)!: clarify public return contracts` (`84889b92`, PR #667) replaced several tuple- or bare-collection-shaped return values with named result types across Fido2, OpenPGP, and WebAuthn. `ClientPin.GetPinRetriesAsync`/`GetUvRetriesAsync` now return `PinRetryStatus`/`UserVerificationRetryStatus` (internal construction, additive-only properties) instead of `(int, bool)` tuples; v1's `GetPinRetriesResponse` already carried the same `(retriesRemaining, powerCycleRequired)` tuple shape being replaced. `IOpenPgpSession.GetAlgorithmInformationAsync` (tuple list) became `GetSupportedAlgorithmsAsync` returning `IReadOnlyList<SupportedAlgorithm>`; repeated `KeyRef` entries remain possible (one slot can support more than one algorithm), so this is not a dictionary. `CredentialManagement.EnumerateRelyingPartiesAsync`/`EnumerateCredentialsAsync` now return `RelyingPartyEnumerationResult`/`CredentialEnumerationResult` instead of a bare `IReadOnlyList<T>`, adding `ReportedTotal` (the authenticator's first-response total, independent of the returned count) alongside the entries; `CredentialEnumerationResult` is `IDisposable` and owns its `StoredCredentialInfo` entries (`using var result = await EnumerateCredentialsAsync(...)`), and on a mid-enumeration failure the already-decoded entries are disposed before the exception propagates. The same commit also added `StoredCredentialInfo.RawData` (a disposable, secret-capable complete-response view, unlike the non-disposable `RawData` properties covered by `fido2-forward-compat-raw-data`) and made `StoredCredentialInfo` itself `IDisposable`; direct `StoredCredentialInfo.Decode` callers must dispose the returned instance. Separately, WebAuthn's `RegistrationExtensionOutputs`/`AuthenticationExtensionOutputs` moved from positional records to non-positional records with optional `init` properties (construction syntax changes; all members remain optional and default to null), and `MatchedCredential.RequiresSelection` was removed outright with no replacement -- inspect `IReadOnlyList<MatchedCredential>.Count` instead. WebAuthn has no v1 comparison point for the last two changes because the package postdates v1. The same commit already added the `docs/migration/v1-to-v2.md` 'Result-contract migration' table documenting all of these; this entry supplies the map record the guide's own convention requires to back it."
-    last_reviewed_commit: 2f1d912a1c8d4779c7e6a9ca9b7753417287f99c
+    notes: Read RetriesRemaining and preserve the nullable PIN IsPowerCycleRequired flag. Enumerate credentials with the 32-byte RP ID hash. Read RelyingParties or Credentials and optional ReportedTotal from the corresponding result; dispose the credential result to release its entries and their raw data.
+    last_reviewed_commit: c68d8279aad361cc7be0a3dd1f08f46bda579511
   - id: ctap2-semantic-rename
     status: assisted
     confidence: high
     migration_kind: package and public naming
-    v1: Fido2Session and Yubico.YubiKey.Fido2; earlier v2 alphas used Yubico.YubiKit.Fido2, FidoSession/IFidoSession, CreateFidoSessionAsync/GetFidoInfoAsync, FidoCredentialOptions.ForFido2Pin, and RawFidoHidSession
+    v1: Yubico.YubiKey.Fido2.Fido2Session
     v2: Yubico.YubiKit.Ctap2, Ctap2Session/ICtap2Session, CreateCtap2SessionAsync/GetCtap2InfoAsync, Ctap2CredentialOptions.ForCtap2Pin, and Core RawCtapHidSession/CreateRawCtapHidSessionAsync
     evidence:
       - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Fido2Session.cs
@@ -716,7 +673,8 @@ mappings:
       - yubikit:src/Core/src/Sessions/RawCtapHidSession.cs
       - yubikit:src/Core/src/Credentials/UserPresenceOperations.cs
       - yubikit:src/Core/src/Credentials/UserPresenceApplications.cs
-    notes: Coordinated pre-release rename, not a reinterpretation of earlier historical commits. Update package references, namespaces, factories, and named arguments such as ctap2Session wherever the public signature was renamed. CtapCommand, CtapStatus, and CtapException are directly in Yubico.YubiKit.Ctap2, without a nested Ctap namespace. Replace ApplicationIds.Fido2 with ApplicationIds.Fido for the shared FIDO smart-card AID; FidoU2f is its explicit alias, not a separate or CTAP2-specific AID. UserPresenceOperations.Ctap2 emits Ctap2.Method strings; UserPresenceApplications.Fido2 remains FIDO2. DeviceCapabilities.Fido2 and FIDO HID transport identifiers remain unchanged. Internal ICtap2Backend, Ctap2SessionRequestEncoding, and Ctap2TransportOrder follow the CTAP2 module name; IFidoHidProtocol.SendCommandAsync describes shared CTAPHID command dispatch, not only vendor commands. No protocol bytes, control flow, or connection ownership change. Historical v1 names, stable mapping IDs, python-fido2/libfido2 package names, and commit subjects retain their original spelling.
+    notes: Use the CTAP2 package for FIDO2 operations. CtapCommand, CtapStatus, and CtapException live in Yubico.YubiKit.Ctap2. ApplicationIds.Fido selects the shared smart-card AID; FidoU2f is a same-AID alias. UserPresenceOperations.Ctap2 uses Ctap2.Method strings; UserPresenceApplications.Fido2 and DeviceCapabilities.Fido2 identify the FIDO2 application. HID transport identifiers use Fido.
+    last_reviewed_commit: c68d8279aad361cc7be0a3dd1f08f46bda579511
 manual_review:
   - device discovery call sites
   - low-level transport listener Changed callback signatures

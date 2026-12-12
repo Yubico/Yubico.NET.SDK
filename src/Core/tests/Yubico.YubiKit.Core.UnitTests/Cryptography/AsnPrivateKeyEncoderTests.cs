@@ -464,8 +464,6 @@ public class AsnPrivateKeyEncoderTests
             AsnPrivateKeyEncoder.EncodeToPkcs8(new byte[32], point, KeyType.P256));
     }
 
-    // P-256 cases isolate point width. P-384/P-521 also supply a 32-byte scalar, so those cases
-    // reach scalar-width rejection first and do not independently cover point-length validation.
     [Theory]
     [InlineData(KeyType.P256, 64)] // one byte short
     [InlineData(KeyType.P256, 66)] // one byte long
@@ -478,8 +476,16 @@ public class AsnPrivateKeyEncoderTests
         var point = new byte[pointLength];
         point[0] = 0x04;
 
-        Assert.Throws<ArgumentException>(() =>
-            AsnPrivateKeyEncoder.EncodeToPkcs8(new byte[32], point, keyType));
+        var scalarLength = keyType switch
+        {
+            KeyType.P384 => 48,
+            KeyType.P521 => 66,
+            _ => 32
+        };
+
+        var error = Assert.Throws<ArgumentException>(() =>
+            AsnPrivateKeyEncoder.EncodeToPkcs8(new byte[scalarLength], point, keyType));
+        Assert.Equal("publicPoint", error.ParamName);
     }
 
     [Fact]

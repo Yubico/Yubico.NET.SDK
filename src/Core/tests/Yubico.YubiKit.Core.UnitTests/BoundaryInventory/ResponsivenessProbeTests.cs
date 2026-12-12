@@ -198,7 +198,7 @@ public class ResponsivenessProbeTests
         try { probe.AssertResponsive(); }
         finally { await probe.ReleaseAndDrainAsync(); }
         var receiving = await probe.Invocation.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        Assert.Equal(8, (await ((Task<ReadOnlyMemory<byte>>)receiving).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Length);
+        Assert.Equal(8, (await Assert.IsType<Task<byte[]>>(receiving).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Length);
     }
 
     private sealed class BlockingHidConnection(WithheldNativeProbe probe, int reportSize = 8) : IHidConnection
@@ -235,7 +235,6 @@ public class ResponsivenessProbeTests
         public int SetFeatureReport(nint device, byte[] buffer) => throw new NotSupportedException();
         public nint CreateRunLoopMode(string name) => throw new NotSupportedException();
         public int GetIntProperty(nint device, string name) => 8;
-        public void RegisterInputReportCallback(nint device, byte[] buffer, int length, nint callback, nint context) { }
         public void RegisterRemovalCallback(nint device, nint callback, nint context) { }
         public void Dispose() => OpenEntered.Dispose();
     }

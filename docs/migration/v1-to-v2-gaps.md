@@ -30,7 +30,7 @@ Ranked roughly by blast radius. Full detail for each is in the module sections b
 | 5 | Legacy pre-5.0 firmware mode switching removed from public API (`SetLegacyDeviceConfiguration`) — YubiKey NEO/4 users can't reconfigure interfaces at all | Management | Major |
 | 6 | Pluggable crypto primitives gone (`IAesGcmPrimitives`/`IEcdhPrimitives`/`ICmacPrimitives` extension points) | Core | Major |
 | 7 | `TlvReader`/`TlvWriter` typed sequential API gone, replaced by a much thinner `Tlv`/`TlvHelper` | Core | Major |
-| 8 | `Base16`/`Base32`/`Bcd`/`ModHex` general-purpose codecs gone | Core | Major |
+| 8 | `Base16`/`Bcd`/`ModHex` general-purpose codecs absent; Core provides a Base32 decoder | Core | Major |
 | 9 | Exception hierarchy shrank (10→8 types) — `TlvException`, `SecureChannelException`, `KeyboardConnectionException` have no v2 equivalent; SecurityDomain/YubiOtp/OpenPgp/Management/YubiHsm/Oath have zero dedicated exception types | Cross-cutting | Major |
 | 10 | PIV typed data objects gone (CHUID/CCC/AdminData/KeyHistory) — replaced by raw get/put-object with no parsed fields | PIV | Major |
 | 11 | OATH loses `IsPasswordProtected` signal and auto-retry-on-lock behavior; exception on wrong password is now generic, not `SecurityException` | OATH | Major |
@@ -47,8 +47,8 @@ v1 locations: `Yubico.Core/src/Yubico/Core/**`, `Yubico.YubiKey/src/Yubico/YubiK
 v2 location: `src/Core/src/**`
 
 - **Feature/API**: `IAesGcmPrimitives`/`IEcdhPrimitives`/`ICmacPrimitives` pluggable crypto interfaces + `CryptographyProviders.*Creator` settable factories
-  **v2 status**: Missing (Degraded) — evidence shows the `Func<...>Creator` properties literally commented out in `src/Core/src/Cryptography/CryptographyProviders.cs`; AES-CMAC now hardcoded internal to SCP code.
-  **User impact**: Apps that swapped in custom/hardware-backed AES-GCM, ECDH, or CMAC implementations (e.g. HSM-backed SCP key material, FIPS validation) have no extension point in v2.
+  **v2 status**: The RNG, SHA and AES object factories are public. Replacement affects only callers of that factory: internal `AesUtilities` uses `AesCreator`. Other SDK code uses runtime crypto directly, including CTAP PIN/UV auth protocol crypto, CTAP nonce generation, CTAP large-blob and metadata crypto, SCP random challenges and AES, and the SCP X9.63 hash. ARKG, ECDH and CMAC primitive factories are internal.
+  **User impact**: Review each operation before relying on a replacement provider. V1's public primitive extension points have no direct V2 equivalent.
   **Severity**: Major | **Confidence**: High
 
 - **Feature/API**: `TlvReader`/`TlvWriter`/`TlvObject`/`TlvObjects` sequential typed TLV parsing API
@@ -62,8 +62,8 @@ v2 location: `src/Core/src/**`
   **Severity**: Minor | **Confidence**: High
 
 - **Feature/API**: `Base16`/`Base32`/`Bcd`/`ModHex`/`ITextEncoding` standalone codec utilities
-  **v2 status**: Missing — no general-purpose equivalents; Base32-like logic only reappears inline in `src/Oath/src/CredentialData.cs`, ModHex only inside private `HidCodeTranslator`.
-  **User impact**: Apps encoding/decoding OTP public IDs, modhex serials, or BCD card data have no supported replacement.
+  **v2 status**: `Yubico.YubiKit.Core.Utilities.Base32` provides decoding and is used by OATH. The other general-purpose codec APIs have no direct equivalent.
+  **User impact**: Use [Core's Base32 decoder](../../src/Core/README.md#decode-base32-text) for Base32 input. Choose a separate codec for Base32 encoding, ModHex, or BCD.
   **Severity**: Major | **Confidence**: High
 
 - **Feature/API**: `Log`/`Logger` static façade with automatic `appsettings.json` discovery and default console-at-Error fallback
@@ -359,9 +359,8 @@ v2 location: `src/Management/src/**`
   **User impact**: Setting `IsNfcRestricted` on firmware 5.0.0–5.6.x could hit an on-device protocol failure instead of the clear typed `NotSupportedException` v1 raised pre-flight.
   **Severity**: Minor | **Confidence**: Medium
 
-- **Feature/API**: `ChallengeResponseTimeout` type — `byte` in v1 vs `ReadOnlyMemory<byte>` in v2's read-side `DeviceInfo` (write side correctly uses `byte`)
-  **v2 status**: Behavior-changed (API shape) — unnecessary ergonomic regression for a single-byte value with no secrecy/zeroing rationale.
-  **Severity**: Cosmetic | **Confidence**: Medium
+- **Feature/API**: `ChallengeResponseTimeout` type — `byte` in v1; v2's read-side `DeviceInfo` now uses `byte?` instead of `ReadOnlyMemory<byte>`.
+  **v2 status**: Timeout alias removed. A reported byte is preserved, and omission is `null`. The write-side `DeviceConfig` contract is unchanged.
 
 **Verified improvement, no gap**: full device-info read parity (firmware version, form factor, serial, USB/NFC capability bitmasks, FIPS capable/approved, reset-blocked, PIN complexity, part number, NFC-restricted, auto-eject/challenge-response timeouts, device flags, FPS/STM versions) across SmartCard/FIDO HID/OTP HID transports, including multi-page reads.
 

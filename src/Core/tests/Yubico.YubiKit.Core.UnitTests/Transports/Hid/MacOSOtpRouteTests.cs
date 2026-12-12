@@ -363,7 +363,6 @@ public class MacOSOtpRouteTests
         { Record("set"); LastReport = buffer; InSet.Set(); AllowSet.Wait(); CapturedReport = [.. buffer]; return 0; }
         public nint CreateRunLoopMode(string name) => 1;
         public int GetIntProperty(nint device, string name) => 8;
-        public void RegisterInputReportCallback(nint device, byte[] buffer, int length, nint callback, nint context) { }
         public void RegisterRemovalCallback(nint device, nint callback, nint context) { }
     }
 }

@@ -273,7 +273,7 @@ public static async Task WithOathAsync(
 
 For **OATH reset setup**, the module's `WithOathSessionAsync` uses a separate owned connection for setup and
 disposes it before opening the body session. This isolates the fixture's setup from the test body; successful
-`ResetAsync` itself refreshes the same session and keeps its connection. See [OATH reset migration](../Oath/README.md#migrating-reset-callers).
+`ResetAsync` refreshes the same session and keeps its connection. See [OATH session reuse after reset](../Oath/README.md#reuse-the-session-after-reset).
 
 ## Byte-Level Unit Test Recorder
 

@@ -42,9 +42,10 @@ namespace Yubico.YubiKit.Core.Cryptography
     /// own cleanup. Internal ARKG, ECDH, and CMAC creators are SDK seams rather than public extension points.
     /// </para>
     /// <para>
-    /// Most applications will not replace the defaults, but for those that want
-    /// the SDK to use a hardware RNG, hardware accelerator, or any other
-    /// specific implementation for whatever reason, it is possible.
+    /// A replacement affects only code that invokes the corresponding factory. The SDK's internal
+    /// <c>AesUtilities</c> helpers use <see cref="AesCreator"/>. Other SDK code calls runtime crypto
+    /// APIs directly, including CTAP PIN/UV auth protocol crypto, CTAP nonce generation, CTAP large-blob
+    /// and metadata crypto, SCP random challenges and AES, and the SCP X9.63 hash.
     /// </para>
     /// </remarks>
     public static class CryptographyProviders

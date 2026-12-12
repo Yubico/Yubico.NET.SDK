@@ -1,17 +1,27 @@
 // Part of toolchain.cs, pulled in through #:include. See TOOLCHAIN.md.
 
 using System.Text.RegularExpressions;
+using Markdig;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
 using static Output;
 
 static class DocsTargets
 {
+    const string MigrationIdPattern = "[a-z0-9]+(?:-[a-z0-9]+)+";
+    const string MigrationReferencePrefix = "map:";
+    static readonly MarkdownPipeline MigrationMarkdown = new MarkdownPipelineBuilder().UsePreciseSourceLocation().Build();
+
     public static void Register(ToolchainContext ctx)
     {
-        TargetRegistry.Define("docs-qa", "Validate active documentation hygiene and package readmes", () =>
+        TargetRegistry.Define("docs-qa", "Validate active documentation, migration mappings, and package readmes", () =>
         {
             PrintHeader("Validating active documentation");
 
             var failures = ValidateActiveDocumentation(ctx, ctx.ActiveDocumentationFiles);
+            ValidateMigrationMap(ctx.RepoRoot, failures);
             failures.AddRange(ValidatePackageReadmes(ctx, ctx.PackableProjects));
 
             failures.AddRange(ValidateShippingSourceComments(ctx, ctx.ShippingSourceFiles));
@@ -20,6 +30,7 @@ static class DocsTargets
             Gates.FailIfAny(failures, "Documentation validation");
 
             PrintInfo($"Validated {ctx.ActiveDocumentationFiles.Length} active documentation file(s)");
+            PrintInfo("Validated the migration map and its ID references");
             PrintInfo($"Validated {ctx.PackableProjects.Length} package readme(s)");
             PrintInfo($"Validated comments in {ctx.ShippingSourceFiles.Length} shipping source file(s)");
             PrintInfo($"Validated {ctx.AgentGuidanceFiles.Length} agent guidance file(s) and {ctx.SkillIds.Length} skill(s)");
@@ -66,6 +77,79 @@ static class DocsTargets
         }
 
         return failures;
+    }
+
+    static void ValidateMigrationMap(string repoRoot, List<string> failures)
+    {
+        const string relativePath = "docs/migration/v1-to-v2-map.yml";
+        var path = Path.Combine(repoRoot, relativePath);
+        if (!File.Exists(path))
+        {
+            failures.Add($"{relativePath}: missing migration map");
+            return;
+        }
+
+        var yaml = new YamlStream();
+        try
+        {
+            using var reader = File.OpenText(path);
+            yaml.Load(reader);
+        }
+        catch (YamlException exception)
+        {
+            failures.Add($"{relativePath}:{exception.Start.Line}:{exception.Start.Column}: invalid YAML: {exception.Message}");
+            return;
+        }
+
+        if (yaml.Documents is not [{ RootNode: YamlMappingNode map }] ||
+            !map.Children.TryGetValue(new YamlScalarNode("mappings"), out var entries) ||
+            entries is not YamlSequenceNode { Children.Count: > 0 } mappings)
+        {
+            failures.Add($"{relativePath}: expected one YAML document with a non-empty 'mappings' sequence");
+            return;
+        }
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in mappings.Children)
+        {
+            if (entry is not YamlMappingNode mapping ||
+                !mapping.Children.TryGetValue(new YamlScalarNode("id"), out var node) ||
+                node is not YamlScalarNode { Value: string id } || !Regex.IsMatch(id, $"\\A{MigrationIdPattern}\\z"))
+            {
+                failures.Add($"{relativePath}:{entry.Start.Line}: expected a non-empty lowercase kebab-case mapping ID");
+                continue;
+            }
+
+            if (!ids.Add(id))
+                failures.Add($"{relativePath}:{node.Start.Line}: duplicate mapping ID '{id}'");
+        }
+
+        var promptsDirectory = Path.Combine(repoRoot, ".github", "prompts");
+        var prompts = Directory.Exists(promptsDirectory)
+            ? Directory.GetFiles(promptsDirectory, "migration-docs-*.md")
+            : [];
+        foreach (var document in prompts.Prepend(Path.Combine(repoRoot, "docs", "migration", "v1-to-v2.md")))
+        {
+            ValidateMigrationIdReferences(repoRoot, document, ids, failures);
+        }
+    }
+
+    static void ValidateMigrationIdReferences(string repoRoot, string document, HashSet<string> ids, List<string> failures)
+    {
+        MarkdownObject markdown = Markdown.Parse(File.ReadAllText(document), MigrationMarkdown);
+        var relativePath = ProjectDiscovery.RepoRelative(repoRoot, document);
+        foreach (var span in markdown.Descendants<CodeInline>())
+        {
+            var reference = span.Content;
+            if (!reference.StartsWith(MigrationReferencePrefix, StringComparison.Ordinal))
+                continue;
+
+            var id = reference[MigrationReferencePrefix.Length..];
+            if (!Regex.IsMatch(id, $"\\A{MigrationIdPattern}\\z"))
+                failures.Add($"{relativePath}:{span.Line + 1}: malformed migration map reference '{reference}'; expected map:<id> in lowercase kebab-case");
+            else if (!ids.Contains(id))
+                failures.Add($"{relativePath}:{span.Line + 1}: unknown migration mapping ID '{id}'");
+        }
     }
 
     // Agent guidance outside the active set (.claude/, .github/ and .agent/) gets the fence and local link

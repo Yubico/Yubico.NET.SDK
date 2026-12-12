@@ -26,18 +26,18 @@ namespace Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 ///     Security Domain public key and supplies the OCE chain in device-required order; Core sends that chain,
 ///     and the Security Domain checks it under its provisioning policy.
 ///     The parameters retain the exact key and certificate objects, copying only the certificate collection.
-///     Dispose releases the private key and certificates, not the public key. Record with-clones share these
-///     owners. Dispose sessions before parameters, including Security Domain sessions that reuse them on reset.
+///     Dispose releases the private key and certificates, not the public key. Dispose sessions before
+///     parameters, including Security Domain sessions that reuse them on reset.
 ///     Setup receipt verification is distinct from applet authorization. In the inspected SCP11 1.3.0.13
 ///     Public Review (August 2023), §4.3, a/c host authentication also requires the first correct-MAC APDU
 ///     after establishment. This implementation is not a statement of verified final 1.4 profile conformance.
 /// </remarks>
-public sealed record Scp11KeyParameters : ScpKeyParameters
+public sealed class Scp11KeyParameters : ScpKeyParameters
 {
     private bool _isDisposed;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Scp11KeyParameters" /> record for SCP11a or SCP11c.
+    ///     Initializes a new instance of the <see cref="Scp11KeyParameters" /> class for SCP11a or SCP11c.
     /// </summary>
     /// <param name="keyReference">The key reference (KID must be 0x11, 0x13, or 0x15).</param>
     /// <param name="pkSdEcka">The Security Domain public key.</param>
@@ -72,7 +72,7 @@ public sealed record Scp11KeyParameters : ScpKeyParameters
     }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="Scp11KeyParameters" /> record for SCP11b.
+    ///     Initializes a new instance of the <see cref="Scp11KeyParameters" /> class for SCP11b.
     /// </summary>
     /// <param name="keyReference">The key reference (KID must be 0x13 for SCP11b).</param>
     /// <param name="pkSdEcka">The Security Domain public key.</param>

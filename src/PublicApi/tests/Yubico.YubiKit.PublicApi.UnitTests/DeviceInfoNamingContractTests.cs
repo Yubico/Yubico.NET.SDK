@@ -113,7 +113,7 @@ public class DeviceInfoNamingContractTests
         PartNumber = null,
         IsNfcRestricted = false,
         AutoEjectTimeout = 0,
-        ChallengeResponseTimeout = ReadOnlyMemory<byte>.Empty,
+        ChallengeResponseTimeout = null,
         DeviceFlags = DeviceFlags.None,
         FirmwareVersion = firmware,
         VersionQualifier = new VersionQualifier(firmware, VersionQualifierType.Final, 0)

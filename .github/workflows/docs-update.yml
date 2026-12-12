@@ -26,6 +26,8 @@ concurrency:
 jobs:
   migration:
     runs-on: ubuntu-latest
+    env:
+      V1_BASELINE: 731225e0f1747f9d54e621409e24017d14503ba5
     outputs:
       has_changes: ${{ steps.patch.outputs.has_changes }}
     steps:
@@ -44,7 +46,7 @@ jobs:
         shell: bash
         run: |
           if [[ '${{ inputs.migration_reconciliation }}' == 'true' ]]; then
-            echo "base_range=origin/develop..HEAD" >> "$GITHUB_OUTPUT"
+            echo "base_range=$V1_BASELINE..HEAD" >> "$GITHUB_OUTPUT"
             echo "Using full migration reconciliation range."
           else
             state_path='docs/migration/.state.yml'
@@ -56,22 +58,24 @@ jobs:
         shell: bash
         run: |
           bash ./scripts/migration/build-migration-context.sh \
-            --mode update --v1-baseline origin/develop --v2-branch origin/yubikit \
+            --mode update --v1-baseline "$V1_BASELINE" --v2-branch origin/yubikit \
             --base-range '${{ steps.range.outputs.base_range }}' --output-dir .migration-context
       - name: Classify migration impact
         id: impact
         shell: bash
         run: |
           has_migration_impact=false
-          if [[ -s .migration-context/changed-files.txt ]]; then
-            while IFS= read -r path; do
-              case "$path" in
-                src/*|*.sln|*.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.config|global.json)
-                  has_migration_impact=true
-                  break
-                  ;;
-              esac
-            done < .migration-context/changed-files.txt
+          while IFS= read -r path; do
+            case "$path" in
+              *.md) ;;
+              src/*|*.sln|*.slnx|Directory.Build.props|Directory.Build.targets|Directory.Packages.props|NuGet.config|global.json)
+                has_migration_impact=true
+                break
+                ;;
+            esac
+          done < .migration-context/changed-files.txt
+          last="$(sed -n 's/^last_analyzed_commit:[[:space:]]*//p' docs/migration/.state.yml | head -n 1)"
+          if [[ -s .migration-context/changed-files.txt || "$(git rev-parse HEAD)" != "$last" ]]; then
             echo "has_range=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_range=false" >> "$GITHUB_OUTPUT"
@@ -101,11 +105,6 @@ jobs:
           tmp="$(mktemp)"
           awk -v sha="$head_sha" 'BEGIN{done=0} /^last_analyzed_commit:/ {print "last_analyzed_commit: " sha; done=1; next} {print} END{if(done==0) print "last_analyzed_commit: " sha}' docs/migration/.state.yml > "$tmp"
           mv "$tmp" docs/migration/.state.yml
-          {
-            printf '\n## %s - No migration impact\n\n' "$(date -u +%F)"
-            printf '%s\n' "- Analyzed range \`${{ steps.range.outputs.base_range }}\`; no migration-relevant source, package, namespace, or project-shape changes were found."
-            printf '%s\n' "- Advanced \`docs/migration/.state.yml\` \`last_analyzed_commit\` to \`$head_sha\`."
-          } >> docs/migration/v1-to-v2-changelog.md
       - name: Enforce migration-only edits
         if: ${{ steps.impact.outputs.has_range == 'true' }}
         shell: bash
@@ -113,7 +112,7 @@ jobs:
           outside="$(git status --porcelain --untracked-files=all | while IFS= read -r line; do
             path="${line#???}"
             case "$path" in
-              docs/migration/v1-to-v2.md|docs/migration/v1-to-v2-map.yml|docs/migration/v1-to-v2-changelog.md|docs/migration/.state.yml|.migration-context/*) ;;
+              docs/migration/v1-to-v2.md|docs/migration/v1-to-v2-map.yml|docs/migration/.state.yml|.migration-context/*) ;;
               *) printf '%s\n' "$path" ;;
             esac
           done)"
@@ -127,7 +126,7 @@ jobs:
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
           dotnet-version: "10.0.x"
-      - name: Validate migration documentation
+      - name: Check active documentation and migration map
         if: ${{ steps.impact.outputs.has_range == 'true' }}
         run: dotnet toolchain.cs -- docs-qa
       - name: Create migration patch
@@ -308,5 +307,7 @@ jobs:
           commit-message: "docs: update generated documentation"
           body: Automated migration and architecture documentation update.
           add-paths: |
-            docs/migration/
+            docs/migration/v1-to-v2.md
+            docs/migration/v1-to-v2-map.yml
+            docs/migration/.state.yml
             docs/architecture/

@@ -18,11 +18,8 @@ Install the runtime packages for your distribution:
 The PC/SC package supplies or depends on the client library. The CCID package supports the YubiKey's USB
 reader interface; an external NFC reader may require its own driver.
 
-HID discovery also uses libudev. The current import requests the unversioned `libudev.so`, while some
-runtime-only installations provide only `libudev.so.1`. For example, Ubuntu noble's amd64 package lists
-place the unversioned name in `libudev-dev`, not `libudev1`. Verify the actual loader names in your
-deployment image; installing only the runtime package need not satisfy this SDK import. Do not treat
-an empty best-effort discovery result as proof that both HID and PC/SC loaded successfully.
+HID discovery loads `libudev.so.1` from the libudev runtime package. If discovery returns no devices,
+check the logs to confirm that both HID and PC/SC initialized successfully.
 
 On systemd-based installations that provide `pcscd.socket`, enable on-demand startup:
 

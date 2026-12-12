@@ -57,6 +57,10 @@ static class ProjectDiscovery
         var docsUsage = GetMarkdownFilesUnder(repoRoot, "docs", "usage");
         var docsTroubleshooting = GetMarkdownFilesUnder(repoRoot, "docs", "troubleshooting");
         var docsArchitecture = GetMarkdownFilesUnder(repoRoot, "docs", "architecture");
+        var migrationDirectory = Path.Combine(repoRoot, "docs", "migration");
+        var docsMigration = Directory.Exists(migrationDirectory)
+            ? Directory.GetFiles(migrationDirectory, "*.md", SearchOption.TopDirectoryOnly)
+            : [];
         var srcReadmes = Directory.GetFiles(Path.Combine(repoRoot, "src"), "README.md", SearchOption.AllDirectories);
         var srcClaudeDocs = Directory.GetFiles(Path.Combine(repoRoot, "src"), "CLAUDE.md", SearchOption.AllDirectories);
 
@@ -65,6 +69,7 @@ static class ProjectDiscovery
             .Concat(docsUsage)
             .Concat(docsTroubleshooting)
             .Concat(docsArchitecture)
+            .Concat(docsMigration)
             .Concat(srcReadmes)
             .Concat(srcClaudeDocs)
             .Select(p => Path.GetRelativePath(repoRoot, p))

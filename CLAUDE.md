@@ -58,7 +58,7 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 **Memory Management:**
 - ✅ Sync + ≤512 bytes → `Span<byte>` with `stackalloc`
 - ✅ Sync + >512 bytes → `ArrayPool<byte>.Shared.Rent()`
-- ✅ Async → `Memory<byte>` or `IMemoryOwner<byte>`
+- ✅ Async → `Memory<byte>` or `IMemoryOwner<byte>`; only the two typed HID `ReceiveAsync` contracts and their direct implementation/forwarding paths use `Task<byte[]>` (see [HID receive ownership](docs/MEMORY-MANAGEMENT.md#typed-hid-receive-ownership))
 - ❌ NEVER use `.ToArray()` unless data must escape scope
 - ❌ NEVER forget to return `ArrayPool` buffers (use try/finally)
 
@@ -176,7 +176,7 @@ Valid device response data that the SDK does not yet model must not block users.
 - **APDU pipeline** — `ChainedResponseReceiver` wraps `ApduTransmitter` or `ChainedApduTransmitter`, using `ApduFormatterShort`/`ApduFormatterExtended`. Keep complete-command ceilings, short data-chunk sizes, response ownership and recovery/profile limits distinct; see Core's guide.
 - **Application sessions** — `ApplicationSession` base; the non-generic `ManagementSession` accepts supported SmartCard, FIDO HID or OTP HID connections through its `IConnection` factory parameter.
 - **User interaction** — `ICredentialPrompt` acquires secret bytes where adopted; `IUserPresencePrompt`, supplied through `SessionCreationOptions.UserPresencePrompt`, is the cross-applet touch-notification contract. Sessions retain but do not own the prompt. See [User interaction](docs/usage/user-interaction.md).
-- **Device discovery entry point** — static `YubiKeyManager`; Core no longer requires a DI registration.
+- **Device discovery entry point** — use static `YubiKeyManager` without DI registration.
 
 ### Type Selection: readonly struct vs struct vs class
 

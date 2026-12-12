@@ -183,9 +183,8 @@ the default implementation returns `null`.
 This is **last-known data, not guaranteed-current state**. Monitoring can
 replace the snapshot on a retained object and emit `DeviceUpdated`; a failed metadata read does
 not erase the last successful value. Replacing the snapshot preserves the scalar fields in a value
-already returned to your code. `DeviceInfo.ChallengeResponseTimeout` is a separate storage caveat: it currently
-aliases the input TLV's memory rather than owning an independent copy. Its read-only type does not
-guarantee stable bytes after that owner is changed or cleared. Metadata
+already returned to your code. `DeviceInfo.ChallengeResponseTimeout` is a nullable byte: `null` means
+the device did not report it, not that it reported zero or its default. Metadata
 can be stale after configuration changes, and a retained object can still expose historical data after
 disconnection. Reading the property does not refresh it, and there is no freshness or presence guarantee.
 
@@ -378,7 +377,7 @@ stage has no separate drain timeout. Discovery budgets bound individual waits, n
 already-open native work keeps its lease until actual teardown. If cleanup reaches feed completion,
 healthy uncanceled streams can drain committed history and end normally, existing subscription errors
 remain observable, and later enumerations end empty. Caller-owned sessions and connections retain
-their own lifetimes.
+their own lifetimes. Disposal may overlap active enumerations; do not call it concurrently with itself.
 
 ### Technical troubleshooting
 
@@ -394,14 +393,19 @@ their own lifetimes.
   on the next trigger. Unexpected terminal loop failure faults subscriptions; dispose and create a new monitor.
 - Hotplug triggers globally invalidate identity/metadata evidence immediately before scanning, after
   coalescing. Without hints, same-interface swaps can remain stale until a scan observes absence.
+- Calling `Start()` on a disposed Windows HID listener throws `ObjectDisposedException`; create a new
+  listener instead.
+- On macOS, a null HID manager fails the scan. A null copied HID device set counts as an empty HID
+  result and can remove previously published interfaces; it does not prove that no device is attached.
 - Disposal waits for the in-flight scan within its discovery budgets; cancellation is not proof of native
   release. See [monitor lifecycle](../architecture/event-driven-device-discovery.md#monitor-lifecycle-and-disposal).
 
-If a PC/SC listener consumes unexpected CPU, remember that its native timeout is a maximum wait,
-not a minimum sleep: an UNAWARE-state query can return success immediately. The current success-loop
-cadence and partial-start/timeout cleanup paths have separate implementation limitations. Repeated
-empty discovery is likewise not a native health check: service availability, enumeration context cleanup,
-and nullable macOS manager/device-set handling need their own diagnostics. Preserve the actual backend
+The PC/SC listener's native timeout is a maximum wait: an UNAWARE-state query can succeed immediately.
+After success, the listener waits out any remainder of the one-second interval before checking the
+reader list again. This can delay hints, and transient changes between checks can be missed. Stop wakes
+the managed wait but does not prove native drain; partial-start and timeout cleanup are separate. Repeated
+empty discovery is likewise not a native health check: service availability and enumeration context cleanup
+need their own diagnostics. Preserve the actual backend
 code and outcome rather than inferring a physical disconnect or successful native release from an empty list.
 
 ### UI thread marshaling
@@ -463,55 +467,6 @@ Device discovery is inherently subject to race conditions. If a device connects 
 
 For ongoing tracking, own a monitor and consume its `WatchAsync`. Neither discovery nor tracking promises
 an instantaneous global hardware snapshot.
-
-## Migration from dependency-injection-based API
-
-If you were using the previous `IYubiKeyManager` interface with dependency injection:
-
-**Before (DI-based):**
-```csharp
-public class MyService(IYubiKeyManager manager)
-{
-    public async Task DoWork()
-    {
-        var devices = await manager.FindAllAsync();
-    }
-}
-
-// In Program.cs
-builder.Services.AddYubiKeyManagerCore();
-```
-
-**After (Static API):**
-```csharp
-public class MyService
-{
-    public async Task DoWork()
-    {
-        var devices = await YubiKeyManager.FindAllAsync();
-    }
-}
-
-// No DI registration needed - just use the static API directly
-```
-
-Key changes:
-- Remove `IYubiKeyManager` constructor parameter
-- Remove `AddYubiKeyManagerCore()` service registration
-- Call static `YubiKeyManager` methods directly
-- One-shot discovery needs no cleanup; tracking components receive a host-owned monitor or own one with `await using`
-
-### Earlier v2 prerelease migration
-
-- `ScanAsync(scope, ct)` becomes `FindAllAsync(interfaces: scope, cancellationToken: ct)`.
-- Remove `forceRescan`; every Find uses fresh per-call evidence, including after an earlier empty result.
-- Replace static Start/Stop/Watch/Shutdown/IsMonitoring with manager `WatchAsync`, or `CreateMonitorAsync`
-  plus monitor `WatchAsync` and disposal. There are no aliases preserving the old global cache semantics.
-- `DeviceEvent`/`DeviceAction` → `DeviceChange` records (`DeviceAdded`, `DeviceRemoved`, `DeviceUpdated`, `SnapshotComplete`).
-- `CurrentDevices` removed: build a projection from replay, or call `FindAllAsync` for a one-off.
-- `CancellationToken`-only `Find*` overloads removed: use the `cancellationToken:` named argument.
-- Old `type` filtered a full scan; new `interfaces` narrows discovery. Preserve full connection slots with
-  All plus local filtering when that is the caller's intent.
 
 ## Thread safety
 

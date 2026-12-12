@@ -23,13 +23,13 @@ internal static class YubiKey5NameFormatter
     // "YubiKey C Bio - FIDO Edition".
     internal static string Format(DeviceInfo info, FirmwareVersion version)
     {
-        var securityKey = info.IsSecurityKey(version);
+        var isSecurityKey = info.IsSecurityKey(version);
         string?[] parts =
         [
-            GetSeries(info, securityKey),
+            GetSeries(info, isSecurityKey),
             GetConnector(info.FormFactor),
             GetForm(info, HasNfc(info, version)),
-            GetEdition(info, securityKey)
+            GetEdition(info, isSecurityKey)
         ];
 
         return string.Join(' ', parts.OfType<string>())
@@ -48,8 +48,8 @@ internal static class YubiKey5NameFormatter
         });
 
     // Bio keys drop the "5": "YubiKey C Bio - FIDO Edition".
-    private static string GetSeries(DeviceInfo info, bool securityKey) =>
-        securityKey ? "Security Key" : info.IsBio ? "YubiKey" : "YubiKey 5";
+    private static string GetSeries(DeviceInfo info, bool isSecurityKey) =>
+        isSecurityKey ? "Security Key" : info.IsBio ? "YubiKey" : "YubiKey 5";
 
     // Null for USB-A and unknown form factors, which add no connector word.
     private static string? GetConnector(FormFactor form) =>
@@ -61,11 +61,11 @@ internal static class YubiKey5NameFormatter
         };
 
     // "A" only for a USB-A keychain without NFC ("YubiKey 5A"); null for a USB-C keychain without NFC ("YubiKey 5C").
-    private static string? GetForm(DeviceInfo info, bool nfc)
+    private static string? GetForm(DeviceInfo info, bool hasNfc)
     {
         if (info.IsNano)
             return "Nano";
-        if (nfc)
+        if (hasNfc)
             return "NFC";
         if (info.FormFactor == FormFactor.UsbAKeychain)
             return "A";
@@ -74,15 +74,15 @@ internal static class YubiKey5NameFormatter
 
     // At most one edition. FIPS wins ("YubiKey 5A FIPS"). A Bio key with neither FIDO-only nor PIV support, and a key
     // with none of these properties, gets none ("YubiKey Bio", "YubiKey 5C").
-    private static string? GetEdition(DeviceInfo info, bool securityKey)
+    private static string? GetEdition(DeviceInfo info, bool isSecurityKey)
     {
         if (info.IsFips)
             return "FIPS";
         if (info.IsBio)
             return info.IsFidoOnlyOverUsb ? "- FIDO Edition"
                 : (info.NamingUsbCapabilities & DeviceCapabilities.Piv) != 0 ? "- Multi-protocol Edition" : null;
-        if (securityKey && info.SerialNumber is not null and not 0)
+        if (isSecurityKey && info.SerialNumber is not null and not 0)
             return "- Enterprise Edition";
-        return info.HasPinComplexity && !securityKey ? "- Enhanced PIN" : null;
+        return info.HasPinComplexity && !isSecurityKey ? "- Enhanced PIN" : null;
     }
 }

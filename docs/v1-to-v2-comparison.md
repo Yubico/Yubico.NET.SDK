@@ -1,26 +1,13 @@
 # v1 to v2: what changed, and why
 
-Last updated: 2026-09-12
-
-V2 differs from v1 in a lot of places. This page sorts every one of those
-differences into a straight answer: did we do this on purpose, are we still
-thinking about it, did we decide against it, is it genuinely missing, or has
-it already been fixed?
-
-If you're weighing up a migration, this is the honest inventory.
+This page describes design differences, equivalents and gaps between v1 and current v2.
 
 **Looking for code?** [The migration guide](migration/v1-to-v2.md) has the
 before/after recipes and is the canonical API mapping. Automation owns that
 documentation lane; this page explains the reasoning without repeating the
 code.
 
-<sub>Built from the 2026-07-21 gap analysis and the automated migration
-changelog and watermark through 2026-09-07 commit `277920d9`. Changes after
-that through current HEAD `d04d59aa` are grounded separately in
-[the applet public API decision record](architecture/applet-public-api.md) and
-direct current-source verification. `docs/migration/**` is automation-owned per
-[the documentation governance](live-documentation-governance.md); this page
-sits outside that lane and is refreshed by hand.</sub>
+See the [documentation governance](live-documentation-governance.md) for guide and map maintenance.
 
 ## Deliberate design decisions
 
@@ -43,8 +30,7 @@ or replacements for the other codecs.
 
 ### Device discovery, events, and ownership
 
-- `YubiKeyManager.WatchAsync` and owned `YubiKeyMonitor.WatchAsync` provide device changes,
-  replacing the earlier v2 `DeviceChanges`/`System.Reactive` surface with
+- `YubiKeyManager.WatchAsync` and owned `YubiKeyMonitor.WatchAsync` provide device changes as
   `IAsyncEnumerable<DeviceChange>`. Each watcher has an independent bounded
   buffer and atomic `DeviceAdded` replay followed by `SnapshotComplete`, even when empty. Live changes
   include `DeviceAdded`, `DeviceRemoved`, and `DeviceUpdated`, each with a scan revision. Overflow faults that watcher rather than
@@ -66,7 +52,7 @@ or replacements for the other codecs.
 
 ### Standard applet session creation
 
-All eight applet sessions now use the same two factory shapes:
+Applet sessions use the same two factory shapes:
 `IYubiKey.CreateXSessionAsync` for an owned connection and
 `XSession.CreateAsync` for a borrowed connection. Both accept
 `SessionCreationOptions`, which carries shared connection, secure-channel,
@@ -127,32 +113,23 @@ Smaller items — MSROOTS support, NDEF read-back, `FromStaticKeys` convenience
 factories, and similar niche removals — are catalogued in full in
 [the point-in-time gap analysis](migration/v1-to-v2-gaps.md).
 
-## Already fixed
-
-Flagged as missing on 2026-07-21 and shipped since — most in the 2026-07-30
-changelog entry, the YubiHSM Auth password change later in the alpha series.
-The gaps table above already accounts for these:
+## Current equivalents
 
 - PIV PIN-only (`PinProtected`) management-key mode, plus typed CHUID, CCC,
   AdminData, and KeyHistory data objects.
 - OATH `IsPasswordProtected` and `AuthenticateAndRetryAsync`, plus a
   dedicated `OathException`.
-- The cross-applet `IUserPresencePrompt` touch contract, replacing the alpha-only
-  PIV and YubiHSM Auth `OnTouchRequired` callbacks and covering FIDO2/WebAuthn,
-  OATH, OpenPGP, and YubiOTP as well.
+- The cross-applet `IUserPresencePrompt` touch contract covers PIV, YubiHSM Auth,
+  FIDO2/WebAuthn, OATH, OpenPGP, and YubiOTP.
 - YubiHSM Auth's `HsmAuthRetryException` for enrollment, deletion, management-key changes, CALCULATE and
-  password changes, plus the `Counter` → `RetriesRemaining` rename. `GetChallengeAsync` uses general APDU
-  errors; applications own retry decisions for both paths.
-- YubiHSM Auth password inputs are back to UTF-8 `ReadOnlyMemory<byte>`, as in
-  v1, so callers can clear them after use. Its parameters are named plainly
-  (`credentialPassword`, `derivationPassword`, `currentPassword`,
-  and `newPassword`). FIDO2, OpenPGP, and OATH secret parameters
-  were renamed the same way, which breaks named-argument call sites. Current PIV
-  parameters also use plain role names such as `pin`, `currentPin` and `currentPuk`.
+  password changes. `GetChallengeAsync` uses general APDU errors; applications own retry decisions for
+  both paths. The credential list reports `RetriesRemaining` as a snapshot.
+- V2 YubiHSM Auth uses disposable `CredentialPassword` for credential passwords. Its separate
+  `derivationPassword` is borrowed UTF-8 `ReadOnlyMemory<byte>`. See the
+  [YubiHSM Auth guide](../src/YubiHsm/README.md) for ownership and cleanup.
 - YubiOTP keyboard-layout-aware static passwords and Yubico-OTP-algorithm
   challenge-response.
-- Dedicated exception types for SecurityDomain (`SecureChannelException`) and
-  OpenPGP (`OpenPgpInvalidPinException`).
+- A dedicated `SecureChannelException` for Security Domain.
 
 One caveat: v1's PIN-*derived* management-key mode (as distinct from
 PIN-*protected*) is still deprecated and can't be newly enabled in v2, though
@@ -160,14 +137,13 @@ v2 can detect and recover an existing PIN-derived configuration.
 
 ## New in v2
 
-Not differences at all — v1 never had these:
-
 - **WebAuthn** (`Yubico.YubiKit.WebAuthn`) — client-side registration and authentication
   orchestration over CTAP2; the RP still supplies options and verifies responses.
-- **OpenPGP** (`Yubico.YubiKit.OpenPgp`) — card key management, signing, raw decipher/agreement and
-  certificates; see the [task guide](../src/OpenPgp/README.md) for credential, firmware and ownership conditions.
+- **OpenPGP** (`Yubico.YubiKit.OpenPgp`) — typed applet operations, including PIN failures reported as
+  `OpenPgpInvalidPinException` where applicable. V1 exposed only raw selection through
+  `YubiKeyApplication.OpenPgp` or its AID. See the [OpenPGP guide](../src/OpenPgp/README.md).
 
-[What's new in v2](v2-highlights.md) covers both in more detail.
+[What's new in v2](v2-highlights.md) covers additional capabilities.
 
 ## Verified at full parity
 

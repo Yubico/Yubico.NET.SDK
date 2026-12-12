@@ -41,6 +41,19 @@ public class DeviceInfoFieldLengthTests
         Assert.Throws<ArgumentException>(() => DeviceInfo.CreateFromTlvs([first, second], new FirmwareVersion(5, 7, 0)));
     }
 
+    [Fact]
+    public void CreateFromTlvs_RepeatedUnknownFieldsDoNotHideDuplicateName()
+    {
+        using var unknown = new Tlv(0x7E, [1]);
+        using var first = new Tlv(0x1B, "Key"u8);
+        using var second = new Tlv(0x1B, "Other"u8);
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            DeviceInfo.CreateFromTlvs([unknown, first, unknown, second], new FirmwareVersion(6, 0, 0)));
+
+        Assert.Contains("0x1B", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(0x01, FormFactor.UsbAKeychain, false, false)]
     [InlineData(0x81, FormFactor.UsbAKeychain, true, false)]
@@ -197,7 +210,7 @@ public class DeviceInfoFieldLengthTests
         Assert.Null(info.FpsVersion);
         Assert.Null(info.StmVersion);
         Assert.Equal(0, info.AutoEjectTimeout);
-        Assert.True(info.ChallengeResponseTimeout.IsEmpty);
+        Assert.Null(info.ChallengeResponseTimeout);
         Assert.Equal((DeviceFlags)0, info.DeviceFlags);
     }
 

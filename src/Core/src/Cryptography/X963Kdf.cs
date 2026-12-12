@@ -28,9 +28,8 @@ internal static class X963Kdf
     /// <param name="keyDataLength">Desired output length in bytes</param>
     /// <returns>Derived key material of exactly keyDataLength bytes</returns>
     /// <remarks>
-    /// Inputs are borrowed. Clear the returned secret-derived array after use. This helper does not
-    /// explicitly clear its stack hash or a partially populated result when hashing fails; those
-    /// intermediate lifetimes are distinct from the caller's successful result owner.
+    /// Inputs are borrowed. Clear the returned secret-derived array after use. The helper clears its stack
+    /// hash; a partially populated result on hashing failure is outside that cleanup.
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown if keyDataLength is invalid</exception>
     internal static byte[] DeriveKeyMaterial(
@@ -53,30 +52,37 @@ internal static class X963Kdf
         Span<byte> counterBytes = stackalloc byte[4];
         Span<byte> hash = stackalloc byte[hashSize];
 
-        while (bytesGenerated < keyDataLength)
+        try
         {
-            using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            while (bytesGenerated < keyDataLength)
+            {
+                using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
-            // Write counter as big-endian 32-bit integer
-            BinaryPrimitives.WriteInt32BigEndian(counterBytes, counter);
+                // Write counter as big-endian 32-bit integer
+                BinaryPrimitives.WriteInt32BigEndian(counterBytes, counter);
 
-            // Hash(Z || Counter || SharedInfo)
-            sha256.AppendData(z);
-            sha256.AppendData(counterBytes);
-            sha256.AppendData(sharedInfo);
+                // Hash(Z || Counter || SharedInfo)
+                sha256.AppendData(z);
+                sha256.AppendData(counterBytes);
+                sha256.AppendData(sharedInfo);
 
-            var bytesWritten = sha256.GetHashAndReset(hash);
-            if (bytesWritten != hashSize)
-                throw new InvalidOperationException("Hash computation failed");
+                var bytesWritten = sha256.GetHashAndReset(hash);
+                if (bytesWritten != hashSize)
+                    throw new InvalidOperationException("Hash computation failed");
 
-            // Copy hash bytes to result (may be partial for last iteration)
-            var bytesToCopy = Math.Min(hashSize, keyDataLength - bytesGenerated);
-            hash[..bytesToCopy].CopyTo(result.AsSpan(bytesGenerated, bytesToCopy));
+                // Copy hash bytes to result (may be partial for last iteration)
+                var bytesToCopy = Math.Min(hashSize, keyDataLength - bytesGenerated);
+                hash[..bytesToCopy].CopyTo(result.AsSpan(bytesGenerated, bytesToCopy));
 
-            bytesGenerated += bytesToCopy;
-            counter++;
+                bytesGenerated += bytesToCopy;
+                counter++;
+            }
+
+            return result;
         }
-
-        return result;
+        finally
+        {
+            CryptographicOperations.ZeroMemory(hash);
+        }
     }
 }

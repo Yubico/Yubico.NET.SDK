@@ -88,6 +88,20 @@ Yubico.YubiKit.Core.Utilities.TlvReaderOptions
 Yubico.YubiKit.Core.Utilities.TlvReaderOptions.AllowDuplicateTags.get -> bool
 Yubico.YubiKit.Core.Utilities.TlvReaderOptions.AllowDuplicateTags.init -> void
 Yubico.YubiKit.Core.Utilities.TlvReaderOptions.TlvReaderOptions() -> void
+Yubico.YubiKit.Core.Utilities.TlvWriter
+Yubico.YubiKit.Core.Utilities.TlvWriter.Dispose() -> void
+Yubico.YubiKit.Core.Utilities.TlvWriter.Encode() -> byte[]!
+Yubico.YubiKit.Core.Utilities.TlvWriter.PushNested(int tag) -> Yubico.YubiKit.Core.Utilities.TlvWriter.Scope
+Yubico.YubiKit.Core.Utilities.TlvWriter.Scope
+Yubico.YubiKit.Core.Utilities.TlvWriter.Scope.Dispose() -> void
+Yubico.YubiKit.Core.Utilities.TlvWriter.Scope.Scope() -> void
+Yubico.YubiKit.Core.Utilities.TlvWriter.TlvWriter() -> void
+Yubico.YubiKit.Core.Utilities.TlvWriter.TlvWriter(int tag, System.ReadOnlySpan<byte> value) -> void
+Yubico.YubiKit.Core.Utilities.TlvWriter.Write(int tag, System.ReadOnlySpan<byte> value) -> void
+Yubico.YubiKit.Core.Utilities.TlvWriter.WriteHeader(int tag, int length) -> void
+Yubico.YubiKit.Core.Utilities.TlvWriter.WriteRaw(System.ReadOnlySpan<byte> bytes) -> void
+Yubico.YubiKit.Core.Utilities.TlvWriter.WrittenMemory.get -> System.ReadOnlyMemory<byte>
+Yubico.YubiKit.Core.Utilities.TlvWriter.WrittenSpan.get -> System.ReadOnlySpan<byte>
 Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduResponse.Clear() -> void
 
 Yubico.YubiKit.Core.Abstractions.IApplicationSession

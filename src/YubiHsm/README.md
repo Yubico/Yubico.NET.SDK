@@ -125,7 +125,9 @@ derivation/provisioning facility; the credential password remains a separate Yub
 
 For asymmetric enrollment, call `GenerateCredentialAsymmetricAsync`, export the credential's long-lived
 public key (PK-OCE) with `GetPublicKeyAsync`, and enroll that public key in the matching HSM authentication
-object. The YubiKey keeps the generated private key on-device. Your provisioning process must also obtain
+object. `GetPublicKeyAsync` returns an `ECPublicKey`; its `PublicPoint` is the 65-byte uncompressed point.
+The YubiKey keeps the generated private key on-device. To import an existing key instead, pass a P-256
+`ECPrivateKey` to `PutCredentialAsymmetricAsync`. Your provisioning process must also obtain
 and authenticate the **HSM's static public key** for later calculations. `GetPublicKeyAsync` identifies the
 YubiKey credential, so use your HSM library/trust process to obtain the HSM key.
 
@@ -202,7 +204,9 @@ password gate. On 5.6.0–5.7.0 the SDK omits a supplied password. Check the ret
 the SDK returns GET_CHALLENGE bytes without validating their length or point encoding.
 
 The asymmetric CALCULATE context is `EPK-OCE[65] || EPK-SD[65]`, using uncompressed points. Obtain EPK-SD
-and the required cryptogram from the HSM handshake, and supply the separately trusted HSM static public key.
+and the required cryptogram from the HSM handshake, and supply the separately trusted HSM static public key
+as an `ECPublicKey`, for example `ECPublicKey.CreateFromValue(hsmPoint, KeyType.P256)`. The session rejects
+a key that is not P-256 or whose point is not on the curve with `ArgumentException`, before any device I/O.
 The ephemeral EPK-OCE and the credential's long-lived PK-OCE serve different protocol steps. Locally generated
 HSM inputs are useful for isolated applet tests; a live HSM exchange needs the HSM's own inputs.
 
@@ -308,10 +312,12 @@ rejection from the applet is not converted into replacement; the device error pr
 - Migrate old credential-password byte arguments with `using var password = CredentialPassword.FromUtf8(input.Span);`
   for valid UTF-8 of at most 16 bytes (zero-padded), or `CredentialPassword.FromRaw(input.Span)` for exactly 16
   opaque bytes. Keep the holder alive through the awaited operation; disposal clears its copy, not the source.
-  Acquire secrets in clearable buffers and clear those buffers separately. Derivation passwords, management
-  keys and EC private keys remain borrowed `ReadOnlyMemory<byte>`.
+  Acquire secrets in clearable buffers and clear those buffers separately. Derivation passwords and
+  management keys remain borrowed `ReadOnlyMemory<byte>`.
   The SDK clears its owned request copies. Clear your input buffers with
   `CryptographicOperations.ZeroMemory` in a `finally`, including when acquisition or a later operation fails.
+- `PutCredentialAsymmetricAsync` borrows its `ECPrivateKey`: keep the key in a `using` scope until the
+  operation completes, and clear any raw scalar you created it from separately.
 - `SessionKeys.Parse` copies the response into three owned arrays; disposal clears those arrays and later
   property access throws. Existing spans view the cleared storage. Clear the Parse source and any caller-made
   copies separately, and keep `SessionKeys` in a `using` scope through the HSM task.

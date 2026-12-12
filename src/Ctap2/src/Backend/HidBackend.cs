@@ -39,7 +39,7 @@ internal sealed class HidBackend : ICtap2Backend
     {
         ArgumentNullException.ThrowIfNull(protocol);
         _protocol = protocol;
-        _logger = YubiKitLogging.LoggerFactory.CreateLogger(nameof(HidBackend));
+        _logger = YubiKitLogging.LoggerFactory.CreateLogger<HidBackend>();
     }
 
     public async Task<ReadOnlyMemory<byte>> SendCborAsync(

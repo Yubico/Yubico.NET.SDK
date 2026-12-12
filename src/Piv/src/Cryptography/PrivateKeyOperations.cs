@@ -39,7 +39,7 @@ internal static class PrivateKeyOperations
     private static readonly byte[] P256Order = Convert.FromHexString("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551");
     private static readonly byte[] P384Order = Convert.FromHexString("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC7634D81F4372DDF581A0DB248B0A77AECEC196ACCC52973");
 
-    private static ILogger Logger => YubiKitLogging.CreateLogger(nameof(PrivateKeyOperations));
+    private static ILogger Logger => YubiKitLogging.LoggerFactory.CreateLogger(typeof(PrivateKeyOperations));
 
     /// <summary>
     /// Signs or decrypts data using the private key in the specified slot.

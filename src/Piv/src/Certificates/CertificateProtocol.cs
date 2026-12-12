@@ -37,7 +37,7 @@ internal static class CertificateProtocol
     private const int MaximumUncompressedCertificateLength = 1856;
     private const int DecompressedCertificateLimit = 64 * 1024;
 
-    private static ILogger Logger => YubiKitLogging.CreateLogger(nameof(CertificateProtocol));
+    private static ILogger Logger => YubiKitLogging.LoggerFactory.CreateLogger(typeof(CertificateProtocol));
 
     /// <summary>
     /// Gets the certificate stored in the specified slot.

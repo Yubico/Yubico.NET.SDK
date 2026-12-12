@@ -143,7 +143,8 @@ YubiKitLogging.Configure(host.Services.GetRequiredService<ILoggerFactory>());
 
 ## Log Categories
 
-YubiKit uses the following log categories (class names):
+Every YubiKit log category is the full name of an SDK type, so a filter on the `Yubico.YubiKit`
+prefix covers all SDK output. The main categories are:
 
 | Category | Description |
 |----------|-------------|
@@ -250,6 +251,19 @@ public class Ctap2Session(ILogger<Ctap2Session> logger) { }
 
 Internal contributor entry point: `YubiKitLogging.CreateLogger<T>()` in
 `src/Core/src/YubiKitLogging.cs`. Consumers configure the public factory rather than calling this internal helper.
+
+The category must be the logging type's full name. A static class cannot be a type argument, so pass its type
+instead:
+
+```csharp
+internal static class KeyProtocol
+{
+    private static ILogger Logger => YubiKitLogging.LoggerFactory.CreateLogger(typeof(KeyProtocol));
+}
+```
+
+Never pass `nameof(...)` or a string literal as the category: a filter on the `Yubico.YubiKit` prefix misses it.
+`LoggerCategoryConventionTests` in `src/PublicApi/tests/` scans the source and fails on these forms.
 
 ### Log Levels (when contributing new log calls)
 

@@ -129,9 +129,16 @@ public sealed partial class OpenPgpSession
         var index = (byte)(3 - (byte)keyRef);
 
         // Build SELECT_DATA payload: TLV(0x60, TLV(0x5C, [0x7F, 0x21]))
-        using var innerTlv = new Tlv(0x5C, [(byte)0x7F, (byte)0x21]);
-        using var outerTlv = new Tlv(0x60, innerTlv.AsSpan());
-        var tlvBytes = outerTlv.AsSpan().ToArray();
+        byte[] tlvBytes;
+        using (var writer = new TlvWriter())
+        {
+            using (writer.PushNested(0x60))
+            {
+                writer.Write(0x5C, [0x7F, 0x21]);
+            }
+
+            tlvBytes = writer.Encode();
+        }
 
         // Firmware 5.2.0–5.4.3: prepend non-standard length byte before TLV
         byte[] selectDataPayload = IsSupported(FeatureSelectDataFix)

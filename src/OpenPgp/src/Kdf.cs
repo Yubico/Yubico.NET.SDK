@@ -124,8 +124,8 @@ public sealed class KdfNone : Kdf
     /// <inheritdoc />
     public override byte[] ToBytes()
     {
-        using var tlv = new Tlv(0x81, [(byte)Algorithm]);
-        return tlv.AsSpan().ToArray();
+        using var writer = new TlvWriter(0x81, [(byte)Algorithm]);
+        return writer.Encode();
     }
 }
 
@@ -303,55 +303,37 @@ public sealed class KdfIterSaltedS2k : Kdf
     /// <inheritdoc />
     public override byte[] ToBytes()
     {
-        var tlvs = new List<Tlv>();
-        try
+        using var writer = new TlvWriter();
+        writer.Write(0x81, [(byte)Algorithm]);
+        writer.Write(0x82, [(byte)HashAlgorithm]);
+
+        Span<byte> iterBytes = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(iterBytes, (uint)IterationCount);
+        writer.Write(0x83, iterBytes);
+
+        writer.Write(0x84, SaltUser.Span);
+
+        if (SaltReset is { } saltReset)
         {
-            tlvs.Add(new Tlv(0x81, [(byte)Algorithm]));
-            tlvs.Add(new Tlv(0x82, [(byte)HashAlgorithm]));
-
-            Span<byte> iterBytes = stackalloc byte[4];
-            BinaryPrimitives.WriteUInt32BigEndian(iterBytes, (uint)IterationCount);
-            tlvs.Add(new Tlv(0x83, iterBytes));
-
-            tlvs.Add(new Tlv(0x84, SaltUser.Span));
-
-            if (SaltReset is { } saltReset)
-            {
-                tlvs.Add(new Tlv(0x85, saltReset.Span));
-            }
-
-            if (SaltAdmin is { } saltAdmin)
-            {
-                tlvs.Add(new Tlv(0x86, saltAdmin.Span));
-            }
-
-            if (InitialHashUser is { } hashUser)
-            {
-                tlvs.Add(new Tlv(0x87, hashUser.Span));
-            }
-
-            if (InitialHashAdmin is { } hashAdmin)
-            {
-                tlvs.Add(new Tlv(0x88, hashAdmin.Span));
-            }
-
-            Memory<byte> encoded = TlvHelper.EncodeList([.. tlvs]);
-            try
-            {
-                return encoded.ToArray();
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(encoded.Span);
-            }
+            writer.Write(0x85, saltReset.Span);
         }
-        finally
+
+        if (SaltAdmin is { } saltAdmin)
         {
-            foreach (var tlv in tlvs)
-            {
-                tlv.Dispose();
-            }
+            writer.Write(0x86, saltAdmin.Span);
         }
+
+        if (InitialHashUser is { } hashUser)
+        {
+            writer.Write(0x87, hashUser.Span);
+        }
+
+        if (InitialHashAdmin is { } hashAdmin)
+        {
+            writer.Write(0x88, hashAdmin.Span);
+        }
+
+        return writer.Encode();
     }
 
     /// <inheritdoc />

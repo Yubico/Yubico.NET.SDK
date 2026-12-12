@@ -204,7 +204,7 @@ public sealed class OpenPgpPutKeyWireTests
     [Fact]
     public async Task X25519_Rfc7748AliceKey_ImportsTheClampedScalarByteReversed()
     {
-        byte[] scalar = Convert.FromHexString("77076D0A7318A57D3C16C17251B26645DF4C2F87EBC0992AB177FBA51DB92C2A");
+        byte[] scalar = Curve25519TestVectors.X25519AlicePrivateKey;
         using var key = Curve25519PrivateKey.CreateFromValue(scalar, KeyType.X25519);
         var connection = CreateConnection(afterAttributeWrite: true);
         await using var session = await OpenPgpSession.CreateAsync(connection,

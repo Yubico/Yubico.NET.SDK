@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System.Buffers.Binary;
 using Yubico.YubiKit.Core;
 
 namespace Yubico.YubiKit.Oath;
@@ -82,8 +83,7 @@ public sealed record Code(string Value, long ValidFrom, long ValidTo)
                 $"Invalid OATH code digit count {digits}. Expected a value from 6 through 8.");
         }
 
-        int rawCode = (truncated[1] << 24) | (truncated[2] << 16) | (truncated[3] << 8) | truncated[4];
-        rawCode &= 0x7FFFFFFF;
+        int rawCode = BinaryPrimitives.ReadInt32BigEndian(truncated[1..]) & 0x7FFFFFFF;
 
         return new ParsedCode(digits, rawCode);
     }

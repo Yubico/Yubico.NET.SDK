@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System.Buffers.Binary;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Utilities;
 
@@ -184,6 +185,7 @@ public sealed record DeviceConfig
 
         // Disposing the writer zeroes its buffer, which covers the lock codes copied into it.
         using var writer = new TlvWriter();
+        Span<byte> uint16 = stackalloc byte[sizeof(ushort)];
         if (options?.Reboot == true)
             writer.Write(TagReboot, []);
 
@@ -191,13 +193,22 @@ public sealed record DeviceConfig
             writer.Write(TagUnlock, currentLockCode.Span);
 
         if (UsbEnabled is { } usb)
-            WriteUInt16(writer, TagUsbEnabled, (ushort)usb);
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(uint16, (ushort)usb);
+            writer.Write(TagUsbEnabled, uint16);
+        }
 
         if (NfcEnabled is { } nfc)
-            WriteUInt16(writer, TagNfcEnabled, (ushort)nfc);
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(uint16, (ushort)nfc);
+            writer.Write(TagNfcEnabled, uint16);
+        }
 
         if (AutoEjectTimeout is { } autoEject)
-            WriteUInt16(writer, TagAutoEjectTimeout, autoEject);
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(uint16, autoEject);
+            writer.Write(TagAutoEjectTimeout, uint16);
+        }
 
         if (ChallengeResponseTimeout is { } challengeResponse)
             writer.Write(TagChallengeResponseTimeout, [challengeResponse]);
@@ -220,7 +231,4 @@ public sealed record DeviceConfig
         tlvData.CopyTo(result.Span[1..]);
         return result;
     }
-
-    private static void WriteUInt16(TlvWriter writer, int tag, ushort value) =>
-        writer.Write(tag, [(byte)(value >> 8), (byte)value]);
 }

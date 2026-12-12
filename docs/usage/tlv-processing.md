@@ -84,6 +84,10 @@ int? serial = reader.TryGetValue(0x02, out ReadOnlySpan<byte> serialBytes) && se
     : null;
 ```
 
+The reader returns raw value bytes, and each application defines how a number is encoded in them. Decode fixed-width
+integers with `BinaryPrimitives` from `System.Buffers.Binary`, as the example does, and encode them the same way
+before you pass the bytes to `TlvWriter.Write`.
+
 A lookup checks the whole input, including elements you have already read, and does not move the reader's
 position. Because it checks everything, malformed data anywhere in the input throws, even after the element
 you asked for.

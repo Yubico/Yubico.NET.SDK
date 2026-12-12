@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using Microsoft.Extensions.Logging;
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using Yubico.YubiKit.Core;
@@ -440,7 +441,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         return data.Length switch
         {
             1 => data[0],
-            2 => (data[0] << 8) | data[1],
+            2 => BinaryPrimitives.ReadUInt16BigEndian(data),
             _ => throw new InvalidOperationException(
                 $"Unexpected response length {data.Length} for GET_MANAGEMENT_KEY_RETRIES.")
         };

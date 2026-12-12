@@ -26,9 +26,7 @@ namespace Yubico.YubiKit.Ctap2.Examples.FidoTool.Cli.Menus;
 /// </summary>
 /// <remarks>
 /// Support probes also return false for caught errors/cancellation; firmware metadata is not complete
-/// subcommand support. Prompts are synchronous. Current executable always-UV wording overstates scope:
-/// it affects credential ceremonies, not GetInfo/every operation. Re-read state before repeating an
-/// uncertain toggle. Minimum length is a code-point policy and may force change even with the flag false.
+/// subcommand support. Prompts are synchronous. Re-read state before repeating an uncertain toggle. Minimum length is a code-point policy and may force change even with the flag false.
 /// </remarks>
 public static class ConfigMenu
 {
@@ -85,7 +83,7 @@ public static class ConfigMenu
         IYubiKey device, CancellationToken cancellationToken)
     {
         OutputHelpers.WriteInfo(
-            "This toggles the always-UV setting. When enabled, user verification is required for every operation.");
+            "This toggles the always-UV setting. When enabled, user verification is required to create credentials and get assertions.");
 
         using var pinOwner = FidoPinHelper.PromptForPin();
         if (pinOwner is null)

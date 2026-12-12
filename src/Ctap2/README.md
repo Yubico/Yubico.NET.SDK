@@ -239,9 +239,9 @@ through awaited calls, then clear the caller-owned token. Credential-management 
 must not be interleaved with other device operations. Route credentials using the returned `RpIdHash`,
 not a hash recalculated from possibly truncated RP display text. Deletion has no undo or automatic
 associated-blob cleanup; updating names keeps the existing user handle and does not update the RP account.
-`AuthenticatorConfig` requires advertised subcommand support and appropriate authorization; `alwaysUv`
-is a toggle, not an idempotent desired-state setter. Re-read GetInfo to reconcile state after an uncertain
-outcome before another toggle. Setting minimum PIN policy is separate from the `minPinLength` extension,
+`AuthenticatorConfig` requires advertised subcommand support and appropriate authorization.
+`SetAlwaysUvAsync` sets the state you ask for: it reads GetInfo and sends the toggle command only when the
+current `alwaysUv` value differs. After an uncertain outcome, call it again with the same value. Setting minimum PIN policy is separate from the `minPinLength` extension,
 which only discloses the current code-point minimum to authorized RPs during creation.
 
 `FingerprintBioEnrollment` uses the CTAP 2.1 standard request format by default. This is not a device

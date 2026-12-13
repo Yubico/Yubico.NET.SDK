@@ -258,14 +258,6 @@ Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithm.Aes192 = 2 -> Yubico.Y
 Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithm.Aes256 = 3 -> Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithm
 Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithm.Unknown = 0 -> Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithm
 Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithmExtensions
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.EcdhEsHkdf256 = -25 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.Es256 = -7 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.Es384 = -35 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.Es512 = -36 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.EdDsa = -8 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.None = 0 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.Rs256 = -257 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
 Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve
 Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve.Ed25519 = 6 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve
 Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve.Ed448 = 7 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve

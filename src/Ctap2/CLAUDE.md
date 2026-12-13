@@ -637,7 +637,7 @@ if (!Ctap2Session.Features.BioEnrollment.IsSupportedByFirmware(firmwareVersion))
 Active `CoseKey` models carry kty as Core `Cryptography.Cose.CoseKeyType` and crv as `CoseEcCurve`. Decode casts
 the wire integer, so values the enums do not name survive decode and encode; `CoseUnknownValueRoundTripTests`
 pins this. Use CTAP2's open `CoseAlgorithm` for every algorithm in the public API, including
-`PublicKeyCredentialParameters`, rather than Core `CoseAlgorithmIdentifier`. Do not cast Core concrete `KeyType`
+`PublicKeyCredentialParameters`; Core has no COSE algorithm type. Do not cast Core concrete `KeyType`
 values to wire IDs. `CryptographicDefinitions.Keys` exposes optional `Core.Cryptography.Cose.CoseKeyInfo`
 with kty/crv and no intrinsic algorithm. `Algorithms.FindForKey` is structural applicability, not CTAP2
 capability or a default. Never force decoded keys through the finite Core registry. Preserve unknown numeric

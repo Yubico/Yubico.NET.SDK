@@ -733,6 +733,17 @@ mappings:
       - yubikit:docs/usage/tlv-processing.md
     notes: "TlvReader is a ref struct over ReadOnlySpan<byte> and returns spans, so finish reading and copy what you keep before any await. ReadValue(tag) keeps its v1 name; ReadNestedTlv(tag) becomes new TlvReader(reader.ReadValue(tag)); ReadEncoded becomes TryRead plus TlvElement.EncodedValue; HasData/PeekTag loops become TryRead loops. There are no typed ReadByte/ReadUInt16/ReadInt32/ReadString or matching Write helpers: decode or encode the value bytes with BinaryPrimitives or Encoding. GetValue/TryGetValue look a tag up anywhere in the input and throw BadResponseException when it occurs more than once; TlvReaderOptions.AllowDuplicateTags gives TlvObjects.DecodeDictionary's last-wins result. TlvWriter.WriteValue becomes Write, WriteNestedTlv becomes PushNested, WriteEncoded becomes WriteRaw, and Clear becomes disposing the writer. TlvWriter is IDisposable and clears its buffer; WrittenMemory is valid until the next write or Dispose, so keep the writer undisposed until a command that uses it has been sent, or use Encode() for a caller-owned copy. TlvObject/TlvObjects have no equivalent. Malformed data throws BadResponseException instead of TlvException. DER and ASN.1 stay on System.Formats.Asn1."
     last_reviewed_commit: 1df942380d58fae741440b58cb231fe99cd75daa
+  - id: fido2-cose-algorithm-identifier
+    status: assisted
+    confidence: high
+    migration_kind: type
+    v1: Yubico.YubiKey.Fido2.Cose.CoseAlgorithmIdentifier
+    v2: Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
+    evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Cose/CoseAlgorithmIdentifier.cs
+      - yubikit:src/Ctap2/src/Cose/CoseAlgorithm.cs
+    notes: "CoseAlgorithm is a struct, not an enum. ES256, EdDSA, ESP256, ES384, ES512, RS256 and ECDHwHKDF256 become Es256, EdDsa, Esp256, Es384, Es512, Rs256 and EcdhEsHkdf256; use CoseAlgorithm.Other(value) for an identifier without a named constant. Core has no COSE algorithm type."
+    last_reviewed_commit: 43a597ace886de0a271a710600d4906ac3c9f5d4
 manual_review:
   - device discovery call sites
   - low-level transport listener Changed callback signatures

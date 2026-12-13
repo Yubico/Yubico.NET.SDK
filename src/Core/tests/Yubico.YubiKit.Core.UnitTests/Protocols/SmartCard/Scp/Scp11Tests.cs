@@ -66,7 +66,7 @@ public class Scp11Tests
         using var oceEcdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         using var sdEcdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
 
-        var ocePrivateKey = ECPrivateKey.CreateFromEcdh(oceEcdh);
+        var ocePrivateKey = ECPrivateKey.CreateFromECDiffieHellman(oceEcdh);
         var sdPublicKey = ECPublicKey.CreateFromParameters(sdEcdh.PublicKey.ExportParameters());
 
         var certBundle = ParseTestCertificates();
@@ -92,7 +92,7 @@ public class Scp11Tests
         using var oceEcdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         using var sdEcdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
 
-        var ocePrivateKey = ECPrivateKey.CreateFromEcdh(oceEcdh);
+        var ocePrivateKey = ECPrivateKey.CreateFromECDiffieHellman(oceEcdh);
         var sdPublicKey = ECPublicKey.CreateFromParameters(sdEcdh.PublicKey.ExportParameters());
 
         var certBundle = ParseTestCertificates();
@@ -117,7 +117,7 @@ public class Scp11Tests
         using var oceEcdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         using var sdEcdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
 
-        var ocePrivateKey = ECPrivateKey.CreateFromEcdh(oceEcdh);
+        var ocePrivateKey = ECPrivateKey.CreateFromECDiffieHellman(oceEcdh);
         var sdPublicKey = ECPublicKey.CreateFromParameters(sdEcdh.PublicKey.ExportParameters());
 
         var sessionRef = new KeyReference(ScpKid.SCP11a, 0x3);

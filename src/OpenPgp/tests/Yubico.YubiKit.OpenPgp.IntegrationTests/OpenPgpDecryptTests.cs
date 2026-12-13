@@ -57,7 +57,7 @@ public class OpenPgpDecryptTests
 
                 // Import an EC P-256 key into the decryption slot
                 using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-                using var key = ECPrivateKey.CreateFromEcdh(ecdh);
+                using var key = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
                 await session.PutKeyAsync(KeyRef.Dec, key);
 
                 // Generate an ephemeral key pair for the other side

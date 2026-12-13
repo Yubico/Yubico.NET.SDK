@@ -1039,7 +1039,7 @@ public class SecurityDomainSessionTests
             if (ec)
             {
                 using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-                using var key = ECPrivateKey.CreateFromEcdh(ecdh);
+                using var key = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
                 await session.PutKeyAsync(new KeyReference(0x13, newKvn), key, replace, TestContext.Current.CancellationToken);
             }
             else

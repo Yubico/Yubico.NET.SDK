@@ -255,12 +255,12 @@ public class PrivateKeyDecodingZeroingTests
     }
 
     [Fact]
-    public void ECPrivateKey_CreateFromEcdh_ZeroesExportedPrivateValue()
+    public void ECPrivateKey_CreateFromECDiffieHellman_ZeroesExportedPrivateValue()
     {
         using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         byte[]? exportedD = null;
 
-        using var key = ECPrivateKey.CreateFromEcdh(
+        using var key = ECPrivateKey.CreateFromECDiffieHellman(
             ecdh,
             parameters => exportedD = parameters.D);
 

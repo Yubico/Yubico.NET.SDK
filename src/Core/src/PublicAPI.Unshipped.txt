@@ -1002,13 +1002,13 @@ static Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey.CreateFromSubjectPub
 static Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey.CreateFromValue(System.ReadOnlyMemory<byte> publicPoint, Yubico.YubiKit.Core.Cryptography.KeyType keyType) -> Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey!
 static Yubico.YubiKit.Core.Cryptography.ECParametersExtensions.DeepCopy(this System.Security.Cryptography.ECParameters original) -> System.Security.Cryptography.ECParameters
 static Yubico.YubiKit.Core.Cryptography.ECParametersExtensions.ToUncompressedPoint(this System.Security.Cryptography.ECParameters original) -> byte[]!
+static Yubico.YubiKit.Core.Cryptography.ECPrivateKey.CreateFromECDiffieHellman(System.Security.Cryptography.ECDiffieHellman! ecdh) -> Yubico.YubiKit.Core.Cryptography.ECPrivateKey!
 static Yubico.YubiKit.Core.Cryptography.ECPrivateKey.CreateFromECDsa(System.Security.Cryptography.ECDsa! ecdsa) -> Yubico.YubiKit.Core.Cryptography.ECPrivateKey!
-static Yubico.YubiKit.Core.Cryptography.ECPrivateKey.CreateFromEcdh(System.Security.Cryptography.ECDiffieHellman! ecdh) -> Yubico.YubiKit.Core.Cryptography.ECPrivateKey!
 static Yubico.YubiKit.Core.Cryptography.ECPrivateKey.CreateFromParameters(System.Security.Cryptography.ECParameters parameters) -> Yubico.YubiKit.Core.Cryptography.ECPrivateKey!
 static Yubico.YubiKit.Core.Cryptography.ECPrivateKey.CreateFromPkcs8(System.ReadOnlyMemory<byte> encodedKey) -> Yubico.YubiKit.Core.Cryptography.ECPrivateKey!
 static Yubico.YubiKit.Core.Cryptography.ECPrivateKey.CreateFromValue(System.ReadOnlyMemory<byte> privateValue, Yubico.YubiKit.Core.Cryptography.KeyType keyType) -> Yubico.YubiKit.Core.Cryptography.ECPrivateKey!
-static Yubico.YubiKit.Core.Cryptography.ECPublicKey.CreateFromEcdh(System.Security.Cryptography.ECDiffieHellman! ecdh) -> Yubico.YubiKit.Core.Cryptography.ECPublicKey!
-static Yubico.YubiKit.Core.Cryptography.ECPublicKey.CreateFromEcdh(System.Security.Cryptography.ECDiffieHellmanPublicKey! publicKey) -> Yubico.YubiKit.Core.Cryptography.ECPublicKey!
+static Yubico.YubiKit.Core.Cryptography.ECPublicKey.CreateFromECDiffieHellman(System.Security.Cryptography.ECDiffieHellman! ecdh) -> Yubico.YubiKit.Core.Cryptography.ECPublicKey!
+static Yubico.YubiKit.Core.Cryptography.ECPublicKey.CreateFromECDiffieHellman(System.Security.Cryptography.ECDiffieHellmanPublicKey! publicKey) -> Yubico.YubiKit.Core.Cryptography.ECPublicKey!
 static Yubico.YubiKit.Core.Cryptography.ECPublicKey.CreateFromParameters(System.Security.Cryptography.ECParameters parameters) -> Yubico.YubiKit.Core.Cryptography.ECPublicKey!
 static Yubico.YubiKit.Core.Cryptography.ECPublicKey.CreateFromSubjectPublicKeyInfo(System.ReadOnlyMemory<byte> subjectPublicKeyInfo) -> Yubico.YubiKit.Core.Cryptography.ECPublicKey!
 static Yubico.YubiKit.Core.Cryptography.ECPublicKey.CreateFromValue(System.ReadOnlyMemory<byte> publicPoint, Yubico.YubiKit.Core.Cryptography.KeyType keyType) -> Yubico.YubiKit.Core.Cryptography.ECPublicKey!

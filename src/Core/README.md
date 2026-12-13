@@ -710,8 +710,8 @@ To load a key whose type you don't know in advance, use `PrivateKey.CreateFromPk
 `PublicKey.CreateFromSubjectPublicKeyInfo`. The algorithm identifier selects an EC, RSA or Curve25519 key
 object; other algorithms and unmodeled curves are rejected with `NotSupportedException`. To wrap a key held
 by a .NET `ECDsa`, `RSA` or `ECDiffieHellman` object, use `ECPrivateKey.CreateFromECDsa`,
-`RSAPrivateKey.CreateFromRSA` or `ECPrivateKey.CreateFromEcdh`.
-These copy the key and clear the private values they export; you still own and dispose the .NET object.
+`RSAPrivateKey.CreateFromRSA` or `ECPrivateKey.CreateFromECDiffieHellman`. These copy the key and clear the
+private values they export; you still own and dispose the .NET object.
 
 Every `IPrivateKey` owns copies of its private material and is disposable. Dispose it to clear them. Import
 methods such as PIV `ImportKeyAsync` borrow the key, so keep it alive until their task completes.

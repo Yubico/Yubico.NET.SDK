@@ -107,7 +107,7 @@ public sealed class ECPublicKey : PublicKey
     ///     keys generated via <see cref="ECDiffieHellman.Create(ECCurve)" /> for protocols like SCP11.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="ecdh" /> is null.</exception>
-    public static ECPublicKey CreateFromEcdh(ECDiffieHellman ecdh)
+    public static ECPublicKey CreateFromECDiffieHellman(ECDiffieHellman ecdh)
     {
         ArgumentNullException.ThrowIfNull(ecdh);
         return CreateFromParameters(ecdh.PublicKey.ExportParameters());
@@ -124,7 +124,7 @@ public sealed class ECPublicKey : PublicKey
     ///     from key agreement operations or certificate imports.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="publicKey" /> is null.</exception>
-    public static ECPublicKey CreateFromEcdh(ECDiffieHellmanPublicKey publicKey)
+    public static ECPublicKey CreateFromECDiffieHellman(ECDiffieHellmanPublicKey publicKey)
     {
         ArgumentNullException.ThrowIfNull(publicKey);
         return CreateFromParameters(publicKey.ExportParameters());

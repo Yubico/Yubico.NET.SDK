@@ -137,8 +137,8 @@ public class SecurityDomainSession_Scp11Tests : SecurityDomainStateRestoringTest
         await state.WithSecurityDomainSessionAsync(true, async session =>
         {
             using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-            using var privateKey = ECPrivateKey.CreateFromEcdh(ecdh);
-            var publicKey = ECPublicKey.CreateFromEcdh(ecdh);
+            using var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
+            var publicKey = ECPublicKey.CreateFromECDiffieHellman(ecdh);
 
             keyParameters = new Scp11KeyParameters(keyReference, publicKey);
 

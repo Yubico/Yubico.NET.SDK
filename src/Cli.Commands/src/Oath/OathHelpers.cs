@@ -55,7 +55,7 @@ public static class OathHelpers
             await session.ValidateAsync(key);
             return true;
         }
-        catch (Exception ex)
+        catch (OathException ex) when (ex.Reason is OathFailureReason.WrongPassword or OathFailureReason.Locked)
         {
             OutputHelpers.WriteError($"Failed to unlock OATH session: {ex.Message}");
             return false;

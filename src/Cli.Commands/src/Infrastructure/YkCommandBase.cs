@@ -5,6 +5,8 @@ using Spectre.Console.Cli;
 using Yubico.YubiKit.Cli.Shared.Device;
 using Yubico.YubiKit.Cli.Shared.Output;
 using Yubico.YubiKit.Core.Devices;
+using Yubico.YubiKit.OpenPgp;
+using Yubico.YubiKit.YubiHsm;
 
 namespace Yubico.YubiKit.Cli.Commands.Infrastructure;
 
@@ -80,6 +82,11 @@ public abstract class YkCommandBase<TSettings> : AsyncCommand<TSettings>
         catch (OperationCanceledException)
         {
             return ExitCode.UserCancelled;
+        }
+        catch (Exception ex) when (ex is OpenPgpInvalidPinException or HsmAuthRetryException)
+        {
+            OutputHelpers.WriteError($"Authentication failed: {ex.Message}");
+            return ExitCode.AuthenticationFailed;
         }
         catch (Exception ex)
         {

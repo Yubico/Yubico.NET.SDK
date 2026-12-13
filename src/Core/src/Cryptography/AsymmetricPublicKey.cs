@@ -25,7 +25,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// algorithm-specific public key handling and export mechanisms.
 /// </para>
 /// </remarks>
-public abstract class PublicKey : IPublicKey
+public abstract class AsymmetricPublicKey : IPublicKey
 {
     /// <inheritdoc />
     public abstract KeyInfo KeyInfo { get; }

@@ -28,7 +28,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// when a cryptographic operation decodes the scalar as specified by RFC 7748, not when key bytes are
 /// imported, encoded, or exported.
 /// </remarks>
-public sealed class Curve25519PrivateKey : PrivateKey
+public sealed class Curve25519PrivateKey : AsymmetricPrivateKey
 {
     private readonly Memory<byte> _privateKey;
 

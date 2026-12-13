@@ -17,7 +17,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Piv.Examples.PivTool.PivExamples.Results;
-using PublicKey = System.Security.Cryptography.X509Certificates.PublicKey;
 
 namespace Yubico.YubiKit.Piv.Examples.PivTool.PivExamples;
 

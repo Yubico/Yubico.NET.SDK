@@ -23,7 +23,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// This sealed class encapsulates RSA public key parameters (Modulus and Exponent)
 /// and provides factory methods for creating instances from RSA parameters or DER-encoded data.
 /// </remarks>
-public sealed class RSAPublicKey : PublicKey
+public sealed class RSAPublicKey : AsymmetricPublicKey
 {
     /// <summary>
     /// Gets the RSA modulus and public exponent.

@@ -33,7 +33,7 @@ public class HsmAuthAsymmetricTests
             {
                 using var password = CredentialPassword.FromUtf8("password"u8);
                 using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-                using var privateKey = ECPrivateKey.CreateFromEcdh(ecdh);
+                using var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
 
                 await session.PutCredentialAsymmetricAsync(
                     DefaultManagementKey,
@@ -167,7 +167,7 @@ public class HsmAuthAsymmetricTests
             {
                 using var password = CredentialPassword.FromUtf8("password"u8);
                 using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-                using var privateKey = ECPrivateKey.CreateFromEcdh(ecdh);
+                using var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
 
                 await session.PutCredentialAsymmetricAsync(
                     DefaultManagementKey,

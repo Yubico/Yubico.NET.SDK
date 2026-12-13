@@ -224,7 +224,7 @@ public class HsmAuthSessionByteLevelTests
             cancellationToken: TestContext.Current.CancellationToken);
         using var password = CredentialPassword.FromUtf8("pass"u8);
         using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP384);
-        var p384 = ECPublicKey.CreateFromEcdh(ecdh);
+        var p384 = ECPublicKey.CreateFromECDiffieHellman(ecdh);
 
         var exception = await Assert.ThrowsAsync<ArgumentException>(() => session.CalculateSessionKeysAsymmetricAsync(
             "cred", new byte[130], p384, password, new byte[8], TestContext.Current.CancellationToken));
@@ -242,7 +242,7 @@ public class HsmAuthSessionByteLevelTests
             cancellationToken: TestContext.Current.CancellationToken);
         using var password = CredentialPassword.FromUtf8("pass"u8);
         using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP384);
-        using var p384 = ECPrivateKey.CreateFromEcdh(ecdh);
+        using var p384 = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
 
         var exception = await Assert.ThrowsAsync<ArgumentException>(() => session.PutCredentialAsymmetricAsync(
             new byte[16], "cred", p384, password, cancellationToken: TestContext.Current.CancellationToken));

@@ -49,7 +49,9 @@ public class CoseAlgorithmTests
         CoseAlgorithm.EdDsa.IsKnown.Should().BeTrue();
         CoseAlgorithm.Esp256.IsKnown.Should().BeTrue();
         CoseAlgorithm.Es384.IsKnown.Should().BeTrue();
+        CoseAlgorithm.Es512.IsKnown.Should().BeTrue();
         CoseAlgorithm.Rs256.IsKnown.Should().BeTrue();
+        CoseAlgorithm.EcdhEsHkdf256.IsKnown.Should().BeTrue();
         CoseAlgorithm.Esp256SplitArkgPlaceholder.IsKnown.Should().BeTrue();
     }
 
@@ -72,7 +74,9 @@ public class CoseAlgorithmTests
         CoseAlgorithm.EdDsa.ToString().Should().Be("EdDSA");
         CoseAlgorithm.Esp256.ToString().Should().Be("ESP256");
         CoseAlgorithm.Es384.ToString().Should().Be("ES384");
+        CoseAlgorithm.Es512.ToString().Should().Be("ES512");
         CoseAlgorithm.Rs256.ToString().Should().Be("RS256");
+        CoseAlgorithm.EcdhEsHkdf256.ToString().Should().Be("ECDH-ES + HKDF-256");
         CoseAlgorithm.Esp256SplitArkgPlaceholder.ToString().Should().Be("ESP256_SPLIT_ARKG_PLACEHOLDER");
     }
 

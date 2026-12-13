@@ -127,6 +127,24 @@ public sealed class PinUvAuthProtocolV2Tests
     }
 
     [Fact]
+    public void Encapsulate_PeerPointNotOnP256_ThrowsCryptographicException()
+    {
+        using var protocol = new PinUvAuthProtocolV2();
+
+        // (0, 0) has valid coordinate widths but is not on P-256.
+        var peerCoseKey = new Dictionary<int, object?>
+        {
+            { 1, 2 },
+            { 3, -25 },
+            { -1, 1 },
+            { -2, new byte[32] },
+            { -3, new byte[32] }
+        };
+
+        Assert.ThrowsAny<CryptographicException>(() => protocol.Encapsulate(peerCoseKey));
+    }
+
+    [Fact]
     public void Kdf_ValidInput_Returns64Bytes()
     {
         using var protocol = new PinUvAuthProtocolV2();

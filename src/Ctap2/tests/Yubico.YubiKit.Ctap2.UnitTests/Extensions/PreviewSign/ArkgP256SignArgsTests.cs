@@ -28,9 +28,9 @@ public class ArkgP256SignArgsTests
             new byte[81],
             ReadOnlyMemory<byte>.Empty);
 
-        Assert.Equal(-65539, args.Algorithm);
-        Assert.Equal(CoseAlgorithm.ArkgP256.Value, args.Algorithm);
-        Assert.Equal(CoseAlgorithm.Esp256SplitArkgPlaceholder.Value, args.Algorithm);
+        Assert.Equal(-65539, args.Algorithm.Value);
+        Assert.Equal(CoseAlgorithm.ArkgP256, args.Algorithm);
+        Assert.Equal(CoseAlgorithm.Esp256SplitArkgPlaceholder, args.Algorithm);
     }
 
     [Theory]

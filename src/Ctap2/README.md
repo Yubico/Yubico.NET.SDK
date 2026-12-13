@@ -296,10 +296,12 @@ reopen the connection rather than assuming it is reusable.
 ## Constraints
 
 Core's [cryptographic catalog](../Core/README.md#cryptographic-metadata) exposes concrete identities and optional
-`Core.Cryptography.Cose.CoseKeyInfo` (kty/crv, not alg). Core `CoseAlgorithmIdentifier` uses
-`Es256`, `Es384`, `Es512`, `EdDsa`, `Rs256`, and `EcdhEsHkdf256`. CTAP2's `CoseAlgorithm` remains open-valued
-with its existing PascalCase constants and unknown-value preservation. A Core COSE mapping is not CTAP2
-operation/profile support. CTAP's PIN/UV key-agreement profile requires EC2/P-256, alg=-25, 32-byte X/Y
+`Core.Cryptography.Cose.CoseKeyInfo` (kty/crv, not alg). Decoded COSE keys report kty as Core `CoseKeyType`
+and crv as Core `CoseEcCurve`. A value the enumeration does not name keeps its integer value; to detect one,
+use `Enum.IsDefined`, because `Unknown` matches only wire value 0. Algorithms, including
+`PublicKeyCredentialParameters.Algorithm`, use CTAP2's open `CoseAlgorithm`; for an identifier without a named
+constant, use `CoseAlgorithm.Other(value)`. A Core COSE mapping is not CTAP2 operation/profile support.
+CTAP's PIN/UV key-agreement profile requires EC2/P-256, alg=-25, 32-byte X/Y
 coordinates, an on-curve point and no other optional key parameters. The current helper checks coordinate
 storage types and lengths and requires peer `kty = 2`, `alg = -25`, and `crv = 1` before importing
 the point as P-256 through the provider. The SDK ignores unknown extra labels and does not echo them

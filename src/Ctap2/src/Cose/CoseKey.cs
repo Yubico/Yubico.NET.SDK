@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
+using CoseEcCurve = Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve;
 using CoseKeyType = Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType;
 
 namespace Yubico.YubiKit.Ctap2.Cose;
@@ -37,7 +38,14 @@ public abstract record CoseKey
     /// <summary>
     /// Gets the COSE key type (kty parameter, label 1).
     /// </summary>
-    public abstract int KeyType { get; }
+    /// <remarks>
+    /// A decoded key type that <see cref="CoseKeyType"/> does not name keeps its wire value, for example
+    /// <c>(CoseKeyType)99</c>. <see cref="CoseKeyType.Unknown"/> matches only wire value 0; to detect a value
+    /// the enumeration does not name, use <see cref="Enum.IsDefined{TEnum}(TEnum)"/>. To check whether the SDK
+    /// models a decoded key type, test whether <see cref="Decode"/> returned a <see cref="CoseOtherKey"/>: a named
+    /// value such as <see cref="CoseKeyType.Symmetric"/> also decodes as <see cref="CoseOtherKey"/>.
+    /// </remarks>
+    public abstract CoseKeyType KeyType { get; }
 
     /// <summary>
     /// Gets the COSE algorithm identifier (alg parameter, label 3).
@@ -60,7 +68,7 @@ public abstract record CoseKey
     public static CoseKey Decode(ReadOnlyMemory<byte> coseEncoded)
     {
         Dictionary<int, object?> parameters = ReadParameters(coseEncoded);
-        int keyType = ReadRequiredInt32(parameters, 1, "Missing required kty parameter");
+        var keyType = (CoseKeyType)ReadRequiredInt32(parameters, 1, "Missing required kty parameter");
         var algorithm = new CoseAlgorithm(
             ReadRequiredInt32(parameters, 3, "Missing required alg parameter"));
 
@@ -117,7 +125,7 @@ public abstract record CoseKey
             : throw new InvalidOperationException(message);
 
     private static CoseKey CreateKey(
-        int keyType,
+        CoseKeyType keyType,
         CoseAlgorithm algorithm,
         Dictionary<int, object?> parameters,
         ReadOnlyMemory<byte> coseEncoded)
@@ -132,9 +140,9 @@ public abstract record CoseKey
 
         return keyType switch
         {
-            (int)CoseKeyType.Ec2 => DecodeEc2(parameters, algorithm),
-            (int)CoseKeyType.Okp => DecodeOkp(parameters, algorithm),
-            (int)CoseKeyType.Rsa => DecodeRsa(parameters, algorithm),
+            CoseKeyType.Ec2 => DecodeEc2(parameters, algorithm),
+            CoseKeyType.Okp => DecodeOkp(parameters, algorithm),
+            CoseKeyType.Rsa => DecodeRsa(parameters, algorithm),
             _ => new CoseOtherKey(keyType, algorithm, coseEncoded.ToArray())
         };
     }
@@ -205,7 +213,7 @@ public abstract record CoseKey
 
     private static CoseEc2Key DecodeEc2(Dictionary<int, object?> parameters, CoseAlgorithm algorithm)
     {
-        int crv = parameters.TryGetValue(-1, out var crvValue) && crvValue is int c ? c :
+        var crv = parameters.TryGetValue(-1, out var crvValue) && crvValue is int c ? (CoseEcCurve)c :
             throw new InvalidOperationException("Missing curve parameter for EC2 key");
         byte[] x = parameters.TryGetValue(-2, out var xValue) && xValue is byte[] xBytes ? xBytes :
             throw new InvalidOperationException("Missing x coordinate for EC2 key");
@@ -217,7 +225,7 @@ public abstract record CoseKey
 
     private static CoseOkpKey DecodeOkp(Dictionary<int, object?> parameters, CoseAlgorithm algorithm)
     {
-        int crv = parameters.TryGetValue(-1, out var crvValue) && crvValue is int c ? c :
+        var crv = parameters.TryGetValue(-1, out var crvValue) && crvValue is int c ? (CoseEcCurve)c :
             throw new InvalidOperationException("Missing curve parameter for OKP key");
         byte[] x = parameters.TryGetValue(-2, out var xValue) && xValue is byte[] xBytes ? xBytes :
             throw new InvalidOperationException("Missing x coordinate for OKP key");
@@ -246,16 +254,20 @@ public abstract record CoseKey
 /// EC2 (Elliptic Curve) COSE key.
 /// </summary>
 /// <param name="Algorithm">COSE algorithm identifier.</param>
-/// <param name="Curve">Curve identifier (crv, label -1).</param>
+/// <param name="Curve">
+/// Curve identifier (crv, label -1). A decoded curve that <see cref="CoseEcCurve"/> does not name keeps its wire
+/// value. <see cref="CoseEcCurve.Unknown"/> matches only wire value 0; to detect a value the enumeration does not
+/// name, use <see cref="Enum.IsDefined{TEnum}(TEnum)"/>.
+/// </param>
 /// <param name="X">Borrowed X-coordinate bytes (label -2); construction does not validate points.</param>
 /// <param name="Y">Borrowed Y-coordinate bytes (label -3).</param>
 public sealed record CoseEc2Key(
     CoseAlgorithm Algorithm,
-    int Curve,
+    CoseEcCurve Curve,
     ReadOnlyMemory<byte> X,
     ReadOnlyMemory<byte> Y) : CoseKey
 {
-    public override int KeyType => (int)CoseKeyType.Ec2;
+    public override CoseKeyType KeyType => CoseKeyType.Ec2;
     public override CoseAlgorithm Algorithm { get; } = Algorithm;
 
     public override byte[] Encode()
@@ -271,10 +283,10 @@ public sealed record CoseEc2Key(
         writer.WriteByteString(X.Span);
 
         writer.WriteInt32(-1);
-        writer.WriteInt32(Curve);
+        writer.WriteInt32((int)Curve);
 
         writer.WriteInt32(1);
-        writer.WriteInt32(KeyType);
+        writer.WriteInt32((int)KeyType);
 
         writer.WriteInt32(3);
         writer.WriteInt32(Algorithm.Value);
@@ -288,14 +300,18 @@ public sealed record CoseEc2Key(
 /// OKP (Octet Key Pair) COSE key (e.g., Ed25519).
 /// </summary>
 /// <param name="Algorithm">COSE algorithm identifier.</param>
-/// <param name="Curve">Curve identifier (crv, label -1).</param>
+/// <param name="Curve">
+/// Curve identifier (crv, label -1). A decoded curve that <see cref="CoseEcCurve"/> does not name keeps its wire
+/// value. <see cref="CoseEcCurve.Unknown"/> matches only wire value 0; to detect a value the enumeration does not
+/// name, use <see cref="Enum.IsDefined{TEnum}(TEnum)"/>.
+/// </param>
 /// <param name="X">Borrowed public-key bytes (label -2); construction does not validate the key.</param>
 public sealed record CoseOkpKey(
     CoseAlgorithm Algorithm,
-    int Curve,
+    CoseEcCurve Curve,
     ReadOnlyMemory<byte> X) : CoseKey
 {
-    public override int KeyType => (int)CoseKeyType.Okp;
+    public override CoseKeyType KeyType => CoseKeyType.Okp;
     public override CoseAlgorithm Algorithm { get; } = Algorithm;
 
     public override byte[] Encode()
@@ -308,10 +324,10 @@ public sealed record CoseOkpKey(
         writer.WriteByteString(X.Span);
 
         writer.WriteInt32(-1);
-        writer.WriteInt32(Curve);
+        writer.WriteInt32((int)Curve);
 
         writer.WriteInt32(1);
-        writer.WriteInt32(KeyType);
+        writer.WriteInt32((int)KeyType);
 
         writer.WriteInt32(3);
         writer.WriteInt32(Algorithm.Value);
@@ -332,7 +348,7 @@ public sealed record CoseRsaKey(
     ReadOnlyMemory<byte> Modulus,
     ReadOnlyMemory<byte> Exponent) : CoseKey
 {
-    public override int KeyType => (int)CoseKeyType.Rsa;
+    public override CoseKeyType KeyType => CoseKeyType.Rsa;
     public override CoseAlgorithm Algorithm { get; } = Algorithm;
 
     public override byte[] Encode()
@@ -348,7 +364,7 @@ public sealed record CoseRsaKey(
         writer.WriteByteString(Modulus.Span);
 
         writer.WriteInt32(1);
-        writer.WriteInt32(KeyType);
+        writer.WriteInt32((int)KeyType);
 
         writer.WriteInt32(3);
         writer.WriteInt32(Algorithm.Value);
@@ -361,15 +377,15 @@ public sealed record CoseRsaKey(
 /// <summary>
 /// Opaque COSE key carrier for an unmodeled key type not selected by the ARKG seed algorithm.
 /// </summary>
-/// <param name="KeyType">The COSE key type value.</param>
+/// <param name="KeyType">The COSE key type value (kty, label 1), which can be a value <see cref="CoseKeyType"/> does not name.</param>
 /// <param name="Algorithm">COSE algorithm identifier.</param>
 /// <param name="RawCbor">Encoded input bytes; direct construction borrows them, while Decode supplies a copy.</param>
 public sealed record CoseOtherKey(
-    int KeyType,
+    CoseKeyType KeyType,
     CoseAlgorithm Algorithm,
     ReadOnlyMemory<byte> RawCbor) : CoseKey
 {
-    public override int KeyType { get; } = KeyType;
+    public override CoseKeyType KeyType { get; } = KeyType;
     public override CoseAlgorithm Algorithm { get; } = Algorithm;
 
     public override byte[] Encode() => RawCbor.ToArray();

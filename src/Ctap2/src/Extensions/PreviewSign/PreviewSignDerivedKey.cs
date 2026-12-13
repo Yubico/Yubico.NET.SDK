@@ -14,6 +14,7 @@
 
 using System.Formats.Asn1;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core.Cryptography;
 
 namespace Yubico.YubiKit.Ctap2.Extensions;
 
@@ -128,18 +129,7 @@ public sealed class PreviewSignDerivedKey
 
         try
         {
-            // Import the SEC1 uncompressed point into ECDsa
-            using var ecdsa = ECDsa.Create();
-            var parameters = new ECParameters
-            {
-                Curve = ECCurve.NamedCurves.nistP256,
-                Q = new ECPoint
-                {
-                    X = PublicKey.Slice(1, 32).ToArray(),
-                    Y = PublicKey.Slice(33, 32).ToArray()
-                }
-            };
-            ecdsa.ImportParameters(parameters);
+            using var ecdsa = ECDsa.Create(ECPublicKey.CreateFromValue(PublicKey, KeyType.P256).Parameters);
 
             var reader = new AsnReader(signature.ToArray(), AsnEncodingRules.DER);
             var sequence = reader.ReadSequence();

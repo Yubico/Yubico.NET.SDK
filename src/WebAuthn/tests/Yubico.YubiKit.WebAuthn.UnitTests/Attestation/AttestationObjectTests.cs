@@ -15,6 +15,7 @@
 using System.Formats.Cbor;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.WebAuthn.Attestation;
 
@@ -107,7 +108,7 @@ public class AttestationObjectTests
         Assert.Equal(AttestationFormat.Packed, decoded.Statement.Format);
 
         var packed = Assert.IsType<PackedAttestationStatement>(decoded.Statement);
-        Assert.Equal(-7, packed.Algorithm); // ES256
+        Assert.Equal(CoseAlgorithm.Es256, packed.Algorithm);
         Assert.False(packed.Signature.IsEmpty);
         Assert.True(packed.Signature.Length > 0);
     }

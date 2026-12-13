@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
+using Yubico.YubiKit.Ctap2.Cose;
 
 namespace Yubico.YubiKit.Ctap2.Extensions;
 
@@ -41,7 +42,7 @@ public sealed class PreviewSignRegistrationInput
     /// Gets the ordered list of acceptable COSE algorithms, from most to least preferred.
     /// The authenticator will select the first algorithm it supports.
     /// </summary>
-    public IReadOnlyList<int> Algorithms { get; init; }
+    public IReadOnlyList<CoseAlgorithm> Algorithms { get; init; }
 
     /// <summary>
     /// Gets the user presence and verification policy for signing operations.
@@ -56,9 +57,9 @@ public sealed class PreviewSignRegistrationInput
     /// <summary>
     /// Initializes a new instance of <see cref="PreviewSignRegistrationInput"/>.
     /// </summary>
-    /// <param name="algorithms">Ordered list of COSE algorithm identifiers.</param>
+    /// <param name="algorithms">Ordered list of COSE algorithms.</param>
     /// <param name="flags">User presence/verification flags (default: 0x01).</param>
-    public PreviewSignRegistrationInput(IReadOnlyList<int> algorithms, byte flags = 0x01)
+    public PreviewSignRegistrationInput(IReadOnlyList<CoseAlgorithm> algorithms, byte flags = 0x01)
     {
         ArgumentNullException.ThrowIfNull(algorithms);
 
@@ -81,7 +82,7 @@ public sealed class PreviewSignRegistrationInput
         writer.WriteStartArray(Algorithms.Count);
         foreach (var algorithm in Algorithms)
         {
-            writer.WriteInt32(algorithm);
+            writer.WriteInt32(algorithm.Value);
         }
         writer.WriteEndArray();
         writer.WriteInt32(flagsKey);

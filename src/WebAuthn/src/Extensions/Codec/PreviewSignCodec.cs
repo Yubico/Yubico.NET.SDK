@@ -68,7 +68,7 @@ internal static class PreviewSignCodec
 
         // Translate WebAuthn input to CTAP2 input.
         var fido2Input = new Ctap2.Extensions.PreviewSignRegistrationInput(
-            algorithms: input.Algorithms.Select(a => a.Value).ToList(),
+            algorithms: input.Algorithms,
             flags: resolvedFlags);
 
         builder.WithPreviewSign(fido2Input);

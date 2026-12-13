@@ -47,9 +47,20 @@ public readonly record struct CoseAlgorithm(int Value) : IEquatable<CoseAlgorith
     public static readonly CoseAlgorithm Es384 = new(-35);
 
     /// <summary>
+    /// ES512: ECDSA with SHA-512; profiles may constrain the curve to P-521.
+    /// </summary>
+    public static readonly CoseAlgorithm Es512 = new(-36);
+
+    /// <summary>
     /// RSASSA-PKCS1-v1_5 with SHA-256.
     /// </summary>
     public static readonly CoseAlgorithm Rs256 = new(-257);
+
+    /// <summary>
+    /// ECDH-ES + HKDF-256: ephemeral-static ECDH key agreement with HKDF using SHA-256 (-25). This is a
+    /// key-agreement identifier, not a signature algorithm; CTAP PIN/UV key agreement uses it.
+    /// </summary>
+    public static readonly CoseAlgorithm EcdhEsHkdf256 = new(-25);
 
     /// <summary>
     /// ESP256 split-key ARKG placeholder for the previewSign extension.
@@ -121,7 +132,7 @@ public readonly record struct CoseAlgorithm(int Value) : IEquatable<CoseAlgorith
     /// <remarks>This does not establish registry status, algorithm implementation, device availability or production approval.</remarks>
     public bool IsKnown => Value switch
     {
-        -7 or -8 or -9 or -35 or -257 or -65539 or -65700 => true,
+        -7 or -8 or -9 or -25 or -35 or -36 or -257 or -65539 or -65700 => true,
         _ => false
     };
 
@@ -140,7 +151,9 @@ public readonly record struct CoseAlgorithm(int Value) : IEquatable<CoseAlgorith
         -7 => "ES256",
         -8 => "EdDSA",
         -9 => "ESP256",
+        -25 => "ECDH-ES + HKDF-256",
         -35 => "ES384",
+        -36 => "ES512",
         -257 => "RS256",
         -65539 => "ESP256_SPLIT_ARKG_PLACEHOLDER",
         -65700 => "ARKG_P256_SEED_KEY",

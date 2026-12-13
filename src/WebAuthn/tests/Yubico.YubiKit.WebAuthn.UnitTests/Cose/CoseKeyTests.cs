@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using FluentAssertions;
+using Yubico.YubiKit.Core.Cryptography.Cose;
 using Yubico.YubiKit.Ctap2.Cose;
 
 namespace Yubico.YubiKit.WebAuthn.UnitTests.Cose;
@@ -78,7 +79,7 @@ public class CoseKeyTests
         // Assert
         decoded.Should().BeOfType<CoseOtherKey>();
         var other = (CoseOtherKey)decoded;
-        other.KeyType.Should().Be(99);
+        other.KeyType.Should().Be((CoseKeyType)99);
         other.Algorithm.Value.Should().Be(-7);
         other.RawCbor.ToArray().Should().BeEquivalentTo(unknownKey);
     }
@@ -95,9 +96,9 @@ public class CoseKeyTests
         // Assert
         decoded.Should().BeOfType<CoseEc2Key>();
         var ec2 = (CoseEc2Key)decoded;
-        ec2.KeyType.Should().Be(2);
+        ec2.KeyType.Should().Be(CoseKeyType.Ec2);
         ec2.Algorithm.Value.Should().Be(-7);
-        ec2.Curve.Should().Be(1); // P-256
+        ec2.Curve.Should().Be(CoseEcCurve.P256);
         ec2.X.Length.Should().Be(32);
         ec2.Y.Length.Should().Be(32);
     }

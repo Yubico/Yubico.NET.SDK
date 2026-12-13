@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core.Cryptography;
 
 namespace Yubico.YubiKit.Ctap2.Pin;
 
@@ -93,13 +94,10 @@ internal static class PinUvAuthHelpers
         var ourParams = ecdh.ExportParameters(includePrivateParameters: false);
 
         // Import as P-256; provider point-validation errors here are outside the derivation catch.
-        var peerParams = new ECParameters
-        {
-            Curve = ECCurve.NamedCurves.nistP256,
-            Q = new ECPoint { X = peerX, Y = peerY }
-        };
+        byte[] peerPoint = [0x04, .. peerX, .. peerY];
+        var peerKey = ECPublicKey.CreateFromValue(peerPoint, KeyType.P256);
 
-        using var peerEcdh = ECDiffieHellman.Create(peerParams);
+        using var peerEcdh = ECDiffieHellman.Create(peerKey.Parameters);
 
         // Build our COSE key for key agreement
         var keyAgreement = new Dictionary<int, object?>

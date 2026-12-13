@@ -13,7 +13,6 @@
 // limitations under the License.
 
 using Yubico.YubiKit.Core.Credentials;
-using Yubico.YubiKit.Core.Cryptography.Cose;
 using Yubico.YubiKit.Ctap2;
 using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.Ctap2.Credentials;
@@ -309,7 +308,7 @@ public sealed partial class WebAuthnClient
         out bool hasPreviewSign)
     {
         var pubKeyCredParams = options.PubKeyCredParams
-            .Select(alg => new PublicKeyCredentialParameters { Algorithm = (CoseAlgorithmIdentifier)alg.Value })
+            .Select(alg => new PublicKeyCredentialParameters { Algorithm = alg })
             .ToList();
 
         // Extension inputs first: an input that cannot be built must fail before any pinUvAuthParam exists.

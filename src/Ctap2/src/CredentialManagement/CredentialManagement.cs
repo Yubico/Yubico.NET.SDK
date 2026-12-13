@@ -127,13 +127,15 @@ public sealed class CredentialManagement : IDisposable
     /// <remarks>
     /// Use a token with no associated RP ID (CTAP 2.1, 2022-06-21 errata, Section 6.8.3).
     /// This eagerly sends begin, then total-1 next requests if the first total exceeds one.
-    /// A successful begin must report a positive, bounded total. Begin NoCredentials becomes
-    /// an empty result with a null total;
-    /// a continuation failure throws rather than returning a partial result. Keep the
-    /// entire sequence free of intervening commands, including GetInfo and token requests.
+    /// An authenticator with no discoverable credentials gives an empty result: a NoCredentials
+    /// error on begin gives a null total, and a successful begin that reports a total of zero
+    /// gives a total of zero. Any other begin response must report a total from 1 to 65535 and
+    /// the first RP entity and hash. A continuation failure throws rather than returning a
+    /// partial result. Keep the entire sequence free of intervening commands, including GetInfo
+    /// and token requests.
     /// </remarks>
     /// <exception cref="BadResponseException">
-    /// An RP response is malformed, or the begin response reports a total outside 1–65535.
+    /// An RP response is malformed, or the begin response reports a negative total or one above 65535.
     /// </exception>
     public async Task<RelyingPartyEnumerationResult> EnumerateRelyingPartiesAsync(
         CancellationToken cancellationToken = default)
@@ -155,6 +157,11 @@ public sealed class CredentialManagement : IDisposable
             // No credentials stored - return an empty result
             return new RelyingPartyEnumerationResult(results, null);
         }
+
+        // The prototype enumerateRPsBegin defines no NoCredentials error; an empty store can answer
+        // with success and totalRPs = 0, with or without RP fields.
+        if (DecodeResponse(response, ReadTotalRpCount) == 0)
+            return new RelyingPartyEnumerationResult(results, 0);
 
         var firstRp = DecodeResponse(response, RelyingPartyInfo.Decode);
         int total = ValidateBeginTotal(firstRp.TotalRpCount);
@@ -261,6 +268,20 @@ public sealed class CredentialManagement : IDisposable
         {
             throw new BadResponseException("The authenticator returned a malformed credential management response.", ex);
         }
+    }
+
+    private static int? ReadTotalRpCount(ReadOnlyMemory<byte> response)
+    {
+        int? total = null;
+        var reader = new CborReader(response, CborConformanceMode.Ctap2Canonical);
+        CtapResponseParser.ReadIntKeyMap(reader, (key, value) =>
+        {
+            if (key == 5) // totalRPs
+                total = value.ReadInt32();
+            else
+                value.SkipValue();
+        });
+        return total;
     }
 
     /// <summary>

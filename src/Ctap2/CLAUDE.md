@@ -337,7 +337,9 @@ behavior.
 
 Use the returned 32-byte RP hash unchanged: RP display text can be truncated. Enumeration eagerly sends
 an authenticated begin, then `total - 1` subcommand-only next calls. A successful begin must report 1–65535 entries (SDK limit);
-`NoCredentials` on begin is the empty result. Do not interleave other device operations. A continuation failure throws rather than
+`NoCredentials` on begin is the empty result. RP enumeration also returns an empty result (`ReportedTotal` 0) for a
+successful begin with totalRPs 0, which firmware 5.4.3 sends on 0x41 with no stored credentials; credential
+enumeration keeps rejecting a zero total because both specs require `NoCredentials` there. Do not interleave other device operations. A continuation failure throws rather than
 returning partial results. `CredentialManagement.Dispose` rejects subsequent operations but neither
 owns nor clears the borrowed token, and does not end device authorization. Config/bio/storage
 helpers also borrow these dependencies. `SetAlwaysUvAsync` reads current state before sending a toggle;

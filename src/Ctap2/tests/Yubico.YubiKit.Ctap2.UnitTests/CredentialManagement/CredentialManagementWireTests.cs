@@ -206,7 +206,6 @@ public sealed class CredentialManagementWireTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData(0)]
     [InlineData(-1)]
     [InlineData(65536)]
     [InlineData(int.MaxValue)]
@@ -228,6 +227,64 @@ public sealed class CredentialManagementWireTests
             () => credentialManagement.EnumerateRelyingPartiesAsync(ct));
 
         await _session.Received(2).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), ct);
+    }
+
+    // An empty store can answer enumerateRPsBegin with success and totalRPs = 0 instead of
+    // NoCredentials; the prototype command defines no NoCredentials rule for that subcommand.
+    [Theory]
+    [InlineData(false, "A10500")]
+    [InlineData(true, "A10500")]
+    [InlineData(false, "A303A16269646B6578616D706C652E636F6D04582000000000000000000000000000000000000000000000000000000000000000000500")]
+    [InlineData(true, "A303A16269646B6578616D706C652E636F6D04582000000000000000000000000000000000000000000000000000000000000000000500")]
+    public async Task EnumerateRelyingPartiesAsync_WhenBeginReportsZeroTotal_ReturnsEmptyResult(
+        bool usePreviewCommand, string beginResponse)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _session.SendCborRequestAsync(default, ct).ReturnsForAnyArgs(
+            (ReadOnlyMemory<byte>)Convert.FromHexString(beginResponse));
+        using var credentialManagement = new Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement(
+            _session, _protocol, _pinUvAuthToken, usePreviewCommand);
+
+        var result = await credentialManagement.EnumerateRelyingPartiesAsync(ct);
+
+        Assert.Empty(result.RelyingParties);
+        Assert.Equal(0, result.ReportedTotal);
+        await _session.Received(1).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), ct);
+    }
+
+    [Fact]
+    public async Task EnumerateRelyingPartiesAsync_WhenBeginReportsPositiveTotalWithoutRelyingParty_Throws()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _session.SendCborRequestAsync(default, ct).ReturnsForAnyArgs(
+            (ReadOnlyMemory<byte>)Convert.FromHexString("A10501"));
+        using var credentialManagement = new Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement(
+            _session, _protocol, _pinUvAuthToken, usePreviewCommand: true);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => credentialManagement.EnumerateRelyingPartiesAsync(ct));
+
+        await _session.Received(1).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), ct);
+    }
+
+    // Both specifications require NoCredentials for an RP without credentials, so a successful
+    // enumerateCredentialsBegin reporting totalCredentials = 0 stays malformed.
+    [Theory]
+    [InlineData("A10900")]
+    [InlineData(null)]
+    public async Task EnumerateCredentialsAsync_WhenBeginReportsZeroTotal_Throws(string? beginResponse)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        ReadOnlyMemory<byte> response = beginResponse is null
+            ? CreateStoredCredentialResponse(0x11, total: 0)
+            : Convert.FromHexString(beginResponse);
+        _session.SendCborRequestAsync(default, ct).ReturnsForAnyArgs(response);
+        using var credentialManagement = new Yubico.YubiKit.Ctap2.CredentialManagement.CredentialManagement(
+            _session, _protocol, _pinUvAuthToken, usePreviewCommand: true);
+
+        await Assert.ThrowsAsync<BadResponseException>(
+            () => credentialManagement.EnumerateCredentialsAsync(new byte[32], ct));
+
+        await _session.Received(1).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), ct);
     }
 
     [Fact]

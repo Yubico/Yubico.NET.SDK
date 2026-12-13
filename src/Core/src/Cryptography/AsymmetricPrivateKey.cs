@@ -27,7 +27,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// each providing algorithm-specific key handling and cryptographic operations.
 /// </para>
 /// </remarks>
-public abstract class PrivateKey : IPrivateKey, IDisposable
+public abstract class AsymmetricPrivateKey : IPrivateKey, IDisposable
 {
     /// <inheritdoc />
     public abstract KeyInfo KeyInfo { get; }

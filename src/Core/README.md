@@ -706,10 +706,10 @@ or stored symmetric/25519 width. `KeySizeBits` preserves the corresponding nomin
 for mathematics and `PrivateValueLengthBytes`/`PublicValueLengthBytes` for scalar/seed and public encodings.
 The 25519 field has 255 bits despite its 32-byte storage. Ordinary EC points are uncompressed `04 || X || Y`.
 
-To load a key whose type you don't know in advance, use `PrivateKey.CreateFromPkcs8` or
-`PublicKey.CreateFromSubjectPublicKeyInfo`. The algorithm identifier selects an EC, RSA or Curve25519 key
-object; other algorithms and unmodeled curves are rejected with `NotSupportedException`. To wrap a key held
-by a .NET `ECDsa`, `RSA` or `ECDiffieHellman` object, use `ECPrivateKey.CreateFromECDsa`,
+To load a key whose type you don't know in advance, use `AsymmetricPrivateKey.CreateFromPkcs8` or
+`AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo`. The algorithm identifier selects an EC, RSA or
+Curve25519 key object; other algorithms and unmodeled curves are rejected with `NotSupportedException`. To
+wrap a key held by a .NET `ECDsa`, `RSA` or `ECDiffieHellman` object, use `ECPrivateKey.CreateFromECDsa`,
 `RSAPrivateKey.CreateFromRSA` or `ECPrivateKey.CreateFromECDiffieHellman`. These copy the key and clear the
 private values they export; you still own and dispose the .NET object.
 
@@ -724,7 +724,7 @@ using Yubico.YubiKit.Core.Cryptography;
 
 try
 {
-    using IPrivateKey privateKey = PrivateKey.CreateFromPkcs8(pkcs8);
+    using IPrivateKey privateKey = AsymmetricPrivateKey.CreateFromPkcs8(pkcs8);
     Console.WriteLine(privateKey.KeyInfo.DisplayName); // for example, P-256
     // Await any import that uses privateKey here, before the using scope disposes it.
 }

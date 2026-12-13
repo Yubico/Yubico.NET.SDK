@@ -20,14 +20,14 @@ using Yubico.YubiKit.Tests.Shared;
 namespace Yubico.YubiKit.Core.UnitTests.Cryptography;
 
 /// <summary>
-/// Tests for <see cref="PublicKey.CreateFromSubjectPublicKeyInfo"/> and for the curve check that
+/// Tests for <see cref="AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo"/> and for the curve check that
 /// <see cref="ECPublicKey"/> applies to its parameters.
 /// </summary>
 /// <remarks>
 /// EC and RSA inputs come from the .NET runtime, so the expected values do not depend on the SDK encoder.
 /// The runtime has no Ed25519 or X25519 key API, so those inputs use published RFC 8032 and RFC 7748 values.
 /// </remarks>
-public class PublicKeyTests
+public class AsymmetricPublicKeyTests
 {
     [Theory]
     [InlineData(Oids.P256, KeyType.P256)]
@@ -41,7 +41,7 @@ public class PublicKeyTests
         var spki = ecdsa.ExportSubjectPublicKeyInfo();
         var expected = ecdsa.ExportParameters(includePrivateParameters: false);
 
-        var key = PublicKey.CreateFromSubjectPublicKeyInfo(spki);
+        var key = AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(spki);
 
         var ecKey = Assert.IsType<ECPublicKey>(key);
         Assert.Equal(expectedKeyType, key.KeyType);
@@ -57,7 +57,7 @@ public class PublicKeyTests
         var spki = rsa.ExportSubjectPublicKeyInfo();
         var expected = rsa.ExportParameters(includePrivateParameters: false);
 
-        var key = PublicKey.CreateFromSubjectPublicKeyInfo(spki);
+        var key = AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(spki);
 
         var rsaKey = Assert.IsType<RSAPublicKey>(key);
         Assert.Equal(KeyType.Rsa2048, key.KeyType);
@@ -72,7 +72,7 @@ public class PublicKeyTests
         var publicValue = Curve25519TestVectors.Ed25519Test1PublicKey;
         var spki = Curve25519PublicKey.CreateFromValue(publicValue, KeyType.Ed25519).ExportSubjectPublicKeyInfo();
 
-        var key = PublicKey.CreateFromSubjectPublicKeyInfo(spki);
+        var key = AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(spki);
 
         var curveKey = Assert.IsType<Curve25519PublicKey>(key);
         Assert.Equal(KeyType.Ed25519, key.KeyType);
@@ -85,7 +85,7 @@ public class PublicKeyTests
         var publicValue = Curve25519TestVectors.X25519AlicePublicKey;
         var spki = Curve25519PublicKey.CreateFromValue(publicValue, KeyType.X25519).ExportSubjectPublicKeyInfo();
 
-        var key = PublicKey.CreateFromSubjectPublicKeyInfo(spki);
+        var key = AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(spki);
 
         var curveKey = Assert.IsType<Curve25519PublicKey>(key);
         Assert.Equal(KeyType.X25519, key.KeyType);
@@ -103,7 +103,7 @@ public class PublicKeyTests
         writer.WriteBitString([0x02, 0x01, 0x01]);
         writer.PopSequence();
 
-        Assert.Throws<NotSupportedException>(() => PublicKey.CreateFromSubjectPublicKeyInfo(writer.Encode()));
+        Assert.Throws<NotSupportedException>(() => AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(writer.Encode()));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class PublicKeyTests
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         byte[] spki = [.. ecdsa.ExportSubjectPublicKeyInfo(), 0x00];
 
-        Assert.Throws<AsnContentException>(() => PublicKey.CreateFromSubjectPublicKeyInfo(spki));
+        Assert.Throws<AsnContentException>(() => AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(spki));
         Assert.ThrowsAny<CryptographicException>(() => ECPublicKey.CreateFromSubjectPublicKeyInfo(spki));
     }
 
@@ -129,7 +129,7 @@ public class PublicKeyTests
         writer.PopSequence();
         var spki = writer.Encode();
 
-        Assert.Throws<AsnContentException>(() => PublicKey.CreateFromSubjectPublicKeyInfo(spki));
+        Assert.Throws<AsnContentException>(() => AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(spki));
         Assert.ThrowsAny<CryptographicException>(() => ECPublicKey.CreateFromSubjectPublicKeyInfo(spki));
     }
 
@@ -146,7 +146,7 @@ public class PublicKeyTests
         writer.WriteBitString([.. rsa.ExportRSAPublicKey(), 0x00]);
         writer.PopSequence();
 
-        Assert.Throws<AsnContentException>(() => PublicKey.CreateFromSubjectPublicKeyInfo(writer.Encode()));
+        Assert.Throws<AsnContentException>(() => AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(writer.Encode()));
     }
 
     [Fact]

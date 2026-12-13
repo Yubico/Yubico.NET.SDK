@@ -25,7 +25,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// little-endian Montgomery u-coordinate. These are distinct constructions, not interchangeable points.
 /// It also provides factory methods for creating instances from public point values or DER-encoded data.
 /// </remarks>
-public sealed class Curve25519PublicKey : PublicKey
+public sealed class Curve25519PublicKey : AsymmetricPublicKey
 {
     private readonly Memory<byte> _publicPoint;
 

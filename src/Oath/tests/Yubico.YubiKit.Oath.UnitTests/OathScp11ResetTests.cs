@@ -29,8 +29,7 @@ public sealed class OathScp11ResetTests
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var now = DateTimeOffset.UtcNow;
         var subject = new X500DistinguishedName("CN=OATH test OCE");
-        var leaf = new CertificateRequest(subject, new System.Security.Cryptography.X509Certificates.PublicKey(host),
-            HashAlgorithmName.SHA256);
+        var leaf = new CertificateRequest(subject, new PublicKey(host), HashAlgorithmName.SHA256);
         using var certificate = leaf.Create(new X500DistinguishedName("CN=OATH test issuer"),
             X509SignatureGenerator.CreateForECDsa(signer), now.AddHours(-1), now.AddHours(1), [1]);
         byte[] expectedCertificate = certificate.RawData;

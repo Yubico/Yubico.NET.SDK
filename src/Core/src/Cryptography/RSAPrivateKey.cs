@@ -26,7 +26,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// leading zero bytes, before checking selected RSA algebraic relations. CRT component storage widths
 /// do not determine the key size; these checks are not a complete RSA key-validation procedure.
 /// </remarks>
-public sealed class RSAPrivateKey : PrivateKey
+public sealed class RSAPrivateKey : AsymmetricPrivateKey
 {
 
     /// <summary>

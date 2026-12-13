@@ -101,7 +101,7 @@ public sealed class KeysImportCommand : OpenPgpCommand<KeysImportCommand.Setting
             byte[] der = Convert.FromBase64String(pem[fields.Base64Data]);
             try
             {
-                return PrivateKey.CreateFromPkcs8(der);
+                return AsymmetricPrivateKey.CreateFromPkcs8(der);
             }
             finally
             {

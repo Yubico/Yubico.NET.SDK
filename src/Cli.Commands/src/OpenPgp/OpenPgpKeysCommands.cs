@@ -209,7 +209,7 @@ public sealed class OpenPgpKeysImportCommand : YkCommandBase<KeysImportSettings>
             byte[] der = Convert.FromBase64String(pem[fields.Base64Data]);
             try
             {
-                return PrivateKey.CreateFromPkcs8(der);
+                return AsymmetricPrivateKey.CreateFromPkcs8(der);
             }
             finally
             {

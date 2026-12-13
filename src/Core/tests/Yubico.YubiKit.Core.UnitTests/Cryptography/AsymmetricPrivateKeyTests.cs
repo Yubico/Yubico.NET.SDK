@@ -20,13 +20,13 @@ using Yubico.YubiKit.Tests.Shared;
 namespace Yubico.YubiKit.Core.UnitTests.Cryptography;
 
 /// <summary>
-/// Tests for <see cref="PrivateKey.CreateFromPkcs8"/> and for disposing keys through <see cref="IPrivateKey"/>.
+/// Tests for <see cref="AsymmetricPrivateKey.CreateFromPkcs8"/> and for disposing keys through <see cref="IPrivateKey"/>.
 /// </summary>
 /// <remarks>
 /// EC and RSA inputs come from the .NET runtime, so the expected values do not depend on the SDK encoder.
 /// The runtime has no Ed25519 or X25519 key API, so those inputs use published RFC 8032 and RFC 7748 values.
 /// </remarks>
-public class PrivateKeyTests
+public class AsymmetricPrivateKeyTests
 {
     [Theory]
     [InlineData(Oids.P256, KeyType.P256)]
@@ -40,7 +40,7 @@ public class PrivateKeyTests
 
         try
         {
-            using var key = PrivateKey.CreateFromPkcs8(pkcs8);
+            using var key = AsymmetricPrivateKey.CreateFromPkcs8(pkcs8);
 
             var ecKey = Assert.IsType<ECPrivateKey>(key);
             Assert.Equal(expectedKeyType, key.KeyType);
@@ -64,7 +64,7 @@ public class PrivateKeyTests
 
         try
         {
-            using var key = PrivateKey.CreateFromPkcs8(pkcs8);
+            using var key = AsymmetricPrivateKey.CreateFromPkcs8(pkcs8);
 
             var rsaKey = Assert.IsType<RSAPrivateKey>(key);
             Assert.Equal(KeyType.Rsa2048, key.KeyType);
@@ -94,7 +94,7 @@ public class PrivateKeyTests
 
         try
         {
-            using var key = PrivateKey.CreateFromPkcs8(pkcs8);
+            using var key = AsymmetricPrivateKey.CreateFromPkcs8(pkcs8);
 
             var curveKey = Assert.IsType<Curve25519PrivateKey>(key);
             Assert.Equal(KeyType.Ed25519, key.KeyType);
@@ -115,7 +115,7 @@ public class PrivateKeyTests
 
         try
         {
-            using var key = PrivateKey.CreateFromPkcs8(pkcs8);
+            using var key = AsymmetricPrivateKey.CreateFromPkcs8(pkcs8);
 
             var curveKey = Assert.IsType<Curve25519PrivateKey>(key);
             Assert.Equal(KeyType.X25519, key.KeyType);
@@ -140,7 +140,7 @@ public class PrivateKeyTests
         writer.WriteOctetString([0x02, 0x01, 0x01]);
         writer.PopSequence();
 
-        Assert.Throws<NotSupportedException>(() => PrivateKey.CreateFromPkcs8(writer.Encode()));
+        Assert.Throws<NotSupportedException>(() => AsymmetricPrivateKey.CreateFromPkcs8(writer.Encode()));
     }
 
     [Fact]

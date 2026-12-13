@@ -14,6 +14,7 @@
 
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Piv.Keys;
@@ -103,11 +104,11 @@ public class KeyProtocolTests
     [InlineData("7F49238620P")]      // template longer than the data
     [InlineData("7F49")]             // template length missing
     [InlineData("")]                 // no data
-    public async Task GenerateKeyAsync_MalformedEd25519Response_ThrowsApduException(string hex)
+    public async Task GenerateKeyAsync_MalformedEd25519Response_ThrowsBadResponseException(string hex)
     {
         var backend = new ScriptedBackend([.. Convert.FromHexString(hex.Replace("P", new string('0', 64))), .. Ok]);
 
-        await Assert.ThrowsAsync<ApduException>(() => KeyProtocol.GenerateKeyAsync(
+        await Assert.ThrowsAsync<BadResponseException>(() => KeyProtocol.GenerateKeyAsync(
             backend, Slot.Authentication, KeyType.Ed25519, cancellationToken: TestContext.Current.CancellationToken));
     }
 
@@ -127,12 +128,22 @@ public class KeyProtocolTests
     [InlineData("7F49058203010001")]   // missing modulus
     [InlineData("7F4903810100")]       // missing exponent
     [InlineData("7F490481050000")]     // modulus longer than the template
-    public async Task GenerateKeyAsync_MalformedRsaResponse_ThrowsApduException(string hex)
+    public async Task GenerateKeyAsync_MalformedRsaResponse_ThrowsBadResponseException(string hex)
     {
         var backend = new ScriptedBackend([.. Convert.FromHexString(hex), .. Ok]);
 
-        await Assert.ThrowsAsync<ApduException>(() => KeyProtocol.GenerateKeyAsync(
+        await Assert.ThrowsAsync<BadResponseException>(() => KeyProtocol.GenerateKeyAsync(
             backend, Slot.Authentication, KeyType.Rsa2048, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task GenerateKeyAsync_EcPointNotOnCurve_ThrowsBadResponseException()
+    {
+        byte[] point = [0x04, .. new byte[64]];
+        var backend = new ScriptedBackend([0x7F, 0x49, 0x43, 0x86, 0x41, .. point, .. Ok]);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => KeyProtocol.GenerateKeyAsync(
+            backend, Slot.Authentication, KeyType.P256, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]

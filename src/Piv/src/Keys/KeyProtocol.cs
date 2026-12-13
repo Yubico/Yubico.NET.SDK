@@ -87,7 +87,7 @@ internal static class KeyProtocol
             throw ApduException.FromStatusWord(response.SW, $"Key generation failed for slot 0x{(byte)slot:X2}");
         }
 
-        return ParsePublicKey(response.Data.Span, keyType);
+        return Iso7816PublicKeyDecoder.DecodeTemplate(response.Data.Span, keyType);
     }
 
     /// <summary>
@@ -324,17 +324,5 @@ internal static class KeyProtocol
 #pragma warning disable SYSLIB0057 // X509Certificate2(byte[]) is obsolete
         return new X509Certificate2(response.Data.ToArray());
 #pragma warning restore SYSLIB0057
-    }
-
-    private static IPublicKey ParsePublicKey(ReadOnlySpan<byte> data, KeyType keyType)
-    {
-        try
-        {
-            return Iso7816PublicKeyDecoder.DecodeTemplate(data, keyType);
-        }
-        catch (BadResponseException ex)
-        {
-            throw new ApduException("Invalid public key response format", ex);
-        }
     }
 }

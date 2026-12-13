@@ -733,6 +733,62 @@ mappings:
       - yubikit:docs/usage/tlv-processing.md
     notes: "TlvReader is a ref struct over ReadOnlySpan<byte> and returns spans, so finish reading and copy what you keep before any await. ReadValue(tag) keeps its v1 name; ReadNestedTlv(tag) becomes new TlvReader(reader.ReadValue(tag)); ReadEncoded becomes TryRead plus TlvElement.EncodedValue; HasData/PeekTag loops become TryRead loops. There are no typed ReadByte/ReadUInt16/ReadInt32/ReadString or matching Write helpers: decode or encode the value bytes with BinaryPrimitives or Encoding. GetValue/TryGetValue look a tag up anywhere in the input and throw BadResponseException when it occurs more than once; TlvReaderOptions.AllowDuplicateTags gives TlvObjects.DecodeDictionary's last-wins result. TlvWriter.WriteValue becomes Write, WriteNestedTlv becomes PushNested, WriteEncoded becomes WriteRaw, and Clear becomes disposing the writer. TlvWriter is IDisposable and clears its buffer; WrittenMemory is valid until the next write or Dispose, so keep the writer undisposed until a command that uses it has been sent, or use Encode() for a caller-owned copy. TlvObject/TlvObjects have no equivalent. Malformed data throws BadResponseException instead of TlvException. DER and ASN.1 stay on System.Formats.Asn1."
     last_reviewed_commit: 1df942380d58fae741440b58cb231fe99cd75daa
+  - id: yubihsm-asymmetric-ec-key-types
+    status: assisted
+    confidence: high
+    migration_kind: member
+    v1: YubiHsmAuthSession.GetPublicKey(credentialLabel) returning byte[]; GetEccP256SessionKeys / TryGetEccP256SessionKeys taking the HSM public key as ReadOnlyMemory<byte>; AddCredential / TryAddCredential with EccP256CredentialWithSecrets.PrivateKey as a 32-byte ReadOnlyMemory<byte>
+    v2: IHsmAuthSession/HsmAuthSession.GetPublicKeyAsync(label) returning ECPublicKey; CalculateSessionKeysAsymmetricAsync(label, context, ECPublicKey publicKey, credentialPassword, cardCryptogram); PutCredentialAsymmetricAsync(managementKey, label, ECPrivateKey privateKey, credentialPassword, requireTouch)
+    evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/YubiHsmAuth/YubiHsmAuthSession.Asymmetric.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/YubiHsmAuth/YubiHsmAuthSession.Credential.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/YubiHsmAuth/EccP256CredentialWithSecret.cs
+      - yubikit:src/YubiHsm/src/IHsmAuthSession.cs
+      - yubikit:src/YubiHsm/src/HsmAuthSession.cs
+      - yubikit:src/Core/src/Cryptography/ECPublicKey.cs
+      - yubikit:src/Core/src/Cryptography/ECPrivateKey.cs
+    notes: "Read the 65-byte uncompressed point (0x04 || X || Y) from ECPublicKey.PublicPoint; GetPublicKeyAsync throws BadResponseException when the response is not an uncompressed P-256 point. Build the HSM's static public key with ECPublicKey.CreateFromValue(point, KeyType.P256). Wrap a 32-byte private scalar with ECPrivateKey.CreateFromValue(scalar, KeyType.P256); PutCredentialAsymmetricAsync borrows the key and does not dispose it, so the caller disposes it after the operation completes. Both methods throw ArgumentException for a key that is not P-256 before any device I/O, and CalculateSessionKeysAsymmetricAsync also throws ArgumentException, before any device I/O, for a P-256 point that is not on the curve. V1's separate 65-byte host and HSM challenges become one 130-byte context, host challenge first. The command bytes sent to the YubiKey are unchanged."
+    last_reviewed_commit: 43a597ace886de0a271a710600d4906ac3c9f5d4
+  - id: core-asymmetric-key-types
+    status: assisted
+    confidence: high
+    migration_kind: type
+    v1: Yubico.YubiKey.Cryptography.PublicKey / PrivateKey / IPrivateKey / ECPublicKey / ECPrivateKey / KeyDefinition / KeyDefinitions / KeyTypeExtensions.GetKeyDefinition; ECPrivateKey.CreateFromParameters(ecdsa.ExportParameters(true)) and the RSA equivalent
+    v2: Yubico.YubiKit.Core.Cryptography.AsymmetricPublicKey / AsymmetricPrivateKey (with CreateFromSubjectPublicKeyInfo and CreateFromPkcs8) / IPrivateKey (IDisposable) / sealed ECPublicKey and ECPrivateKey / KeyInfo / CryptographicDefinitions.Keys / KeyTypeExtensions.GetKeyInfo / IKeyBase.KeyInfo; ECPrivateKey.CreateFromECDsa, ECPrivateKey.CreateFromECDiffieHellman, ECPublicKey.CreateFromECDiffieHellman and RSAPrivateKey.CreateFromRSA
+    evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Cryptography/PublicKey.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Cryptography/PrivateKey.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Cryptography/IPrivateKey.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Cryptography/ECPublicKey.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Cryptography/ECPrivateKey.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Cryptography/KeyDefinitions.cs
+      - yubikit:src/Core/src/Cryptography/AsymmetricPublicKey.cs
+      - yubikit:src/Core/src/Cryptography/AsymmetricPrivateKey.cs
+      - yubikit:src/Core/src/Cryptography/IPrivateKey.cs
+      - yubikit:src/Core/src/Cryptography/ECPublicKey.cs
+      - yubikit:src/Core/src/Cryptography/ECPrivateKey.cs
+      - yubikit:src/Core/src/Cryptography/RSAPrivateKey.cs
+      - yubikit:src/Core/src/Cryptography/KeyInfo.cs
+    notes: "The abstract base classes are renamed so they no longer clash with System.Security.Cryptography.X509Certificates.PublicKey; IPublicKey, IPrivateKey and the concrete key classes keep their names. AsymmetricPrivateKey.CreateFromPkcs8 and AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo decode RSA, EC on a modeled curve, X25519 and Ed25519 keys and throw NotSupportedException for any other algorithm, curve or RSA modulus length; v1 had no public generic factory (its ASN.1 decoders were internal). V1's ECPublicKey/RSAPublicKey/Curve25519PublicKey.CreateFromPkcs8, which took a SubjectPublicKeyInfo, have no v2 counterpart; use CreateFromSubjectPublicKeyInfo. IPrivateKey extends IDisposable, so implementers must add Dispose(); PIV, OpenPGP, Security Domain and YubiHSM Auth key import borrows the caller's key and does not dispose it. ECPublicKey and ECPrivateKey are sealed, like the RSA and Curve25519 classes. ECPrivateKey.CreateFromParameters and RSAPrivateKey.CreateFromParameters still accept exported parameters but leave clearing them to the caller; CreateFromECDsa, CreateFromRSA and CreateFromECDiffieHellman copy the key and clear the exported private parameters, including on failure; the caller keeps and disposes the .NET object. KeyDefinition member renames: LengthInBits/LengthInBytes to KeySizeBits/KeySizeBytes, IsRSA to IsRsa, AlgorithmOid/CurveOid to Asn1?.AlgorithmOid/Asn1?.NamedCurveOid (Asn1 is null for AES and Triple DES, whose v1 AlgorithmOid held the CBC OID now in Oids.Aes128Cbc/Aes192Cbc/Aes256Cbc/TripleDesCbc; NamedCurveOid is null for X25519, Ed25519 and RSA), CoseKeyDefinition to Cose? (kty and crv only, no alg; null for Triple DES, with a null CurveIdentifier for RSA and AES), and Name to DisplayName, whose text differs (ECP256 becomes P-256, RSA2048 becomes RSA-2048); compare KeyType to identify a key. KeyDefinitions.GetByKeyType becomes CryptographicDefinitions.Keys.Get; All becomes Keys.All, a list rather than a dictionary; GetRsaKeyDefinitions/GetEcKeyDefinitions become filters on Keys.All by IsRsa/IsEllipticCurve; GetByRSALength and GetByRSAModulusLength become Keys.GetByRsaLength (pass modulus.Length * 8), with the same one-bit tolerance; GetByOid/GetKeyTypeByOid with a named-curve OID become Keys.GetByCurve(Curves.GetByOid(oid)). V2 has no lookup by the X25519/Ed25519 algorithm OID or by COSE curve (GetByCoseCurve); search Keys.All by Asn1?.AlgorithmOid or Cose?.CurveIdentifier. Security Domain's KeyInfo is SecurityDomainKeyInfo; see security-domain-openpgp-key-info-rename."
+    last_reviewed_commit: 43a597ace886de0a271a710600d4906ac3c9f5d4
+  - id: ctap2-cose-key-and-algorithm-types
+    status: assisted
+    confidence: high
+    migration_kind: type
+    v1: Yubico.YubiKey.Fido2.Cose.CoseEcPublicKey (Curve, XCoordinate, YCoordinate, ToEcParameters) / CoseKey.Type as Fido2.Cose.CoseKeyType / Fido2.Cose.CoseEcCurve / Fido2.Cose.CoseAlgorithmIdentifier
+    v2: Yubico.YubiKit.Ctap2.Cose.CoseEc2Key (Algorithm, Curve, X, Y) / CoseKey.KeyType as Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType / Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve / Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
+    evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Cose/CoseEcPublicKey.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Cose/CoseKey.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Cose/CoseKeyType.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Cose/CoseEcCurve.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Cose/CoseAlgorithmIdentifier.cs
+      - yubikit:src/Ctap2/src/Cose/CoseKey.cs
+      - yubikit:src/Ctap2/src/Cose/CoseAlgorithm.cs
+      - yubikit:src/Core/src/Cryptography/Cose/CoseKeyType.cs
+      - yubikit:src/Core/src/Cryptography/Cose/CoseEcCurve.cs
+    notes: "CoseKey.Create(..., out bytesRead), CoseKey.CreateOrUnsupported, CoseEcPublicKey.CreateFromEncodedKey and new CoseEcPublicKey(encoded) become CoseKey.Decode plus a CoseEc2Key pattern match; Decode returns CoseOtherKey for an unmodeled key type and reports no consumed length. The other CoseEcPublicKey constructors become new CoseEc2Key(algorithm, curve, x, y), with the algorithm passed explicitly. Build an ECPublicKey with ECPublicKey.CreateFromValue(0x04 || X || Y, keyType); v2 has no public CoseEcCurve-to-KeyType lookup, so the caller maps the curve. Every v1 CoseKeyType and CoseEcCurve member keeps its name in the Core enumerations, which add Rsa, Secp256k1 and the Brainpool curves. A value the enumerations do not name keeps its integer value through decode and encode; detect it with Enum.IsDefined. Every CTAP2 COSE algorithm, including CoseKey.Algorithm, PublicKeyCredentialParameters.Algorithm and PackedAttestationStatement.Algorithm, is a CoseAlgorithm: ES256, ES384, ES512, EdDSA, ESP256, RS256 and ECDHwHKDF256 become Es256, Es384, Es512, EdDsa, Esp256, Rs256 and EcdhEsHkdf256; use CoseAlgorithm.Other(value) for an identifier without a named constant. V1's None has no named constant; use default(CoseAlgorithm) (value 0, IsKnown false) where v1 code used None. Decoding still requires alg: CoseKey.Decode throws InvalidOperationException when a COSE key has no alg label. GetInfo's PublicKeyCredentialParameters differs: it reports an entry without alg as default(CoseAlgorithm)."
+    last_reviewed_commit: 43a597ace886de0a271a710600d4906ac3c9f5d4
 manual_review:
   - device discovery call sites
   - low-level transport listener Changed callback signatures

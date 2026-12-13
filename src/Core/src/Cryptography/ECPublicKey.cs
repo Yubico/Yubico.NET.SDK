@@ -166,7 +166,7 @@ public sealed class ECPublicKey : AsymmetricPublicKey
     ///     Creates an instance of <see cref="ECPublicKey" /> from a DER-encoded SubjectPublicKeyInfo.
     /// </summary>
     /// <param name="subjectPublicKeyInfo">The DER-encoded SubjectPublicKeyInfo.</param>
-    /// <returns>An instance of <see cref="IPublicKey" />.</returns>
+    /// <returns>An instance of <see cref="ECPublicKey" />.</returns>
     /// <exception cref="CryptographicException">
     ///     Thrown if the subjectPublicKeyInfo is invalid.
     /// </exception>
@@ -182,7 +182,10 @@ public sealed class ECPublicKey : AsymmetricPublicKey
     /// <summary>
     ///     Converts this EC public key to an <see cref="ECDiffieHellmanPublicKey" /> for use in key agreement operations.
     /// </summary>
-    /// <returns>An <see cref="ECDiffieHellmanPublicKey" /> instance that can be used with <see cref="ECDiffieHellman" />.</returns>
+    /// <returns>
+    ///     A new <see cref="ECDiffieHellmanPublicKey" /> that can be used with <see cref="ECDiffieHellman" />.
+    ///     The caller owns it and disposes it.
+    /// </returns>
     /// <remarks>
     ///     This method creates a new <see cref="ECDiffieHellman" /> instance from the stored EC parameters
     ///     and returns its public key. This is useful for ECDH key agreement operations such as those

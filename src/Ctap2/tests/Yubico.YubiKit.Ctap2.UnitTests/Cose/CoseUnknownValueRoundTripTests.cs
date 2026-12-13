@@ -14,11 +14,13 @@
 
 using System.Formats.Cbor;
 using Yubico.YubiKit.Ctap2.Cose;
+using Yubico.YubiKit.Ctap2.Credentials;
 
 namespace Yubico.YubiKit.Ctap2.UnitTests.Cose;
 
-// Each test decodes a key or GetInfo entry carrying a COSE identifier the SDK does not name, encodes it
-// again, and compares the bytes, so the identifier must survive whatever type the model stores it in.
+// Each test decodes a key, GetInfo entry or attestation statement carrying a COSE identifier the SDK does not
+// name, encodes it again, and compares the bytes, so the identifier must survive whatever type the model stores
+// it in.
 public class CoseUnknownValueRoundTripTests
 {
     private static readonly byte[] Coordinate = Convert.FromHexString(
@@ -132,6 +134,31 @@ public class CoseUnknownValueRoundTripTests
         Assert.Equal(keyType, (int)key.KeyType);
         Assert.Equal(algorithm, key.Algorithm.Value);
         Assert.Equal(encoded, key.Encode());
+    }
+
+    [Theory]
+    [InlineData(-70000)]
+    [InlineData(-65539)]
+    [InlineData(0)]
+    [InlineData(int.MinValue)]
+    [InlineData(int.MaxValue)]
+    public void PackedAttestation_WithUnknownAlgorithm_KeepsTheValueAndStatementBytes(int algorithm)
+    {
+        var writer = new CborWriter(CborConformanceMode.Ctap2Canonical);
+        writer.WriteStartMap(2);
+        writer.WriteTextString("alg");
+        writer.WriteInt32(algorithm);
+        writer.WriteTextString("sig");
+        writer.WriteByteString([0x30, 0x00]);
+        writer.WriteEndMap();
+        byte[] encoded = writer.Encode();
+
+        // The packed statement has no encoder of its own; callers re-emit RawCbor.
+        var statement = Assert.IsType<PackedAttestationStatement>(
+            AttestationStatement.Decode(AttestationFormat.Packed, encoded));
+
+        Assert.Equal(algorithm, statement.Algorithm.Value);
+        Assert.Equal(encoded, statement.RawCbor.ToArray());
     }
 
     [Theory]

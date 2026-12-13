@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
+using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.Ctap2.Credentials;
 
 namespace Yubico.YubiKit.Ctap2.UnitTests.Credentials;
@@ -45,7 +46,7 @@ public class AttestationStatementTests
         Assert.IsType<PackedAttestationStatement>(statement);
 
         var packed = (PackedAttestationStatement)statement;
-        Assert.Equal(-7, packed.Algorithm);
+        Assert.Equal(CoseAlgorithm.Es256, packed.Algorithm);
         Assert.False(packed.Signature.IsEmpty);
         Assert.Equal(4, packed.Signature.Length);
 

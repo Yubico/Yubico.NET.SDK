@@ -69,7 +69,7 @@ public sealed record class ArkgP256SignArgs : CoseSignArgs
     /// Algorithm identifier on the wire — fixed at <c>-65539</c>
     /// (<see cref="CoseAlgorithm.ArkgP256"/>).
     /// </summary>
-    public override int Algorithm => CoseAlgorithm.ArkgP256.Value;
+    public override CoseAlgorithm Algorithm => CoseAlgorithm.ArkgP256;
 
     /// <summary>
     /// The 81-byte ARKG-P256 key handle: 16-byte HMAC tag concatenated with 65-byte SEC1
@@ -122,7 +122,7 @@ public sealed record class ArkgP256SignArgs : CoseSignArgs
 
         writer.WriteStartMap(3);
         writer.WriteInt32(algorithmKey);
-        writer.WriteInt32(Algorithm);
+        writer.WriteInt32(Algorithm.Value);
         writer.WriteInt32(arkgKeyHandleKey);
         writer.WriteByteString(KeyHandle.Span);
         writer.WriteInt32(contextKey);

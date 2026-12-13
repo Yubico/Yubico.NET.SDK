@@ -641,8 +641,10 @@ pins this. Use CTAP2's open `CoseAlgorithm` for every algorithm in the public AP
 values to wire IDs. `CryptographicDefinitions.Keys` exposes optional `Core.Cryptography.Cose.CoseKeyInfo`
 with kty/crv and no intrinsic algorithm. `Algorithms.FindForKey` is structural applicability, not CTAP2
 capability or a default. Never force decoded keys through the finite Core registry. Preserve unknown numeric
-kty/crv/alg and opaque bytes, and strict PIN/UV P-256/-25 checks; the internal PIN/UV helper keeps its
-`int`-keyed wire dictionary. See [Core catalog](../Core/README.md#cryptographic-metadata).
+kty/crv/alg and opaque bytes, and strict PIN/UV P-256/-25 checks. At the PIN/UV boundary the COSE key stays a
+public, deliberately untyped `int`-keyed dictionary: `IPinUvAuthProtocol.Encapsulate`, the
+`ExtensionBuilder.WithHmacSecret` and `WithHmacSecretMakeCredential` overloads that take a key agreement, and
+`HmacSecretInput.KeyAgreement`. See [Core catalog](../Core/README.md#cryptographic-metadata).
 
 - [CTAP 2.1 Specification](https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-errata-20220621.html)
 - [WebAuthn Level 2](https://www.w3.org/TR/webauthn-2/)

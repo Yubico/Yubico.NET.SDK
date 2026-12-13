@@ -25,7 +25,7 @@ public class CatalogCapabilityBoundaryTests
 
         await Assert.ThrowsAsync<NotSupportedException>(() => session.GenerateKeyAsync(
             Slot.Authentication, keyType, cancellationToken: TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<NotSupportedException>(() => session.ImportKeyAsync(
+        await Assert.ThrowsAsync<NotSupportedException>(() => session.PutKeyAsync(
             Slot.Authentication, catalogKey, cancellationToken: TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<NotSupportedException>(() => session.CalculateSecretAsync(
             Slot.KeyManagement, catalogKey, TestContext.Current.CancellationToken));

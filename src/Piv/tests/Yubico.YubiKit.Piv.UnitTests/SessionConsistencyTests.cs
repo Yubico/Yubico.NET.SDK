@@ -187,7 +187,7 @@ public class SessionConsistencyTests
         using var rsa = RSA.Create(2048);
         using var privateKey = RSAPrivateKey.CreateFromRSA(rsa);
 
-        await session.ImportKeyAsync(Slot.Authentication, privateKey,
+        await session.PutKeyAsync(Slot.Authentication, privateKey,
             cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Contains(connection.TransmittedCommands, command => command[1] == 0xFE && command[2] == 0x07);

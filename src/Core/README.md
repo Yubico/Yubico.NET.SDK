@@ -714,7 +714,7 @@ wrap a key held by a .NET `ECDsa`, `RSA` or `ECDiffieHellman` object, use `ECPri
 private values they export; you still own and dispose the .NET object.
 
 Every `IPrivateKey` owns copies of its private material and is disposable. Dispose it to clear them. Import
-methods such as PIV `ImportKeyAsync` borrow the key, so keep it alive until their task completes.
+methods such as PIV `PutKeyAsync` borrow the key, so keep it alive until their task completes.
 `Scp11KeyParameters` is the exception: it takes ownership of its off-card entity private key. This fragment
 assumes `pkcs8`, a DER-encoded PKCS#8 private key that your code owns:
 

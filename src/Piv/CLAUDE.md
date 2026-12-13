@@ -163,7 +163,7 @@ Common async operations include:
 - `AuthenticateAsync(...)`
 - `SetManagementKeyAsync(...)`
 - `GenerateKeyAsync(...)`
-- `ImportKeyAsync(...)`
+- `PutKeyAsync(...)`
 - `MoveKeyAsync(...)`
 - `DeleteKeyAsync(...)`
 - `GetCertificateAsync(...)`

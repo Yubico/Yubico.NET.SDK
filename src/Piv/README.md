@@ -480,7 +480,7 @@ never cast from Core `KeyType` or infer PIV support from catalog representation/
   operations enforce their own prerequisites. Queries evaluate known firmware compatibility, not authorization
   or a guarantee that a command will succeed. Compatibility overrides affect these gates, not the physical
   factory-default management-key algorithm used after reset.
-- `PivAlgorithm` → `Core.Cryptography.KeyType`. `ImportKeyAsync` returns `Task`: the caller already knows
+- `PivAlgorithm` → `Core.Cryptography.KeyType`. `PutKeyAsync` returns `Task`: the caller already knows
   `privateKey.KeyType`. Never cast a `KeyType` to a PIV byte. The SDK maps identifiers explicitly.
 - PIV-local model/policy prefixes are removed: for example `PinPolicy`, `TouchPolicy`, `PinMetadata`,
   `SlotMetadata`, `KeyCreationOptions`, and `DataObjects.AdminData`. Session entrypoints remain `PivSession`

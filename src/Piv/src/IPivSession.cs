@@ -295,7 +295,8 @@ public interface IPivSession : IApplicationSession
     /// <param name="options">Optional key-use policies.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes after the device imports the key. Its type is already available on the caller's private key.</returns>
-    Task ImportKeyAsync(
+    /// <exception cref="ObjectDisposedException"><paramref name="privateKey"/> has been disposed.</exception>
+    Task PutKeyAsync(
         Slot slot,
         IPrivateKey privateKey,
         KeyCreationOptions? options = null,

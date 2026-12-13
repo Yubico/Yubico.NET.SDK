@@ -562,7 +562,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
     }
 
     /// <inheritdoc />
-    public async Task ImportKeyAsync(
+    public async Task PutKeyAsync(
         Slot slot,
         IPrivateKey privateKey,
         KeyCreationOptions? options = null,
@@ -578,7 +578,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         EnsureKeyOperationSupported(privateKey.KeyType, pinPolicy, touchPolicy, isGenerating: false);
         await EnsureBiometricPolicySupportedAsync(pinPolicy, cancellationToken).ConfigureAwait(false);
         EnsureManagementKeyAuthenticated();
-        await KeyProtocol.ImportKeyAsync(_backend, slot, privateKey, pinPolicy, touchPolicy, cancellationToken)
+        await KeyProtocol.PutKeyAsync(_backend, slot, privateKey, pinPolicy, touchPolicy, cancellationToken)
             .ConfigureAwait(false);
     }
 

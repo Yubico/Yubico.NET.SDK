@@ -43,7 +43,7 @@ public class PivImportTests
 
     [SkippableTheory]
     [WithYubiKey(ConnectionType = ConnectionType.SmartCard)]
-    public async Task ImportKeyAsync_Rsa2048_CanSignAndVerify(YubiKeyTestState state)
+    public async Task PutKeyAsync_Rsa2048_CanSignAndVerify(YubiKeyTestState state)
     {
         await using var session = await state.Device.CreatePivSessionAsync();
         await session.ResetAsync();
@@ -52,7 +52,7 @@ public class PivImportTests
         using var softwareKey = RSA.Create(2048);
         using var privateKey = ExportForImport(softwareKey);
 
-        await session.ImportKeyAsync(
+        await session.PutKeyAsync(
             Slot.Authentication,
             privateKey);
 
@@ -97,7 +97,7 @@ public class PivImportTests
     [SkippableTheory]
     [WithYubiKey(ConnectionType = ConnectionType.SmartCard, MinFirmware = "5.7.0")]
     [Trait(TestCategories.Category, TestCategories.Slow)]
-    public async Task ImportKeyAsync_Rsa3072_MetadataMatchesImportedKey(YubiKeyTestState state)
+    public async Task PutKeyAsync_Rsa3072_MetadataMatchesImportedKey(YubiKeyTestState state)
     {
         await using var session = await state.Device.CreatePivSessionAsync();
         await session.ResetAsync();
@@ -106,7 +106,7 @@ public class PivImportTests
         using var softwareKey = RSA.Create(3072);
         using var privateKey = ExportForImport(softwareKey);
 
-        await session.ImportKeyAsync(
+        await session.PutKeyAsync(
             Slot.Signature,
             privateKey);
 
@@ -119,7 +119,7 @@ public class PivImportTests
 
     [SkippableTheory]
     [WithYubiKey(ConnectionType = ConnectionType.SmartCard, MinFirmware = "5.7.0")]
-    public async Task ImportKeyAsync_Ed25519_CanSignAndVerify(YubiKeyTestState state)
+    public async Task PutKeyAsync_Ed25519_CanSignAndVerify(YubiKeyTestState state)
     {
         await using var session = await state.Device.CreatePivSessionAsync();
         await session.ResetAsync();
@@ -132,7 +132,7 @@ public class PivImportTests
                 ed25519Bytes,
                 Core.Cryptography.KeyType.Ed25519);
 
-            await session.ImportKeyAsync(
+            await session.PutKeyAsync(
                 Slot.Authentication,
                 privateKey);
 
@@ -162,7 +162,7 @@ public class PivImportTests
 
     [SkippableTheory]
     [WithYubiKey(ConnectionType = ConnectionType.SmartCard, MinFirmware = "5.7.0")]
-    public async Task ImportKeyAsync_X25519_MetadataMatchesImportedKey(YubiKeyTestState state)
+    public async Task PutKeyAsync_X25519_MetadataMatchesImportedKey(YubiKeyTestState state)
     {
         await using var session = await state.Device.CreatePivSessionAsync();
         await session.ResetAsync();
@@ -175,7 +175,7 @@ public class PivImportTests
                 x25519Bytes,
                 Core.Cryptography.KeyType.X25519);
 
-            await session.ImportKeyAsync(
+            await session.PutKeyAsync(
                 Slot.KeyManagement,
                 privateKey);
 

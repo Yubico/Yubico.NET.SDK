@@ -101,7 +101,7 @@ internal static class KeyProtocol
     /// <returns>A task that completes after successful import.</returns>
     /// <exception cref="InvalidOperationException">If session is not authenticated.</exception>
     /// <exception cref="NotSupportedException">If the key type is not supported.</exception>
-    internal static async Task ImportKeyAsync(
+    internal static async Task PutKeyAsync(
         IBackend backend,
         Slot slot,
         IPrivateKey privateKey,

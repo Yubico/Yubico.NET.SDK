@@ -437,7 +437,7 @@ In a changed scope, each flagged method is compared with the same member in the 
 To justify a method instead of simplifying it, add a line to the commit message; the report prints a template for each method that needs action:
 
 ```
-Complexity-Justification: PivSession.ImportKeyAsync: <why this complexity is warranted>
+Complexity-Justification: PivSession.PutKeyAsync: <why this complexity is warranted>
 ```
 
 Full scans (`--all`, or `--module` without `--changed`) have no base to compare with and list every finding.

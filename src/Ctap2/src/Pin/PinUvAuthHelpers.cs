@@ -51,12 +51,12 @@ internal static class PinUvAuthHelpers
     /// <remarks>
     /// Unknown labels are ignored and are not echoed in the platform key. CTAP's getPublicKey
     /// profile does not define extra parameters; accepting them does not relax any required label.
-    /// Import forces P-256 and delegates point validation to the
-    /// provider. The ephemeral crypto objects are disposed. The platform public map is allocated
-    /// before deriving the raw secret.
+    /// Import forces P-256, and <see cref="ECPublicKey"/> rejects a point that is not on the curve.
+    /// The ephemeral crypto objects are disposed. The platform public map is allocated before
+    /// deriving the raw secret.
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown for missing/invalid coordinate types or lengths, or a wrapped cryptographic error from raw-secret derivation.</exception>
-    /// <exception cref="CryptographicException">Peer-key import can raise an unwrapped provider error before the derivation catch.</exception>
+    /// <exception cref="CryptographicException">The peer point is not on P-256; raised before the derivation catch.</exception>
     internal static (Dictionary<int, object?> KeyAgreement, byte[] RawSharedSecret)
         PerformEcdhKeyAgreement(IReadOnlyDictionary<int, object?> peerCoseKey)
     {
@@ -93,7 +93,7 @@ internal static class PinUvAuthHelpers
         using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         var ourParams = ecdh.ExportParameters(includePrivateParameters: false);
 
-        // Import as P-256; provider point-validation errors here are outside the derivation catch.
+        // ECPublicKey rejects an off-curve point with CryptographicException, outside the derivation catch.
         byte[] peerPoint = [0x04, .. peerX, .. peerY];
         var peerKey = ECPublicKey.CreateFromValue(peerPoint, KeyType.P256);
 

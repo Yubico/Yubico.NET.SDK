@@ -679,14 +679,22 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         if (response.IsEmpty)
             throw new BadResponseException("Generate EC key response was empty.");
 
-        return ECPublicKey.CreateFromValue(ReadGeneratedPublicPoint(response.Span), KeyType.P256);
+        return ReadGeneratedPublicKey(response.Span);
     }
 
-    private static byte[] ReadGeneratedPublicPoint(ReadOnlySpan<byte> response)
+    private static ECPublicKey ReadGeneratedPublicKey(ReadOnlySpan<byte> response)
     {
         // Only the first element is read; anything after it is ignored.
         var reader = new TlvReader(response);
-        return reader.ReadValue(KeyTypeEccPublicKey).ToArray();
+        byte[] point = reader.ReadValue(KeyTypeEccPublicKey).ToArray();
+        try
+        {
+            return ECPublicKey.CreateFromValue(point, KeyType.P256);
+        }
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException)
+        {
+            throw new BadResponseException("Generate EC key did not return an uncompressed P-256 point.", ex);
+        }
     }
 
     /// <inheritdoc />
@@ -696,10 +704,10 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(publicKey);
 
-        var pkParams = publicKey.Parameters;
-        if (pkParams.Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value)
-            throw new ArgumentException("Public key must be of type NIST P-256");
+        if (publicKey.KeyType != KeyType.P256)
+            throw new ArgumentException("Public key must be of type NIST P-256", nameof(publicKey));
 
         await PutEcKeyAsync(keyReference, KeyTypeEccPublicKey, publicKey.PublicPoint, replace,
             cancellationToken).ConfigureAwait(false);
@@ -716,11 +724,12 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(privateKey);
+
+        if (privateKey.KeyType != KeyType.P256)
+            throw new ArgumentException("Private key must be of type NIST P-256", nameof(privateKey));
 
         var parameters = privateKey.Parameters;
-        if (parameters.Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value)
-            throw new ArgumentException("Private key must be of type NIST P-256");
-
         var encryptedKey = EncryptData(parameters.D.AsSpan());
         // Do not clear the supplied key's private parameters here. The caller retains responsibility
         // for the ECPrivateKey and should keep it in a using scope.

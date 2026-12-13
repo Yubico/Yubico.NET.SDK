@@ -237,9 +237,7 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Session keys that must be disposed after use.</returns>
     /// <exception cref="ArgumentException"><paramref name="context" /> is not exactly 130 bytes.</exception>
-    /// <exception cref="ArgumentException">
-    ///     <paramref name="publicKey" /> is not a P-256 key, or its point is not on the P-256 curve.
-    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="publicKey" /> is not a P-256 key.</exception>
     /// <remarks>The session takes the keys from the first 48 response bytes and ignores any suffix.</remarks>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The CALCULATE response has fewer than 48 data bytes.</exception>
     /// <exception cref="HsmAuthRetryException">
@@ -291,7 +289,7 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="managementKey">The borrowed 16-byte management key. The caller must clear it after use.</param>
     /// <param name="label">The credential label (1-64 UTF-8 bytes).</param>
     /// <param name="privateKey">
-    ///     The borrowed P-256 private key. Pass a key that has not been disposed or cleared. The session reads
+    ///     The borrowed P-256 private key. Pass a key that has not been disposed. The session reads
     ///     the key and does not dispose it; the caller keeps ownership and disposes the key after the operation
     ///     completes. To wrap a raw 32-byte scalar,
     ///     use <see cref="ECPrivateKey.CreateFromValue(ReadOnlyMemory{byte}, KeyType)" /> with <see cref="KeyType.P256" />.
@@ -302,6 +300,7 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="requireTouch">Whether touch is required to use this credential.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="ArgumentException"><paramref name="privateKey" /> is not a P-256 key.</exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="privateKey" /> has been disposed.</exception>
     /// <exception cref="HsmAuthRetryException">
     ///     The management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
     ///     reports the remaining management key attempts.

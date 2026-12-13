@@ -36,6 +36,10 @@ public class SecurityDomainTlvWireTests
         "046B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296" +
         "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5";
 
+    private const string ZeroCoordinatesHex =
+        "0000000000000000000000000000000000000000000000000000000000000000" +
+        "0000000000000000000000000000000000000000000000000000000000000000";
+
     [Fact]
     public async Task GetCardRecognitionDataAsync_TrailingElement_IsIgnored()
     {
@@ -128,6 +132,8 @@ public class SecurityDomainTlvWireTests
     [Theory]
     [InlineData("B141" + PublicPointHex)] // Private-key tag instead of public-key tag
     [InlineData("B0410400")] // Truncated point
+    [InlineData("B0020400")] // Point too short for P-256
+    [InlineData("B041" + "04" + ZeroCoordinatesHex)] // Uncompressed (0, 0), not on the curve
     public async Task GenerateKeyAsync_MalformedResponse_ThrowsBadResponseException(string responseHex)
     {
         var connection = new RecordingSmartCardConnection(Ok, [.. Convert.FromHexString(responseHex), 0x90, 0x00]);
@@ -218,6 +224,44 @@ public class SecurityDomainTlvWireTests
         else
             Assert.IsType<ApduException>(error);
         Assert.All(Assert.IsType<byte[]>(wrappedKey), value => Assert.Equal(0, value));
+    }
+
+    [Fact]
+    public async Task PutKeyAsync_DisposedEcPrivateKey_ThrowsObjectDisposedExceptionBeforeAnyCommand()
+    {
+        var connection = new RecordingSmartCardConnection(Ok);
+        await using var session = await CreateSessionAsync(connection);
+        int commandCount = connection.TransmittedCommands.Count;
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
+        privateKey.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => session.PutKeyAsync(
+            new KeyReference(ScpKid.SCP11b, 0x03), privateKey, KeyReplacement.New,
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal(commandCount, connection.TransmittedCommands.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PutKeyAsync_EcKeyIsNotP256_ThrowsArgumentExceptionNamingTheKeyBeforeAnyCommand(bool isPrivate)
+    {
+        var connection = new RecordingSmartCardConnection(Ok);
+        await using var session = await CreateSessionAsync(connection);
+        int commandCount = connection.TransmittedCommands.Count;
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP384);
+        using var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
+        var keyReference = new KeyReference(ScpKid.SCP11b, 0x03);
+        var token = TestContext.Current.CancellationToken;
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => isPrivate
+            ? session.PutKeyAsync(keyReference, privateKey, KeyReplacement.New, token)
+            : session.PutKeyAsync(keyReference, ECPublicKey.CreateFromECDiffieHellman(ecdh), KeyReplacement.New, token));
+
+        Assert.Equal(isPrivate ? "privateKey" : "publicKey", exception.ParamName);
+        Assert.Equal(commandCount, connection.TransmittedCommands.Count);
     }
 
     private static async Task<SecurityDomainSession> CreateSessionAsync(

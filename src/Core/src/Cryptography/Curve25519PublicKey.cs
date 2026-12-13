@@ -79,14 +79,12 @@ public sealed class Curve25519PublicKey : AsymmetricPublicKey
     /// A new instance of <see cref="Curve25519PublicKey"/>.
     /// </returns>
     /// <exception cref="CryptographicException">
-    /// Thrown if the subjectPublicKeyInfo is invalid.
+    /// The SubjectPublicKeyInfo is invalid, or holds a key of an algorithm other than X25519 or Ed25519.
     /// </exception>
     /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
     /// <remarks>Extra data in or after the encoding is rejected as malformed.</remarks>
     public static new Curve25519PublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
-        AsnPublicKeyDecoder
-            .CreatePublicKey(subjectPublicKeyInfo)
-            .Cast<Curve25519PublicKey>();
+        (Curve25519PublicKey)AsnPublicKeyDecoder.CreatePublicKey(subjectPublicKeyInfo, Oids.X25519, Oids.Ed25519);
 
     /// <summary>
     /// Creates an instance of <see cref="Curve25519PublicKey"/> from the given

@@ -334,6 +334,7 @@ public interface IOpenPgpSession : IApplicationSession
     ///     attributes accepts only RSA 2048. These checks occur before an attribute/import command;
     ///     other failures can occur after persistent mutation.
     /// </exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="privateKey"/> has been disposed.</exception>
     Task PutKeyAsync(
         KeyRef keyRef,
         IPrivateKey privateKey,

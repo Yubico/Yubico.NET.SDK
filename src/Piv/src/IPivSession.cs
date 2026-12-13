@@ -269,9 +269,10 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Generated public key.</returns>
     /// <exception cref="NotSupportedException">Key type not supported on this YubiKey version.</exception>
-    /// <exception cref="ApduException">
-    /// The device rejects the command, or its response is not a <paramref name="keyType"/> public key. In the second
-    /// case the device has already generated the key; read it with <see cref="GetSlotMetadataAsync"/>.
+    /// <exception cref="ApduException">The device rejects the command.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    /// The response is not a <paramref name="keyType"/> public key. The device has already generated the key; read it
+    /// with <see cref="GetSlotMetadataAsync"/>.
     /// </exception>
     Task<IPublicKey> GenerateKeyAsync(
         Slot slot,
@@ -294,7 +295,8 @@ public interface IPivSession : IApplicationSession
     /// <param name="options">Optional key-use policies.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes after the device imports the key. Its type is already available on the caller's private key.</returns>
-    Task ImportKeyAsync(
+    /// <exception cref="ObjectDisposedException"><paramref name="privateKey"/> has been disposed.</exception>
+    Task PutKeyAsync(
         Slot slot,
         IPrivateKey privateKey,
         KeyCreationOptions? options = null,

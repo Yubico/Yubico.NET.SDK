@@ -103,17 +103,16 @@ public sealed class RSAPublicKey : AsymmetricPublicKey
     /// <param name="subjectPublicKeyInfo">The DER-encoded SubjectPublicKeyInfo.</param>
     /// <returns>A new instance of <see cref="RSAPublicKey"/>.</returns>
     /// <exception cref="CryptographicException">
-    /// Thrown if the public key is invalid.
+    /// The public key is invalid, or <paramref name="subjectPublicKeyInfo"/> holds a key of another algorithm.
     /// </exception>
+    /// <exception cref="NotSupportedException">The RSA modulus length is not supported.</exception>
     /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
     /// <remarks>
     /// Extra data in or after the encoding is rejected as malformed. The SDK copies the modulus and exponent
     /// without full RSA mathematical validation.
     /// </remarks>
     public static new RSAPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
-        AsnPublicKeyDecoder
-            .CreatePublicKey(subjectPublicKeyInfo)
-            .Cast<RSAPublicKey>();
+        (RSAPublicKey)AsnPublicKeyDecoder.CreatePublicKey(subjectPublicKeyInfo, Oids.Rsa);
 
     /// <summary>
     /// Creates an <see cref="RSA"/> object that holds this public key, for verifying signatures or encrypting on the host.

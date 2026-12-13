@@ -95,14 +95,18 @@ internal static class Iso7816PublicKeyDecoder
         if (!keyType.IsEllipticCurve())
             throw new NotSupportedException($"Key type {keyType} has no public key data object encoding.");
 
-        byte[] point = reader.GetValue(TagPublicPoint).ToArray();
+        return DecodePublicPoint(reader.GetValue(TagPublicPoint).ToArray(), keyType);
+    }
+
+    private static IPublicKey DecodePublicPoint(byte[] point, KeyType keyType)
+    {
         try
         {
             return keyType.IsCurve25519()
                 ? Curve25519PublicKey.CreateFromValue(point, keyType)
                 : ECPublicKey.CreateFromValue(point, keyType);
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException)
         {
             throw new BadResponseException($"The public point is not a valid {keyType} public key.", ex);
         }

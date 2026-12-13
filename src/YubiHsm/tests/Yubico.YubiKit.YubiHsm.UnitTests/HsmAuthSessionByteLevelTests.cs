@@ -199,23 +199,6 @@ public class HsmAuthSessionByteLevelTests
     }
 
     [Fact]
-    public async Task CalculateSessionKeysAsymmetricAsync_RejectsOffCurveHsmKeyBeforeAnyAppletCommand()
-    {
-        using var connection = CreateInitializedConnection();
-        await using var session = await HsmAuthSession.CreateAsync(connection,
-            new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
-            cancellationToken: TestContext.Current.CancellationToken);
-        using var password = CredentialPassword.FromUtf8("pass"u8);
-        var offCurve = ECPublicKey.CreateFromValue(Convert.FromHexString("04" + Zeros32 + Zeros32), KeyType.P256);
-
-        var exception = await Assert.ThrowsAsync<ArgumentException>(() => session.CalculateSessionKeysAsymmetricAsync(
-            "cred", new byte[130], offCurve, password, new byte[8], TestContext.Current.CancellationToken));
-
-        Assert.Equal("publicKey", exception.ParamName);
-        Assert.Single(connection.TransmittedCommands);
-    }
-
-    [Fact]
     public async Task CalculateSessionKeysAsymmetricAsync_HsmKeyIsNotP256_ThrowsBeforeAnyAppletCommand()
     {
         using var connection = CreateInitializedConnection(SessionKeyResponse());
@@ -248,6 +231,24 @@ public class HsmAuthSessionByteLevelTests
             new byte[16], "cred", p384, password, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal("privateKey", exception.ParamName);
+        Assert.Single(connection.TransmittedCommands);
+    }
+
+    [Fact]
+    public async Task PutCredentialAsymmetricAsync_DisposedKey_ThrowsObjectDisposedExceptionBeforeAnyAppletCommand()
+    {
+        using var connection = CreateInitializedConnection(OkResponse());
+        await using var session = await HsmAuthSession.CreateAsync(connection,
+            new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
+            cancellationToken: TestContext.Current.CancellationToken);
+        using var password = CredentialPassword.FromUtf8("pass"u8);
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
+        privateKey.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => session.PutCredentialAsymmetricAsync(
+            new byte[16], "cred", privateKey, password, cancellationToken: TestContext.Current.CancellationToken));
+
         Assert.Single(connection.TransmittedCommands);
     }
 

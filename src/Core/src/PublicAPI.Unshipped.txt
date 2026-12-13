@@ -258,14 +258,6 @@ Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithm.Aes192 = 2 -> Yubico.Y
 Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithm.Aes256 = 3 -> Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithm
 Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithm.Unknown = 0 -> Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithm
 Yubico.YubiKit.Core.Cryptography.CmacBlockCipherAlgorithmExtensions
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.EcdhEsHkdf256 = -25 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.Es256 = -7 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.Es384 = -35 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.Es512 = -36 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.EdDsa = -8 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.None = 0 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
-Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier.Rs256 = -257 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
 Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve
 Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve.Ed25519 = 6 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve
 Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve.Ed448 = 7 -> Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve
@@ -305,7 +297,6 @@ Yubico.YubiKit.Core.Cryptography.ECPublicKey.ToECDsa() -> System.Security.Crypto
 Yubico.YubiKit.Core.Cryptography.IKeyBase
 Yubico.YubiKit.Core.Cryptography.IKeyBase.KeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType
 Yubico.YubiKit.Core.Cryptography.IPrivateKey
-Yubico.YubiKit.Core.Cryptography.IPrivateKey.Clear() -> void
 Yubico.YubiKit.Core.Cryptography.IPrivateKey.ExportPkcs8PrivateKey() -> byte[]!
 Yubico.YubiKit.Core.Cryptography.IPrivateKeyExtensions
 Yubico.YubiKit.Core.Cryptography.IPublicKey
@@ -330,8 +321,6 @@ Yubico.YubiKit.Core.Cryptography.KeyTypeExtensions
 Yubico.YubiKit.Core.Cryptography.Oids
 Yubico.YubiKit.Core.Cryptography.AsymmetricPrivateKey
 Yubico.YubiKit.Core.Cryptography.AsymmetricPrivateKey.Dispose() -> void
-Yubico.YubiKit.Core.Cryptography.AsymmetricPrivateKey.AsymmetricPrivateKey() -> void
-Yubico.YubiKit.Core.Cryptography.AsymmetricPrivateKey.ThrowIfDisposed() -> void
 Yubico.YubiKit.Core.Cryptography.AsymmetricPublicKey
 Yubico.YubiKit.Core.Cryptography.AsymmetricPublicKey.AsymmetricPublicKey() -> void
 Yubico.YubiKit.Core.Cryptography.RSAParametersExtensions
@@ -818,7 +807,6 @@ Yubico.YubiKit.Core.Utilities.DisposableBufferHandle.~DisposableBufferHandle() -
 Yubico.YubiKit.Core.Utilities.MemoryExtensions
 Yubico.YubiKit.Core.Utilities.MultiString
 Yubico.YubiKit.Core.YubiKitLogging
-abstract Yubico.YubiKit.Core.Cryptography.AsymmetricPrivateKey.Clear() -> void
 abstract Yubico.YubiKit.Core.Cryptography.AsymmetricPrivateKey.ExportPkcs8PrivateKey() -> byte[]!
 abstract Yubico.YubiKit.Core.Cryptography.AsymmetricPrivateKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType
 abstract Yubico.YubiKit.Core.Cryptography.AsymmetricPublicKey.ExportSubjectPublicKeyInfo() -> byte[]!
@@ -918,17 +906,14 @@ override Yubico.YubiKit.Core.Credentials.CredentialPromptContext.ToString() -> s
 override Yubico.YubiKit.Core.Credentials.CredentialReaderOptions.Equals(object? obj) -> bool
 override Yubico.YubiKit.Core.Credentials.CredentialReaderOptions.GetHashCode() -> int
 override Yubico.YubiKit.Core.Credentials.CredentialReaderOptions.ToString() -> string!
-override Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey.Clear() -> void
 override Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey.ExportPkcs8PrivateKey() -> byte[]!
 override Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType
 override Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey.ExportSubjectPublicKeyInfo() -> byte[]!
 override Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType
-override Yubico.YubiKit.Core.Cryptography.ECPrivateKey.Clear() -> void
 override Yubico.YubiKit.Core.Cryptography.ECPrivateKey.ExportPkcs8PrivateKey() -> byte[]!
 override Yubico.YubiKit.Core.Cryptography.ECPrivateKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType
 override Yubico.YubiKit.Core.Cryptography.ECPublicKey.ExportSubjectPublicKeyInfo() -> byte[]!
 override Yubico.YubiKit.Core.Cryptography.ECPublicKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType
-override Yubico.YubiKit.Core.Cryptography.RSAPrivateKey.Clear() -> void
 override Yubico.YubiKit.Core.Cryptography.RSAPrivateKey.ExportPkcs8PrivateKey() -> byte[]!
 override Yubico.YubiKit.Core.Cryptography.RSAPrivateKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType
 override Yubico.YubiKit.Core.Cryptography.RSAPublicKey.ExportSubjectPublicKeyInfo() -> byte[]!
@@ -998,8 +983,8 @@ static Yubico.YubiKit.Core.Cryptography.CryptographyProviders.Sha384Creator.get 
 static Yubico.YubiKit.Core.Cryptography.CryptographyProviders.Sha384Creator.set -> void
 static Yubico.YubiKit.Core.Cryptography.CryptographyProviders.Sha512Creator.get -> System.Func<System.Security.Cryptography.SHA512!>!
 static Yubico.YubiKit.Core.Cryptography.CryptographyProviders.Sha512Creator.set -> void
-static Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey.CreateFromPkcs8(System.ReadOnlyMemory<byte> pkcs8EncodedKey) -> Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey!
-static Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey.CreateFromValue(System.ReadOnlyMemory<byte> privateKey, Yubico.YubiKit.Core.Cryptography.KeyType keyType) -> Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey!
+static Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey.CreateFromPkcs8(System.ReadOnlyMemory<byte> encodedKey) -> Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey!
+static Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey.CreateFromValue(System.ReadOnlyMemory<byte> privateValue, Yubico.YubiKit.Core.Cryptography.KeyType keyType) -> Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey!
 static Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey.CreateFromSubjectPublicKeyInfo(System.ReadOnlyMemory<byte> subjectPublicKeyInfo) -> Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey!
 static Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey.CreateFromValue(System.ReadOnlyMemory<byte> publicPoint, Yubico.YubiKit.Core.Cryptography.KeyType keyType) -> Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey!
 static Yubico.YubiKit.Core.Cryptography.ECParametersExtensions.DeepCopy(this System.Security.Cryptography.ECParameters original) -> System.Security.Cryptography.ECParameters

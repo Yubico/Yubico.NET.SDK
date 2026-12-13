@@ -183,6 +183,7 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     Device-accepted administrative authority is required; this overload does not check it locally.
     ///     The caller retains responsibility for the supplied key.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="publicKey"/> is null.</exception>
     /// <exception cref="ArgumentException">The public key is not NIST P-256.</exception>
     /// <exception cref="InvalidOperationException">The response checksum does not match the requested version.</exception>
     Task PutKeyAsync(
@@ -205,7 +206,9 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     Imports a NIST P-256 Security Domain private key using the session's data encryptor.
     ///     Device-accepted administrative authority is also required.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="privateKey"/> is null.</exception>
     /// <exception cref="ArgumentException">The private key is not NIST P-256.</exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="privateKey"/> has been disposed.</exception>
     /// <exception cref="InvalidOperationException">No data encryptor is available, or the response checksum does not match.</exception>
     Task PutKeyAsync(
         KeyReference keyReference,
@@ -230,7 +233,8 @@ public interface ISecurityDomainSession : IApplicationSession
     /// <exception cref="NotSupportedException">The known production firmware version is below 5.7.2.</exception>
     /// <exception cref="ArgumentException">The key reference does not specify an SCP11 KID.</exception>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
-    ///     The response is empty, malformed, or does not start with the public key (tag 0xB0).
+    ///     The response is empty, malformed, or does not start with the public key (tag 0xB0), or the key is not an
+    ///     uncompressed point on P-256.
     /// </exception>
     Task<ECPublicKey> GenerateKeyAsync(
         KeyReference keyReference,

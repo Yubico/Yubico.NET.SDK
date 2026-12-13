@@ -26,6 +26,8 @@ namespace Yubico.YubiKit.Core.Cryptography
     /// </remarks>
     public sealed class ECPrivateKey : AsymmetricPrivateKey
     {
+        private readonly ECParameters _parameters;
+
         /// <summary>
         /// Gets the Elliptic Curve parameters associated with this instance.
         /// </summary>
@@ -35,7 +37,15 @@ namespace Yubico.YubiKit.Core.Cryptography
         /// object, must not be modified or cleared by the caller, and are cleared when the object is
         /// disposed.
         /// </value>
-        public ECParameters Parameters { get; }
+        /// <exception cref="ObjectDisposedException">This object has been disposed.</exception>
+        public ECParameters Parameters
+        {
+            get
+            {
+                ThrowIfDisposed();
+                return _parameters;
+            }
+        }
 
         /// <summary>
         /// Gets the metadata associated with this EC private key.
@@ -76,14 +86,14 @@ namespace Yubico.YubiKit.Core.Cryptography
             AsnUtilities.ValidateEcPrivateScalarArgument(parameters.D,
                 curveInfo.NamedCurveOid ?? throw new NotSupportedException("An ordinary EC key requires a named-curve OID."), nameof(parameters));
             PrivateKeyConsistency.ThrowIfPublicPointDoesNotMatch(parameters);
-            Parameters = parameters.DeepCopy();
+            _parameters = parameters.DeepCopy();
             try
             {
-                parametersCopied?.Invoke(Parameters);
+                parametersCopied?.Invoke(_parameters);
             }
             catch
             {
-                CryptographicOperations.ZeroMemory(Parameters.D);
+                CryptographicOperations.ZeroMemory(_parameters.D);
                 throw;
             }
         }
@@ -92,15 +102,14 @@ namespace Yubico.YubiKit.Core.Cryptography
         public override byte[] ExportPkcs8PrivateKey()
         {
             ThrowIfDisposed();
-            return AsnPrivateKeyEncoder.EncodeToPkcs8(Parameters);
+            return AsnPrivateKeyEncoder.EncodeToPkcs8(_parameters);
         }
 
-        /// <inheritdoc/>
-        public override void Clear()
+        private protected override void ClearKeyMaterial()
         {
-            CryptographicOperations.ZeroMemory(Parameters.Q.Y);
-            CryptographicOperations.ZeroMemory(Parameters.Q.X);
-            CryptographicOperations.ZeroMemory(Parameters.D);
+            CryptographicOperations.ZeroMemory(_parameters.Q.Y);
+            CryptographicOperations.ZeroMemory(_parameters.Q.X);
+            CryptographicOperations.ZeroMemory(_parameters.D);
         }
 
         /// <summary>
@@ -114,7 +123,7 @@ namespace Yubico.YubiKit.Core.Cryptography
         /// A new disposable key that owns and clears its copied private-key material.
         /// </returns>
         /// <exception cref="CryptographicException">
-        /// Thrown if the private key is invalid.
+        /// The private key is invalid, or <paramref name="encodedKey"/> holds a key of another algorithm.
         /// </exception>
         /// <exception cref="NotSupportedException">The key uses a curve the SDK does not model.</exception>
         /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
@@ -333,7 +342,7 @@ namespace Yubico.YubiKit.Core.Cryptography
         public ECDiffieHellman ToECDiffieHellman()
         {
             ThrowIfDisposed();
-            return ECDiffieHellman.Create(Parameters);
+            return ECDiffieHellman.Create(_parameters);
         }
     }
 }

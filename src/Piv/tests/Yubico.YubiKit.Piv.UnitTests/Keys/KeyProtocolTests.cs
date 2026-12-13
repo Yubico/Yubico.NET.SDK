@@ -14,6 +14,7 @@
 
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Piv.Keys;
@@ -103,11 +104,11 @@ public class KeyProtocolTests
     [InlineData("7F49238620P")]      // template longer than the data
     [InlineData("7F49")]             // template length missing
     [InlineData("")]                 // no data
-    public async Task GenerateKeyAsync_MalformedEd25519Response_ThrowsApduException(string hex)
+    public async Task GenerateKeyAsync_MalformedEd25519Response_ThrowsBadResponseException(string hex)
     {
         var backend = new ScriptedBackend([.. Convert.FromHexString(hex.Replace("P", new string('0', 64))), .. Ok]);
 
-        await Assert.ThrowsAsync<ApduException>(() => KeyProtocol.GenerateKeyAsync(
+        await Assert.ThrowsAsync<BadResponseException>(() => KeyProtocol.GenerateKeyAsync(
             backend, Slot.Authentication, KeyType.Ed25519, cancellationToken: TestContext.Current.CancellationToken));
     }
 
@@ -127,22 +128,32 @@ public class KeyProtocolTests
     [InlineData("7F49058203010001")]   // missing modulus
     [InlineData("7F4903810100")]       // missing exponent
     [InlineData("7F490481050000")]     // modulus longer than the template
-    public async Task GenerateKeyAsync_MalformedRsaResponse_ThrowsApduException(string hex)
+    public async Task GenerateKeyAsync_MalformedRsaResponse_ThrowsBadResponseException(string hex)
     {
         var backend = new ScriptedBackend([.. Convert.FromHexString(hex), .. Ok]);
 
-        await Assert.ThrowsAsync<ApduException>(() => KeyProtocol.GenerateKeyAsync(
+        await Assert.ThrowsAsync<BadResponseException>(() => KeyProtocol.GenerateKeyAsync(
             backend, Slot.Authentication, KeyType.Rsa2048, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task ImportKeyAsync_Rsa1024_SendsShortFormComponents()
+    public async Task GenerateKeyAsync_EcPointNotOnCurve_ThrowsBadResponseException()
+    {
+        byte[] point = [0x04, .. new byte[64]];
+        var backend = new ScriptedBackend([0x7F, 0x49, 0x43, 0x86, 0x41, .. point, .. Ok]);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => KeyProtocol.GenerateKeyAsync(
+            backend, Slot.Authentication, KeyType.P256, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task PutKeyAsync_Rsa1024_SendsShortFormComponents()
     {
         var parameters = Rsa1024.Value;
         using var key = RSAPrivateKey.CreateFromParameters(parameters);
         var backend = new ScriptedBackend();
 
-        await KeyProtocol.ImportKeyAsync(backend, Slot.Authentication, key, cancellationToken: TestContext.Current.CancellationToken);
+        await KeyProtocol.PutKeyAsync(backend, Slot.Authentication, key, cancellationToken: TestContext.Current.CancellationToken);
 
         byte[] expected =
         [
@@ -153,13 +164,13 @@ public class KeyProtocolTests
     }
 
     [Fact]
-    public async Task ImportKeyAsync_Rsa2048WithPolicies_SendsOneByteLongFormLengthsThenPolicies()
+    public async Task PutKeyAsync_Rsa2048WithPolicies_SendsOneByteLongFormLengthsThenPolicies()
     {
         var parameters = Rsa2048.Value;
         using var key = RSAPrivateKey.CreateFromParameters(parameters);
         var backend = new ScriptedBackend();
 
-        await KeyProtocol.ImportKeyAsync(backend, Slot.KeyManagement, key, PinPolicy.Never, TouchPolicy.Always,
+        await KeyProtocol.PutKeyAsync(backend, Slot.KeyManagement, key, PinPolicy.Never, TouchPolicy.Always,
             TestContext.Current.CancellationToken);
 
         byte[] expected =
@@ -172,13 +183,13 @@ public class KeyProtocolTests
     }
 
     [Fact]
-    public async Task ImportKeyAsync_Rsa4096_SendsTwoByteLongFormLengths()
+    public async Task PutKeyAsync_Rsa4096_SendsTwoByteLongFormLengths()
     {
         var parameters = Rsa4096.Value;
         using var key = RSAPrivateKey.CreateFromParameters(parameters);
         var backend = new ScriptedBackend();
 
-        await KeyProtocol.ImportKeyAsync(backend, Slot.Authentication, key, PinPolicy.Once,
+        await KeyProtocol.PutKeyAsync(backend, Slot.Authentication, key, PinPolicy.Once,
             cancellationToken: TestContext.Current.CancellationToken);
 
         byte[] expected =
@@ -193,13 +204,13 @@ public class KeyProtocolTests
     [Theory]
     [InlineData(KeyType.P256, 32, 0x11)]
     [InlineData(KeyType.P384, 48, 0x14)]
-    public async Task ImportKeyAsync_Ec_SendsPrivateScalar(KeyType keyType, int scalarLength, byte algorithmId)
+    public async Task PutKeyAsync_Ec_SendsPrivateScalar(KeyType keyType, int scalarLength, byte algorithmId)
     {
         byte[] scalar = Enumerable.Range(1, scalarLength).Select(i => (byte)i).ToArray();
         using var key = ECPrivateKey.CreateFromValue(scalar, keyType);
         var backend = new ScriptedBackend();
 
-        await KeyProtocol.ImportKeyAsync(backend, Slot.Signature, key, touchPolicy: TouchPolicy.Cached,
+        await KeyProtocol.PutKeyAsync(backend, Slot.Signature, key, touchPolicy: TouchPolicy.Cached,
             cancellationToken: TestContext.Current.CancellationToken);
 
         AssertImport(backend, algorithmId, slot: 0x9C, [0x06, (byte)scalarLength, .. scalar, 0xAB, 0x01, 0x03]);
@@ -208,25 +219,25 @@ public class KeyProtocolTests
     [Theory]
     [InlineData(KeyType.Ed25519, 0x07, 0xE0)]
     [InlineData(KeyType.X25519, 0x08, 0xE1)]
-    public async Task ImportKeyAsync_Curve25519_SendsPrivateValue(KeyType keyType, byte tag, byte algorithmId)
+    public async Task PutKeyAsync_Curve25519_SendsPrivateValue(KeyType keyType, byte tag, byte algorithmId)
     {
         byte[] value = Enumerable.Range(0x40, 32).Select(i => (byte)i).ToArray();
         using var key = Curve25519PrivateKey.CreateFromValue(value, keyType);
         var backend = new ScriptedBackend();
 
-        await KeyProtocol.ImportKeyAsync(backend, Slot.Retired1, key, cancellationToken: TestContext.Current.CancellationToken);
+        await KeyProtocol.PutKeyAsync(backend, Slot.Retired1, key, cancellationToken: TestContext.Current.CancellationToken);
 
         AssertImport(backend, algorithmId, slot: 0x82, [tag, 0x20, .. value]);
     }
 
     [Fact]
-    public async Task ImportKeyAsync_ClearsCommandDataAfterSending()
+    public async Task PutKeyAsync_ClearsCommandDataAfterSending()
     {
         byte[] scalar = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
         using var key = ECPrivateKey.CreateFromValue(scalar, KeyType.P256);
         var backend = new ScriptedBackend();
 
-        await KeyProtocol.ImportKeyAsync(backend, Slot.Authentication, key, PinPolicy.Once, TouchPolicy.Always,
+        await KeyProtocol.PutKeyAsync(backend, Slot.Authentication, key, PinPolicy.Once, TouchPolicy.Always,
             TestContext.Current.CancellationToken);
 
         Assert.True(MemoryMarshal.TryGetArray(backend.Commands[0].Data, out var segment));

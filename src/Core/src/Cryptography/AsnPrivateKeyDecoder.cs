@@ -69,26 +69,6 @@ internal class AsnPrivateKeyDecoder
     }
 
     /// <summary>
-    /// Creates an instance of <see cref="Curve25519PrivateKey"/> from a PKCS#8
-    /// ASN.1 DER-encoded private key.
-    /// </summary>
-    /// <param name="pkcs8EncodedKey">
-    /// The borrowed ASN.1 DER-encoded private key. This method does not modify or clear the input.
-    /// </param>
-    /// <returns>
-    /// A new disposable private-key object that owns its decoded key material.
-    /// </returns>
-    /// <exception cref="CryptographicException">Thrown if privateKey does not match expected format.</exception>
-    /// <exception cref="ArgumentException">Thrown if the algorithm is not <see cref="Oids.X25519"/> or 
-    /// <see cref="Oids.Ed25519"/></exception>
-    public static Curve25519PrivateKey CreateCurve25519Key(ReadOnlyMemory<byte> pkcs8EncodedKey)
-    {
-        (var privateKey, var keyType) = GetCurve25519PrivateKeyData(pkcs8EncodedKey);
-        using var privateKeyHandle = new DisposableBufferHandle(privateKey);
-        return Curve25519PrivateKey.CreateFromValue(privateKeyHandle.Data, keyType);
-    }
-
-    /// <summary>
     /// Decodes a Curve25519 private value and its key type from a PKCS#8 private key.
     /// </summary>
     /// <param name="pkcs8EncodedKey">
@@ -98,8 +78,9 @@ internal class AsnPrivateKeyDecoder
     /// A caller-owned 32-byte private-value array and the decoded key type. The caller must clear
     /// the returned array when it is no longer needed.
     /// </returns>
-    /// <exception cref="ArgumentException">The algorithm is not X25519 or Ed25519.</exception>
-    /// <exception cref="CryptographicException">The private-key encoding or length is invalid.</exception>
+    /// <exception cref="CryptographicException">
+    /// The algorithm is not X25519 or Ed25519, or the private-key encoding or length is invalid.
+    /// </exception>
     public static (byte[] privateKey, KeyType keyType) GetCurve25519PrivateKeyData(ReadOnlyMemory<byte> pkcs8EncodedKey) =>
         GetCurve25519PrivateKeyData(pkcs8EncodedKey, privateKeyDecoded: null);
 
@@ -118,9 +99,11 @@ internal class AsnPrivateKeyDecoder
             keyInfo.KeyType.IsCurve25519() && keyInfo.Asn1?.AlgorithmOid == keyAlgorithmOid);
         if (keyInfo is null)
         {
-            throw new ArgumentException(
-                "Invalid 25519 key algorithm OID. Must be: " + Oids.X25519 + " or " +
-                Oids.Ed25519);
+            throw new CryptographicException(
+                string.Format(
+                    CultureInfo.CurrentCulture,
+                    "Expected an X25519 or Ed25519 private key, but the algorithm OID was '{0}'.",
+                    keyAlgorithmOid));
         }
 
         // RFC 8410 section 3: NULL is not interchangeable with absent parameters.
@@ -166,8 +149,7 @@ internal class AsnPrivateKeyDecoder
     /// Parameters containing caller-owned arrays. The caller must clear <see cref="ECParameters.D"/>
     /// when the parameters are no longer needed.
     /// </returns>
-    /// <exception cref="CryptographicException">The private-key encoding is invalid.</exception>
-    /// <exception cref="InvalidOperationException">The algorithm is not id-ecPublicKey.</exception>
+    /// <exception cref="CryptographicException">The algorithm is not id-ecPublicKey, or the private-key encoding is invalid.</exception>
     /// <exception cref="NotSupportedException">The named curve is not a modeled short-Weierstrass curve.</exception>
     public static ECParameters CreateECParameters(ReadOnlyMemory<byte> pkcs8EncodedKey)
     {
@@ -181,7 +163,7 @@ internal class AsnPrivateKeyDecoder
         var keyAlgorithmOid = seqAlgorithmIdentifier.ReadObjectIdentifier();
         if (keyAlgorithmOid != Oids.EcPublicKey)
         {
-            throw new InvalidOperationException(
+            throw new CryptographicException(
                 string.Format(
                     CultureInfo.CurrentCulture,
                     "Expected an EC private key using id-ecPublicKey, but the algorithm OID was '{0}'.",
@@ -288,8 +270,7 @@ internal class AsnPrivateKeyDecoder
     /// Parameters containing caller-owned arrays. The caller must clear the private parameter
     /// arrays when they are no longer needed.
     /// </returns>
-    /// <exception cref="CryptographicException">The private-key encoding is invalid.</exception>
-    /// <exception cref="InvalidOperationException">The algorithm is unsupported.</exception>
+    /// <exception cref="CryptographicException">The algorithm is not RSA, or the private-key encoding is invalid.</exception>
     public static RSAParameters CreateRSAParameters(ReadOnlyMemory<byte> pkcs8EncodedKey) =>
         CreateRSAParameters(pkcs8EncodedKey, parametersDecoded: null);
 
@@ -308,7 +289,7 @@ internal class AsnPrivateKeyDecoder
         var keyAlgorithmOid = seqAlgorithmIdentifier.ReadObjectIdentifier();
         if (keyAlgorithmOid != Oids.Rsa)
         {
-            throw new InvalidOperationException(
+            throw new CryptographicException(
                 string.Format(
                     CultureInfo.CurrentCulture,
                     "Expected an RSA private key, but the algorithm OID was '{0}'.",

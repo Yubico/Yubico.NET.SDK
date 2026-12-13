@@ -61,7 +61,7 @@ public sealed class Curve25519PrivateKey : AsymmetricPrivateKey
     }
 
     private Curve25519PrivateKey(
-        ReadOnlyMemory<byte> privateKey,
+        ReadOnlyMemory<byte> privateValue,
         KeyType keyType)
     {
         if (!keyType.IsCurve25519())
@@ -71,15 +71,15 @@ public sealed class Curve25519PrivateKey : AsymmetricPrivateKey
 
         var keyInfo = keyType.GetKeyInfo();
 
-        if (privateKey.Length != 32)
+        if (privateValue.Length != 32)
         {
-            throw new ArgumentException("Curve25519 private keys must be exactly 32 bytes.", nameof(privateKey));
+            throw new ArgumentException("Curve25519 private keys must be exactly 32 bytes.", nameof(privateValue));
         }
 
-        _privateKey = new byte[privateKey.Length];
+        _privateKey = new byte[privateValue.Length];
         KeyInfo = keyInfo;
 
-        privateKey.CopyTo(_privateKey);
+        privateValue.CopyTo(_privateKey);
     }
 
     /// <inheritdoc />
@@ -88,29 +88,24 @@ public sealed class Curve25519PrivateKey : AsymmetricPrivateKey
         ThrowIfDisposed();
         return AsnPrivateKeyEncoder.EncodeToPkcs8(_privateKey, KeyType);
     }
-    /// <summary>
-    /// Clears the private key.
-    /// </summary>
-    /// <remarks>
-    /// This method securely zeroes out the private key data.
-    /// </remarks>
-    public override void Clear() => CryptographicOperations.ZeroMemory(_privateKey.Span);
+
+    private protected override void ClearKeyMaterial() => CryptographicOperations.ZeroMemory(_privateKey.Span);
 
     /// <summary>
     /// Creates an instance of <see cref="Curve25519PrivateKey"/> from a PKCS#8
     /// ASN.1 DER-encoded private key.
     /// </summary>
-    /// <param name="pkcs8EncodedKey">
+    /// <param name="encodedKey">
     /// The borrowed ASN.1 DER-encoded private key. This method copies the decoded private value and
     /// does not modify or clear the input.
     /// </param>
     /// <returns>
     /// A new disposable key that owns and clears its copied private-key material.
     /// </returns>
-    /// <exception cref="ArgumentException">
-    /// Thrown if the algorithm OID is not X25519 or Ed25519.
+    /// <exception cref="CryptographicException">
+    /// The private key does not match the expected format, or <paramref name="encodedKey"/> holds a key of
+    /// an algorithm other than X25519 or Ed25519.
     /// </exception>
-    /// <exception cref="CryptographicException">Thrown if privateKey does not match expected format.</exception>
     /// <remarks>
     /// This method accepts an attribute-free version-0 PKCS#8 <c>PrivateKeyInfo</c> subset with absent
     /// algorithm parameters. RFC 5958 defines version value 1 for <c>OneAsymmetricKey</c> with a public
@@ -120,24 +115,24 @@ public sealed class Curve25519PrivateKey : AsymmetricPrivateKey
     /// through the consuming applet's API when that workflow requires it.
     /// </remarks>
     /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
-    public static new Curve25519PrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> pkcs8EncodedKey)
+    public static new Curve25519PrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> encodedKey)
     {
-        (var privateKey, var keyType) = AsnPrivateKeyDecoder.GetCurve25519PrivateKeyData(pkcs8EncodedKey);
+        (var privateKey, var keyType) = AsnPrivateKeyDecoder.GetCurve25519PrivateKeyData(encodedKey);
         using var privateKeyHandle = new DisposableBufferHandle(privateKey);
         return new Curve25519PrivateKey(privateKeyHandle.Data, keyType);
     }
 
     /// <summary>
     /// Creates an instance of <see cref="Curve25519PrivateKey"/> from the given
-    /// <paramref name="privateKey"/> and <paramref name="keyType"/>.
+    /// <paramref name="privateValue"/> and <paramref name="keyType"/>.
     /// </summary>
-    /// <param name="privateKey">
+    /// <param name="privateValue">
     /// The 32 borrowed raw private-key bytes. These are copied and preserved unchanged. The caller
     /// retains ownership and remains responsible for clearing the input.
     /// </param>
     /// <param name="keyType">The type of key this is.</param>
     /// <returns>A new disposable key that owns and clears its copied private-key material.</returns>
-    /// <exception cref="ArgumentException">Thrown if <paramref name="keyType"/> is not X25519 or Ed25519, or if <paramref name="privateKey"/> is not exactly 32 bytes.</exception>
-    public static Curve25519PrivateKey CreateFromValue(ReadOnlyMemory<byte> privateKey, KeyType keyType) => new(privateKey, keyType);
+    /// <exception cref="ArgumentException">Thrown if <paramref name="keyType"/> is not X25519 or Ed25519, or if <paramref name="privateValue"/> is not exactly 32 bytes.</exception>
+    public static Curve25519PrivateKey CreateFromValue(ReadOnlyMemory<byte> privateValue, KeyType keyType) => new(privateValue, keyType);
 
 }

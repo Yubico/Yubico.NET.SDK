@@ -114,15 +114,18 @@ An absent `HashAlgorithm` is not proof of a generic operation: Ed25519 has intri
 `CoseKeyInfo` in `Core.Cryptography.Cose` contains kty/crv, never an intrinsic alg. Only verified IANA mappings
 are present (secp256k1 = 8; Brainpool P256/P384/P512 = 256/258/259). Active `Ctap2.Cose.CoseKey` remains open-valued and preserves
 unknown wire metadata/opaque bytes. PIN/UV key agreement has its own strict profile, enforced in Ctap2
-rather than through Core COSE metadata: the peer key must carry kty 2, alg -25, crv 1 and 32-byte X/Y
-coordinates, and unknown extra labels are ignored. See
+rather than through Core COSE metadata: the helper checks for kty 2, alg -25, crv 1 and 32-byte X/Y
+coordinates, then builds a P-256 `ECPublicKey`, which rejects a point that is not on the curve. Unknown
+extra labels are ignored. See
 [Ctap2's guide](../Ctap2/CLAUDE.md#forward-compatibility-and-escape-hatches). OpenPGP-specific legacy
 25519 OIDs, RSA sizes and slot choices live in OpenPgp; Core must never depend on that module.
 
 To add a variant, append an explicit `KeyType` ID, add curve/key data and relationships, and registered COSE
-metadata only when authoritative. Do not edit stable lookup/classification switches. Add independent exact
-ASN/key vectors and provider-backed private consistency checks. Add protocol representation/capability support
-in its owning module separately. New operation definitions change algorithm data/applicability, not key defaults.
+metadata only when authoritative. A new short-Weierstrass curve also needs its published p, a and b in
+`EcCurvePoint`, which `ECPublicKey` construction uses to reject off-curve points without the host provider.
+Do not edit stable lookup/classification switches. Add independent exact ASN/key vectors and provider-backed
+private consistency checks. Add protocol representation/capability support in its owning module separately.
+New operation definitions change algorithm data/applicability, not key defaults.
 
 ### Applet session initialization
 

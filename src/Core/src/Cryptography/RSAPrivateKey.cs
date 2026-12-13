@@ -28,6 +28,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// </remarks>
 public sealed class RSAPrivateKey : AsymmetricPrivateKey
 {
+    private readonly RSAParameters _parameters;
 
     /// <summary>
     /// Gets the RSA cryptographic parameters required for the private key operations.
@@ -40,7 +41,15 @@ public sealed class RSAPrivateKey : AsymmetricPrivateKey
     /// This property provides access to the fundamental mathematical components needed for RSA private key operations.
     /// The parameters are used in cryptographic operations such as decryption and digital signature creation.
     /// </remarks>
-    public RSAParameters Parameters { get; }
+    /// <exception cref="ObjectDisposedException">This object has been disposed.</exception>
+    public RSAParameters Parameters
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return _parameters;
+        }
+    }
 
     /// <summary>
     /// Gets the metadata associated with this RSA private key.
@@ -65,7 +74,7 @@ public sealed class RSAPrivateKey : AsymmetricPrivateKey
 
         KeyInfo = CryptographicDefinitions.Keys.GetByRsaLength(keyLengthBits); // cheap gate first: unsupported sizes never reach arithmetic
         PrivateKeyConsistency.ThrowIfInconsistent(parameters);
-        Parameters = parameters.NormalizeParameters(parametersCopied);
+        _parameters = parameters.NormalizeParameters(parametersCopied);
     }
 
     /// <summary>
@@ -75,22 +84,19 @@ public sealed class RSAPrivateKey : AsymmetricPrivateKey
     public override byte[] ExportPkcs8PrivateKey()
     {
         ThrowIfDisposed();
-        return AsnPrivateKeyEncoder.EncodeToPkcs8(Parameters);
+        return AsnPrivateKeyEncoder.EncodeToPkcs8(_parameters);
     }
 
-    /// <summary>
-    /// Securely clears the RSA private key by zeroing out all parameters.
-    /// </summary>
-    public override void Clear()
+    private protected override void ClearKeyMaterial()
     {
-        CryptographicOperations.ZeroMemory(Parameters.Modulus);
-        CryptographicOperations.ZeroMemory(Parameters.Exponent);
-        CryptographicOperations.ZeroMemory(Parameters.P);
-        CryptographicOperations.ZeroMemory(Parameters.Q);
-        CryptographicOperations.ZeroMemory(Parameters.D);
-        CryptographicOperations.ZeroMemory(Parameters.DP);
-        CryptographicOperations.ZeroMemory(Parameters.DQ);
-        CryptographicOperations.ZeroMemory(Parameters.InverseQ);
+        CryptographicOperations.ZeroMemory(_parameters.Modulus);
+        CryptographicOperations.ZeroMemory(_parameters.Exponent);
+        CryptographicOperations.ZeroMemory(_parameters.P);
+        CryptographicOperations.ZeroMemory(_parameters.Q);
+        CryptographicOperations.ZeroMemory(_parameters.D);
+        CryptographicOperations.ZeroMemory(_parameters.DP);
+        CryptographicOperations.ZeroMemory(_parameters.DQ);
+        CryptographicOperations.ZeroMemory(_parameters.InverseQ);
     }
 
     /// <summary>
@@ -105,7 +111,7 @@ public sealed class RSAPrivateKey : AsymmetricPrivateKey
     /// A new disposable key that owns and clears its copied private-key material.
     /// </returns>
     /// <exception cref="CryptographicException">
-    /// Thrown if the private key is invalid.
+    /// The private key is invalid, or <paramref name="encodedKey"/> holds a key of another algorithm.
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// When the RSA key length is not supported.

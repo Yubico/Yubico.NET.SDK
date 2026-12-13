@@ -139,7 +139,7 @@ public sealed record CoseArkgP256SeedKey(
         byte[] point = [0x04, .. ec2.X.Span, .. ec2.Y.Span];
         try
         {
-            using var ecdsa = ECDsa.Create(ECPublicKey.CreateFromValue(point, Core.Cryptography.KeyType.P256).Parameters);
+            _ = ECPublicKey.CreateFromValue(point, Core.Cryptography.KeyType.P256);
         }
         catch (CryptographicException ex)
         {

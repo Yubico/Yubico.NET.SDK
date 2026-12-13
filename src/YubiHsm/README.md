@@ -205,8 +205,9 @@ the SDK returns GET_CHALLENGE bytes without validating their length or point enc
 
 The asymmetric CALCULATE context is `EPK-OCE[65] || EPK-SD[65]`, using uncompressed points. Obtain EPK-SD
 and the required cryptogram from the HSM handshake, and supply the separately trusted HSM static public key
-as an `ECPublicKey`, for example `ECPublicKey.CreateFromValue(hsmPoint, KeyType.P256)`. The session rejects
-a key that is not P-256 or whose point is not on the curve with `ArgumentException`, before any device I/O.
+as an `ECPublicKey`, for example `ECPublicKey.CreateFromValue(hsmPoint, KeyType.P256)`, which throws
+`CryptographicException` when the point is not on the curve. The session rejects a key that is not P-256 with
+`ArgumentException`, before any device I/O.
 The ephemeral EPK-OCE and the credential's long-lived PK-OCE serve different protocol steps. Locally generated
 HSM inputs are useful for isolated applet tests; a live HSM exchange needs the HSM's own inputs.
 

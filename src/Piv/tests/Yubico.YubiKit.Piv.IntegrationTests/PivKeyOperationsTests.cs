@@ -121,7 +121,7 @@ public class PivKeyOperationsTests
 
     [SkippableTheory]
     [WithYubiKey(ConnectionType = ConnectionType.SmartCard)]
-    public async Task ImportKeyAsync_EccP256_CanSign(YubiKeyTestState state)
+    public async Task PutKeyAsync_EccP256_CanSign(YubiKeyTestState state)
     {
         await using var session = await state.Device.CreatePivSessionAsync();
         await session.ResetAsync();
@@ -133,7 +133,7 @@ public class PivKeyOperationsTests
         var privateKey = ECPrivateKey.CreateFromPkcs8(pkcs8);
 
         // Import to YubiKey
-        await session.ImportKeyAsync(
+        await session.PutKeyAsync(
             Slot.Authentication,
             privateKey);
 

@@ -82,7 +82,7 @@ public class HsmAuthCommandBytesTests
             0x00, 0x03, 0x00, 0x00, 0xEA,
             0x71, 0x04, (byte)'c', (byte)'r', (byte)'e', (byte)'d',
             0x77, 0x81, 0x82, .. Sequence(0x01, 130),
-            0x7C, 0x41, .. HsmAuthSessionByteLevelTests.P256Point(),
+            0x7C, 0x41, .. EcCurveTestVectors.P256Generator,
             0x78, 0x08, .. Sequence(0x50, 8),
             0x73, 0x10, (byte)'p', (byte)'a', (byte)'s', (byte)'s', .. new byte[12],
             0x00
@@ -138,7 +138,7 @@ public class HsmAuthCommandBytesTests
     [Fact]
     public async Task GetPublicKeyAsync_SendsOnlyTheLabel()
     {
-        using var connection = CreateInitializedConnection([.. HsmAuthSessionByteLevelTests.P256Point(), 0x90, 0x00]);
+        using var connection = CreateInitializedConnection([.. EcCurveTestVectors.P256Generator, 0x90, 0x00]);
         await using var session = await CreateSessionAsync(connection);
 
         await session.GetPublicKeyAsync("cred", Ct);

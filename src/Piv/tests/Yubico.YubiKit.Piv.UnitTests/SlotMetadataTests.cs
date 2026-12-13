@@ -54,8 +54,7 @@ public class SlotMetadataTests
 {
     // The P-256 generator point and the RFC 8032 test 1 Ed25519 key. OpenPgpSessionWireTests decodes the same
     // fields through GetPublicKeyAsync and expects the same SubjectPublicKeyInfo.
-    private const string P256Point =
-        "046B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C2964FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5";
+    private static string P256Point => Convert.ToHexString(EcCurveTestVectors.P256Generator);
     private const string P256SpkiPrefix = "3059301306072A8648CE3D020106082A8648CE3D030107034200";
     private const string Ed25519SpkiPrefix = "302A300506032B6570032100";
     private const string X25519SpkiPrefix = "302A300506032B656E032100";

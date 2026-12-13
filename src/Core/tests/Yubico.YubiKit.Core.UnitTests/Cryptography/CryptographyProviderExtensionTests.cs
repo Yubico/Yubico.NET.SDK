@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 using Yubico.YubiKit.Core.Utilities;
+using Yubico.YubiKit.Tests.Shared;
 
 namespace Yubico.YubiKit.Core.UnitTests.Cryptography;
 
@@ -106,10 +107,9 @@ public class CryptographyProviderExtensionTests
     {
         // D = 1 makes the shared secret trivially equal to the remote point (1 * Q = Q), while still
         // requiring the local key's own Q (the P-256 generator point G, since D=1) to correspond to D.
-        byte[] generatorX = Convert.FromHexString(
-            "6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296");
-        byte[] generatorY = Convert.FromHexString(
-            "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5");
+        byte[] generator = EcCurveTestVectors.P256Generator;
+        byte[] generatorX = generator[1..33];
+        byte[] generatorY = generator[33..];
         byte[] expectedSecret = Convert.FromHexString(
             "7CF27B188D034F7E8A52380304B51AC3C08969E277F21B35A60B48FC47669978");
         var localPrivateKey = new ECParameters

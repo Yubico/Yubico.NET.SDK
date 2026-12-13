@@ -32,10 +32,6 @@ public class SecurityDomainTlvWireTests
 {
     private static readonly byte[] Ok = [0x90, 0x00];
 
-    private const string PublicPointHex =
-        "046B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296" +
-        "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5";
-
     private const string ZeroCoordinatesHex =
         "0000000000000000000000000000000000000000000000000000000000000000" +
         "0000000000000000000000000000000000000000000000000000000000000000";
@@ -119,7 +115,7 @@ public class SecurityDomainTlvWireTests
     [Fact]
     public async Task GenerateKeyAsync_TrailingElement_IsIgnored()
     {
-        byte[] point = Convert.FromHexString(PublicPointHex);
+        byte[] point = EcCurveTestVectors.P256Generator;
         var connection = new RecordingSmartCardConnection(Ok, [0xB0, 0x41, .. point, 0x99, 0x01, 0x00, 0x90, 0x00]);
         await using var session = await CreateSessionAsync(connection, new FirmwareVersion(5, 7, 2));
 
@@ -129,11 +125,16 @@ public class SecurityDomainTlvWireTests
         Assert.Equal(point, key.PublicPoint.ToArray());
     }
 
+    public static TheoryData<string> MalformedGenerateKeyResponses => new()
+    {
+        "B141" + Convert.ToHexString(EcCurveTestVectors.P256Generator), // Private-key tag instead of public-key tag
+        "B0410400", // Truncated point
+        "B0020400", // Point too short for P-256
+        "B041" + "04" + ZeroCoordinatesHex, // Uncompressed (0, 0), not on the curve
+    };
+
     [Theory]
-    [InlineData("B141" + PublicPointHex)] // Private-key tag instead of public-key tag
-    [InlineData("B0410400")] // Truncated point
-    [InlineData("B0020400")] // Point too short for P-256
-    [InlineData("B041" + "04" + ZeroCoordinatesHex)] // Uncompressed (0, 0), not on the curve
+    [MemberData(nameof(MalformedGenerateKeyResponses))]
     public async Task GenerateKeyAsync_MalformedResponse_ThrowsBadResponseException(string responseHex)
     {
         var connection = new RecordingSmartCardConnection(Ok, [.. Convert.FromHexString(responseHex), 0x90, 0x00]);

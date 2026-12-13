@@ -98,10 +98,10 @@ public sealed class RSAPublicKey : AsymmetricPublicKey
     }
 
     /// <summary>
-    /// Creates a new instance of <see cref="IPublicKey"/> from ASN.1 DER-encoded SubjectPublicKeyInfo.
+    /// Creates a new instance of <see cref="RSAPublicKey"/> from ASN.1 DER-encoded SubjectPublicKeyInfo.
     /// </summary>
     /// <param name="subjectPublicKeyInfo">The DER-encoded SubjectPublicKeyInfo.</param>
-    /// <returns>A new instance of <see cref="IPublicKey"/>.</returns>
+    /// <returns>A new instance of <see cref="RSAPublicKey"/>.</returns>
     /// <exception cref="CryptographicException">
     /// Thrown if the public key is invalid.
     /// </exception>

@@ -95,7 +95,7 @@ public readonly record struct SlotMetadata(
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
     /// <see cref="RawPublicKey"/> is malformed or does not hold a key of <see cref="KeyType"/>.
     /// </exception>
-    public IPublicKey GetPublicKey() => PublicKeyTemplate.DecodeFields(RawPublicKey.Span, RequireKeyType());
+    public IPublicKey GetPublicKey() => Iso7816PublicKeyDecoder.DecodeDataObjects(RawPublicKey.Span, RequireKeyType());
 
     /// <summary>Requires a recognized mapped PIV type; operations separately enforce their asymmetric/symmetric subset.</summary>
     internal KeyType RequireKeyType()

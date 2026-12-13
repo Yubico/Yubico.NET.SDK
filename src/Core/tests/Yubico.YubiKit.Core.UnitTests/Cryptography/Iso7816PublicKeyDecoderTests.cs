@@ -20,10 +20,10 @@ using Yubico.YubiKit.Tests.Shared;
 namespace Yubico.YubiKit.Core.UnitTests.Cryptography;
 
 /// <summary>
-/// Covers the public-key template that PIV and OpenPGP cards return: RSA fields 81/82 and the point field 86,
-/// either inside a 7F49 template (key generation and OpenPGP key reads) or bare (PIV slot metadata).
+/// Covers the ISO/IEC 7816-8 public key data objects that PIV and OpenPGP share: RSA 81/82 and the point 86, either
+/// nested in a '7F49' template (PIV key generation and OpenPGP key reads) or bare (PIV slot metadata).
 /// </summary>
-public class PublicKeyTemplateTests
+public class Iso7816PublicKeyDecoderTests
 {
     // RFC 8410 SubjectPublicKeyInfo prefixes for a 32-byte Ed25519 or X25519 public key.
     private const string Ed25519SpkiPrefix = "302A300506032B6570032100";
@@ -35,16 +35,16 @@ public class PublicKeyTemplateTests
     [InlineData(KeyType.P384)]
     [InlineData(KeyType.Ed25519)]
     [InlineData(KeyType.X25519)]
-    public void Decode_TemplateAndBareFields_ReturnTheSameKey(KeyType keyType)
+    public void DecodeTemplateAndDecodeDataObjects_SameDataObjects_ReturnTheSameKey(KeyType keyType)
     {
         var (fields, expectedSpki) = CreateFields(keyType);
 
-        IPublicKey fromTemplate = PublicKeyTemplate.Decode(Wrap(fields), keyType);
-        IPublicKey fromFields = PublicKeyTemplate.DecodeFields(fields, keyType);
+        IPublicKey fromTemplate = Iso7816PublicKeyDecoder.DecodeTemplate(Wrap(fields), keyType);
+        IPublicKey fromDataObjects = Iso7816PublicKeyDecoder.DecodeDataObjects(fields, keyType);
 
         Assert.Equal(keyType, fromTemplate.KeyType);
         Assert.Equal(expectedSpki, fromTemplate.ExportSubjectPublicKeyInfo());
-        Assert.Equal(expectedSpki, fromFields.ExportSubjectPublicKeyInfo());
+        Assert.Equal(expectedSpki, fromDataObjects.ExportSubjectPublicKeyInfo());
     }
 
     // Generator points from SEC 2 v2.0 §§2.4.1, 2.6.1 and RFC 5639 §§3.4, 3.6, 3.7. OpenPGP supports these curves; PIV
@@ -60,24 +60,24 @@ public class PublicKeyTemplateTests
         "041D1C64F068CF45FFA2A63A81B7C13F6B8847A3E77EF14FE3DB7FCAFE0CBD10E8E826E03436D646AAEF87B2E247D4AF1E8ABE1D7520F9C2A45CB1EB8E95CFD55262B70B29FEEC5864E19C054FF99129280E4646217791811142820341263C5315")]
     [InlineData(KeyType.BrainpoolP512r1,
         "0481AEE4BDD82ED9645A21322E9C4C6A9385ED9F70B5D916C1B43B62EEF4D0098EFF3B1F78E2D0D48D50D1687B93B97D5F7C6D5047406A5E688B352209BCB9F8227DDE385D566332ECC0EABFA9CF7822FDF209F70024A57B1AA000C55B881F8111B2DCDE494A5F485E5BCA4BD88A2763AED1CA2B2FA8F0540678CD1E0F3AD80892")]
-    public void Decode_OpenPgpOnlyCurve_ReturnsECPublicKeyOnThatCurve(KeyType keyType, string pointHex)
+    public void DecodeTemplate_OpenPgpOnlyCurve_ReturnsECPublicKeyOnThatCurve(KeyType keyType, string pointHex)
     {
         byte[] point = Convert.FromHexString(pointHex);
 
-        var key = Assert.IsType<ECPublicKey>(PublicKeyTemplate.Decode(Wrap(Field(0x86, point)), keyType));
+        var key = Assert.IsType<ECPublicKey>(Iso7816PublicKeyDecoder.DecodeTemplate(Wrap(Field(0x86, point)), keyType));
 
         Assert.Equal(keyType, key.KeyType);
         Assert.Equal(point, key.PublicPoint.ToArray());
     }
 
     [Fact]
-    public void DecodeFields_RepeatedField_UsesTheLastValue()
+    public void DecodeDataObjects_RepeatedDataObject_UsesTheLastValue()
     {
         using var rsa = RSA.Create(1024);
         var parameters = rsa.ExportParameters(false);
         byte[] fields = [.. Field(0x81, [0xAA]), .. Field(0x82, parameters.Exponent!), .. Field(0x81, parameters.Modulus!)];
 
-        var key = Assert.IsType<RSAPublicKey>(PublicKeyTemplate.DecodeFields(fields, KeyType.Rsa1024));
+        var key = Assert.IsType<RSAPublicKey>(Iso7816PublicKeyDecoder.DecodeDataObjects(fields, KeyType.Rsa1024));
 
         Assert.Equal(parameters.Modulus, key.Parameters.Modulus);
     }
@@ -94,12 +94,12 @@ public class PublicKeyTemplateTests
     [InlineData(KeyType.Rsa2048, "8203010001")]      // modulus missing
     [InlineData(KeyType.Rsa2048, "8101AA")]          // exponent missing
     [InlineData(KeyType.Rsa2048, "81820100AA")]      // modulus shorter than its length
-    public void DecodeFields_MalformedFields_ThrowsBadResponseException(KeyType keyType, string hex)
+    public void DecodeDataObjects_MalformedDataObjects_ThrowsBadResponseException(KeyType keyType, string hex)
     {
         byte[] fields = Convert.FromHexString(
             hex.Replace("P", P256Point()).Replace("X", Ed25519Point()).Replace("Z", new string('0', 128)));
 
-        Assert.Throws<BadResponseException>(() => PublicKeyTemplate.DecodeFields(fields, keyType));
+        Assert.Throws<BadResponseException>(() => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, keyType));
     }
 
     // The caller expects RSA 2048, so the modulus must be 256 bytes.
@@ -107,12 +107,12 @@ public class PublicKeyTemplateTests
     [InlineData(0, 0)]      // empty modulus
     [InlineData(1, 256)]    // 2048-bit modulus with a leading zero byte
     [InlineData(0, 128)]    // 1024-bit modulus
-    public void DecodeFields_ModulusIsNotOfTheExpectedSize_ThrowsBadResponseException(int leadingZeroBytes, int modulusBytes)
+    public void DecodeDataObjects_ModulusIsNotOfTheExpectedSize_ThrowsBadResponseException(int leadingZeroBytes, int modulusBytes)
     {
         byte[] modulus = [.. new byte[leadingZeroBytes], .. Enumerable.Repeat((byte)0xC5, modulusBytes)];
         byte[] fields = [.. Field(0x81, modulus), .. Field(0x82, [0x01, 0x00, 0x01])];
 
-        Assert.Throws<BadResponseException>(() => PublicKeyTemplate.DecodeFields(fields, KeyType.Rsa2048));
+        Assert.Throws<BadResponseException>(() => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, KeyType.Rsa2048));
     }
 
     // X stands for a 32-byte Ed25519 value.
@@ -122,11 +122,11 @@ public class PublicKeyTemplateTests
     [InlineData("7F48228620X")]      // wrong template tag
     [InlineData("7F49238620X")]      // template longer than the data
     [InlineData("7F49228620X00")]    // byte after the template
-    public void Decode_MalformedTemplate_ThrowsBadResponseException(string hex)
+    public void DecodeTemplate_MalformedTemplate_ThrowsBadResponseException(string hex)
     {
-        byte[] template = Convert.FromHexString(hex.Replace("X", Ed25519Point()));
+        byte[] data = Convert.FromHexString(hex.Replace("X", Ed25519Point()));
 
-        Assert.Throws<BadResponseException>(() => PublicKeyTemplate.Decode(template, KeyType.Ed25519));
+        Assert.Throws<BadResponseException>(() => Iso7816PublicKeyDecoder.DecodeTemplate(data, KeyType.Ed25519));
     }
 
     private static (byte[] Fields, byte[] ExpectedSpki) CreateFields(KeyType keyType)

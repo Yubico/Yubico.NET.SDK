@@ -18,37 +18,48 @@ using Yubico.YubiKit.Core.Utilities;
 namespace Yubico.YubiKit.Core.Cryptography;
 
 /// <summary>
-/// Decodes the public-key template that PIV and OpenPGP cards return (ISO/IEC 7816-8 tag 7F49): RSA modulus 81
-/// and public exponent 82, or the EC or Curve25519 public point 86.
+/// Decodes a public key from ISO/IEC 7816-8 public key data objects: RSA modulus (tag 81) and public exponent
+/// (tag 82), or the EC public point (tag 86).
 /// </summary>
 /// <remarks>
-/// The card does not say which algorithm the fields belong to, so the caller supplies the key type from the slot's
-/// metadata or algorithm attributes. A repeated field's last value wins and other fields are ignored.
+/// <para>
+/// ISO/IEC 7816-8 defines these public key data objects and the '7F49' interindustry template that nests them.
+/// NIST SP 800-73 Part 2 (PIV) and the OpenPGP card specification both adopt the format. PIV key generation and
+/// OpenPGP return the template; PIV slot metadata holds the data objects without it. On YubiKeys, Curve25519 keys
+/// also use tag 86.
+/// </para>
+/// <para>
+/// The data objects do not identify the algorithm, so the caller supplies the key type from the slot's metadata or
+/// algorithm attributes. A repeated data object's last value wins and other data objects are ignored.
+/// </para>
 /// </remarks>
-internal static class PublicKeyTemplate
+internal static class Iso7816PublicKeyDecoder
 {
-    private const int TagTemplate = 0x7F49;
+    private const int TagPublicKeyTemplate = 0x7F49;
     private const int TagRsaModulus = 0x81;
     private const int TagRsaExponent = 0x82;
     private const int TagPublicPoint = 0x86;
 
-    /// <summary>Decodes a response that consists of exactly one 7F49 template.</summary>
-    /// <exception cref="BadResponseException">The template is malformed or does not hold a <paramref name="keyType"/> key.</exception>
+    /// <summary>
+    /// Decodes data that consists of exactly one '7F49' template nesting the public key data objects, as PIV key
+    /// generation and OpenPGP return it.
+    /// </summary>
+    /// <exception cref="BadResponseException">The data is malformed or does not hold a <paramref name="keyType"/> key.</exception>
     /// <exception cref="NotSupportedException"><paramref name="keyType"/> is not an RSA or elliptic-curve key.</exception>
-    internal static IPublicKey Decode(ReadOnlySpan<byte> template, KeyType keyType)
+    internal static IPublicKey DecodeTemplate(ReadOnlySpan<byte> data, KeyType keyType)
     {
-        var reader = new TlvReader(template);
-        ReadOnlySpan<byte> fields = reader.ReadValue(TagTemplate);
+        var reader = new TlvReader(data);
+        ReadOnlySpan<byte> dataObjects = reader.ReadValue(TagPublicKeyTemplate);
         reader.ThrowIfNotEmpty();
-        return DecodeFields(fields, keyType);
+        return DecodeDataObjects(dataObjects, keyType);
     }
 
-    /// <summary>Decodes the fields of a template without the 7F49 header, as PIV slot metadata stores them.</summary>
-    /// <exception cref="BadResponseException">The fields are malformed or do not hold a <paramref name="keyType"/> key.</exception>
+    /// <summary>Decodes the bare public key data objects without the '7F49' template, as PIV slot metadata holds them.</summary>
+    /// <exception cref="BadResponseException">The data objects are malformed or do not hold a <paramref name="keyType"/> key.</exception>
     /// <exception cref="NotSupportedException"><paramref name="keyType"/> is not an RSA or elliptic-curve key.</exception>
-    internal static IPublicKey DecodeFields(ReadOnlySpan<byte> fields, KeyType keyType)
+    internal static IPublicKey DecodeDataObjects(ReadOnlySpan<byte> dataObjects, KeyType keyType)
     {
-        var reader = new TlvReader(fields, new TlvReaderOptions { AllowDuplicateTags = true });
+        var reader = new TlvReader(dataObjects, new TlvReaderOptions { AllowDuplicateTags = true });
         if (keyType.IsRsa())
         {
             var parameters = new RSAParameters
@@ -73,7 +84,7 @@ internal static class PublicKeyTemplate
         }
 
         if (!keyType.IsEllipticCurve())
-            throw new NotSupportedException($"Key type {keyType} has no public-key template encoding.");
+            throw new NotSupportedException($"Key type {keyType} has no public key data object encoding.");
 
         byte[] point = reader.GetValue(TagPublicPoint).ToArray();
         try

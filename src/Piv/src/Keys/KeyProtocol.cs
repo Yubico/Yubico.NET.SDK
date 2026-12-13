@@ -330,7 +330,7 @@ internal static class KeyProtocol
     {
         try
         {
-            return PublicKeyTemplate.Decode(data, keyType);
+            return Iso7816PublicKeyDecoder.DecodeTemplate(data, keyType);
         }
         catch (BadResponseException ex)
         {

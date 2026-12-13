@@ -152,7 +152,7 @@ public sealed partial class OpenPgpSession
             "Call GetRawPublicKeyAsync for the card's public-key template and GetAlgorithmAttributesAsync for the slot's attributes.");
 
         var template = await ReadPublicKeyTemplateAsync(keyRef, cancellationToken).ConfigureAwait(false);
-        return PublicKeyTemplate.Decode(template.Span, keyType);
+        return Iso7816PublicKeyDecoder.DecodeTemplate(template.Span, keyType);
     }
 
     /// <inheritdoc />
@@ -293,7 +293,7 @@ public sealed partial class OpenPgpSession
             .ConfigureAwait(false);
         _updatedUifs.Clear();
 
-        return PublicKeyTemplate.Decode(response.Data.Span, keyType);
+        return Iso7816PublicKeyDecoder.DecodeTemplate(response.Data.Span, keyType);
     }
 
     private async Task<ReadOnlyMemory<byte>> ReadPublicKeyTemplateAsync(

@@ -87,57 +87,56 @@ public class ConcreteKeyFactoryAlgorithmMismatchTests
         Assert.Throws<CryptographicException>(create);
     }
 
-    private static byte[] Pkcs8(string algorithm)
+    private static byte[] Pkcs8(string algorithm) => algorithm switch
     {
-        switch (algorithm)
+        "Rsa" => ExportPkcs8(RSA.Create(2048)),
+        "Ec" => ExportPkcs8(ECDsa.Create(ECCurve.NamedCurves.nistP256)),
+        _ => Ed25519Pkcs8(),
+    };
+
+    private static byte[] Spki(string algorithm) => algorithm switch
+    {
+        "Rsa" => ExportSpki(RSA.Create(2048)),
+        "Ec" => ExportSpki(ECDsa.Create(ECCurve.NamedCurves.nistP256)),
+        "Ed25519" => Curve25519PublicKey.CreateFromValue(Curve25519TestVectors.Ed25519Test1PublicKey, KeyType.Ed25519)
+            .ExportSubjectPublicKeyInfo(),
+        _ => DsaSpki(),
+    };
+
+    // Takes ownership of the temporary key and disposes it after the export.
+    private static byte[] ExportPkcs8(AsymmetricAlgorithm key)
+    {
+        using (key)
         {
-            case "Rsa":
-                {
-                    using var rsa = RSA.Create(2048);
-                    return rsa.ExportPkcs8PrivateKey();
-                }
-            case "Ec":
-                {
-                    using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-                    return ecdsa.ExportPkcs8PrivateKey();
-                }
-            default:
-                {
-                    using var key = Curve25519PrivateKey.CreateFromValue(new byte[32], KeyType.Ed25519);
-                    return key.ExportPkcs8PrivateKey();
-                }
+            return key.ExportPkcs8PrivateKey();
         }
     }
 
-    private static byte[] Spki(string algorithm)
+    // Takes ownership of the temporary key and disposes it after the export.
+    private static byte[] ExportSpki(AsymmetricAlgorithm key)
     {
-        switch (algorithm)
+        using (key)
         {
-            case "Rsa":
-                {
-                    using var rsa = RSA.Create(2048);
-                    return rsa.ExportSubjectPublicKeyInfo();
-                }
-            case "Ec":
-                {
-                    using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-                    return ecdsa.ExportSubjectPublicKeyInfo();
-                }
-            case "Ed25519":
-                return Curve25519PublicKey.CreateFromValue(Curve25519TestVectors.Ed25519Test1PublicKey, KeyType.Ed25519)
-                    .ExportSubjectPublicKeyInfo();
-            default:
-                {
-                    // A DSA SubjectPublicKeyInfo shape: the SDK models no DSA keys.
-                    var writer = new AsnWriter(AsnEncodingRules.DER);
-                    writer.PushSequence();
-                    writer.PushSequence();
-                    writer.WriteObjectIdentifier("1.2.840.10040.4.1");
-                    writer.PopSequence();
-                    writer.WriteBitString([0x02, 0x01, 0x01]);
-                    writer.PopSequence();
-                    return writer.Encode();
-                }
+            return key.ExportSubjectPublicKeyInfo();
         }
+    }
+
+    private static byte[] Ed25519Pkcs8()
+    {
+        using var key = Curve25519PrivateKey.CreateFromValue(new byte[32], KeyType.Ed25519);
+        return key.ExportPkcs8PrivateKey();
+    }
+
+    // A DSA SubjectPublicKeyInfo shape: the SDK models no DSA keys.
+    private static byte[] DsaSpki()
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        writer.PushSequence();
+        writer.PushSequence();
+        writer.WriteObjectIdentifier("1.2.840.10040.4.1");
+        writer.PopSequence();
+        writer.WriteBitString([0x02, 0x01, 0x01]);
+        writer.PopSequence();
+        return writer.Encode();
     }
 }

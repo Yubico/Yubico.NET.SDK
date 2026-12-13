@@ -858,6 +858,8 @@ inspect fresh state before repeating reset.
 
 Use `Yubico.YubiKit.Ctap2` for FIDO2 authenticator operations over CTAP2. Review transport selection, PIN/UV flows, credential management, and authenticator state assumptions manually. See `ctap2-semantic-rename` in `v1-to-v2-map.yml` for the current package/session/factory rename.
 
+For v1's COSE key classes and `CoseAlgorithmIdentifier`, see [Asymmetric key and COSE types](#asymmetric-key-and-cose-types).
+
 Touch notification uses `SessionCreationOptions.UserPresencePrompt`. FIDO HID can report the live
 `DeviceWaiting` signal; smart-card FIDO uses policy-based notification. PIN and UV input remain separate.
 
@@ -995,6 +997,15 @@ The separate PBKDF2 `derivationPassword` still takes borrowed UTF-8 `ReadOnlyMem
 caller clears its buffer. It derives the HSM's long-lived key pair; the credential password protects
 use of the YubiKey credential. See `yubihsm-credential-password-bytes` in the map.
 
+Asymmetric credentials use Core's EC key types instead of raw bytes. The session rejects a key argument that
+is not P-256 with `ArgumentException` before any device I/O. See `yubihsm-asymmetric-ec-key-types` in the map.
+
+| V1 | V2 |
+|---|---|
+| `byte[] publicKey = session.GetPublicKey(label)` | `ECPublicKey publicKey = await session.GetPublicKeyAsync(label)`. For the 65-byte uncompressed point (`0x04 \|\| X \|\| Y`), read `publicKey.PublicPoint`. A response that is not an uncompressed P-256 point throws `BadResponseException`. |
+| `GetEccP256SessionKeys(label, password, hostChallenge, hsmDeviceChallenge, publicKey, cardCrypto)`, with the HSM's public key as `ReadOnlyMemory<byte>` | `CalculateSessionKeysAsymmetricAsync(label, context, publicKey, credentialPassword, cardCryptogram)` takes the HSM's public key as an `ECPublicKey`. Build it from the 65-byte point with `ECPublicKey.CreateFromValue(point, KeyType.P256)`. It also throws `ArgumentException`, before any device I/O, for a P-256 point that is not on the curve. Pass `hostChallenge` followed by `hsmDeviceChallenge` as the 130-byte `context`. |
+| `AddCredential(managementKey, new EccP256CredentialWithSecrets(password, privateKey, label, touchRequired))`, with the private key as a 32-byte `ReadOnlyMemory<byte>` | `PutCredentialAsymmetricAsync(managementKey, label, privateKey, credentialPassword, requireTouch)` takes an `ECPrivateKey`. Wrap a 32-byte scalar with `ECPrivateKey.CreateFromValue(scalar, KeyType.P256)`. The session borrows the key and does not dispose it; dispose it after the operation completes. |
+
 ## Manual Low-Level Command Cases
 
 ### Crypto providers and shared codecs
@@ -1033,6 +1044,40 @@ V1's `Yubico.Core.Tlv` types map to `TlvReader`, `TlvElement`, `TlvReaderOptions
 | `Encode()`, `Clear()` | `WrittenMemory` (valid until the next write or `Dispose`) or `Encode()` (a copy the caller clears); dispose the writer |
 | `TlvObject`, `TlvObjects` | No equivalent |
 | `TlvException` | `BadResponseException` |
+
+### Asymmetric key and COSE types
+
+V1's key classes in `Yubico.YubiKey.Cryptography` map to `Yubico.YubiKit.Core.Cryptography`. See
+`core-asymmetric-key-types` in the map.
+
+| V1 | V2 |
+|---|---|
+| `PublicKey` / `PrivateKey` abstract key base classes | `AsymmetricPublicKey` / `AsymmetricPrivateKey`. `IPublicKey`, `IPrivateKey` and the concrete key classes keep their names. |
+| Reading a PKCS#8 or SubjectPublicKeyInfo algorithm OID, then calling `ECPrivateKey`, `RSAPrivateKey` or `Curve25519PrivateKey.CreateFromPkcs8`, or the matching public-key factory | `AsymmetricPrivateKey.CreateFromPkcs8(pkcs8)` returns an `IPrivateKey`, and `AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(spki)` returns an `IPublicKey`, for RSA, EC on a curve the SDK models, X25519 and Ed25519. Any other algorithm, curve or RSA modulus length throws `NotSupportedException`. Keep the concrete factory when your code accepts only one key type. |
+| `ECPublicKey`, `RSAPublicKey` and `Curve25519PublicKey.CreateFromPkcs8`, which took a SubjectPublicKeyInfo | No counterpart. Call `CreateFromSubjectPublicKeyInfo` on the same type. |
+| `IPrivateKey`, which was not `IDisposable` (only the `PrivateKey` base class was) | `IPrivateKey` extends `IDisposable`, so dispose a key held through the interface with `using`. Your own `IPrivateKey` implementations must implement `Dispose()`. PIV, OpenPGP, Security Domain and YubiHSM Auth key import borrows the key: the session reads it and does not dispose it, so dispose it after the operation completes. |
+| Classes that derive from `ECPublicKey` or `ECPrivateKey` | Both are sealed, like the RSA and Curve25519 key classes. Wrap a key instead of deriving from it. |
+| `ECPrivateKey.CreateFromParameters(ecdsa.ExportParameters(true))`, and the same pattern for an `RSA` or `ECDiffieHellman` object | The same call still works, but clearing the exported private parameters is left to you. `ECPrivateKey.CreateFromECDsa(ecdsa)`, `RSAPrivateKey.CreateFromRSA(rsa)` and `ECPrivateKey.CreateFromECDiffieHellman(ecdh)` copy the key and clear the exported private parameters, including when construction fails. You still own the .NET object and dispose it. For a public key, `ECPublicKey.CreateFromECDiffieHellman` takes an `ECDiffieHellman` or an `ECDiffieHellmanPublicKey`. |
+| `KeyDefinition`, and the `KeyDefinition` property on each key class | `KeyInfo`, and `IKeyBase.KeyInfo` on every key. |
+| `KeyDefinitions.GetByKeyType(keyType)` / `keyType.GetKeyDefinition()` | `CryptographicDefinitions.Keys.Get(keyType)` / `keyType.GetKeyInfo()`. |
+| `KeyDefinitions.All`, a dictionary keyed by `KeyType` | `CryptographicDefinitions.Keys.All`, a list in `KeyType` order that also includes secp256k1 and the Brainpool curves. To look up one key type, use `Keys.Get` or `Keys.TryGet`. |
+| `KeyDefinitions.GetRsaKeyDefinitions()` / `GetEcKeyDefinitions()` | Filter `Keys.All` by `IsRsa` or `IsEllipticCurve`. |
+| `KeyDefinitions.GetByRSALength(bits)` / `GetByRSAModulusLength(modulus)` | `Keys.GetByRsaLength(bits)`. For a modulus array, pass `modulus.Length * 8`. Both versions accept a length within one bit of a supported size. |
+| `KeyDefinitions.GetByOid(oid)` / `GetKeyTypeByOid(oid)` with an EC named-curve OID | `Keys.GetByCurve(CryptographicDefinitions.Curves.GetByOid(oid))`; read `KeyType` from the result for the key type. |
+| `KeyDefinitions.GetByOid(oid)` / `GetKeyTypeByOid(oid)` with the X25519 or Ed25519 algorithm OID | V2 has no lookup by key algorithm OID. Find the `Keys.All` entry whose `Asn1?.AlgorithmOid` equals the OID. |
+| `KeyDefinitions.GetByCoseCurve(curve)` | V2 has no lookup by COSE curve. Map the curve yourself, for example by finding the `Keys.All` entry whose `Cose?.CurveIdentifier` equals the curve. |
+| `KeyDefinition` members | `LengthInBits` and `LengthInBytes` become `KeySizeBits` and `KeySizeBytes`, `IsRSA` becomes `IsRsa`, `AlgorithmOid` and `CurveOid` become `Asn1.AlgorithmOid` and `Asn1.NamedCurveOid`, and `CoseKeyDefinition` becomes `Cose`, which holds the COSE key type and curve but no algorithm. `Name` becomes `DisplayName`, and its text changes: for example, `"ECP256"` becomes `"P-256"` and `"RSA2048"` becomes `"RSA-2048"`. To identify a key, compare `KeyType`, not the display name. |
+
+V1's COSE types in `Yubico.YubiKey.Fido2.Cose` map to `Yubico.YubiKit.Ctap2.Cose`, with the key type and curve
+enumerations in `Yubico.YubiKit.Core.Cryptography.Cose`. See `ctap2-cose-key-and-algorithm-types` in the map.
+
+| V1 | V2 |
+|---|---|
+| `CoseEcPublicKey` with `XCoordinate`, `YCoordinate` and `ToEcParameters()` | `CoseEc2Key` with `X`, `Y`, `Curve` and `Algorithm`. To use the key with .NET, call `ECPublicKey.CreateFromValue` with `0x04 \|\| X \|\| Y` and the `KeyType` for the curve, such as `KeyType.P256`. V2 has no public lookup from `CoseEcCurve` to `KeyType`, so map the curve yourself. |
+| `CoseKey.Create(encoded, out bytesRead)`, `CoseKey.CreateOrUnsupported(encoded)`, `CoseEcPublicKey.CreateFromEncodedKey(encoded)` and `new CoseEcPublicKey(encoded)` | `CoseKey.Decode(encoded)`, then match the result, for example `if (CoseKey.Decode(encoded) is CoseEc2Key ec2Key)`. For a key type the SDK does not model, `Decode` returns a `CoseOtherKey` that keeps the encoded bytes. `Decode` does not report how many bytes it read; to find where a key embedded in a larger buffer ends, skip it with a `System.Formats.Cbor.CborReader` and check `BytesRemaining`. |
+| `new CoseEcPublicKey(curve, x, y)`, `new CoseEcPublicKey(curve, algorithm, x, y)` and `new CoseEcPublicKey(ecParameters)` | `new CoseEc2Key(algorithm, curve, x, y)`. Pass the algorithm explicitly, for example `CoseAlgorithm.Es256` for P-256, which v1's three-argument constructor chose from the curve. From `ECParameters`, pass `Q.X` and `Q.Y`. |
+| `CoseKey.Type` as `CoseKeyType`, and `CoseEcPublicKey.Curve` as `CoseEcCurve` | `CoseKey.KeyType` as `Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType`, and `Curve` as `Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve`. Every v1 enumeration member keeps its name. A value that neither enumeration names keeps its integer value; to detect one, use `Enum.IsDefined`, because `Unknown` matches only 0. |
+| `CoseAlgorithmIdentifier`, for example `CoseKey.Algorithm` and the credential parameters passed to `MakeCredentialParameters.AddAlgorithm` | `CoseAlgorithm` for every COSE algorithm in CTAP2, including `CoseKey.Algorithm`, `PublicKeyCredentialParameters.Algorithm` and `PackedAttestationStatement.Algorithm`. `ES256`, `ES384`, `ES512`, `EdDSA`, `ESP256`, `RS256` and `ECDHwHKDF256` become `CoseAlgorithm.Es256`, `Es384`, `Es512`, `EdDsa`, `Esp256`, `Rs256` and `EcdhEsHkdf256`. For an identifier without a named constant, use `CoseAlgorithm.Other(value)`. `None` has no constant: a missing algorithm is `default(CoseAlgorithm)`, with value 0. |
 
 ### Raw commands
 

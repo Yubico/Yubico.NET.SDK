@@ -51,8 +51,8 @@ internal static class AsnUtilities
     /// input.</para>
     /// <para>That split governs <em>point shape</em> only. Whether a curve is supported at all is
     /// each decoder's own concern and each rejects it before reaching this file:
-    /// <c>AsnPublicKeyDecoder</c> throws <see cref="NotSupportedException"/> and
-    /// <c>AsnPrivateKeyDecoder</c> throws <see cref="InvalidOperationException"/>. The
+    /// <c>AsnPublicKeyDecoder</c> and <c>AsnPrivateKeyDecoder</c> both throw
+    /// <see cref="NotSupportedException"/>. The
     /// <see cref="CryptographicException"/> that <see cref="GetDecodedCoordinateLengthBytes"/> raises for
     /// an unsupported curve is therefore a defensive backstop, not a taxonomy this file imposes on
     /// its callers.</para>

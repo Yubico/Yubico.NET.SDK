@@ -153,9 +153,8 @@ public class AsnUtilitiesTests
     }
 
     // The two theories below exercise a backstop, not a reachable production path. Both decoders
-    // reject an unsupported curve before they call into AsnUtilities — AsnPublicKeyDecoder with
-    // NotSupportedException, AsnPrivateKeyDecoder with InvalidOperationException — so nothing in
-    // the SDK can make these throw. They are kept deliberately: the branch exists, and if a future
+    // reject an unsupported curve with NotSupportedException before they call into AsnUtilities, so
+    // nothing in the SDK can make these throw. They are kept deliberately: the branch exists, and if a future
     // decoder does start routing its curve gate through here, this is the record of what it will
     // get. Do not read them as evidence that a decode of an unsupported curve surfaces a
     // CryptographicException; it does not.

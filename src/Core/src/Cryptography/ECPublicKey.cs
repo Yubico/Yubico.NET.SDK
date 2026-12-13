@@ -25,7 +25,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 ///     The SubjectPublicKeyInfo factory imports through the runtime provider and checks full input
 ///     consumption. Provider acceptance and applet/profile requirements are separate from catalog membership.
 /// </remarks>
-public class ECPublicKey : PublicKey
+public sealed class ECPublicKey : PublicKey
 {
     private readonly byte[] _publicPointBytes;
 
@@ -49,7 +49,7 @@ public class ECPublicKey : PublicKey
             throw new ArgumentException(
                 "Parameters must contain public key data (Q.X and Q.Y values)", nameof(parameters));
 
-        var curveInfo = CryptographicDefinitions.Curves.GetByOid(parameters.Curve.Oid.Value ?? string.Empty);
+        var curveInfo = CryptographicDefinitions.Curves.GetByOid(parameters.Curve.Oid?.Value ?? string.Empty);
         KeyInfo = CryptographicDefinitions.Keys.GetNamedEcByCurve(curveInfo);
         _publicPointBytes = AsnUtilities.BuildUncompressedEcPoint(parameters.Q.X, parameters.Q.Y,
             curveInfo.NamedCurveOid ?? throw new NotSupportedException("An ordinary EC key requires a named-curve OID."), nameof(parameters));
@@ -107,7 +107,7 @@ public class ECPublicKey : PublicKey
     ///     keys generated via <see cref="ECDiffieHellman.Create(ECCurve)" /> for protocols like SCP11.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="ecdh" /> is null.</exception>
-    public static ECPublicKey CreateFromEcdh(ECDiffieHellman ecdh)
+    public static ECPublicKey CreateFromECDiffieHellman(ECDiffieHellman ecdh)
     {
         ArgumentNullException.ThrowIfNull(ecdh);
         return CreateFromParameters(ecdh.PublicKey.ExportParameters());
@@ -124,7 +124,7 @@ public class ECPublicKey : PublicKey
     ///     from key agreement operations or certificate imports.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="publicKey" /> is null.</exception>
-    public static ECPublicKey CreateFromEcdh(ECDiffieHellmanPublicKey publicKey)
+    public static ECPublicKey CreateFromECDiffieHellman(ECDiffieHellmanPublicKey publicKey)
     {
         ArgumentNullException.ThrowIfNull(publicKey);
         return CreateFromParameters(publicKey.ExportParameters());
@@ -170,7 +170,7 @@ public class ECPublicKey : PublicKey
     /// <exception cref="CryptographicException">
     ///     Thrown if the subjectPublicKeyInfo is invalid.
     /// </exception>
-    public static ECPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo)
+    public static new ECPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo)
     {
         using var ecdh = ECDiffieHellman.Create();
         ecdh.ImportSubjectPublicKeyInfo(subjectPublicKeyInfo.Span, out var bytesRead);

@@ -185,7 +185,7 @@ public class SessionConsistencyTests
             new SessionCreationOptions { FirmwareVersionOverride = new(4, minor, patch) }, TestContext.Current.CancellationToken);
         typeof(PivSession).GetField("_isAuthenticated", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(session, true);
         using var rsa = RSA.Create(2048);
-        using var privateKey = RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(true));
+        using var privateKey = RSAPrivateKey.CreateFromRSA(rsa);
 
         await session.ImportKeyAsync(Slot.Authentication, privateKey,
             cancellationToken: TestContext.Current.CancellationToken);

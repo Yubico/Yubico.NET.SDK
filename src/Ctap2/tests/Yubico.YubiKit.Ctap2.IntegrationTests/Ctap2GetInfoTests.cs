@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using Yubico.YubiKit.Core.Cryptography.Cose;
 using Yubico.YubiKit.Core.Devices;
+using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.Ctap2.IntegrationTests.TestExtensions;
 using Yubico.YubiKit.Tests.Shared;
 using Yubico.YubiKit.Tests.Shared.Infrastructure;
@@ -131,7 +131,7 @@ public class Ctap2GetInfoTests
             Assert.NotEmpty(info.Algorithms);
 
             var hasEs256 = info.Algorithms.Any(a =>
-                a.Type == "public-key" && a.Algorithm == CoseAlgorithmIdentifier.Es256);
+                a.Type == "public-key" && a.Algorithm == CoseAlgorithm.Es256);
             Assert.True(hasEs256, "YubiKey should support ES256 algorithm");
         }, normalizePin: false);
 

@@ -279,13 +279,14 @@ public interface IPivSession : IApplicationSession
     /// Import private key into specified slot.
     /// </summary>
     /// <remarks>
-    /// Requires management-key authentication. The caller keeps <paramref name="privateKey"/> alive
-    /// through the awaited operation and disposes it afterward. RSA import requires exponent 65537.
+    /// Requires management-key authentication. RSA import requires exponent 65537.
     /// Import overwrites an existing private key in the selected slot without checking for occupancy.
     /// It leaves separately stored certificates unchanged.
     /// </remarks>
     /// <param name="slot">PIV slot for key storage.</param>
-    /// <param name="privateKey">Private key to import.</param>
+    /// <param name="privateKey">
+    /// The private key to import. The session borrows it: keep it alive until the task completes, then dispose it.
+    /// </param>
     /// <param name="options">Optional key-use policies.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes after the device imports the key. Its type is already available on the caller's private key.</returns>

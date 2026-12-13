@@ -82,8 +82,8 @@ public sealed class Curve25519PublicKey : PublicKey
     /// Thrown if the subjectPublicKeyInfo is invalid.
     /// </exception>
     /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
-    /// <remarks>The shared decoder checks AlgorithmIdentifier fields, rather than complete outer-input exhaustion.</remarks>
-    public static Curve25519PublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
+    /// <remarks>Extra data in or after the encoding is rejected as malformed.</remarks>
+    public static new Curve25519PublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
         AsnPublicKeyDecoder
             .CreatePublicKey(subjectPublicKeyInfo)
             .Cast<Curve25519PublicKey>();

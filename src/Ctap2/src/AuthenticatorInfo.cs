@@ -14,8 +14,8 @@
 
 using System.Collections.ObjectModel;
 using System.Formats.Cbor;
-using Yubico.YubiKit.Core.Cryptography.Cose;
 using Yubico.YubiKit.Core.Devices;
+using Yubico.YubiKit.Ctap2.Cose;
 
 namespace Yubico.YubiKit.Ctap2;
 
@@ -673,8 +673,10 @@ public sealed class PublicKeyCredentialParameters
     /// Gets the COSE algorithm identifier.
     /// </summary>
     /// <remarks>An identifier is not device support, mathematical key validation or an RP's
-    /// approved-algorithm policy. The GetInfo parser defaults a missing algorithm to None.</remarks>
-    public CoseAlgorithmIdentifier Algorithm { get; init; }
+    /// approved-algorithm policy. The GetInfo parser keeps an algorithm the SDK does not name as its integer
+    /// value. For an entry without an algorithm it returns <c>default(CoseAlgorithm)</c>, value 0, whose
+    /// <see cref="CoseAlgorithm.IsKnown"/> is <see langword="false"/>.</remarks>
+    public CoseAlgorithm Algorithm { get; init; }
 
     /// <summary>
     /// Creates a new credential parameters instance.
@@ -687,7 +689,7 @@ public sealed class PublicKeyCredentialParameters
     /// Creates a new credential parameters instance with the specified algorithm.
     /// </summary>
     /// <param name="algorithm">The COSE algorithm identifier.</param>
-    public PublicKeyCredentialParameters(CoseAlgorithmIdentifier algorithm)
+    public PublicKeyCredentialParameters(CoseAlgorithm algorithm)
     {
         Algorithm = algorithm;
     }
@@ -695,17 +697,17 @@ public sealed class PublicKeyCredentialParameters
     /// <summary>
     /// Creates ES256 credential parameters.
     /// </summary>
-    public static PublicKeyCredentialParameters CreateES256() => new(CoseAlgorithmIdentifier.Es256);
+    public static PublicKeyCredentialParameters CreateES256() => new(CoseAlgorithm.Es256);
 
     /// <summary>
     /// Creates RS256 credential parameters.
     /// </summary>
-    public static PublicKeyCredentialParameters CreateRS256() => new(CoseAlgorithmIdentifier.Rs256);
+    public static PublicKeyCredentialParameters CreateRS256() => new(CoseAlgorithm.Rs256);
 
     /// <summary>
     /// Creates EdDSA credential parameters.
     /// </summary>
-    public static PublicKeyCredentialParameters CreateEdDSA() => new(CoseAlgorithmIdentifier.EdDsa);
+    public static PublicKeyCredentialParameters CreateEdDSA() => new(CoseAlgorithm.EdDsa);
 
     /// <summary>
     /// Encodes this parameters object as CBOR.
@@ -719,7 +721,7 @@ public sealed class PublicKeyCredentialParameters
         writer.WriteTextString(Type);
 
         writer.WriteTextString("alg");
-        writer.WriteInt32((int)Algorithm);
+        writer.WriteInt32(Algorithm.Value);
 
         writer.WriteEndMap();
     }
@@ -729,7 +731,7 @@ public sealed class PublicKeyCredentialParameters
         var mapLength = reader.ReadStartMap();
 
         string type = TypePublicKey;
-        var algorithm = CoseAlgorithmIdentifier.None;
+        CoseAlgorithm algorithm = default;
 
         for (var i = 0; i < mapLength; i++)
         {
@@ -741,7 +743,7 @@ public sealed class PublicKeyCredentialParameters
                     type = reader.ReadTextString();
                     break;
                 case "alg":
-                    algorithm = (CoseAlgorithmIdentifier)reader.ReadInt32();
+                    algorithm = new CoseAlgorithm(reader.ReadInt32());
                     break;
                 default:
                     reader.SkipValue();

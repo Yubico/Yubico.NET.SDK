@@ -35,4 +35,28 @@ public abstract class PublicKey : IPublicKey
 
     /// <inheritdoc />
     public abstract byte[] ExportSubjectPublicKeyInfo();
+
+    /// <summary>
+    /// Creates a public key of the type that an X.509 SubjectPublicKeyInfo encodes.
+    /// </summary>
+    /// <param name="subjectPublicKeyInfo">
+    /// The borrowed DER-encoded SubjectPublicKeyInfo. This method copies the decoded key and does not modify the input.
+    /// </param>
+    /// <returns>A new <see cref="ECPublicKey"/>, <see cref="RSAPublicKey"/> or <see cref="Curve25519PublicKey"/>.</returns>
+    /// <remarks>
+    /// The algorithm identifier selects the type: rsaEncryption, id-ecPublicKey with a modeled named curve,
+    /// X25519 or Ed25519. Extra data in or after the encoding is rejected as malformed. For an EC key, the SDK
+    /// checks that the point is uncompressed and has the curve's coordinate width, but does not check that the
+    /// point is on the curve, the same checks as <see cref="ECPublicKey.CreateFromParameters"/>. Use a concrete
+    /// type's <c>CreateFromSubjectPublicKeyInfo</c> factory instead when your code accepts only one key type.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">
+    /// The algorithm identifier names an algorithm other than RSA, EC, X25519 or Ed25519, an EC key uses a curve
+    /// the SDK does not model, or the RSA modulus length is not supported.
+    /// </exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">The public-key encoding is invalid.</exception>
+    /// <exception cref="ArgumentException">An X25519 or Ed25519 public value is not 32 bytes.</exception>
+    /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
+    public static IPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
+        AsnPublicKeyDecoder.CreatePublicKey(subjectPublicKeyInfo);
 }

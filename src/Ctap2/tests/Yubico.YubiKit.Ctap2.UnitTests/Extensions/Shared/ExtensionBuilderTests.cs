@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
+using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.Ctap2.Extensions;
 
 namespace Yubico.YubiKit.Ctap2.UnitTests.Extensions;
@@ -27,7 +28,7 @@ public class ExtensionBuilderTests
     public void Build_WithPreviewSignRegistration_EncodesExactExtensionMap()
     {
         // ES256 and RS256, with the default signing-key policy requiring user presence.
-        var result = new ExtensionBuilder().WithPreviewSign(new PreviewSignRegistrationInput([-7, -257])).Build();
+        var result = new ExtensionBuilder().WithPreviewSign(new PreviewSignRegistrationInput([CoseAlgorithm.Es256, CoseAlgorithm.Rs256])).Build();
 
         Assert.NotNull(result);
         // {"previewSign": {3: [-7, -257], 4: 1}}

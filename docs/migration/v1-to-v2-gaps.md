@@ -146,8 +146,8 @@ v2 locations: `src/Fido2/src/**`, `src/WebAuthn/src/**`
   **Severity**: Minor (migration friction, not capability loss) | **Confidence**: High
 
 - **Feature/API**: COSE named constants `Es512` (-36) and `EcdhEsHkdf256` (-25)
-  **v2 status**: Degraded (cosmetic) — `CoseAlgorithm.IsKnown`/`ToString()` doesn't recognize these; still functionally usable via `CoseAlgorithm.Other(int)`.
-  **Severity**: Cosmetic | **Confidence**: Medium
+  **v2 status**: Resolved — `CoseAlgorithm.Es512` and `CoseAlgorithm.EcdhEsHkdf256` are named constants; `IsKnown` is true for both, and `ToString()` returns `ES512` and `ECDH-ES + HKDF-256`.
+  **Severity**: None | **Confidence**: High
 
 **Verified improvement, no gap**: full CTAP2 GetInfo/AuthenticatorInfo parity; PIN protocols 1&2; credential management; bio enrollment; config (enterprise attestation, always-UV, min PIN length); large blob; credProtect; hmac-secret; reset; HID + SmartCard/NFC/CCID transports; attestation format coverage (packed/fido-u2f/none/apple/android-key/android-safetynet/tpm, plus forward-compat `Other(string)`).
 

@@ -660,7 +660,7 @@ mappings:
     confidence: high
     migration_kind: member
     v1: SecurityDomainSession.GetKeyInformation() (synchronous, returning IReadOnlyDictionary<KeyReference, Dictionary<byte, byte>>); OpenPgpSession key-status, fingerprint, and generation-time accessors
-    v2: ISecurityDomainSession/SecurityDomainSession.ListKeyInformationAsync(cancellationToken) and IYubiKeyExtensions.ListKeyInformationAsync(options, cancellationToken) (still Task<IReadOnlyList<KeyInfo>>); IOpenPgpSession/OpenPgpSession.ListKeyInformationAsync(...), GetKeyFingerprintsAsync(...), SetKeyFingerprintAsync(keyRef, fingerprint, ...); DiscretionaryDataObjects.KeyFingerprints / CaKeyFingerprints / KeyInformation; KeyRefExtensions.KeyFingerprintDo(keyRef)
+    v2: ISecurityDomainSession/SecurityDomainSession.ListKeyInformationAsync(cancellationToken) and IYubiKeyExtensions.ListKeyInformationAsync(options, cancellationToken) (Task<IReadOnlyList<SecurityDomainKeyInfo>>); IOpenPgpSession/OpenPgpSession.ListKeyInformationAsync(...), GetKeyFingerprintsAsync(...), SetKeyFingerprintAsync(keyRef, fingerprint, ...); DiscretionaryDataObjects.KeyFingerprints / CaKeyFingerprints / KeyInformation; KeyRefExtensions.KeyFingerprintDo(keyRef)
     evidence:
       - yubikit:src/SecurityDomain/src/ISecurityDomainSession.cs
       - yubikit:src/SecurityDomain/src/SecurityDomainSession.cs

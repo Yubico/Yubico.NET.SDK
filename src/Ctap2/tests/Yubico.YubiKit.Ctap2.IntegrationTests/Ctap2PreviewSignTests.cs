@@ -117,7 +117,7 @@ public class Ctap2PreviewSignTests
                 // Build previewSign extension input via ExtensionBuilder
                 // Use this profile's experimental signing-op identifier, not its derived-key algorithm.
                 var previewSignInput = new Extensions.PreviewSignRegistrationInput(
-                    algorithms: [-65539], // Esp256SplitArkgPlaceholder (ARKG-P256-ESP256)
+                    algorithms: [CoseAlgorithm.Esp256SplitArkgPlaceholder], // ARKG-P256-ESP256
                     flags: 0x01);         // RequireUserPresence
 
                 var extensions = new Extensions.ExtensionBuilder()
@@ -284,7 +284,7 @@ public class Ctap2PreviewSignTests
                 // WARNING -- EXPERIMENTAL -- test only: ARKG previewSign is not production cryptographic guidance.
                 // flags 0 requests unattended signing; the later assertion also sets up:false.
                 var previewSignInput = new Extensions.PreviewSignRegistrationInput(
-                    algorithms: [-65539], // Esp256SplitArkgPlaceholder (ARKG-P256-ESP256)
+                    algorithms: [CoseAlgorithm.Esp256SplitArkgPlaceholder], // ARKG-P256-ESP256
                     flags: 0);            // No UP requirement on derived signing key
 
                 var extensions = new Extensions.ExtensionBuilder()
@@ -468,7 +468,7 @@ public class Ctap2PreviewSignTests
 
                 // Profile-specific negative input; this is not a universal previewSign algorithm rule.
                 var previewSignInput = new Extensions.PreviewSignRegistrationInput(
-                    algorithms: [-7], // Es256 — unsupported for previewSign
+                    algorithms: [CoseAlgorithm.Es256], // unsupported for previewSign
                     flags: 0x01);
 
                 var extensions = new Extensions.ExtensionBuilder()
@@ -560,7 +560,7 @@ public class Ctap2PreviewSignTests
                 // Build previewSign extension input with invalid flag value (0x02).
                 // Legal values are 0x00, 0x01, 0x05. Any other value should be rejected.
                 var previewSignInput = new Extensions.PreviewSignRegistrationInput(
-                    algorithms: [-65539], // Esp256SplitArkgPlaceholder
+                    algorithms: [CoseAlgorithm.Esp256SplitArkgPlaceholder],
                     flags: 0x02);         // INVALID — not in {0x00, 0x01, 0x05}
 
                 var extensions = new Extensions.ExtensionBuilder()
@@ -652,7 +652,7 @@ public class Ctap2PreviewSignTests
                     clientPin.Protocol, pinToken, challenge);
 
                 var previewSignInput = new Extensions.PreviewSignRegistrationInput(
-                    algorithms: [-65539], // Esp256SplitArkgPlaceholder (ARKG)
+                    algorithms: [CoseAlgorithm.Esp256SplitArkgPlaceholder], // ARKG
                     flags: 0x01);
 
                 var extensions = new Extensions.ExtensionBuilder()

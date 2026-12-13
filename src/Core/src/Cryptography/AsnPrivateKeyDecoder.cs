@@ -46,7 +46,7 @@ internal class AsnPrivateKeyDecoder
     /// A new disposable private-key object that owns its decoded key material.
     /// </returns>
     /// <exception cref="CryptographicException">Thrown if privateKey does not match expected format.</exception>
-    /// <exception cref="InvalidOperationException">Thrown if the algorithm is not supported</exception>
+    /// <exception cref="NotSupportedException">The algorithm, EC curve or RSA modulus length is not supported.</exception>
     public static IPrivateKey CreatePrivateKey(ReadOnlyMemory<byte> pkcs8EncodedKey)
     {
         var reader = new AsnReader(pkcs8EncodedKey, AsnEncodingRules.DER);
@@ -64,7 +64,7 @@ internal class AsnPrivateKeyDecoder
             Oids.Rsa => RSAPrivateKey.CreateFromPkcs8(pkcs8EncodedKey),
             Oids.EcPublicKey => ECPrivateKey.CreateFromPkcs8(pkcs8EncodedKey),
             Oids.X25519 or Oids.Ed25519 => Curve25519PrivateKey.CreateFromPkcs8(pkcs8EncodedKey),
-            _ => throw new InvalidOperationException($"Unsupported private key algorithm OID '{keyAlgorithmOid}'.")
+            _ => throw new NotSupportedException($"Unsupported private key algorithm OID '{keyAlgorithmOid}'.")
         };
     }
 
@@ -167,7 +167,8 @@ internal class AsnPrivateKeyDecoder
     /// when the parameters are no longer needed.
     /// </returns>
     /// <exception cref="CryptographicException">The private-key encoding is invalid.</exception>
-    /// <exception cref="InvalidOperationException">The algorithm or curve is unsupported.</exception>
+    /// <exception cref="InvalidOperationException">The algorithm is not id-ecPublicKey.</exception>
+    /// <exception cref="NotSupportedException">The named curve is not a modeled short-Weierstrass curve.</exception>
     public static ECParameters CreateECParameters(ReadOnlyMemory<byte> pkcs8EncodedKey)
     {
         var reader = new AsnReader(pkcs8EncodedKey, AsnEncodingRules.DER);
@@ -192,7 +193,7 @@ internal class AsnPrivateKeyDecoder
         if (!CryptographicDefinitions.Curves.TryGetByOid(curveOid, out var curveInfo)
             || curveInfo.Form != CurveForm.ShortWeierstrass)
         {
-            throw new InvalidOperationException(
+            throw new NotSupportedException(
                 string.Format(
                     CultureInfo.CurrentCulture,
                     "Unsupported ordinary EC named-curve OID '{0}'.",

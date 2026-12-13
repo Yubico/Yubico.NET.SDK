@@ -951,9 +951,30 @@ public sealed class OpenPgpSessionWireTests
         var token = TestContext.Current.CancellationToken;
         await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => session.GetPublicKeyAsync(KeyRef.Dec, token));
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => session.GetPublicKeyAsync(KeyRef.Dec, token));
 
+        Assert.Contains(nameof(IOpenPgpSession.GetRawPublicKeyAsync), exception.Message);
         Assert.DoesNotContain(connection.TransmittedCommands, command => command[1] == 0x47);
+    }
+
+    [Theory]
+    [InlineData(KeyRef.Sig, "0047810002B60000")] // RSA 2048 slot
+    [InlineData(KeyRef.Dec, "0047810002B80000")] // slot whose curve the SDK does not model
+    public async Task GetRawPublicKeyAsync_ReturnsTheCardTemplateUnchanged(KeyRef keyRef, string expectedCommandHex)
+    {
+        byte[] appData = ApplicationRelatedDataResponse(
+            decipherAttributes: AlgorithmAttributes.Parse([0x12, 0x2B, 0x06, 0x04, 0x01, 0x7F]));
+        // The method neither reads the slot's attributes nor decodes the template, so these fields stay opaque.
+        byte[] template = Convert.FromHexString("7F490D" + "86080102030405060708" + "8701FF");
+        var connection = new RecordingSmartCardConnection(
+            OkResponse(), VersionResponse(), appData, [.. template, 0x90, 0x00]);
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        ReadOnlyMemory<byte> raw = await session.GetRawPublicKeyAsync(keyRef, token);
+
+        Assert.Equal(expectedCommandHex, Convert.ToHexString(Assert.Single(connection.TransmittedCommands.Skip(3))));
+        Assert.Equal(template, raw.ToArray());
     }
 
     [Fact]

@@ -43,7 +43,9 @@ public sealed partial class OpenPgpSession
             throw new NotSupportedException("On-card RSA generation is disabled on OpenPGP firmware 4.2.0 through 4.3.4 (ROCA policy). Import an independently generated key instead.");
         }
 
-        var keyType = GetKeyType(attributes);
+        var keyType = FindKeyType(attributes) ?? throw new NotSupportedException(
+            $"GenerateKeyAsync does not support these algorithm attributes (OpenPGP algorithm 0x{attributes.AlgorithmId:X2}). " +
+            "Create them with RsaAttributes.Create or EcAttributes.Create.");
 
         _logger.LogInformation(
             "Generating {AlgorithmType} key for {Slot}",
@@ -145,18 +147,21 @@ public sealed partial class OpenPgpSession
 
         // The template does not identify its algorithm; the slot's attributes do.
         var attributes = await GetAlgorithmAttributesAsync(keyRef, cancellationToken).ConfigureAwait(false);
-        var keyType = GetKeyType(attributes);
+        var keyType = FindKeyType(attributes) ?? throw new NotSupportedException(
+            $"The SDK does not model the algorithm of the {keyRef} key (OpenPGP algorithm 0x{attributes.AlgorithmId:X2}). " +
+            "Call GetRawPublicKeyAsync for the card's public-key template and GetAlgorithmAttributesAsync for the slot's attributes.");
 
-        _logger.LogDebug("Reading public key from {Slot}", keyRef);
+        var template = await ReadPublicKeyTemplateAsync(keyRef, cancellationToken).ConfigureAwait(false);
+        return PublicKeyTemplate.Decode(template.Span, keyType);
+    }
 
-        var crtBytes = keyRef.GetCrt();
-
-        // GENERATE ASYMMETRIC KEY PAIR with P1=0x81 (read existing)
-        var command = new ApduCommand(0x00, (int)Ins.GenerateAsym, 0x81, 0x00, crtBytes);
-        var response = await TransmitWithResponseAsync(command, cancellationToken)
-            .ConfigureAwait(false);
-
-        return PublicKeyTemplate.Decode(response.Data.Span, keyType);
+    /// <inheritdoc />
+    public Task<ReadOnlyMemory<byte>> GetRawPublicKeyAsync(
+        KeyRef keyRef,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        return ReadPublicKeyTemplateAsync(keyRef, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -291,11 +296,28 @@ public sealed partial class OpenPgpSession
         return PublicKeyTemplate.Decode(response.Data.Span, keyType);
     }
 
-    private static KeyType GetKeyType(AlgorithmAttributes attributes) => attributes switch
+    private async Task<ReadOnlyMemory<byte>> ReadPublicKeyTemplateAsync(
+        KeyRef keyRef,
+        CancellationToken cancellationToken)
     {
-        RsaAttributes rsa => CryptographicDefinitions.Keys.GetByRsaLength(rsa.NLen).KeyType,
+        _logger.LogDebug("Reading public key from {Slot}", keyRef);
+
+        var crtBytes = keyRef.GetCrt();
+
+        // GENERATE ASYMMETRIC KEY PAIR with P1=0x81 (read existing)
+        var command = new ApduCommand(0x00, (int)Ins.GenerateAsym, 0x81, 0x00, crtBytes);
+        var response = await TransmitWithResponseAsync(command, cancellationToken)
+            .ConfigureAwait(false);
+
+        return response.Data;
+    }
+
+    /// <summary>Returns the key type the attributes describe, or null when the SDK does not model it.</summary>
+    private static KeyType? FindKeyType(AlgorithmAttributes attributes) => attributes switch
+    {
+        RsaAttributes rsa => CryptographicDefinitions.Keys.All
+            .FirstOrDefault(keyInfo => keyInfo.IsRsa && keyInfo.KeySizeBits == rsa.NLen)?.KeyType,
         EcAttributes ec => ec.KeyType,
-        _ => throw new NotSupportedException(
-            $"OpenPGP algorithm 0x{attributes.AlgorithmId:X2} is not supported by this SDK.")
+        _ => null
     };
 }

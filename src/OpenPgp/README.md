@@ -295,7 +295,8 @@ static async Task<IPublicKey> GenerateSigningKeyAsync(
 
 `GenerateKeyAsync` returns the new public key, and `GetPublicKeyAsync` reads it again later. Both return an
 `RSAPublicKey`, `ECPublicKey` or `Curve25519PublicKey` matching the slot's algorithm attributes; call
-`ExportSubjectPublicKeyInfo` for the DER SubjectPublicKeyInfo.
+`ExportSubjectPublicKeyInfo` for the DER SubjectPublicKeyInfo. For a slot whose algorithm the SDK does not model,
+`GetPublicKeyAsync` throws `NotSupportedException`; `GetRawPublicKeyAsync` returns the card's 7F49 template unchanged.
 
 Use `RsaAttributes.Create(RsaSize.Rsa2048)` for RSA. Use `EcAttributes.Create`
 with Core's concrete `KeyType` identities for EC, subject to the SDK's 5.2.0 check and the card's advertised curve

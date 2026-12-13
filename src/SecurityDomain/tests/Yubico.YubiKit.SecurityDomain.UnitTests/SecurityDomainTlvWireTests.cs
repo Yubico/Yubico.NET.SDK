@@ -243,6 +243,27 @@ public class SecurityDomainTlvWireTests
         Assert.Equal(commandCount, connection.TransmittedCommands.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PutKeyAsync_EcKeyIsNotP256_ThrowsArgumentExceptionNamingTheKeyBeforeAnyCommand(bool isPrivate)
+    {
+        var connection = new RecordingSmartCardConnection(Ok);
+        await using var session = await CreateSessionAsync(connection);
+        int commandCount = connection.TransmittedCommands.Count;
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP384);
+        using var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
+        var keyReference = new KeyReference(ScpKid.SCP11b, 0x03);
+        var token = TestContext.Current.CancellationToken;
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => isPrivate
+            ? session.PutKeyAsync(keyReference, privateKey, KeyReplacement.New, token)
+            : session.PutKeyAsync(keyReference, ECPublicKey.CreateFromECDiffieHellman(ecdh), KeyReplacement.New, token));
+
+        Assert.Equal(isPrivate ? "privateKey" : "publicKey", exception.ParamName);
+        Assert.Equal(commandCount, connection.TransmittedCommands.Count);
+    }
+
     private static async Task<SecurityDomainSession> CreateSessionAsync(
         RecordingSmartCardConnection connection,
         FirmwareVersion? firmwareVersion = null) =>

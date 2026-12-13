@@ -704,10 +704,10 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(publicKey);
 
-        var pkParams = publicKey.Parameters;
-        if (pkParams.Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value)
-            throw new ArgumentException("Public key must be of type NIST P-256");
+        if (publicKey.KeyType != KeyType.P256)
+            throw new ArgumentException("Public key must be of type NIST P-256", nameof(publicKey));
 
         await PutEcKeyAsync(keyReference, KeyTypeEccPublicKey, publicKey.PublicPoint, replace,
             cancellationToken).ConfigureAwait(false);
@@ -724,11 +724,12 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(privateKey);
+
+        if (privateKey.KeyType != KeyType.P256)
+            throw new ArgumentException("Private key must be of type NIST P-256", nameof(privateKey));
 
         var parameters = privateKey.Parameters;
-        if (parameters.Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value)
-            throw new ArgumentException("Private key must be of type NIST P-256");
-
         var encryptedKey = EncryptData(parameters.D.AsSpan());
         // Do not clear the supplied key's private parameters here. The caller retains responsibility
         // for the ECPrivateKey and should keep it in a using scope.

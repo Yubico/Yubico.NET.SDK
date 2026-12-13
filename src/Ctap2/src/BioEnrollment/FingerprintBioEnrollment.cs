@@ -14,6 +14,7 @@
 
 using System.Formats.Cbor;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2.Cbor;
 using Yubico.YubiKit.Ctap2.Pin;
 
@@ -100,13 +101,14 @@ public sealed class FingerprintBioEnrollment
     /// <remarks>
     /// No capture or token authentication is requested.
     /// </remarks>
+    /// <exception cref="BadResponseException">The authenticator returns a malformed sensor information response.</exception>
     public async Task<FingerprintSensorInfo> GetFingerprintSensorInfoAsync(
         CancellationToken cancellationToken = default)
     {
         var response = await SendBioEnrollmentCommandAsync(BioEnrollmentSubCommand.GetFingerprintSensorInfo, cancellationToken)
             .ConfigureAwait(false);
 
-        return FingerprintSensorInfo.Decode(response);
+        return DecodeResponse(response, FingerprintSensorInfo.Decode);
     }
 
     /// <summary>
@@ -130,6 +132,7 @@ public sealed class FingerprintBioEnrollment
     /// user cancellation. Responses missing required fields fail decoding.
     /// </para>
     /// </remarks>
+    /// <exception cref="BadResponseException">The authenticator returns a malformed capture response.</exception>
     public async Task<EnrollmentBeginResult> EnrollBeginAsync(
         int? timeout = null,
         CancellationToken cancellationToken = default)
@@ -137,7 +140,7 @@ public sealed class FingerprintBioEnrollment
         var response = await SendBioEnrollmentCommandAsync(BioEnrollmentSubCommand.EnrollBegin, cancellationToken, timeout: timeout)
             .ConfigureAwait(false);
 
-        return EnrollmentBeginResult.Decode(response);
+        return DecodeResponse(response, EnrollmentBeginResult.Decode);
     }
 
     /// <summary>
@@ -162,6 +165,7 @@ public sealed class FingerprintBioEnrollment
     /// not count and RemainingSamples may not decrease.
     /// </para>
     /// </remarks>
+    /// <exception cref="BadResponseException">The authenticator returns a malformed capture response.</exception>
     public async Task<EnrollmentSampleResult> EnrollCaptureNextSampleAsync(
         ReadOnlyMemory<byte> templateId,
         int? timeout = null,
@@ -170,7 +174,7 @@ public sealed class FingerprintBioEnrollment
         var response = await SendBioEnrollmentCommandAsync(BioEnrollmentSubCommand.EnrollCaptureNextSample, cancellationToken, templateId, timeout: timeout)
             .ConfigureAwait(false);
 
-        return EnrollmentSampleResult.Decode(response);
+        return DecodeResponse(response, EnrollmentSampleResult.Decode);
     }
 
     /// <summary>
@@ -197,6 +201,7 @@ public sealed class FingerprintBioEnrollment
     /// No sensor capture is needed. CTAP 2.1 Section 6.7.6 returns a key-7 array
     /// of nested templates (required ID key 1, optional name key 2). Other CTAP statuses propagate.
     /// </remarks>
+    /// <exception cref="BadResponseException">The authenticator returns a malformed inventory response.</exception>
     public async Task<IReadOnlyList<TemplateInfo>> EnumerateEnrollmentsAsync(
         CancellationToken cancellationToken = default)
     {
@@ -212,7 +217,20 @@ public sealed class FingerprintBioEnrollment
             return [];
         }
 
-        return EnrollmentEnumerationResult.Decode(response).Templates;
+        return DecodeResponse(response, EnrollmentEnumerationResult.Decode).Templates;
+    }
+
+    private static T DecodeResponse<T>(ReadOnlyMemory<byte> response, Func<ReadOnlyMemory<byte>, T> decode)
+    {
+        try
+        {
+            return decode(response);
+        }
+        catch (Exception ex) when (ex is CborContentException or OverflowException or ArgumentException
+                                       or InvalidOperationException and not ObjectDisposedException)
+        {
+            throw new BadResponseException("The authenticator returned a malformed bio enrollment response.", ex);
+        }
     }
 
     /// <summary>

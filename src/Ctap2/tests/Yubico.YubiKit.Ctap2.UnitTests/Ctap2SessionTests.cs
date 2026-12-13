@@ -743,8 +743,9 @@ public class Ctap2SessionTests
         await using var session = await device.CreateCtap2SessionAsync(
             new SessionCreationOptions { PreferredConnectionType = ConnectionType.SmartCard }, ct);
 
-        var primary = await Assert.ThrowsAsync<CborContentException>(() => session.ResetAsync(ct));
+        var primary = await Assert.ThrowsAsync<BadResponseException>(() => session.ResetAsync(ct));
 
+        Assert.IsType<CborContentException>(primary.InnerException);
         Assert.Same(secondary, primary.Data["ResetRefreshCleanupException"]);
         Assert.False(session.IsInitialized);
         Assert.False(session.IsAuthenticated);
@@ -752,6 +753,61 @@ public class Ctap2SessionTests
         await session.DisposeAsync();
         Assert.Equal(1, connection.DisposeAsyncCount);
         Assert.Equal(5, connection.TransmittedCommands.Count);
+    }
+
+    [Theory]
+    [InlineData("A0", typeof(CborContentException))] // Versions and AAGUID are missing.
+    [InlineData("A10105", typeof(InvalidOperationException))] // Versions is an integer, not an array.
+    [InlineData("A101", typeof(CborContentException))] // Truncated map.
+    public async Task CreateAsync_MalformedGetInfo_ThrowsBadResponseException(string getInfoHex, Type innerType)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var connection = new DisposeTrackingSmartCardConnection(
+            [0x90, 0x00], [0x00, .. Convert.FromHexString(getInfoHex), 0x90, 0x00]);
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => Ctap2Session.CreateAsync(connection, cancellationToken: ct));
+
+        Assert.IsType(innerType, exception.InnerException);
+    }
+
+    [Fact]
+    public async Task GetInfoAsync_MalformedResponse_ThrowsBadResponseException()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var connection = new DisposeTrackingSmartCardConnection(
+            [0x90, 0x00], [0x00, .. MinimalGetInfoResponse(), 0x90, 0x00], [0x00, 0xA0, 0x90, 0x00]);
+        await using var session = await Ctap2Session.CreateAsync(connection, cancellationToken: ct);
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => session.GetInfoAsync(ct));
+
+        Assert.IsType<CborContentException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData(0, "A0", typeof(InvalidOperationException))] // Required fields are missing.
+    [InlineData(1, "A0", typeof(InvalidOperationException))]
+    [InlineData(1, "A2024100034100", typeof(ArgumentException))] // Authenticator data is one byte.
+    [InlineData(1, "A102", typeof(CborContentException))] // Truncated map.
+    [InlineData(2, "A0", typeof(InvalidOperationException))]
+    public async Task CredentialOperations_MalformedResponse_ThrowBadResponseException(int operation, string responseHex, Type innerType)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var connection = new DisposeTrackingSmartCardConnection(
+            [0x90, 0x00], [0x00, .. MinimalGetInfoResponse(), 0x90, 0x00],
+            [0x00, .. Convert.FromHexString(responseHex), 0x90, 0x00]);
+        await using var session = await Ctap2Session.CreateAsync(connection, cancellationToken: ct);
+        Task Operation() => operation switch
+        {
+            0 => session.MakeCredentialAsync(new byte[32], new PublicKeyCredentialRpEntity("example.com"),
+                new PublicKeyCredentialUserEntity(new byte[] { 1 }, "alice", "Alice"),
+                [PublicKeyCredentialParameters.CreateES256()], cancellationToken: ct),
+            1 => session.GetAssertionAsync("example.com", new byte[32], cancellationToken: ct),
+            _ => session.GetNextAssertionAsync(ct)
+        };
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(Operation);
+
+        Assert.IsType(innerType, exception.InnerException);
     }
 
     [Theory]

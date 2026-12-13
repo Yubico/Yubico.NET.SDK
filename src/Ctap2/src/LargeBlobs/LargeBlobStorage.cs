@@ -14,6 +14,7 @@
 
 using System.Formats.Cbor;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2.Pin;
 
 namespace Yubico.YubiKit.Ctap2.LargeBlobs;
@@ -144,6 +145,10 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
     /// an SDK ceiling of 16 MiB and at most 32768 fragments, including the final short or empty fragment.
     /// </remarks>
     /// <exception cref="CtapException">Thrown when the operation fails.</exception>
+    /// <exception cref="BadResponseException">
+    /// A fragment response is malformed or exceeds the requested or array limit, the GetInfo limits are
+    /// unusable, or the array behind a valid hash is malformed.
+    /// </exception>
     public async Task<LargeBlobArray> ReadLargeBlobArrayAsync(CancellationToken cancellationToken = default)
     {
         var data = await ReadRawBlobAsync(cancellationToken).ConfigureAwait(false);
@@ -156,8 +161,18 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
             return LargeBlobArray.CreateEmpty();
         }
 
-        return LargeBlobArray.Deserialize(data);
+        try
+        {
+            return LargeBlobArray.Deserialize(data);
+        }
+        catch (Exception ex) when (IsMalformedResponse(ex))
+        {
+            throw new BadResponseException("The authenticator returned a malformed large-blob array.", ex);
+        }
     }
+
+    private static bool IsMalformedResponse(Exception ex) =>
+        ex is CborContentException or OverflowException or InvalidOperationException and not ObjectDisposedException;
 
     /// <summary>
     /// Writes the entire large blob array to the authenticator.
@@ -170,8 +185,10 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
     /// The serialized array must fit the same byte and fragment limits as a subsequent read.
     /// </remarks>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <exception cref="InvalidOperationException">Thrown when PIN/UV auth is not configured.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when PIN/UV auth is not configured, or the serialized
+    /// array exceeds the effective read/write limit.</exception>
     /// <exception cref="CtapException">Thrown when the operation fails.</exception>
+    /// <exception cref="BadResponseException">The GetInfo limits leave no usable fragment or array size.</exception>
     public async Task WriteLargeBlobArrayAsync(
         LargeBlobArray array,
         CancellationToken cancellationToken = default)
@@ -212,6 +229,7 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
     /// <returns>Caller-owned plaintext to clear after use, or null if no entry decrypts within the SDK's 1 MiB read cap.</returns>
     /// <exception cref="ArgumentException">Thrown when largeBlobKey is not 32 bytes.</exception>
     /// <exception cref="CtapException">Thrown when reading fails.</exception>
+    /// <exception cref="BadResponseException">The stored array cannot be read; see <see cref="ReadLargeBlobArrayAsync"/>.</exception>
     /// <exception cref="InvalidDataException">A decrypted entry cannot inflate to its declared original size.</exception>
     public async Task<byte[]?> GetBlobAsync(
         ReadOnlyMemory<byte> largeBlobKey,
@@ -246,6 +264,7 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
     /// <exception cref="ArgumentException">Thrown when largeBlobKey is not 32 bytes.</exception>
     /// <exception cref="InvalidOperationException">Thrown when PIN/UV auth is not configured.</exception>
     /// <exception cref="CtapException">Thrown when the operation fails.</exception>
+    /// <exception cref="BadResponseException">The stored array cannot be read, or the GetInfo limits are unusable.</exception>
     public async Task SetBlobAsync(
         ReadOnlyMemory<byte> largeBlobKey,
         ReadOnlyMemory<byte> data,
@@ -296,6 +315,7 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
     /// <exception cref="ArgumentException">Thrown when largeBlobKey is not 32 bytes.</exception>
     /// <exception cref="InvalidOperationException">Thrown when PIN/UV auth is not configured.</exception>
     /// <exception cref="CtapException">Thrown when the operation fails.</exception>
+    /// <exception cref="BadResponseException">The stored array cannot be read, or the GetInfo limits are unusable.</exception>
     public async Task<bool> DeleteBlobAsync(
         ReadOnlyMemory<byte> largeBlobKey,
         CancellationToken cancellationToken = default)
@@ -362,7 +382,7 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
 
             if (fragment.Length > maxFragmentLength || fragment.Length > maximum - offset)
             {
-                throw new InvalidOperationException("Large-blob fragment exceeds the request or array limit.");
+                throw new BadResponseException("Large-blob fragment exceeds the request or array limit.");
             }
 
             result.Write(fragment.Span);
@@ -375,13 +395,13 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
             }
         }
 
-        throw new InvalidOperationException("Large-blob read exceeded the fragment limit.");
+        throw new BadResponseException("Large-blob read exceeded the fragment limit.");
     }
 
     private int GetEffectiveArrayCapacity(int maxFragmentLength)
     {
         if (maxFragmentLength <= 0 || _maxSerializedLargeBlobArray is < 0)
-            throw new InvalidOperationException("Invalid large-blob limits in GetInfo.");
+            throw new BadResponseException("Invalid large-blob limits in GetInfo.");
 
         // A read ends only on a short fragment (empty when the length is an exact multiple).
         long fragmentCapacity = (long)maxFragmentLength * MaxReadFragments - 1;
@@ -421,7 +441,14 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
             cancellationToken).ConfigureAwait(false);
 
         // Parse response - should have config (0x01) with the data
-        return ParseReadResponse(response);
+        try
+        {
+            return ParseReadResponse(response);
+        }
+        catch (Exception ex) when (IsMalformedResponse(ex))
+        {
+            throw new BadResponseException("The authenticator returned a malformed large-blob fragment.", ex);
+        }
     }
 
     /// <summary>

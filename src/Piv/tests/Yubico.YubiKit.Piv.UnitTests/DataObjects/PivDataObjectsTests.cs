@@ -414,14 +414,15 @@ public class PivDataObjectsTests
     }
 
     [Fact]
-    public async Task GetKeyHistoryAsync_MalformedObject_ThrowsApduException()
+    public async Task GetKeyHistoryAsync_MalformedObject_ThrowsBadResponseException()
     {
         byte[] malformed = [0xC1, 0x01, 0x02, 0xC2, 0x01];
         var connection = CreateInitializedConnection([0x53, (byte)malformed.Length, .. malformed, 0x90, 0x00]);
         await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException>(() =>
+        var error = await Assert.ThrowsAsync<Yubico.YubiKit.Core.BadResponseException>(() =>
             session.GetKeyHistoryAsync(TestContext.Current.CancellationToken));
+        Assert.IsType<Yubico.YubiKit.Core.BadResponseException>(error.InnerException);
     }
 
     [Fact]

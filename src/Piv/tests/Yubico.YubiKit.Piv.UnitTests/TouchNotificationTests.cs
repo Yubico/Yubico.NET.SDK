@@ -13,9 +13,9 @@
 // limitations under the License.
 
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Core.Cryptography;
-using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Sessions;
 using Yubico.YubiKit.Tests.Shared;
 
@@ -302,7 +302,7 @@ public class TouchNotificationTests
         };
         await using var session = await CreateSessionAsync(connection, prompt);
 
-        ApduException actual = await Assert.ThrowsAsync<ApduException>(() => session.SignOrDecryptAsync(
+        BadResponseException actual = await Assert.ThrowsAsync<BadResponseException>(() => session.SignOrDecryptAsync(
             Slot.Authentication,
             KeyType.P256,
             new byte[32],
@@ -325,14 +325,14 @@ public class TouchNotificationTests
         var prompt = new RecordingUserPresencePrompt(() => connection.TransmittedCommands.Count);
         await using var session = await CreateSessionAsync(connection, prompt);
 
-        await Assert.ThrowsAsync<ApduException>(() => session.SignOrDecryptAsync(
+        await Assert.ThrowsAsync<BadResponseException>(() => session.SignOrDecryptAsync(
             Slot.Authentication, KeyType.P256, new byte[32], TestContext.Current.CancellationToken));
 
         AssertNotification(prompt, UserPresenceBasis.PolicyRequires, Slot.Authentication, UserPresenceOutcome.Failed);
     }
 
     [Fact]
-    public async Task SignOrDecryptAsync_WhenApduAndResolutionFail_PreservesApduException()
+    public async Task SignOrDecryptAsync_WhenSecurityStatusAndResolutionFail_PreservesSecurityStatusFailure()
     {
         var connection = CreateInitializedConnection(
             SlotMetadataResponse(KeyType.P256, TouchPolicy.Always),

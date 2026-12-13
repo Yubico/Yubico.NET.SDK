@@ -542,12 +542,12 @@ public class PivSessionTests
 
     [Theory]
     [InlineData("0601050701019000", typeof(InvalidOperationException))]
-    [InlineData("0701009000", typeof(ApduException))]
+    [InlineData("0701009000", typeof(BadResponseException))]
     [InlineData("6982", typeof(ApduException))]
     [InlineData("6A82", typeof(ApduException))]
-    [InlineData("0601050701010701009000", typeof(ApduException))]
+    [InlineData("0601050701010701009000", typeof(BadResponseException))]
     [InlineData("0601059F810104AA0500000701019000", typeof(InvalidOperationException))] // three-byte tag 9F8101 is skipped
-    [InlineData("0601050701009F810104AA0500000701019000", typeof(ApduException))]
+    [InlineData("0601050701009F810104AA0500000701019000", typeof(BadResponseException))]
     [InlineData("0601059F2101AA0701019000", typeof(InvalidOperationException))]
     public async Task ResetAsync_WhenBioPreflightRefusesOrFails_DoesNotConsumeRetries(string response, Type error)
     {
@@ -749,6 +749,42 @@ public class PivSessionTests
 
         Assert.True(exception.SW == 0x6A80);
         Assert.DoesNotContain(connection.TransmittedCommands, command => command[1] == 0xFB);
+    }
+
+    [Fact]
+    public async Task ResetAsync_WhenPinBlockingSucceedsUnexpectedly_ThrowsInvalidOperationExceptionAndDoesNotSendReset()
+    {
+        var connection = CreateInitializedConnection(
+            [0x6D, 0x00], // Bio unavailable
+            [0x05, 0x01, 0x01, 0x06, 0x02, 0x03, 0x01, 0x90, 0x00], // PIN metadata: 1 retry remaining
+            [0x90, 0x00], // VERIFY empty PIN -> success; the PIN is not blocked
+            [0x63, 0xC0], // Would block PUK if ResetAsync continued
+            [0x90, 0x00]); // Would reset PIV if ResetAsync continued
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await PivSession.CreateAsync(connection, cancellationToken: token);
+        int before = connection.TransmittedCommands.Count;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.ResetAsync(token));
+
+        Assert.Equal<byte>([0xF7, 0xF7, 0x20], connection.TransmittedCommands.Skip(before).Select(c => c[1]));
+    }
+
+    [Fact]
+    public async Task ResetAsync_WhenPukBlockingSucceedsUnexpectedly_ThrowsInvalidOperationExceptionAndDoesNotSendReset()
+    {
+        var connection = CreateInitializedConnection(
+            [0x6D, 0x00], // Bio unavailable
+            [0x05, 0x01, 0x01, 0x06, 0x02, 0x03, 0x01, 0x90, 0x00], // PIN metadata: 1 retry remaining
+            [0x63, 0xC0], // VERIFY empty PIN -> blocked
+            [0x90, 0x00], // RESET RETRY empty PUK -> success; the PUK is not blocked
+            [0x90, 0x00]); // Would reset PIV if ResetAsync continued
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await PivSession.CreateAsync(connection, cancellationToken: token);
+        int before = connection.TransmittedCommands.Count;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.ResetAsync(token));
+
+        Assert.Equal<byte>([0xF7, 0xF7, 0x20, 0x2C], connection.TransmittedCommands.Skip(before).Select(c => c[1]));
     }
 
     [Fact]

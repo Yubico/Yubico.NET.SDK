@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Sessions;
@@ -84,9 +85,20 @@ public class SessionConsistencyTests
     {
         var connection = new RecordingSmartCardConnection([0x90, 0x00], [5, 7, 0, 0x90, 0x00], [.. metadata, 0x90, 0x00]);
 
-        await Assert.ThrowsAnyAsync<Exception>(() => PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BadResponseException>(() => PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(3, connection.TransmittedCommands.Count);
+    }
+
+    [Fact]
+    public async Task Initialize_ShortVersionResponse_ThrowsBadResponseException()
+    {
+        var connection = new RecordingSmartCardConnection([0x90, 0x00], [5, 7, 0x90, 0x00]);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, connection.TransmittedCommands.Count);
+        Assert.Equal(0xFD, connection.TransmittedCommands[^1][1]);
     }
 
     [Theory]
@@ -300,8 +312,8 @@ public class SessionConsistencyTests
         var connection = Connection([.. metadata, 0x90, 0x00], [0x63, 0xC3]);
         await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<ApduException>(() => session.GetPinAttemptsAsync(TestContext.Current.CancellationToken));
-        Assert.Null(exception.SW); // A malformed success payload is not an unsupported instruction.
+        // A malformed success payload is not an unsupported instruction, so no VERIFY fallback is sent.
+        await Assert.ThrowsAsync<BadResponseException>(() => session.GetPinAttemptsAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(4, connection.TransmittedCommands.Count);
     }

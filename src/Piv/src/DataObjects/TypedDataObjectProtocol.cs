@@ -14,7 +14,6 @@
 
 using Microsoft.Extensions.Logging;
 using Yubico.YubiKit.Core;
-using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Utilities;
 using Yubico.YubiKit.Piv.Backends;
 
@@ -43,7 +42,7 @@ internal static class TypedDataObjectProtocol
         }
         catch (BadResponseException ex)
         {
-            throw new ApduException("CHUID object is not encoded as expected.", ex);
+            throw new BadResponseException("CHUID object is not encoded as expected.", ex);
         }
     }
 
@@ -73,7 +72,7 @@ internal static class TypedDataObjectProtocol
         }
         catch (BadResponseException ex)
         {
-            throw new ApduException("CCC object is not encoded as expected.", ex);
+            throw new BadResponseException("CCC object is not encoded as expected.", ex);
         }
     }
 
@@ -103,7 +102,7 @@ internal static class TypedDataObjectProtocol
         }
         catch (BadResponseException ex)
         {
-            throw new ApduException("ADMIN DATA object is not encoded as expected.", ex);
+            throw new BadResponseException("ADMIN DATA object is not encoded as expected.", ex);
         }
     }
 
@@ -133,7 +132,7 @@ internal static class TypedDataObjectProtocol
         }
         catch (BadResponseException ex)
         {
-            throw new ApduException("Key History object is not encoded as expected.", ex);
+            throw new BadResponseException("Key History object is not encoded as expected.", ex);
         }
     }
 

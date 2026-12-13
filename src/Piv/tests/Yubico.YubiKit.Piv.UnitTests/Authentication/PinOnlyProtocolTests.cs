@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols;
-using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Piv.Authentication;
 using Yubico.YubiKit.Piv.Backends;
 using Yubico.YubiKit.Tests.Shared;
@@ -170,14 +170,27 @@ public class PinOnlyProtocolTests
     [InlineData("5303800181")]         // field length missing
     [InlineData("530480028180")]       // indefinite length
     [InlineData("5303810100")]         // wrong wrapper tag
-    public async Task PinOnlyMetadata_MalformedObject_ThrowsApduExceptionOrIsSkippedForRecovery(string hex)
+    public async Task PinOnlyMetadata_MalformedObject_ThrowsBadResponseExceptionOrIsSkippedForRecovery(string hex)
     {
         byte[] response = [.. Convert.FromHexString(hex.Replace(" ", "")), 0x90, 0x00];
 
-        await Assert.ThrowsAsync<ApduException>(() => PinOnlyMetadata.ReadAsync(
+        await Assert.ThrowsAsync<BadResponseException>(() => PinOnlyMetadata.ReadAsync(
             new ScriptedBackend((byte[])response.Clone()), DataObject.AdminData, TestContext.Current.CancellationToken));
         using var recovered = await PinOnlyMetadata.ReadForRecoveryAsync(
             new ScriptedBackend((byte[])response.Clone()), DataObject.AdminData, TestContext.Current.CancellationToken);
         Assert.Null(recovered);
+    }
+
+    [Theory]
+    [InlineData("5306800381")]     // 53 value shorter than its length
+    [InlineData("530380018100")]   // byte after the 53 element
+    public async Task PinOnlyMetadata_MalformedGetDataFraming_ThrowsBadResponseExceptionEvenForRecovery(string hex)
+    {
+        byte[] response = [.. Convert.FromHexString(hex), 0x90, 0x00];
+
+        await Assert.ThrowsAsync<BadResponseException>(() => PinOnlyMetadata.ReadAsync(
+            new ScriptedBackend((byte[])response.Clone()), DataObject.AdminData, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BadResponseException>(() => PinOnlyMetadata.ReadForRecoveryAsync(
+            new ScriptedBackend((byte[])response.Clone()), DataObject.AdminData, TestContext.Current.CancellationToken));
     }
 }

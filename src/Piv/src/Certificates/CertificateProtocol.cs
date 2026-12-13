@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Utilities;
@@ -75,11 +76,18 @@ internal static class CertificateProtocol
 
         // Decompress if needed
         if (mode == CompressedCertificate)
-            certBytes = await DecompressCertificateAsync(certBytes, cancellationToken).ConfigureAwait(false);
+            certBytes = DecompressCertificate(certBytes, cancellationToken);
 
+        try
+        {
 #pragma warning disable SYSLIB0057 // X509Certificate2(byte[]) is obsolete
-        return new X509Certificate2(certBytes);
+            return new X509Certificate2(certBytes);
 #pragma warning restore SYSLIB0057
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException($"The certificate stored for slot 0x{(byte)slot:X2} is not a valid X.509 certificate.", ex);
+        }
     }
 
     /// <summary>
@@ -97,11 +105,12 @@ internal static class CertificateProtocol
         return (certificate, mode);
     }
 
-    private static async Task<byte[]> DecompressCertificateAsync(byte[] encoded, CancellationToken cancellationToken)
+    // The compressed certificate is already in memory, so decompression reads synchronously.
+    private static byte[] DecompressCertificate(byte[] encoded, CancellationToken cancellationToken)
     {
         bool isNetId = encoded.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x01, 0x00]);
         if (isNetId && encoded.Length < 4)
-            throw new InvalidDataException("The Net iD certificate compression header is truncated.");
+            throw new BadResponseException("The Net iD certificate compression header is truncated.");
 
         int offset = isNetId ? 4 : 0;
         using var input = new MemoryStream(encoded, offset, encoded.Length - offset, writable: false);
@@ -113,12 +122,19 @@ internal static class CertificateProtocol
         try
         {
             int read;
-            while ((read = await decoder.ReadAsync(chunk.AsMemory(0, 4096), cancellationToken).ConfigureAwait(false)) != 0)
+            do
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                read = decoder.Read(chunk, 0, 4096);
                 if (read > DecompressedCertificateLimit - output.Length)
-                    throw new InvalidDataException("The decompressed certificate exceeds the SDK's 64 KiB safety limit.");
+                    throw new BadResponseException("The decompressed certificate exceeds the SDK's 64 KiB safety limit.");
                 output.Write(chunk, 0, read);
             }
+            while (read != 0);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new BadResponseException("The compressed certificate data is corrupt.", ex);
         }
         finally
         {
@@ -126,7 +142,7 @@ internal static class CertificateProtocol
         }
 
         if (isNetId && output.Length != BinaryPrimitives.ReadUInt16LittleEndian(encoded.AsSpan(2, 2)))
-            throw new InvalidDataException("The decompressed certificate does not match the Net iD header length.");
+            throw new BadResponseException("The decompressed certificate does not match the Net iD header length.");
 
         return output.ToArray();
     }

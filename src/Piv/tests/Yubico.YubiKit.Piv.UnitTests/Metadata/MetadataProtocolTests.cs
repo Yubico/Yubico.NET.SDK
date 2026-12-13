@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
@@ -36,6 +37,49 @@ public class MetadataProtocolTests
 
         Assert.True(exception.SW == 0x6A80);
         Assert.Single(connection.TransmittedCommands);
+    }
+
+    [Fact]
+    public async Task BlockPukAsync_SuccessStatus_ThrowsInvalidOperationExceptionAndStops()
+    {
+        var (backend, connection) = CreateBackend([0x63, 0xC2], [0x90, 0x00], [0x63, 0xC0]);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AuthenticationProtocol.BlockPukAsync(
+            backend, TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, connection.TransmittedCommands.Count);
+    }
+
+    [Fact]
+    public async Task BlockPinAsync_SuccessStatus_ThrowsInvalidOperationExceptionAndStops()
+    {
+        var (backend, connection) = CreateBackend([0x63, 0xC2], [0x90, 0x00], [0x63, 0xC0]);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AuthenticationProtocol.BlockPinAsync(
+            backend, 3, TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, connection.TransmittedCommands.Count);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("000001")]
+    [InlineData("0000000102")]
+    public async Task GetSerialNumberAsync_WrongLength_ThrowsBadResponseException(string hex)
+    {
+        var backend = new ScriptedBackend([.. Hex(hex), 0x90, 0x00]);
+
+        await Assert.ThrowsAsync<BadResponseException>(() =>
+            MetadataProtocol.GetSerialNumberAsync(backend, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task GetPinMetadataAsync_EmptyResponse_ThrowsBadResponseException()
+    {
+        var backend = new ScriptedBackend([0x90, 0x00]);
+
+        await Assert.ThrowsAsync<BadResponseException>(() =>
+            MetadataProtocol.GetPinMetadataAsync(backend, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -95,11 +139,11 @@ public class MetadataProtocolTests
     [InlineData("050101060203")]         // retries value shorter than its length
     [InlineData("0501010602030 2 06")]   // length missing after a trailing tag
     [InlineData("0580010000")]           // indefinite length
-    public async Task GetPukMetadataAsync_MalformedResponse_ThrowsApduException(string hex)
+    public async Task GetPukMetadataAsync_MalformedResponse_ThrowsBadResponseException(string hex)
     {
         var backend = new ScriptedBackend([.. Hex(hex), 0x90, 0x00]);
 
-        await Assert.ThrowsAsync<ApduException>(() =>
+        await Assert.ThrowsAsync<BadResponseException>(() =>
             MetadataProtocol.GetPukMetadataAsync(backend, TestContext.Current.CancellationToken));
     }
 
@@ -125,11 +169,11 @@ public class MetadataProtocolTests
     [InlineData("01010C020200020501")]   // value shorter than its length
     [InlineData("01010C0202000205020001")] // default flag two bytes
     [InlineData("01010C")]               // policy and default flag missing
-    public async Task GetManagementKeyMetadataAsync_MalformedResponse_ThrowsApduException(string hex)
+    public async Task GetManagementKeyMetadataAsync_MalformedResponse_ThrowsBadResponseException(string hex)
     {
         var backend = new ScriptedBackend([.. Hex(hex), 0x90, 0x00]);
 
-        await Assert.ThrowsAsync<ApduException>(() =>
+        await Assert.ThrowsAsync<BadResponseException>(() =>
             MetadataProtocol.GetManagementKeyMetadataAsync(backend, TestContext.Current.CancellationToken));
     }
 
@@ -173,11 +217,11 @@ public class MetadataProtocolTests
     [Theory]
     [InlineData("010111020202030301010443")] // public key shorter than its length
     [InlineData("01011102020203030101 04")]  // length missing
-    public async Task GetSlotMetadataAsync_MalformedResponse_ThrowsApduException(string hex)
+    public async Task GetSlotMetadataAsync_MalformedResponse_ThrowsBadResponseException(string hex)
     {
         var backend = new ScriptedBackend([.. Hex(hex), 0x90, 0x00]);
 
-        await Assert.ThrowsAsync<ApduException>(() =>
+        await Assert.ThrowsAsync<BadResponseException>(() =>
             MetadataProtocol.GetSlotMetadataAsync(backend, Slot.Authentication, TestContext.Current.CancellationToken));
     }
 

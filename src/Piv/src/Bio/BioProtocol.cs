@@ -77,11 +77,11 @@ internal static class BioProtocol
         }
         catch (BadResponseException ex)
         {
-            throw new ApduException("Malformed biometric metadata response.", ex);
+            throw new BadResponseException("Malformed biometric metadata response.", ex);
         }
 
         if (configured > 1 || temporaryPin > 1)
-            throw new ApduException("Invalid biometric metadata flag.");
+            throw new BadResponseException("Invalid biometric metadata flag.");
         Logger.LogDebug("PIV: Biometric metadata configured={Configured}, retries={Retries}, temporary PIN active={Active}", configured == 1, retries, temporaryPin == 1);
         return new BioMetadata(configured == 1, retries, temporaryPin == 1);
     }
@@ -91,11 +91,11 @@ internal static class BioProtocol
         if (!fields.TryGetValue(tag, out var value))
         {
             if (isRequired)
-                throw new ApduException($"Missing biometric metadata field 0x{tag:X2}.");
+                throw new BadResponseException($"Missing biometric metadata field 0x{tag:X2}.");
             return 0;
         }
         if (value.Length != 1)
-            throw new ApduException($"Invalid biometric metadata field 0x{tag:X2}.");
+            throw new BadResponseException($"Invalid biometric metadata field 0x{tag:X2}.");
         return value[0];
     }
 
@@ -120,7 +120,7 @@ internal static class BioProtocol
             if (userVerification != UserVerification.VerifyAndRequestTemporaryPin)
                 return null;
             if (response.Data.Length != TemporaryPinLength)
-                throw new ApduException("Biometric verification did not return a 16-byte temporary PIN.");
+                throw new BadResponseException("Biometric verification did not return a 16-byte temporary PIN.");
             return response.Data.ToArray();
         }
         finally

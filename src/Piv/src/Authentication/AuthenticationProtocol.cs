@@ -86,7 +86,8 @@ internal static class AuthenticationProtocol
     /// <param name="managementKey">The management key bytes. Length must match <paramref name="managementKeyType"/>.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <exception cref="ArgumentException">Thrown if the management key is the wrong length.</exception>
-    /// <exception cref="ApduException">Thrown if authentication fails.</exception>
+    /// <exception cref="ApduException">Thrown if the device rejects authentication.</exception>
+    /// <exception cref="BadResponseException">Thrown if a device response is malformed or does not prove knowledge of the key.</exception>
     /// <remarks>
     /// <para>
     /// Authentication uses mutual challenge-response to prove knowledge of the management key
@@ -173,7 +174,7 @@ internal static class AuthenticationProtocol
 
                 if (!CryptographicOperations.FixedTimeEquals(encryptedChallenge, expectedResponse.AsSpan(0, challengeLength)))
                 {
-                    throw new ApduException("Management key authentication failed - device response mismatch");
+                    throw new BadResponseException("Management key authentication failed: the YubiKey's response to the challenge does not match the management key.");
                 }
 
                 Logger.LogDebug("PIV: Management key authentication succeeded");
@@ -240,12 +241,12 @@ internal static class AuthenticationProtocol
         }
         catch (BadResponseException ex)
         {
-            throw new ApduException("Management key authentication failed - malformed device response", ex);
+            throw new BadResponseException("Management key authentication failed: the YubiKey's response is malformed.", ex);
         }
 
         if (value.Length != expectedLength)
         {
-            throw new ApduException($"Invalid auth response length - expected {expectedLength}, got {value.Length}");
+            throw new BadResponseException($"Management key authentication failed: expected a {expectedLength}-byte value from the YubiKey, got {value.Length} bytes.");
         }
 
         return value.ToArray();
@@ -691,6 +692,8 @@ internal static class AuthenticationProtocol
                 var pukCommand = new ApduCommand(Cla, InsResetRetry, 0, KeyReference.Pin, emptyPukPin);
                 var response = await backend.SendAsync(pukCommand, throwOnError: false, cancellationToken).ConfigureAwait(false);
 
+                if (response.IsOK())
+                    throw new InvalidOperationException("Could not block the PUK: the YubiKey accepted an empty PUK.");
                 retriesRemaining = PinUtilities.GetRetriesFromStatusWord(response.SW);
                 if (retriesRemaining < 0)
                 {
@@ -754,6 +757,8 @@ internal static class AuthenticationProtocol
                 var pinCommand = new ApduCommand(Cla, InsVerify, 0, KeyReference.Pin, emptyPin);
                 var response = await backend.SendAsync(pinCommand, throwOnError: false, cancellationToken).ConfigureAwait(false);
 
+                if (response.IsOK())
+                    throw new InvalidOperationException("Could not block the PIN: the YubiKey accepted an empty PIN.");
                 retriesRemaining = PinUtilities.GetRetriesFromStatusWord(response.SW);
                 if (retriesRemaining < 0)
                 {

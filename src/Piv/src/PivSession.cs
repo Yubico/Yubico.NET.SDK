@@ -159,6 +159,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
     /// </remarks>
     /// <exception cref="ArgumentNullException">If connection is null.</exception>
     /// <exception cref="ApduException">If PIV application selection fails.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The PIV version or management key metadata response is malformed.</exception>
     public static Task<PivSession> CreateAsync(
         ISmartCardConnection connection,
         SessionCreationOptions? options = null,
@@ -389,6 +390,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>PIN metadata including retry counts and status.</returns>
     /// <exception cref="NotSupportedException">Thrown on firmware older than 5.3.0.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The metadata response is malformed.</exception>
     public Task<PinMetadata> GetPinMetadataAsync(CancellationToken cancellationToken = default)
     {
         EnsureBackend(cancellationToken);

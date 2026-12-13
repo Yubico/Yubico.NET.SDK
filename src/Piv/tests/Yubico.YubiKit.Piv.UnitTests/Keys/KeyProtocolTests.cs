@@ -53,6 +53,18 @@ public class KeyProtocolTests
     }
 
     [Fact]
+    public async Task AttestKeyAsync_InvalidCertificate_ThrowsBadResponseException()
+    {
+        var backend = new ScriptedBackend([0x30, 0x03, 0x02, 0x01, 0x01, 0x90, 0x00]);
+
+        var error = await Assert.ThrowsAsync<BadResponseException>(() => KeyProtocol.AttestKeyAsync(
+            backend, Slot.Signature, TestContext.Current.CancellationToken));
+
+        Assert.IsAssignableFrom<CryptographicException>(error.InnerException);
+        Assert.Single(backend.Commands);
+    }
+
+    [Fact]
     public async Task GenerateKeyAsync_EcResponse_ReturnsPublicPoint()
     {
         using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);

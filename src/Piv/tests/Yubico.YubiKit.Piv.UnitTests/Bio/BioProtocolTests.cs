@@ -14,6 +14,7 @@
 
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Piv.Backends;
 using Yubico.YubiKit.Piv.Bio;
@@ -70,7 +71,7 @@ public class BioProtocolTests
     [InlineData(new byte[] { 0x06, 0x01, 0x04, 0x07, 0x02, 0x00, 0x01 })]
     public async Task GetBioMetadataAsync_MalformedKnownFields_DoesNotFabricateState(byte[] data)
     {
-        await Assert.ThrowsAsync<ApduException>(() => BioProtocol.GetBioMetadataAsync(new BioCapturingBackend(data), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BadResponseException>(() => BioProtocol.GetBioMetadataAsync(new BioCapturingBackend(data), TestContext.Current.CancellationToken));
     }
     [Fact]
     public async Task VerifyUvAsync_WithTemporaryPin_ZeroesOriginalResponseBuffer()
@@ -94,6 +95,18 @@ public class BioProtocolTests
         Assert.All(
             backend.CapturedRawDataArray!.AsSpan(backend.CapturedOffset, dataLength).ToArray(),
             b => Assert.Equal(0, b));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(15)]
+    [InlineData(17)]
+    public async Task VerifyUvAsync_TemporaryPinWrongLength_ThrowsBadResponseException(int length)
+    {
+        var backend = new BioCapturingBackend(new byte[length]);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => BioProtocol.VerifyUvAsync(
+            backend, UserVerification.VerifyAndRequestTemporaryPin, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -143,11 +156,11 @@ public class BioProtocolTests
     [InlineData("060104 060102")]
     [InlineData("070100 060103 070101")]
     [InlineData("080100 060103 080100")]
-    public async Task ReadResetPreflightAsync_RepeatedField_ThrowsApduException(string hex)
+    public async Task ReadResetPreflightAsync_RepeatedField_ThrowsBadResponseException(string hex)
     {
         var backend = new BioCapturingBackend(Convert.FromHexString(hex.Replace(" ", "")));
 
-        await Assert.ThrowsAsync<ApduException>(() =>
+        await Assert.ThrowsAsync<BadResponseException>(() =>
             BioProtocol.ReadResetPreflightAsync(backend, TestContext.Current.CancellationToken));
     }
 
@@ -155,13 +168,13 @@ public class BioProtocolTests
     [InlineData("060104 0702")]     // value shorter than its length
     [InlineData("060104 07")]       // length missing
     [InlineData("0680040000")]      // indefinite length
-    public async Task GetBioMetadataAsync_MalformedResponse_ThrowsApduException(string hex)
+    public async Task GetBioMetadataAsync_MalformedResponse_ThrowsBadResponseException(string hex)
     {
         var backend = new BioCapturingBackend(Convert.FromHexString(hex.Replace(" ", "")));
 
-        await Assert.ThrowsAsync<ApduException>(() =>
+        await Assert.ThrowsAsync<BadResponseException>(() =>
             BioProtocol.GetBioMetadataAsync(backend, TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<ApduException>(() =>
+        await Assert.ThrowsAsync<BadResponseException>(() =>
             BioProtocol.ReadResetPreflightAsync(backend, TestContext.Current.CancellationToken));
     }
 

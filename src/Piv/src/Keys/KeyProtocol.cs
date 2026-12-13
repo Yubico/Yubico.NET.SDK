@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using Microsoft.Extensions.Logging;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
@@ -321,8 +322,15 @@ internal static class KeyProtocol
         }
 
         // Response is a DER-encoded X.509 certificate
+        try
+        {
 #pragma warning disable SYSLIB0057 // X509Certificate2(byte[]) is obsolete
-        return new X509Certificate2(response.Data.ToArray());
+            return new X509Certificate2(response.Data.ToArray());
 #pragma warning restore SYSLIB0057
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException($"The attestation for slot 0x{(byte)slot:X2} is not a valid X.509 certificate.", ex);
+        }
     }
 }

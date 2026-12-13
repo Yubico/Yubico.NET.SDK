@@ -14,6 +14,7 @@
 
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
@@ -70,6 +71,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>YubiKey serial number.</returns>
     /// <exception cref="NotSupportedException">YubiKey does not support serial number retrieval.</exception>
+    /// <exception cref="BadResponseException">The serial number response is not four bytes.</exception>
     Task<int> GetSerialNumberAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -94,6 +96,14 @@ public interface IPivSession : IApplicationSession
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="ApduException">The device rejects reset.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Biometrics are configured, or the YubiKey accepted the empty PIN or PUK used to block it. The SDK does not send RESET.
+    /// </exception>
+    /// <exception cref="BadResponseException">
+    /// A metadata response is malformed, or the version response after RESET is malformed. When this happens while
+    /// restoring the session or refreshing <see cref="ManagementKeyType"/>, RESET has already been applied. A
+    /// malformed version response also ends the session; open a new session to continue.
+    /// </exception>
     Task ResetAsync(CancellationToken cancellationToken = default);
 
     // Authentication
@@ -112,7 +122,10 @@ public interface IPivSession : IApplicationSession
     /// </remarks>
     /// <param name="managementKey">Management key bytes (24 bytes for 3DES, 16/24/32 for AES).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="ApduException">Authentication failed - invalid key.</exception>
+    /// <exception cref="ApduException">The YubiKey rejects the management key.</exception>
+    /// <exception cref="BadResponseException">
+    /// A YubiKey response is malformed, or it does not prove that the YubiKey holds the same management key.
+    /// </exception>
     Task AuthenticateAsync(ReadOnlyMemory<byte> managementKey, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -139,6 +152,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>16-byte temporary PIN if requested; null otherwise. Caller must zero returned bytes.</returns>
     /// <exception cref="NotSupportedException">Biometric authentication not available.</exception>
+    /// <exception cref="BadResponseException">A temporary PIN was requested and the YubiKey did not return 16 bytes.</exception>
     Task<Memory<byte>?> VerifyUvAsync(
         UserVerification userVerification = UserVerification.Verify,
         CancellationToken cancellationToken = default);
@@ -249,6 +263,7 @@ public interface IPivSession : IApplicationSession
     /// success without a count raises <see cref="InvalidOperationException"/>. Metadata can report larger counts.</remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Number of PIN attempts remaining before lockout.</returns>
+    /// <exception cref="BadResponseException">The PIN metadata response is malformed.</exception>
     Task<int> GetPinAttemptsAsync(CancellationToken cancellationToken = default);
 
     // Key operations
@@ -335,6 +350,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>X.509 attestation certificate.</returns>
     /// <exception cref="NotSupportedException">YubiKey does not support attestation.</exception>
+    /// <exception cref="BadResponseException">The response is not a valid X.509 certificate.</exception>
     Task<X509Certificate2> AttestKeyAsync(Slot slot, CancellationToken cancellationToken = default);
 
     // Cryptographic operations
@@ -368,6 +384,9 @@ public interface IPivSession : IApplicationSession
     /// <param name="data">Data to sign or decrypt.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Caller-owned mutable signature or raw RSA output. Clear sensitive results after use.</returns>
+    /// <exception cref="BadResponseException">
+    /// The response is malformed, or its result is not valid for <paramref name="keyType"/>.
+    /// </exception>
     // Both declarations are established alpha entry points: explicit and metadata-driven algorithms.
 #pragma warning disable RS0026
     Task<Memory<byte>> SignOrDecryptAsync(
@@ -399,6 +418,9 @@ public interface IPivSession : IApplicationSession
     /// overload: ECDSA digest/DER, Ed25519 message/raw signature, RSA complete representative/raw result.</returns>
     /// <exception cref="NotSupportedException">YubiKey firmware is older than 5.3 and does not support metadata retrieval.</exception>
     /// <exception cref="InvalidOperationException">Slot is empty (no key present).</exception>
+    /// <exception cref="BadResponseException">
+    /// The slot metadata or operation response is malformed, or the result is not valid for the slot's key type.
+    /// </exception>
     Task<Memory<byte>> SignOrDecryptAsync(
         Slot slot,
         ReadOnlyMemory<byte> data,
@@ -430,6 +452,9 @@ public interface IPivSession : IApplicationSession
     /// <returns>Decrypted plaintext with padding removed.</returns>
     /// <exception cref="ArgumentException">Cipher text length does not match RSA key size, or slot has no RSA key.</exception>
     /// <exception cref="CryptographicException">Padding is malformed or decryption failed.</exception>
+    /// <exception cref="BadResponseException">
+    /// The slot metadata or decryption response is malformed, or the raw result is not the RSA key size.
+    /// </exception>
     Task<Memory<byte>> DecryptAsync(
         Slot slot,
         ReadOnlyMemory<byte> cipherText,
@@ -448,6 +473,9 @@ public interface IPivSession : IApplicationSession
     /// <param name="peerPublicKey">Peer's public key for ECDH.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Raw shared secret (x-coordinate for ECDH, 32 bytes for X25519).</returns>
+    /// <exception cref="BadResponseException">
+    /// The response is malformed, or the shared secret is not the size for the peer key's type.
+    /// </exception>
     Task<Memory<byte>> CalculateSecretAsync(
         Slot slot,
         IPublicKey peerPublicKey,
@@ -462,6 +490,12 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A caller-owned certificate to dispose, or null when usable certificate data is absent.
     /// Private-key occupancy is independent of certificate storage.</returns>
+    /// <exception cref="NotSupportedException">
+    /// The certificate object uses a compression mode the SDK does not support. Read it with <see cref="GetObjectAsync"/>.
+    /// </exception>
+    /// <exception cref="BadResponseException">
+    /// The certificate object is malformed, its compressed data is corrupt, or it does not contain a valid X.509 certificate.
+    /// </exception>
     Task<X509Certificate2?> GetCertificateAsync(Slot slot, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -500,6 +534,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>PIN metadata.</returns>
     /// <exception cref="NotSupportedException">YubiKey does not support metadata retrieval.</exception>
+    /// <exception cref="BadResponseException">The metadata response is malformed.</exception>
     Task<PinMetadata> GetPinMetadataAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -508,6 +543,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>PUK metadata.</returns>
     /// <exception cref="NotSupportedException">YubiKey does not support metadata retrieval.</exception>
+    /// <exception cref="BadResponseException">The metadata response is malformed.</exception>
     Task<PukMetadata> GetPukMetadataAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -516,6 +552,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Management key metadata.</returns>
     /// <exception cref="NotSupportedException">YubiKey does not support metadata retrieval.</exception>
+    /// <exception cref="BadResponseException">The metadata response is malformed.</exception>
     Task<ManagementKeyMetadata> GetManagementKeyMetadataAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -525,6 +562,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Slot metadata or null if slot is empty.</returns>
     /// <exception cref="NotSupportedException">YubiKey does not support metadata retrieval.</exception>
+    /// <exception cref="BadResponseException">The metadata response is malformed.</exception>
     Task<SlotMetadata?> GetSlotMetadataAsync(Slot slot, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -533,6 +571,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Biometric metadata.</returns>
     /// <exception cref="NotSupportedException">YubiKey does not support biometrics.</exception>
+    /// <exception cref="BadResponseException">The metadata response is malformed.</exception>
     Task<BioMetadata> GetBioMetadataAsync(CancellationToken cancellationToken = default);
 
     // Data objects
@@ -545,6 +584,7 @@ public interface IPivSession : IApplicationSession
     /// <returns>Caller-owned mutable inner object bytes, excluding the outer 53 wrapper, or empty
     /// if absent. Clear sensitive contents after use; public provisioning data needs no secret cleanup.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The object identifier is outside the three-byte range.</exception>
+    /// <exception cref="BadResponseException">The GET DATA response starts with a malformed 53 wrapper.</exception>
     Task<Memory<byte>> GetObjectAsync(int objectId, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -566,7 +606,7 @@ public interface IPivSession : IApplicationSession
     /// <remarks>Reads the SDK's fixed provisioning shape. Inspect other valid encodings with GetObjectAsync.</remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The CHUID, or <see cref="CardholderUniqueId.Empty"/> if not present.</returns>
-    /// <exception cref="ApduException">The stored object is not encoded as a valid CHUID.</exception>
+    /// <exception cref="BadResponseException">The stored object is not encoded as a valid CHUID.</exception>
     Task<CardholderUniqueId> GetCardholderUniqueIdAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -583,7 +623,7 @@ public interface IPivSession : IApplicationSession
     /// <remarks>Reads the SDK's fixed provisioning shape. Inspect other valid encodings with GetObjectAsync.</remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The CCC, or <see cref="CardCapabilityContainer.Empty"/> if not present.</returns>
-    /// <exception cref="ApduException">The stored object is not encoded as a valid CCC.</exception>
+    /// <exception cref="BadResponseException">The stored object is not encoded as a valid CCC.</exception>
     Task<CardCapabilityContainer> GetCardCapabilityContainerAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -599,7 +639,7 @@ public interface IPivSession : IApplicationSession
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The ADMIN DATA, or <see cref="AdminData.Empty"/> if not present.</returns>
-    /// <exception cref="ApduException">The stored object is not encoded as valid ADMIN DATA.</exception>
+    /// <exception cref="BadResponseException">The stored object is not encoded as valid ADMIN DATA.</exception>
     Task<AdminData> GetAdminDataAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -618,7 +658,7 @@ public interface IPivSession : IApplicationSession
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The Key History, or <see cref="KeyHistory.Empty"/> if not present.</returns>
-    /// <exception cref="ApduException">The stored object is not encoded as a valid Key History.</exception>
+    /// <exception cref="BadResponseException">The stored object is not encoded as a valid Key History.</exception>
     Task<KeyHistory> GetKeyHistoryAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -643,6 +683,7 @@ public interface IPivSession : IApplicationSession
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The detected PIN-only mode.</returns>
+    /// <exception cref="BadResponseException">The GET DATA response does not frame ADMIN DATA correctly.</exception>
     Task<PinOnlyMode> GetPinOnlyModeAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -673,6 +714,10 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The PIN-only mode(s) successfully authenticated. <see cref="PinOnlyMode.None"/> if neither succeeded.</returns>
     /// <exception cref="InvalidPinException">PIN verification is required and the supplied PIN is incorrect.</exception>
+    /// <exception cref="BadResponseException">
+    /// A GET DATA response does not frame PRINTED or ADMIN DATA correctly, or the YubiKey's response while
+    /// authenticating a candidate key is malformed or does not prove that it holds that key. Recovery stops there.
+    /// </exception>
     Task<PinOnlyMode> RecoverPinOnlyModeAsync(ReadOnlyMemory<byte> pin, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -705,10 +750,18 @@ public interface IPivSession : IApplicationSession
     /// its length must match <see cref="ManagementKeyType"/>. Ignored when disabling.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="InvalidOperationException">The management key is not authenticated.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The management key is not authenticated, or, when enabling, the YubiKey accepted the empty PUK used to block it.
+    /// </exception>
     /// <exception cref="ArgumentException"><paramref name="pinOnlyMode"/> requests an unsupported mode, or the management-key length does not match <see cref="ManagementKeyType"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="managementKey"/> is required but not supplied.</exception>
     /// <exception cref="InvalidPinException">The supplied PIN is incorrect.</exception>
+    /// <exception cref="BadResponseException">
+    /// When enabling, the YubiKey's response while authenticating <paramref name="managementKey"/> is malformed or
+    /// does not prove that it holds that key, or the GET DATA response for ADMIN DATA has a malformed 53 wrapper.
+    /// When disabling, the GET DATA response for ADMIN DATA does not frame it correctly. The SDK reads ADMIN DATA
+    /// after storing the key and blocking the PUK when enabling, and before any write when disabling.
+    /// </exception>
     Task SetPinOnlyModeAsync(
         PinOnlyMode pinOnlyMode,
         ReadOnlyMemory<byte> pin,

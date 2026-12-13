@@ -3,6 +3,7 @@
 
 using System.Reflection;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Piv.Backends;
@@ -73,7 +74,7 @@ public class PivMetadataMutationTests
         byte[] pin = "654321"u8.ToArray();
         try
         {
-            await Assert.ThrowsAsync<ApduException>(() => session.RecoverPinOnlyModeAsync(pin, Ct));
+            await Assert.ThrowsAsync<BadResponseException>(() => session.RecoverPinOnlyModeAsync(pin, Ct));
             byte[] command = Assert.Single(connection.TransmittedCommands.Skip(3));
             Assert.Equal(new byte[] { 0, 0xCB, 0x3F, 0xFF, 5, 0x5C, 3, 0x5F, 0xC1, 0x09, 0 }, command);
             observer.AssertPrintedResponseCleared();
@@ -265,7 +266,7 @@ public class PivMetadataMutationTests
         Assert.Contains(printed ? "read PRINTED" : "read ADMIN DATA", error.Message);
         Assert.Contains("writes: none", error.Message);
         Assert.Contains("not attempted", error.Message);
-        Assert.IsAssignableFrom<ApduException>(error.InnerException);
+        Assert.IsType(responseHex == "6982" ? typeof(ApduException) : typeof(BadResponseException), error.InnerException);
         Assert.Equal(printed ? [0xCB, 0xCB] : new byte[] { 0xCB }, Instructions(connection));
         if (printed)
             observer.AssertPrintedResponseCleared();

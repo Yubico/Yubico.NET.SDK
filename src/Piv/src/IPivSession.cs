@@ -269,6 +269,10 @@ public interface IPivSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Generated public key.</returns>
     /// <exception cref="NotSupportedException">Key type not supported on this YubiKey version.</exception>
+    /// <exception cref="ApduException">
+    /// The device rejects the command, or its response is not a <paramref name="keyType"/> public key. In the second
+    /// case the device has already generated the key; read it with <see cref="GetSlotMetadataAsync"/>.
+    /// </exception>
     Task<IPublicKey> GenerateKeyAsync(
         Slot slot,
         KeyType keyType,

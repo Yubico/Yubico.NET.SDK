@@ -15,7 +15,6 @@
 using System.Security.Cryptography;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Devices;
-using Yubico.YubiKit.Core.Utilities;
 using Yubico.YubiKit.OpenPgp.IntegrationTests.TestExtensions;
 using Yubico.YubiKit.Tests.Shared;
 using Yubico.YubiKit.Tests.Shared.Infrastructure;
@@ -116,7 +115,8 @@ public class OpenPgpKeyImportTests
 
                 Assert.Equal(KeyStatus.Imported, (await session.ListKeyInformationAsync())[KeyRef.Sig]);
                 Assert.Equal(KeyType.Ed25519, Assert.IsType<EcAttributes>(await session.GetAlgorithmAttributesAsync(KeyRef.Sig)).KeyType);
-                Assert.Equal(Curve25519TestVectors.Ed25519Test1PublicKey, await ReadEcPublicPointAsync(session, KeyRef.Sig));
+                var publicKey = Assert.IsType<Curve25519PublicKey>(await session.GetPublicKeyAsync(KeyRef.Sig));
+                Assert.Equal(Curve25519TestVectors.Ed25519Test1PublicKey, publicKey.PublicPoint.ToArray());
             });
 
     [SkippableTheory]
@@ -156,7 +156,8 @@ public class OpenPgpKeyImportTests
 
                 Assert.Equal(KeyStatus.Imported, (await session.ListKeyInformationAsync())[KeyRef.Dec]);
                 Assert.Equal(KeyType.X25519, Assert.IsType<EcAttributes>(await session.GetAlgorithmAttributesAsync(KeyRef.Dec)).KeyType);
-                Assert.Equal(Curve25519TestVectors.X25519AlicePublicKey, await ReadEcPublicPointAsync(session, KeyRef.Dec));
+                var publicKey = Assert.IsType<Curve25519PublicKey>(await session.GetPublicKeyAsync(KeyRef.Dec));
+                Assert.Equal(Curve25519TestVectors.X25519AlicePublicKey, publicKey.PublicPoint.ToArray());
             });
 
     [SkippableTheory]
@@ -198,18 +199,4 @@ public class OpenPgpKeyImportTests
                 var signature = await session.AuthenticateAsync(data, HashAlgorithmName.SHA256);
                 Assert.True(ecdsa.VerifyData(data, signature.Span, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
             });
-
-    /// <summary>GENERATE ASYMMETRIC KEY PAIR (read) returns 7F49 { 86 = public point }.</summary>
-    private static async Task<byte[]> ReadEcPublicPointAsync(IOpenPgpSession session, KeyRef keyRef)
-    {
-        var response = await session.GetPublicKeyAsync(keyRef);
-        return ReadEcPublicPoint(response.Span);
-    }
-
-    private static byte[] ReadEcPublicPoint(ReadOnlySpan<byte> encoded)
-    {
-        var outer = new TlvReader(encoded);
-        var inner = new TlvReader(outer.ReadValue(0x7F49), new TlvReaderOptions { AllowDuplicateTags = true });
-        return inner.GetValue(0x86).ToArray();
-    }
 }

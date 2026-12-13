@@ -114,4 +114,14 @@ public sealed class RSAPublicKey : PublicKey
         AsnPublicKeyDecoder
             .CreatePublicKey(subjectPublicKeyInfo)
             .Cast<RSAPublicKey>();
+
+    /// <summary>
+    /// Creates an <see cref="RSA"/> object that holds this public key, for verifying signatures or encrypting on the host.
+    /// </summary>
+    /// <returns>
+    /// A new <see cref="RSA"/> object containing only the modulus and public exponent. The caller owns it and disposes it.
+    /// </returns>
+    /// <remarks>Each call creates a separate object; this key does not track or dispose it.</remarks>
+    /// <exception cref="CryptographicException">The host provider rejects the key parameters.</exception>
+    public RSA ToRSA() => RSA.Create(Parameters);
 }

@@ -301,6 +301,7 @@ override Yubico.YubiKit.Core.Cryptography.ECPublicKey.KeyInfo.get -> Yubico.Yubi
 Yubico.YubiKit.Core.Cryptography.ECPublicKey.Parameters.get -> System.Security.Cryptography.ECParameters
 Yubico.YubiKit.Core.Cryptography.ECPublicKey.PublicPoint.get -> System.ReadOnlyMemory<byte>
 Yubico.YubiKit.Core.Cryptography.ECPublicKey.ToECDiffieHellmanPublicKey() -> System.Security.Cryptography.ECDiffieHellmanPublicKey!
+Yubico.YubiKit.Core.Cryptography.ECPublicKey.ToECDsa() -> System.Security.Cryptography.ECDsa!
 Yubico.YubiKit.Core.Cryptography.IKeyBase
 Yubico.YubiKit.Core.Cryptography.IKeyBase.KeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType
 Yubico.YubiKit.Core.Cryptography.IPrivateKey
@@ -340,6 +341,7 @@ Yubico.YubiKit.Core.Cryptography.RSAPrivateKey.Parameters.get -> System.Security
 Yubico.YubiKit.Core.Cryptography.RSAPublicKey
 override Yubico.YubiKit.Core.Cryptography.RSAPublicKey.KeyInfo.get -> Yubico.YubiKit.Core.Cryptography.KeyInfo!
 Yubico.YubiKit.Core.Cryptography.RSAPublicKey.Parameters.get -> System.Security.Cryptography.RSAParameters
+Yubico.YubiKit.Core.Cryptography.RSAPublicKey.ToRSA() -> System.Security.Cryptography.RSA!
 Yubico.YubiKit.Core.DeviceListenerStatus
 Yubico.YubiKit.Core.DeviceListenerStatus.Error = 2 -> Yubico.YubiKit.Core.DeviceListenerStatus
 Yubico.YubiKit.Core.DeviceListenerStatus.Started = 1 -> Yubico.YubiKit.Core.DeviceListenerStatus

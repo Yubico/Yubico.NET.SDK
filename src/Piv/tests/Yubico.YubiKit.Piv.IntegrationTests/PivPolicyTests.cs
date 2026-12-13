@@ -71,8 +71,7 @@ public class PivPolicyTests
         Assert.False(signature.IsEmpty);
 
         // Verify signature with the generated public key
-        using var ecdsa = ECDsa.Create();
-        ecdsa.ImportSubjectPublicKeyInfo(((ECPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var ecdsa = ((ECPublicKey)publicKey).ToECDsa();
         Assert.True(ecdsa.VerifyHash(hash, signature.Span, DSASignatureFormat.Rfc3279DerSequence));
     }
 
@@ -108,8 +107,7 @@ public class PivPolicyTests
         Assert.False(signature.IsEmpty);
 
         // Verify the signature is valid
-        using var ecdsa = ECDsa.Create();
-        ecdsa.ImportSubjectPublicKeyInfo(((ECPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var ecdsa = ((ECPublicKey)publicKey).ToECDsa();
         Assert.True(ecdsa.VerifyHash(hash, signature.Span, DSASignatureFormat.Rfc3279DerSequence));
     }
 }

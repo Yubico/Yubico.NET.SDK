@@ -19,7 +19,6 @@ using System.Text;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
-using Yubico.YubiKit.Core.Utilities;
 using Yubico.YubiKit.OpenPgp.IntegrationTests.TestExtensions;
 using Yubico.YubiKit.Tests.Shared;
 using Yubico.YubiKit.Tests.Shared.Infrastructure;
@@ -200,10 +199,10 @@ public class OpenPgpSessionTests
             action: async session =>
             {
                 await session.VerifyAdminAsync(DefaultAdminPin);
-                await session.GenerateKeyAsync(KeyRef.Sig, EcAttributes.Create(KeyRef.Sig, KeyType.P256));
+                var generated = await session.GenerateKeyAsync(KeyRef.Sig, EcAttributes.Create(KeyRef.Sig, KeyType.P256));
 
                 var pubKey = await session.GetPublicKeyAsync(KeyRef.Sig);
-                Assert.True(pubKey.Length > 0);
+                Assert.Equal(generated.ExportSubjectPublicKeyInfo(), pubKey.ExportSubjectPublicKeyInfo());
             });
 
     // ── Key Generation: RSA ──────────────────────────────────────────
@@ -228,7 +227,7 @@ public class OpenPgpSessionTests
                 Assert.Equal(2048, ((RsaAttributes)attrs).NLen);
 
                 var pubKey = await session.GetPublicKeyAsync(KeyRef.Sig);
-                Assert.True(pubKey.Length > 0);
+                Assert.Equal(KeyType.Rsa2048, pubKey.KeyType);
             });
     }
 
@@ -250,7 +249,7 @@ public class OpenPgpSessionTests
                 await session.VerifyPinAsync(DefaultUserPin);
 
                 var signature = await session.SignAsync(message, HashAlgorithmName.SHA256);
-                using var publicKey = await ReadP256SigningKeyAsync(session);
+                using var publicKey = ((ECPublicKey)await session.GetPublicKeyAsync(KeyRef.Sig)).ToECDsa();
                 Assert.True(publicKey.VerifyData(message, signature.Span, HashAlgorithmName.SHA256,
                     DSASignatureFormat.Rfc3279DerSequence));
             });
@@ -278,12 +277,7 @@ public class OpenPgpSessionTests
                 await session.VerifyPinAsync(DefaultUserPin);
 
                 var signature = await session.SignAsync(message, HashAlgorithmName.SHA256);
-                var fields = await ReadSigningKeyFieldsAsync(session);
-                using var publicKey = RSA.Create(new RSAParameters
-                {
-                    Modulus = fields[0x81].ToArray(),
-                    Exponent = fields[0x82].ToArray(),
-                });
+                using var publicKey = ((RSAPublicKey)await session.GetPublicKeyAsync(KeyRef.Sig)).ToRSA();
                 Assert.True(publicKey.VerifyData(message, signature.Span, HashAlgorithmName.SHA256,
                     RSASignaturePadding.Pkcs1));
             });
@@ -363,7 +357,7 @@ public class OpenPgpSessionTests
                 // per ykman canonical: verify_pin(pin) before attest_key(key)
                 await session.VerifyPinAsync(DefaultUserPin);
                 using var attestCert = await session.AttestKeyAsync(KeyRef.Sig);
-                using var generatedKey = await ReadP256SigningKeyAsync(session);
+                var generatedKey = await session.GetPublicKeyAsync(KeyRef.Sig);
                 using var certifiedKey = attestCert.GetECDsaPublicKey();
                 Assert.NotNull(certifiedKey);
                 Assert.Equal(generatedKey.ExportSubjectPublicKeyInfo(), certifiedKey.ExportSubjectPublicKeyInfo());
@@ -410,19 +404,6 @@ public class OpenPgpSessionTests
                 Assert.NotEqual(stored.RawData, nowStored.RawData);
             });
 
-    private static async Task<ECDsa> ReadP256SigningKeyAsync(IOpenPgpSession session)
-    {
-        var fields = await ReadSigningKeyFieldsAsync(session);
-        var point = fields[0x86].Span;
-        Assert.Equal(65, point.Length);
-        Assert.Equal(0x04, point[0]);
-        return ECDsa.Create(new ECParameters
-        {
-            Curve = ECCurve.NamedCurves.nistP256,
-            Q = new ECPoint { X = point[1..33].ToArray(), Y = point[33..].ToArray() },
-        });
-    }
-
     private static bool VerifyAttestationIssuerSignature(X509Certificate2 certificate, X509Certificate2 issuer)
     {
         var reader = new AsnReader(certificate.RawData, AsnEncodingRules.DER);
@@ -444,26 +425,6 @@ public class OpenPgpSessionTests
                 HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1),
             _ => throw new NotSupportedException($"Unqualified OpenPGP attestation signature algorithm {algorithm}."),
         };
-    }
-
-    private static async Task<IDictionary<int, ReadOnlyMemory<byte>>> ReadSigningKeyFieldsAsync(IOpenPgpSession session)
-    {
-        var bytes = await session.GetPublicKeyAsync(KeyRef.Sig);
-        return ReadPublicKeyFields(bytes.Span);
-    }
-
-    /// <summary>Returns a copy of each field of a 7F49 public key template, by tag; a repeated tag keeps the last.</summary>
-    private static Dictionary<int, ReadOnlyMemory<byte>> ReadPublicKeyFields(ReadOnlySpan<byte> encoded)
-    {
-        var outer = new TlvReader(encoded);
-        var inner = new TlvReader(outer.ReadValue(0x7F49));
-        var fields = new Dictionary<int, ReadOnlyMemory<byte>>();
-        while (inner.TryRead(out var element))
-        {
-            fields[element.Tag] = element.Value.ToArray();
-        }
-
-        return fields;
     }
 
     // ── UIF (Touch Policy) ───────────────────────────────────────────

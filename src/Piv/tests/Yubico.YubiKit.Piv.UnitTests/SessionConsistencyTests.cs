@@ -224,20 +224,15 @@ public class SessionConsistencyTests
         Assert.DoesNotContain(connection.TransmittedCommands, command => command[1] == 0x87);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task UnknownAlgorithm_ParsedMetadataExtraction_ReportsUnsupportedAlgorithm(bool extractRsa)
+    [Fact]
+    public async Task UnknownAlgorithm_ParsedMetadataExtraction_ReportsUnsupportedAlgorithm()
     {
         byte[] raw = [0x01, 0x01, 0xF1, 0x02, 0x02, 0x02, 0x01, 0x03, 0x01, 0x01, 0x04, 0x00];
         var connection = Connection([.. raw, 0x90, 0x00]);
         await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
         var metadata = Assert.IsType<SlotMetadata>(await session.GetSlotMetadataAsync(Slot.Authentication, TestContext.Current.CancellationToken));
 
-        var exception = Assert.Throws<NotSupportedException>(() =>
-        {
-            using AsymmetricAlgorithm key = extractRsa ? metadata.GetRsaPublicKey() : metadata.GetECDsaPublicKey();
-        });
+        var exception = Assert.Throws<NotSupportedException>(() => metadata.GetPublicKey());
 
         Assert.Contains("0xF1", exception.Message);
         Assert.Equal(raw, metadata.RawData.ToArray());

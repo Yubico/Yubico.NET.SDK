@@ -290,7 +290,20 @@ public interface IOpenPgpSession : IApplicationSession
     ///     EC generation uses the SDK's 5.2.0 check.
     ///     Replacing the factory ATT key irreversibly loses manufacturer attestation provenance.
     /// </remarks>
-    Task GenerateKeyAsync(
+    /// <returns>
+    ///     The public key of the generated pair: an <see cref="RSAPublicKey" />, <see cref="ECPublicKey" /> or
+    ///     <see cref="Curve25519PublicKey" /> matching <paramref name="attributes" />.
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    ///     The SDK does not model <paramref name="attributes" />, or the firmware or card does not support
+    ///     generating them. These checks occur before any command that changes the card.
+    /// </exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's response is not a public key for <paramref name="attributes" />. The key has been generated
+    ///     and the cached application data refreshed; read the card's template with
+    ///     <see cref="GetRawPublicKeyAsync" />.
+    /// </exception>
+    Task<IPublicKey> GenerateKeyAsync(
         KeyRef keyRef,
         AlgorithmAttributes attributes,
         CancellationToken cancellationToken = default);
@@ -342,14 +355,45 @@ public interface IOpenPgpSession : IApplicationSession
     ///     Reads the public key from the specified slot via GENERATE ASYMMETRIC KEY PAIR (read mode).
     /// </summary>
     /// <returns>
-    ///     The card public-key template (7F49): RSA fields 81 modulus/82 exponent or EC field 86 point.
-    ///     Decode the template before importing it into a host cryptography API; it is not SubjectPublicKeyInfo.
+    ///     An <see cref="RSAPublicKey" />, <see cref="ECPublicKey" /> or <see cref="Curve25519PublicKey" /> matching
+    ///     the slot's algorithm attributes. Each call returns a new object.
     /// </returns>
     /// <remarks>
-    ///     Ordinary-slot reads need no PIN verification. ATT reads use the Yubico extension's nested CRT;
-    ///     generating a target-key attestation certificate is a separate operation.
+    ///     The session first reads the slot's algorithm attributes with <see cref="GetAlgorithmAttributesAsync" />,
+    ///     which refreshes the cached application data, then reads the key. Ordinary-slot reads need no PIN
+    ///     verification. ATT reads use the Yubico extension's nested CRT; generating a target-key attestation
+    ///     certificate is a separate operation. To verify signatures with .NET cryptography, cast the result and call
+    ///     <see cref="ECPublicKey.ToECDsa" /> or <see cref="RSAPublicKey.ToRSA" />; the caller disposes the object
+    ///     those methods return.
     /// </remarks>
-    Task<ReadOnlyMemory<byte>> GetPublicKeyAsync(
+    /// <exception cref="NotSupportedException">
+    ///     The SDK does not model the slot's algorithm attributes, or <paramref name="keyRef" /> is
+    ///     <see cref="KeyRef.Att" /> and the device has no Attestation key slot. For an algorithm the SDK does not
+    ///     model, read the card's template with <see cref="GetRawPublicKeyAsync" /> and the slot's attributes with
+    ///     <see cref="GetAlgorithmAttributesAsync" />.
+    /// </exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's response is not a public key for the slot's algorithm attributes.
+    /// </exception>
+    Task<IPublicKey> GetPublicKeyAsync(
+        KeyRef keyRef,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Reads the public-key template from the specified slot exactly as the card returns it.
+    /// </summary>
+    /// <returns>
+    ///     The complete template, starting with tag 7F49: RSA fields 81 modulus and 82 exponent, or field 86 with
+    ///     the EC or Curve25519 point. It is not SubjectPublicKeyInfo. The caller owns the returned storage.
+    /// </returns>
+    /// <remarks>
+    ///     Use <see cref="GetPublicKeyAsync" /> unless the SDK does not model the slot's algorithm; this method
+    ///     neither reads the algorithm attributes nor decodes the response. Read the slot's attributes with
+    ///     <see cref="GetAlgorithmAttributesAsync" /> to interpret the template. The session sends the same
+    ///     GENERATE ASYMMETRIC KEY PAIR read command as <see cref="GetPublicKeyAsync" />. Ordinary-slot reads need
+    ///     no PIN verification; ATT reads use the Yubico extension's nested CRT.
+    /// </remarks>
+    Task<ReadOnlyMemory<byte>> GetRawPublicKeyAsync(
         KeyRef keyRef,
         CancellationToken cancellationToken = default);
 

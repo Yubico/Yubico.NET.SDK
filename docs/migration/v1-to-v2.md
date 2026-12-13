@@ -284,6 +284,9 @@ Several current v2 return shapes changed before release. Migrate callers as foll
 | `GetAlgorithmInformationAsync()` returning `(KeyRef, AlgorithmAttributes)` tuples | `GetSupportedAlgorithmsAsync()` returning `SupportedAlgorithm` entries with `KeyRef` and `Attributes`. Treat it as an ordered list: a key slot can occur more than once. |
 | Positional construction of `RegistrationExtensionOutputs` or `AuthenticationExtensionOutputs` | Use parameterless construction with named object-initializer properties. All members remain optional and default to null. |
 | `MatchedCredential.RequiresSelection` | Removed. Inspect the `IReadOnlyList<MatchedCredential>.Count`; call `SelectAsync` on the chosen item. |
+| PIV `SlotMetadataExtensions.GetRsaPublicKey()` / `GetECDsaPublicKey()` | Removed. Call `SlotMetadata.GetPublicKey()`, which returns an `IPublicKey` for every PIV key type, including Ed25519 and X25519. For a .NET object, cast to `RSAPublicKey` or `ECPublicKey` and call `ToRSA()` or `ToECDsa()`, then dispose the result. A malformed or incomplete key throws `BadResponseException` instead of `InvalidOperationException`, and an EC point without its tag 86 is rejected. `SlotMetadata.PublicKey` is renamed `RawPublicKey` and holds the device's TLV bytes. |
+| `ReadOnlyMemory<byte> template = await openPgp.GetPublicKeyAsync(keyRef)` | `IPublicKey publicKey = await openPgp.GetPublicKeyAsync(keyRef)` returns the key decoded with the slot's algorithm attributes. For the card's 7F49 template as raw bytes, for example for an algorithm the SDK does not model, call `GetRawPublicKeyAsync(keyRef)`. |
+| `await openPgp.GenerateKeyAsync(keyRef, attributes)` returning `Task` | Returns `Task<IPublicKey>` with the generated public key. Callers that only await it still compile, but must be recompiled: the change breaks binary compatibility. |
 
 ## Common Migration Recipes
 

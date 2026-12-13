@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using System.Security.Cryptography;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
@@ -82,10 +81,7 @@ public class PivMetadataTests
             Assert.NotNull(metadata);
             Assert.Equal(keyType, metadata.Value.KeyType);
             Assert.True(metadata.Value.IsGenerated);
-            using AsymmetricAlgorithm extracted = keyType.IsRsa()
-                ? metadata.Value.GetRsaPublicKey()
-                : metadata.Value.GetECDsaPublicKey();
-            Assert.Equal(generated.ExportSubjectPublicKeyInfo(), extracted.ExportSubjectPublicKeyInfo());
+            Assert.Equal(generated.ExportSubjectPublicKeyInfo(), metadata.Value.GetPublicKey().ExportSubjectPublicKeyInfo());
         }
     }
 

@@ -62,8 +62,7 @@ public class PivAuditHardwareReproTests
             signature = await unverified.SignOrDecryptAsync(Slot.Authentication, KeyType.P256, digest));
         if (rejection is null)
         {
-            using var ecdsa = ECDsa.Create();
-            ecdsa.ImportSubjectPublicKeyInfo(publicKey.ExportSubjectPublicKeyInfo(), out _);
+            using var ecdsa = publicKey.ToECDsa();
             bool verifies = ecdsa.VerifyHash(digest, signature.Span, DSASignatureFormat.Rfc3279DerSequence);
             Assert.Fail($"Unverified handle produced a signature without PIN (verifies against slot key: {verifies}).");
         }

@@ -152,7 +152,7 @@ public class PivImportTests
             Assert.Equal(KeyType.Ed25519, metadata.Value.KeyType);
             Assert.False(metadata.Value.IsGenerated);
             byte[] expectedTlv = [0x86, 0x20, .. Curve25519TestVectors.Ed25519Test1PublicKey];
-            Assert.Equal(Convert.ToHexString(expectedTlv), Convert.ToHexString(metadata.Value.PublicKey.Span));
+            Assert.Equal(Convert.ToHexString(expectedTlv), Convert.ToHexString(metadata.Value.RawPublicKey.Span));
         }
         finally
         {
@@ -187,7 +187,7 @@ public class PivImportTests
 
             // RFC 7748 section 6.1: the slot must hold Alice's key, not the unclamped scalar.
             byte[] expectedTlv = [0x86, 0x20, .. Curve25519TestVectors.X25519AlicePublicKey];
-            Assert.Equal(Convert.ToHexString(expectedTlv), Convert.ToHexString(metadata.Value.PublicKey.Span));
+            Assert.Equal(Convert.ToHexString(expectedTlv), Convert.ToHexString(metadata.Value.RawPublicKey.Span));
 
             var bobPublicKey = Curve25519PublicKey.CreateFromValue(
                 Curve25519TestVectors.X25519BobPublicKey,

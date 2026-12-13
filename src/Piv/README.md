@@ -180,8 +180,10 @@ Use the raw-object API to inspect unsupported encodings.
 
 ### Verify the PIN, sign and verify on the host
 
-This fragment uses the P-256 key generated above and firmware 5.3+ metadata. The public-key extractor returns
-a disposable host object containing public material only. The host verifies the exact digest and DER signature.
+This fragment uses the P-256 key generated above and firmware 5.3+ metadata. `GetPublicKey` decodes the slot's
+public key; `ToECDsa` returns a new `ECDsa` object holding only that public key, which the caller disposes. The host
+verifies the exact digest and DER signature. `RawPublicKey` holds the device's encoding of the key (TLV tags 81/82 or
+86) for algorithms the SDK does not model.
 
 ```csharp
 await using var session = await device.CreatePivSessionAsync();
@@ -195,7 +197,7 @@ try
     await session.VerifyPinAsync(pin);
     var metadata = await session.GetSlotMetadataAsync(Slot.Authentication)
         ?? throw new InvalidOperationException("Generate a P-256 key first.");
-    using var verifier = metadata.GetECDsaPublicKey();
+    using ECDsa verifier = ((ECPublicKey)metadata.GetPublicKey()).ToECDsa();
     signature = await session.SignOrDecryptAsync(Slot.Authentication, KeyType.P256, digest);
     if (!verifier.VerifyHash(digest, signature.Span, DSASignatureFormat.Rfc3279DerSequence))
         throw new CryptographicException("The slot signature failed host verification.");

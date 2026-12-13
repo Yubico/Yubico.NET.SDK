@@ -158,7 +158,7 @@ internal static class MetadataProtocol
             PinPolicy: pinPolicy,
             TouchPolicy: touchPolicy,
             IsGenerated: isGenerated,
-            PublicKey: publicKey
+            RawPublicKey: publicKey
         )
         { RawAlgorithmId = algorithmId, RawData = data.ToArray() };
     }

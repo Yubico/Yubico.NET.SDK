@@ -298,6 +298,7 @@ Several current v2 return shapes changed before release. Migrate callers as foll
 | PIV `GenerateKeyAsync` threw `ApduException` when the response was not a public key of the requested type | Throws `BadResponseException`. `ApduException` still reports a status word from the device. |
 | `PivSession.ImportKeyAsync(slot, privateKey, options, cancellationToken)` / `IPivSession.ImportKeyAsync(...)` | `PutKeyAsync(slot, privateKey, options, cancellationToken)`, with the same parameters and behavior. The name matches OpenPGP and Security Domain `PutKeyAsync`. |
 | `Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier` | Removed. Use `Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm`, which is also the replacement for v1's `Yubico.YubiKey.Fido2.Cose.CoseAlgorithmIdentifier`; see `fido2-cose-algorithm-identifier` in `v1-to-v2-map.yml`. |
+| Named arguments `Curve25519PrivateKey.CreateFromPkcs8(pkcs8EncodedKey: ...)` and `Curve25519PrivateKey.CreateFromValue(privateKey: ..., keyType: ...)` | Use `encodedKey:` and `privateValue:`, the names `ECPrivateKey` and `RSAPrivateKey` use. An `ArgumentException` for a wrong-length value names `privateValue`. |
 
 ## Common Migration Recipes
 

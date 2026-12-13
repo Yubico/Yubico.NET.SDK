@@ -983,8 +983,8 @@ static Yubico.YubiKit.Core.Cryptography.CryptographyProviders.Sha384Creator.get 
 static Yubico.YubiKit.Core.Cryptography.CryptographyProviders.Sha384Creator.set -> void
 static Yubico.YubiKit.Core.Cryptography.CryptographyProviders.Sha512Creator.get -> System.Func<System.Security.Cryptography.SHA512!>!
 static Yubico.YubiKit.Core.Cryptography.CryptographyProviders.Sha512Creator.set -> void
-static Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey.CreateFromPkcs8(System.ReadOnlyMemory<byte> pkcs8EncodedKey) -> Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey!
-static Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey.CreateFromValue(System.ReadOnlyMemory<byte> privateKey, Yubico.YubiKit.Core.Cryptography.KeyType keyType) -> Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey!
+static Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey.CreateFromPkcs8(System.ReadOnlyMemory<byte> encodedKey) -> Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey!
+static Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey.CreateFromValue(System.ReadOnlyMemory<byte> privateValue, Yubico.YubiKit.Core.Cryptography.KeyType keyType) -> Yubico.YubiKit.Core.Cryptography.Curve25519PrivateKey!
 static Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey.CreateFromSubjectPublicKeyInfo(System.ReadOnlyMemory<byte> subjectPublicKeyInfo) -> Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey!
 static Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey.CreateFromValue(System.ReadOnlyMemory<byte> publicPoint, Yubico.YubiKit.Core.Cryptography.KeyType keyType) -> Yubico.YubiKit.Core.Cryptography.Curve25519PublicKey!
 static Yubico.YubiKit.Core.Cryptography.ECParametersExtensions.DeepCopy(this System.Security.Cryptography.ECParameters original) -> System.Security.Cryptography.ECParameters

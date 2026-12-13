@@ -20,10 +20,10 @@ namespace Yubico.YubiKit.Core.Cryptography;
 ///     Represents an Elliptic Curve (EC) public key.
 /// </summary>
 /// <remarks>
-///     This class stores parameters for modeled short-Weierstrass curves. Parameter and raw-point
-///     factories check coordinate widths and uncompressed-point framing, rather than on-curve validity.
-///     The SubjectPublicKeyInfo factory imports through the runtime provider and checks full input
-///     consumption. Provider acceptance and applet/profile requirements are separate from catalog membership.
+///     This class stores parameters for modeled short-Weierstrass curves. Every factory checks coordinate
+///     widths, uncompressed-point framing and that the point is on the key's curve, using the published curve
+///     parameters rather than the runtime provider. The SubjectPublicKeyInfo factory imports through the
+///     runtime provider and checks full input consumption. Provider acceptance and applet/profile requirements are separate from catalog membership.
 /// </remarks>
 public sealed class ECPublicKey : AsymmetricPublicKey
 {
@@ -39,6 +39,7 @@ public sealed class ECPublicKey : AsymmetricPublicKey
     /// </remarks>
     /// <param name="parameters">The EC parameters containing the public key data.</param>
     /// <exception cref="ArgumentException">Thrown when the parameters contain private key data (D value).</exception>
+    /// <exception cref="CryptographicException">The point is not on the curve.</exception>
     private ECPublicKey(ECParameters parameters)
     {
         if (parameters.D is not null)
@@ -51,8 +52,9 @@ public sealed class ECPublicKey : AsymmetricPublicKey
 
         var curveInfo = CryptographicDefinitions.Curves.GetByOid(parameters.Curve.Oid?.Value ?? string.Empty);
         KeyInfo = CryptographicDefinitions.Keys.GetNamedEcByCurve(curveInfo);
-        _publicPointBytes = AsnUtilities.BuildUncompressedEcPoint(parameters.Q.X, parameters.Q.Y,
-            curveInfo.NamedCurveOid ?? throw new NotSupportedException("An ordinary EC key requires a named-curve OID."), nameof(parameters));
+        var curveOid = curveInfo.NamedCurveOid ?? throw new NotSupportedException("An ordinary EC key requires a named-curve OID.");
+        _publicPointBytes = AsnUtilities.BuildUncompressedEcPoint(parameters.Q.X, parameters.Q.Y, curveOid, nameof(parameters));
+        EcCurvePoint.ThrowIfNotOnCurve(curveOid, parameters.Q.X, parameters.Q.Y);
         Parameters = parameters.DeepCopy();
     }
 
@@ -94,6 +96,7 @@ public sealed class ECPublicKey : AsymmetricPublicKey
     /// </summary>
     /// <param name="parameters">The parameters to create the key from.</param>
     /// <returns>An instance of <see cref="ECPublicKey" />.</returns>
+    /// <exception cref="CryptographicException">The point is not on the curve.</exception>
     public static ECPublicKey CreateFromParameters(ECParameters parameters) => new(parameters);
 
     /// <summary>
@@ -140,6 +143,7 @@ public sealed class ECPublicKey : AsymmetricPublicKey
     /// <exception cref="ArgumentException">
     ///     Thrown if the key type is not a valid EC key.
     /// </exception>
+    /// <exception cref="CryptographicException">The point is not on the curve.</exception>
     public static ECPublicKey CreateFromValue(ReadOnlyMemory<byte> publicPoint, KeyType keyType)
     {
         var keyInfo = keyType.GetKeyInfo();

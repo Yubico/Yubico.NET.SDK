@@ -237,9 +237,7 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Session keys that must be disposed after use.</returns>
     /// <exception cref="ArgumentException"><paramref name="context" /> is not exactly 130 bytes.</exception>
-    /// <exception cref="ArgumentException">
-    ///     <paramref name="publicKey" /> is not a P-256 key, or its point is not on the P-256 curve.
-    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="publicKey" /> is not a P-256 key.</exception>
     /// <remarks>The session takes the keys from the first 48 response bytes and ignores any suffix.</remarks>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The CALCULATE response has fewer than 48 data bytes.</exception>
     /// <exception cref="HsmAuthRetryException">

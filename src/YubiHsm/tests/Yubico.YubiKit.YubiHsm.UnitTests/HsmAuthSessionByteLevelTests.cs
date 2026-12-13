@@ -199,23 +199,6 @@ public class HsmAuthSessionByteLevelTests
     }
 
     [Fact]
-    public async Task CalculateSessionKeysAsymmetricAsync_RejectsOffCurveHsmKeyBeforeAnyAppletCommand()
-    {
-        using var connection = CreateInitializedConnection();
-        await using var session = await HsmAuthSession.CreateAsync(connection,
-            new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
-            cancellationToken: TestContext.Current.CancellationToken);
-        using var password = CredentialPassword.FromUtf8("pass"u8);
-        var offCurve = ECPublicKey.CreateFromValue(Convert.FromHexString("04" + Zeros32 + Zeros32), KeyType.P256);
-
-        var exception = await Assert.ThrowsAsync<ArgumentException>(() => session.CalculateSessionKeysAsymmetricAsync(
-            "cred", new byte[130], offCurve, password, new byte[8], TestContext.Current.CancellationToken));
-
-        Assert.Equal("publicKey", exception.ParamName);
-        Assert.Single(connection.TransmittedCommands);
-    }
-
-    [Fact]
     public async Task CalculateSessionKeysAsymmetricAsync_HsmKeyIsNotP256_ThrowsBeforeAnyAppletCommand()
     {
         using var connection = CreateInitializedConnection(SessionKeyResponse());

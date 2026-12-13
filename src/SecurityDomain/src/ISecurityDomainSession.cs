@@ -231,7 +231,8 @@ public interface ISecurityDomainSession : IApplicationSession
     /// <exception cref="NotSupportedException">The known production firmware version is below 5.7.2.</exception>
     /// <exception cref="ArgumentException">The key reference does not specify an SCP11 KID.</exception>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
-    ///     The response is empty, malformed, or does not start with the public key (tag 0xB0).
+    ///     The response is empty, malformed, or does not start with the public key (tag 0xB0), or the key is not an
+    ///     uncompressed point on P-256.
     /// </exception>
     Task<ECPublicKey> GenerateKeyAsync(
         KeyReference keyReference,

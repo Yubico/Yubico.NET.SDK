@@ -538,14 +538,6 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         if (publicKey.KeyType != KeyType.P256)
             throw new ArgumentException("The HSM public key must be a P-256 key.", nameof(publicKey));
 
-        try
-        {
-            ThrowIfNotOnCurve(publicKey);
-        }
-        catch (CryptographicException ex)
-        {
-            throw new ArgumentException("The HSM public key must be a point on the P-256 curve.", nameof(publicKey), ex);
-        }
         var labelBytes = ValidateAndEncodeLabel(label);
 
         UserPresenceNotification userPresenceNotification = CreateUserPresenceNotification(
@@ -683,20 +675,12 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 
         try
         {
-            var publicKey = ECPublicKey.CreateFromValue(response.Data, KeyType.P256);
-            ThrowIfNotOnCurve(publicKey);
-            return publicKey;
+            return ECPublicKey.CreateFromValue(response.Data, KeyType.P256);
         }
         catch (Exception ex) when (ex is ArgumentException or CryptographicException)
         {
             throw new BadResponseException("GET PUBLIC KEY did not return an uncompressed P-256 point.", ex);
         }
-    }
-
-    // ECPublicKey checks the point framing and coordinate widths; importing the point rejects one off the curve.
-    private static void ThrowIfNotOnCurve(ECPublicKey publicKey)
-    {
-        using var key = ECDiffieHellman.Create(publicKey.Parameters);
     }
 
     /// <inheritdoc />

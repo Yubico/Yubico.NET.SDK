@@ -90,6 +90,8 @@ public class Iso7816PublicKeyDecoderTests
     [InlineData(KeyType.P256, "8641P86")]            // truncated element after the point
     [InlineData(KeyType.P256, "8620X")]              // point too short for the curve
     [InlineData(KeyType.P256, "864102Z")]            // not an uncompressed point
+    [InlineData(KeyType.P256, "864104Z")]            // uncompressed (0, 0), not on the curve
+    [InlineData(KeyType.Secp256k1, "864104Z")]       // uncompressed (0, 0), not on the curve
     [InlineData(KeyType.Ed25519, "8641P")]           // point too long for Ed25519
     [InlineData(KeyType.Rsa2048, "8203010001")]      // modulus missing
     [InlineData(KeyType.Rsa2048, "8101AA")]          // exponent missing

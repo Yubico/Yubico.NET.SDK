@@ -293,6 +293,7 @@ Several current v2 return shapes changed before release. Migrate callers as foll
 | Before | Current replacement |
 |---|---|
 | `IPrivateKey.Clear()` and `Clear()` on `ECPrivateKey`, `RSAPrivateKey` and `Curve25519PrivateKey` | Removed. Dispose the key to clear its private material. After disposal, `ECPrivateKey.Parameters` and `RSAPrivateKey.Parameters` throw `ObjectDisposedException`, as `Curve25519PrivateKey.PrivateKey` and `ExportPkcs8PrivateKey` do. A type outside the SDK can no longer derive from `AsymmetricPrivateKey`; to pass a key to the SDK, create an `ECPrivateKey`, `RSAPrivateKey` or `Curve25519PrivateKey`. |
+| `ECPublicKey.CreateFromValue`/`CreateFromParameters` and `AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo` accepted any EC point with the right framing and coordinate width | Every `ECPublicKey` factory, and `AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo` for an EC key, throws `CryptographicException` when the point is not on its curve. YubiHSM Auth `CalculateSessionKeysAsymmetricAsync` therefore no longer sees an off-curve HSM key: `ECPublicKey.CreateFromValue` rejects it with `CryptographicException` instead of the session throwing `ArgumentException`. Security Domain `GenerateKeyAsync` throws `BadResponseException` for a response point that is too short or not on P-256. |
 
 ## Common Migration Recipes
 

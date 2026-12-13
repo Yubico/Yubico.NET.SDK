@@ -138,9 +138,9 @@ partly delegated to the integration layer/device; preserve that distinction in p
   request writer, which clears its copy; the caller disposes the key. `ECPrivateKey.Parameters` throws
   `ObjectDisposedException` after `Dispose()`, so a disposed key fails before any APDU is sent.
   `SecurityDomainSession.PutKeyAsync(ECPrivateKey)` behaves the same way.
-- `GetPublicKeyAsync` and `CalculateSessionKeysAsymmetricAsync` use `ECPublicKey`, which checks only point
-  framing and coordinate widths. `ThrowIfNotOnCurve` imports the point into the runtime provider to keep the
-  on-curve check.
+- `GetPublicKeyAsync` and `CalculateSessionKeysAsymmetricAsync` use `ECPublicKey`, whose construction checks
+  point framing, coordinate widths and that the point is on P-256. `GetPublicKeyAsync` maps a rejected response
+  point to `BadResponseException`; an off-curve HSM key fails when the caller creates the `ECPublicKey`.
 - `GenerateCredentialAsymmetricAsync` generates on-device — private key never leaves the YubiKey
 
 ## PBKDF2 Key Derivation

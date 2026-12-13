@@ -303,8 +303,8 @@ use `Enum.IsDefined`, because `Unknown` matches only wire value 0. Algorithms, i
 constant, use `CoseAlgorithm.Other(value)`. A Core COSE mapping is not CTAP2 operation/profile support.
 CTAP's PIN/UV key-agreement profile requires EC2/P-256, alg=-25, 32-byte X/Y
 coordinates, an on-curve point and no other optional key parameters. The current helper checks coordinate
-storage types and lengths and requires peer `kty = 2`, `alg = -25`, and `crv = 1` before importing
-the point as P-256 through the provider. The SDK ignores unknown extra labels and does not echo them
+storage types and lengths and requires peer `kty = 2`, `alg = -25`, and `crv = 1`, then checks that the
+point is on the P-256 curve. The SDK ignores unknown extra labels and does not echo them
 in its platform key. These checks are specific to PIN/UV key agreement, not general COSE catalog lookup.
 
 Session creation selects the FIDO applet before GetInfo on SmartCard. On HID, GetInfo follows channel

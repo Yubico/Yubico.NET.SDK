@@ -679,14 +679,22 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         if (response.IsEmpty)
             throw new BadResponseException("Generate EC key response was empty.");
 
-        return ECPublicKey.CreateFromValue(ReadGeneratedPublicPoint(response.Span), KeyType.P256);
+        return ReadGeneratedPublicKey(response.Span);
     }
 
-    private static byte[] ReadGeneratedPublicPoint(ReadOnlySpan<byte> response)
+    private static ECPublicKey ReadGeneratedPublicKey(ReadOnlySpan<byte> response)
     {
         // Only the first element is read; anything after it is ignored.
         var reader = new TlvReader(response);
-        return reader.ReadValue(KeyTypeEccPublicKey).ToArray();
+        byte[] point = reader.ReadValue(KeyTypeEccPublicKey).ToArray();
+        try
+        {
+            return ECPublicKey.CreateFromValue(point, KeyType.P256);
+        }
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException)
+        {
+            throw new BadResponseException("Generate EC key did not return an uncompressed P-256 point.", ex);
+        }
     }
 
     /// <inheritdoc />

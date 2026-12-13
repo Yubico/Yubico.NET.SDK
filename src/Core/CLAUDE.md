@@ -121,9 +121,11 @@ correct labels on the platform-generated key do not validate the peer. OpenPGP-s
 RSA sizes and slot choices live in OpenPgp; Core must never depend on that module.
 
 To add a variant, append an explicit `KeyType` ID, add curve/key data and relationships, and registered COSE
-metadata only when authoritative. Do not edit stable lookup/classification switches. Add independent exact
-ASN/key vectors and provider-backed private consistency checks. Add protocol representation/capability support
-in its owning module separately. New operation definitions change algorithm data/applicability, not key defaults.
+metadata only when authoritative. A new short-Weierstrass curve also needs its published p, a and b in
+`EcCurvePoint`, which `ECPublicKey` construction uses to reject off-curve points without the host provider.
+Do not edit stable lookup/classification switches. Add independent exact ASN/key vectors and provider-backed
+private consistency checks. Add protocol representation/capability support in its owning module separately.
+New operation definitions change algorithm data/applicability, not key defaults.
 
 ### Applet session initialization
 

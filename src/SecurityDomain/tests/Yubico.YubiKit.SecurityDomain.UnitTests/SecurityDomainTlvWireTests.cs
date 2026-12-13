@@ -36,6 +36,10 @@ public class SecurityDomainTlvWireTests
         "046B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296" +
         "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5";
 
+    private const string ZeroCoordinatesHex =
+        "0000000000000000000000000000000000000000000000000000000000000000" +
+        "0000000000000000000000000000000000000000000000000000000000000000";
+
     [Fact]
     public async Task GetCardRecognitionDataAsync_TrailingElement_IsIgnored()
     {
@@ -128,6 +132,8 @@ public class SecurityDomainTlvWireTests
     [Theory]
     [InlineData("B141" + PublicPointHex)] // Private-key tag instead of public-key tag
     [InlineData("B0410400")] // Truncated point
+    [InlineData("B0020400")] // Point too short for P-256
+    [InlineData("B041" + "04" + ZeroCoordinatesHex)] // Uncompressed (0, 0), not on the curve
     public async Task GenerateKeyAsync_MalformedResponse_ThrowsBadResponseException(string responseHex)
     {
         var connection = new RecordingSmartCardConnection(Ok, [.. Convert.FromHexString(responseHex), 0x90, 0x00]);

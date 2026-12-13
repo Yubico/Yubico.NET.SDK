@@ -69,26 +69,6 @@ internal class AsnPrivateKeyDecoder
     }
 
     /// <summary>
-    /// Creates an instance of <see cref="Curve25519PrivateKey"/> from a PKCS#8
-    /// ASN.1 DER-encoded private key.
-    /// </summary>
-    /// <param name="pkcs8EncodedKey">
-    /// The borrowed ASN.1 DER-encoded private key. This method does not modify or clear the input.
-    /// </param>
-    /// <returns>
-    /// A new disposable private-key object that owns its decoded key material.
-    /// </returns>
-    /// <exception cref="CryptographicException">Thrown if privateKey does not match expected format.</exception>
-    /// <exception cref="ArgumentException">Thrown if the algorithm is not <see cref="Oids.X25519"/> or 
-    /// <see cref="Oids.Ed25519"/></exception>
-    public static Curve25519PrivateKey CreateCurve25519Key(ReadOnlyMemory<byte> pkcs8EncodedKey)
-    {
-        (var privateKey, var keyType) = GetCurve25519PrivateKeyData(pkcs8EncodedKey);
-        using var privateKeyHandle = new DisposableBufferHandle(privateKey);
-        return Curve25519PrivateKey.CreateFromValue(privateKeyHandle.Data, keyType);
-    }
-
-    /// <summary>
     /// Decodes a Curve25519 private value and its key type from a PKCS#8 private key.
     /// </summary>
     /// <param name="pkcs8EncodedKey">

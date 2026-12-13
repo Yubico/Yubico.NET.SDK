@@ -24,7 +24,7 @@ namespace Yubico.YubiKit.Core.Cryptography
     /// and provides factory methods for creating instances from EC parameters
     /// or DER-encoded data.
     /// </remarks>
-    public class ECPrivateKey : PrivateKey // TODO wrap an ECDH
+    public sealed class ECPrivateKey : PrivateKey
     {
         /// <summary>
         /// Gets the Elliptic Curve parameters associated with this instance.
@@ -71,7 +71,7 @@ namespace Yubico.YubiKit.Core.Cryptography
                 throw new ArgumentException("Parameters must contain private key data (D value)", nameof(parameters));
             }
 
-            var curveInfo = CryptographicDefinitions.Curves.GetByOid(parameters.Curve.Oid.Value ?? string.Empty);
+            var curveInfo = CryptographicDefinitions.Curves.GetByOid(parameters.Curve.Oid?.Value ?? string.Empty);
             KeyInfo = CryptographicDefinitions.Keys.GetNamedEcByCurve(curveInfo);
             AsnUtilities.ValidateEcPrivateScalarArgument(parameters.D,
                 curveInfo.NamedCurveOid ?? throw new NotSupportedException("An ordinary EC key requires a named-curve OID."), nameof(parameters));
@@ -116,13 +116,14 @@ namespace Yubico.YubiKit.Core.Cryptography
         /// <exception cref="CryptographicException">
         /// Thrown if the private key is invalid.
         /// </exception>
+        /// <exception cref="NotSupportedException">The key uses a curve the SDK does not model.</exception>
         /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
         /// <remarks>
         /// Accepts the typed decoder's attribute-free, version-0 PKCS#8 subset. AlgorithmIdentifier
         /// consumption is checked separately from outer and nested trailing-data admission. Scalar-width
         /// checking does not prove range; consistency checking runs when both public coordinates are present.
         /// </remarks>
-        public static ECPrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> encodedKey)
+        public static new ECPrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> encodedKey)
             => CreateFromPkcs8(encodedKey, parametersDecoded: null);
 
         // Test-only observers may retain aliases to inspect clearing after the owner exits; never mutate live arrays.
@@ -168,26 +169,69 @@ namespace Yubico.YubiKit.Core.Cryptography
         /// Creates an instance of <see cref="ECPrivateKey"/> from an <see cref="ECDiffieHellman"/> instance.
         /// </summary>
         /// <param name="ecdh">
-        /// The borrowed <see cref="ECDiffieHellman"/> instance containing the private key. This
-        /// method does not dispose it.
+        /// The borrowed <see cref="ECDiffieHellman"/> instance containing the private key. This method does not
+        /// dispose it; the caller still owns it and disposes it.
         /// </param>
         /// <returns>A new disposable key that owns and clears its copied private-key material.</returns>
         /// <remarks>
-        /// This method exports the private key parameters from the <see cref="ECDiffieHellman"/> instance
-        /// and creates a new <see cref="ECPrivateKey"/> wrapper. This is useful when working with ephemeral
-        /// keys generated via <see cref="ECDiffieHellman.Create(ECCurve)"/> for protocols like SCP11.
+        /// This method exports the private key parameters from <paramref name="ecdh"/>, copies them into the
+        /// new key, and clears the exported private value, including when construction fails. This is useful
+        /// when working with ephemeral keys generated via <see cref="ECDiffieHellman.Create(ECCurve)"/> for
+        /// protocols like SCP11.
         /// </remarks>
-        /// <exception cref="ArgumentNullException">Thrown if <paramref name="ecdh"/> is null.</exception>
-        public static ECPrivateKey CreateFromEcdh(ECDiffieHellman ecdh)
-            => CreateFromEcdh(ecdh, parametersExported: null);
+        /// <exception cref="ArgumentNullException"><paramref name="ecdh"/> is null.</exception>
+        /// <exception cref="CryptographicException">
+        /// The key cannot be exported with its private value, or its public point is not <c>d·G</c>.
+        /// </exception>
+        /// <exception cref="NotSupportedException">The key uses a curve the SDK does not model.</exception>
+        public static ECPrivateKey CreateFromECDiffieHellman(ECDiffieHellman ecdh)
+            => CreateFromECDiffieHellman(ecdh, parametersExported: null);
 
         // Test-only observers may retain aliases to inspect clearing after the owner exits; never mutate live arrays.
-        internal static ECPrivateKey CreateFromEcdh(
+        internal static ECPrivateKey CreateFromECDiffieHellman(
             ECDiffieHellman ecdh,
             Action<ECParameters>? parametersExported)
         {
             ArgumentNullException.ThrowIfNull(ecdh);
             var parameters = ecdh.ExportParameters(includePrivateParameters: true);
+            try
+            {
+                parametersExported?.Invoke(parameters);
+                return CreateFromParameters(parameters);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(parameters.D);
+            }
+        }
+
+        /// <summary>
+        /// Creates an instance of <see cref="ECPrivateKey"/> from an <see cref="ECDsa"/> instance.
+        /// </summary>
+        /// <param name="ecdsa">
+        /// The borrowed <see cref="ECDsa"/> instance containing the private key. This method does not
+        /// dispose it; the caller still owns it and disposes it.
+        /// </param>
+        /// <returns>A new disposable key that owns and clears its copied private-key material.</returns>
+        /// <remarks>
+        /// This method exports the private key parameters from <paramref name="ecdsa"/>, copies them into the
+        /// new key, and clears the exported private value, including when construction fails.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException"><paramref name="ecdsa"/> is null.</exception>
+        /// <exception cref="CryptographicException">
+        /// The key cannot be exported with its private value, or its public point is not <c>d·G</c>.
+        /// </exception>
+        /// <exception cref="NotSupportedException">The key uses a curve the SDK does not model.</exception>
+        public static ECPrivateKey CreateFromECDsa(ECDsa ecdsa)
+            => CreateFromECDsa(ecdsa, parametersExported: null);
+
+        // Test-only observers may retain aliases to inspect clearing after the owner exits; never mutate live arrays.
+        internal static ECPrivateKey CreateFromECDsa(
+            ECDsa ecdsa,
+            Action<ECParameters>? parametersExported)
+        {
+            ArgumentNullException.ThrowIfNull(ecdsa);
+            var parameters = ecdsa.ExportParameters(includePrivateParameters: true);
             try
             {
                 parametersExported?.Invoke(parameters);

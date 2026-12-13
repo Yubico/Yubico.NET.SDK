@@ -259,7 +259,7 @@ storage. These changes are not assigned to a later alpha release label.
 
 | Before | Current replacement |
 |---|---|
-| `SecurityDomainSession.GetKeyInfoAsync(cancellationToken)` / `ISecurityDomainSession.GetKeyInfoAsync(cancellationToken)` | `ListKeyInformationAsync(cancellationToken)` on the session or interface. The returned element type remains `KeyInfo`. |
+| `SecurityDomainSession.GetKeyInfoAsync(cancellationToken)` / `ISecurityDomainSession.GetKeyInfoAsync(cancellationToken)` | `ListKeyInformationAsync(cancellationToken)` on the session or interface. The returned element type is `SecurityDomainKeyInfo`, renamed from `KeyInfo`. |
 | `device.GetSecurityDomainKeyInfoAsync(options, cancellationToken)` | `device.ListKeyInformationAsync(options, cancellationToken)`. This deliberately has no applet qualifier; qualify `Yubico.YubiKit.SecurityDomain.IYubiKeyExtensions.ListKeyInformationAsync(...)` or use an explicit session if another imported extension becomes equally applicable. |
 | `OpenPgpSession.GetKeyInformationAsync(cancellationToken)` / `IOpenPgpSession.GetKeyInformationAsync(cancellationToken)` | `ListKeyInformationAsync(cancellationToken)`. |
 | `OpenPgpSession.GetFingerprintsAsync(cancellationToken)` / `IOpenPgpSession.GetFingerprintsAsync(cancellationToken)` | `GetKeyFingerprintsAsync(cancellationToken)`. |

@@ -120,7 +120,7 @@ public sealed class Curve25519PrivateKey : PrivateKey
     /// through the consuming applet's API when that workflow requires it.
     /// </remarks>
     /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
-    public static Curve25519PrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> pkcs8EncodedKey)
+    public static new Curve25519PrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> pkcs8EncodedKey)
     {
         (var privateKey, var keyType) = AsnPrivateKeyDecoder.GetCurve25519PrivateKeyData(pkcs8EncodedKey);
         using var privateKeyHandle = new DisposableBufferHandle(privateKey);

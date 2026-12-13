@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
+using Yubico.YubiKit.Ctap2.Cose;
 
 namespace Yubico.YubiKit.Ctap2.Extensions;
 
@@ -50,7 +51,7 @@ public abstract record class CoseSignArgs
     }
 
     /// <summary>The COSE algorithm identifier written under key 3 of the <c>COSE_Sign_Args</c> map.</summary>
-    public abstract int Algorithm { get; }
+    public abstract CoseAlgorithm Algorithm { get; }
 
     /// <summary>
     /// Experimental convenience factory: constructs an <see cref="ArkgP256SignArgs"/> without naming the leaf type.

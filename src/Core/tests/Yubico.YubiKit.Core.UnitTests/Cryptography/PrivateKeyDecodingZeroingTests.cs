@@ -255,17 +255,160 @@ public class PrivateKeyDecodingZeroingTests
     }
 
     [Fact]
-    public void ECPrivateKey_CreateFromEcdh_ZeroesExportedPrivateValue()
+    public void ECPrivateKey_CreateFromECDiffieHellman_ZeroesExportedPrivateValue()
     {
         using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         byte[]? exportedD = null;
 
-        using var key = ECPrivateKey.CreateFromEcdh(
+        using var key = ECPrivateKey.CreateFromECDiffieHellman(
             ecdh,
             parameters => exportedD = parameters.D);
 
         AssertAllZero([Assert.IsType<byte[]>(exportedD)]);
         AssertContainsNonZero(Assert.IsType<byte[]>(key.Parameters.D));
+    }
+
+    [Fact]
+    public void ECPrivateKey_CreateFromECDsa_ZeroesExportedPrivateValueAndCopiesKey()
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        var expected = ecdsa.ExportParameters(includePrivateParameters: true);
+        byte[]? exportedD = null;
+
+        try
+        {
+            using var key = ECPrivateKey.CreateFromECDsa(
+                ecdsa,
+                parameters => exportedD = parameters.D);
+
+            var orphanedD = Assert.IsType<byte[]>(exportedD);
+            AssertAllZero([orphanedD]);
+
+            var survivingD = Assert.IsType<byte[]>(key.Parameters.D);
+            Assert.NotSame(orphanedD, survivingD);
+            Assert.Equal(KeyType.P384, key.KeyType);
+            Assert.Equal(expected.D, survivingD);
+            Assert.Equal(expected.Q.X, key.Parameters.Q.X);
+            Assert.Equal(expected.Q.Y, key.Parameters.Q.Y);
+
+            // The caller still owns the ECDsa object, so it remains usable.
+            Assert.Equal(expected.Q.X, ecdsa.ExportParameters(includePrivateParameters: false).Q.X);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(expected.D);
+        }
+    }
+
+    [Fact]
+    public void ECPrivateKey_CreateFromECDsa_ObserverThrows_ZeroesExportedPrivateValue()
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        byte[]? exportedD = null;
+
+        Assert.Throws<InvalidOperationException>(() =>
+            ECPrivateKey.CreateFromECDsa(
+                ecdsa,
+                parameters =>
+                {
+                    exportedD = parameters.D;
+                    throw new InvalidOperationException("observe failure");
+                }));
+
+        AssertAllZero([Assert.IsType<byte[]>(exportedD)]);
+    }
+
+    [Fact]
+    public void ECPrivateKey_CreateFromECDsa_UnmodeledCurve_ThrowsAndZeroesExportedPrivateValue()
+    {
+        using var ecdsa = CreateEcdsaOrSkip(ECCurve.CreateFromValue("1.3.132.0.33")); // secp224r1
+        byte[]? exportedD = null;
+
+        Assert.Throws<NotSupportedException>(() =>
+            ECPrivateKey.CreateFromECDsa(ecdsa, parameters => exportedD = parameters.D));
+
+        var orphanedD = Assert.IsType<byte[]>(exportedD);
+        Assert.NotEmpty(orphanedD);
+        AssertAllZero([orphanedD]);
+    }
+
+    [Fact]
+    public void ECPrivateKey_CreateFromECDsa_ExplicitCurve_ThrowsNotSupportedExceptionAndZeroesExportedPrivateValue()
+    {
+        using var named = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var explicitParameters = ExportExplicitParametersOrSkip(named);
+        ECParameters? exported = null;
+
+        try
+        {
+            using var ecdsa = ECDsa.Create(explicitParameters);
+
+            Assert.Throws<NotSupportedException>(() =>
+                ECPrivateKey.CreateFromECDsa(ecdsa, parameters => exported = parameters));
+
+            var exportedParameters = Assert.IsType<ECParameters>(exported);
+            Assert.True(exportedParameters.Curve.IsExplicit);
+            AssertAllZero([Assert.IsType<byte[]>(exportedParameters.D)]);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(explicitParameters.D);
+        }
+    }
+
+    [Fact]
+    public void RSAPrivateKey_CreateFromRSA_ZeroesExportedPrivateArraysAndCopiesKey()
+    {
+        using var rsa = RSA.Create(2048);
+        var expected = rsa.ExportParameters(includePrivateParameters: true);
+        byte[][]? exportedArrays = null;
+
+        try
+        {
+            using var key = RSAPrivateKey.CreateFromRSA(
+                rsa,
+                parameters => exportedArrays = GetPrivateArrays(parameters));
+
+            var orphanedArrays = Assert.IsType<byte[][]>(exportedArrays);
+            AssertAllZero(orphanedArrays);
+
+            var survivingD = Assert.IsType<byte[]>(key.Parameters.D);
+            Assert.NotSame(orphanedArrays[0], survivingD);
+            Assert.Equal(KeyType.Rsa2048, key.KeyType);
+            Assert.Equal(expected.Modulus, key.Parameters.Modulus);
+            Assert.Equal(expected.Exponent, key.Parameters.Exponent);
+            Assert.Equal(expected.D, survivingD);
+            Assert.Equal(expected.P, key.Parameters.P);
+            Assert.Equal(expected.Q, key.Parameters.Q);
+            Assert.Equal(expected.DP, key.Parameters.DP);
+            Assert.Equal(expected.DQ, key.Parameters.DQ);
+            Assert.Equal(expected.InverseQ, key.Parameters.InverseQ);
+
+            // The caller still owns the RSA object, so it remains usable.
+            Assert.Equal(expected.Modulus, rsa.ExportParameters(includePrivateParameters: false).Modulus);
+        }
+        finally
+        {
+            ZeroPrivateArrays(expected);
+        }
+    }
+
+    [Fact]
+    public void RSAPrivateKey_CreateFromRSA_ObserverThrows_ZeroesExportedPrivateArrays()
+    {
+        using var rsa = RSA.Create(2048);
+        byte[][]? exportedArrays = null;
+
+        Assert.Throws<InvalidOperationException>(() =>
+            RSAPrivateKey.CreateFromRSA(
+                rsa,
+                parameters =>
+                {
+                    exportedArrays = GetPrivateArrays(parameters);
+                    throw new InvalidOperationException("observe failure");
+                }));
+
+        AssertAllZero(Assert.IsType<byte[][]>(exportedArrays));
     }
 
     [Fact]
@@ -340,6 +483,32 @@ public class PrivateKeyDecodingZeroingTests
         {
             CryptographicOperations.ZeroMemory(privateKey);
             CryptographicOperations.ZeroMemory(pkcs8);
+        }
+    }
+
+    private static ECDsa CreateEcdsaOrSkip(ECCurve curve)
+    {
+        try
+        {
+            return ECDsa.Create(curve);
+        }
+        catch (Exception exception) when (exception is PlatformNotSupportedException or CryptographicException)
+        {
+            Assert.Skip($"Host provider does not implement curve {curve.Oid.Value}.");
+            throw;
+        }
+    }
+
+    private static ECParameters ExportExplicitParametersOrSkip(ECDsa ecdsa)
+    {
+        try
+        {
+            return ecdsa.ExportExplicitParameters(includePrivateParameters: true);
+        }
+        catch (Exception exception) when (exception is PlatformNotSupportedException or CryptographicException)
+        {
+            Assert.Skip("Host provider does not export explicit EC curve parameters.");
+            throw;
         }
     }
 

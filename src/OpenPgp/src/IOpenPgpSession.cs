@@ -317,16 +317,17 @@ public interface IOpenPgpSession : IApplicationSession
     ///     allows changing them; otherwise only RSA 2048 can be imported). Modeled representations include
     ///     RSA 2048, 3072 and 4096 with public exponent 65537; P-256, P-384, P-521, secp256k1,
     ///     Brainpool P256r1/P384r1/P512r1, Ed25519 and X25519. Check host-provider, card and slot support
-    ///     separately: catalog representation alone establishes none of them. The private key is not cleared
-    ///     by this method.
-    ///     The caller retains and disposes <paramref name="privateKey" />. Attribute writes can invalidate the
-    ///     previous key before import succeeds; cancellation or refresh failure can follow a persistent change.
+    ///     separately: catalog representation alone establishes none of them. Attribute writes can invalidate
+    ///     the previous key before import succeeds; cancellation or refresh failure can follow a persistent change.
     ///     Inspect a fresh read before retrying. Certificates and fingerprint/time metadata are separate.
     ///     EC uses the SDK's 5.2.0 check.
     ///     Replacing the factory ATT key irreversibly loses manufacturer attestation provenance.
     /// </remarks>
     /// <param name="keyRef">The target key slot.</param>
-    /// <param name="privateKey">The private key to import.</param>
+    /// <param name="privateKey">
+    ///     The private key to import. The session borrows it: keep it alive until the task completes, then
+    ///     dispose it.
+    /// </param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <exception cref="NotSupportedException">
     ///     The SDK rejects the key type, size, exponent or EC firmware threshold, or a card with fixed

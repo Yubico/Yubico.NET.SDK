@@ -86,7 +86,7 @@ using var scpKeyParameters = Scp03KeyParameters.Default;
 await using var session = await device.CreateSecurityDomainSessionAsync(
     new SessionCreationOptions { ScpKeyParameters = scpKeyParameters });
 
-IReadOnlyList<Yubico.YubiKit.SecurityDomain.KeyInfo> keys = await session.ListKeyInformationAsync();
+IReadOnlyList<SecurityDomainKeyInfo> keys = await session.ListKeyInformationAsync();
 ```
 
 `Scp03KeyParameters.Default` wraps the publicly documented factory key set. Use it only on a device you are
@@ -150,7 +150,7 @@ its trusted public key and a known supported version. The method owns parameters
 the session first. It reads public metadata through the channel; it grants no host management authority.
 
 ```csharp
-static async Task<IReadOnlyList<Yubico.YubiKit.SecurityDomain.KeyInfo>> ReadWithScp11bAsync(
+static async Task<IReadOnlyList<SecurityDomainKeyInfo>> ReadWithScp11bAsync(
     IYubiKey device, FirmwareVersion knownFirmware, KeyReference keyReference,
     ECPublicKey trustedDevicePublicKey, CancellationToken cancellationToken)
 {

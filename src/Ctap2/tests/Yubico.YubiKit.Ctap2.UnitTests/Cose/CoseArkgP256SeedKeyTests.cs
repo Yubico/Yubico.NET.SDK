@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
+using Yubico.YubiKit.Core.Cryptography.Cose;
 using Yubico.YubiKit.Ctap2.Cose;
 
 namespace Yubico.YubiKit.Ctap2.UnitTests.Cose;
@@ -86,7 +87,7 @@ public class CoseArkgP256SeedKeyTests
         // Assert
         Assert.IsType<CoseArkgP256SeedKey>(decoded);
         var arkgKey = (CoseArkgP256SeedKey)decoded;
-        Assert.Equal(2, arkgKey.KeyType);
+        Assert.Equal(CoseKeyType.Ec2, arkgKey.KeyType);
         Assert.Equal(new CoseAlgorithm(-65700), arkgKey.Algorithm);
         Assert.Equal(new CoseAlgorithm(-9), arkgKey.DerivedKeyAlgorithm);
 

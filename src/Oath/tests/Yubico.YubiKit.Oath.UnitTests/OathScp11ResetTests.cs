@@ -24,7 +24,7 @@ public sealed class OathScp11ResetTests
     {
         using var card = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         using var host = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-        using var hostPrivateKey = ECPrivateKey.CreateFromEcdh(host);
+        using var hostPrivateKey = ECPrivateKey.CreateFromECDiffieHellman(host);
         ECParameters hostPublicParameters = host.ExportParameters(false);
         using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var now = DateTimeOffset.UtcNow;

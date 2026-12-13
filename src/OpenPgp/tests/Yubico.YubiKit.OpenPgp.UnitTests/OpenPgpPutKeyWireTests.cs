@@ -48,7 +48,7 @@ public sealed class OpenPgpPutKeyWireTests
     public async Task Rsa2048_OnFirmware5_SetsStandardAttributesThenImportsEPQIntoTheRequestedSlot(KeyRef keyRef)
     {
         using var rsa = RSA.Create(2048);
-        using var key = RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(includePrivateParameters: true));
+        using var key = RSAPrivateKey.CreateFromRSA(rsa);
         var connection = CreateConnection(afterAttributeWrite: true, importChunks: 2);
         await using var session = await OpenPgpSession.CreateAsync(connection,
             cancellationToken: TestContext.Current.CancellationToken);
@@ -74,7 +74,7 @@ public sealed class OpenPgpPutKeyWireTests
     public async Task RsaImport_Neo_UsesCrtWithModulusFormatAndModulusComponent(VersionQualifierType? qualifier)
     {
         using var rsa = RSA.Create(2048);
-        using var key = RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(includePrivateParameters: true));
+        using var key = RSAPrivateKey.CreateFromRSA(rsa);
         var connection = CreateConnection(afterAttributeWrite: true, importChunks: 4,
             versionResponse: [0x03, 0x04, 0x00, 0x90, 0x00]);
         var token = TestContext.Current.CancellationToken;
@@ -100,7 +100,7 @@ public sealed class OpenPgpPutKeyWireTests
     public async Task RsaImport_InsideRocaGenerationPolicy_SendsPrivateKeyTemplate()
     {
         using var rsa = RSA.Create(2048);
-        using var key = RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(includePrivateParameters: true));
+        using var key = RSAPrivateKey.CreateFromRSA(rsa);
         var connection = CreateConnection(afterAttributeWrite: true, importChunks: 2,
             versionResponse: [0x04, 0x02, 0x06, 0x90, 0x00]);
         var token = TestContext.Current.CancellationToken;
@@ -136,7 +136,7 @@ public sealed class OpenPgpPutKeyWireTests
     public async Task EcP256_SetsCurveAttributesForTheSlotAndImportsThePaddedScalar(KeyRef keyRef, byte algorithmId)
     {
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var key = ECPrivateKey.CreateFromParameters(ecdsa.ExportParameters(includePrivateParameters: true));
+        using var key = ECPrivateKey.CreateFromECDsa(ecdsa);
         var connection = CreateConnection(afterAttributeWrite: true);
         await using var session = await OpenPgpSession.CreateAsync(connection,
             cancellationToken: TestContext.Current.CancellationToken);
@@ -220,7 +220,7 @@ public sealed class OpenPgpPutKeyWireTests
     public async Task WhenAttributesAreNotChangeable_Rsa2048IsImportedWithoutAnAttributeWrite()
     {
         using var rsa = RSA.Create(2048);
-        using var key = RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(includePrivateParameters: true));
+        using var key = RSAPrivateKey.CreateFromRSA(rsa);
         var connection = CreateConnection(afterAttributeWrite: false, importChunks: 2, capabilityFlags: NoChangeableAttributes);
         await using var session = await OpenPgpSession.CreateAsync(connection,
             cancellationToken: TestContext.Current.CancellationToken);
@@ -236,7 +236,7 @@ public sealed class OpenPgpPutKeyWireTests
     public async Task WhenAttributesAreNotChangeable_OtherKeysAreRejectedBeforeAnythingIsSent()
     {
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var key = ECPrivateKey.CreateFromParameters(ecdsa.ExportParameters(includePrivateParameters: true));
+        using var key = ECPrivateKey.CreateFromECDsa(ecdsa);
         var connection = CreateConnection(afterAttributeWrite: false, capabilityFlags: NoChangeableAttributes);
         await using var session = await OpenPgpSession.CreateAsync(connection,
             cancellationToken: TestContext.Current.CancellationToken);

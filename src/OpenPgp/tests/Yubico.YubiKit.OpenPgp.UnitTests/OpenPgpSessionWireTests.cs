@@ -1291,7 +1291,7 @@ public sealed class OpenPgpSessionWireTests
 
         await session.SetUifAsync(KeyRef.Sig, Uif.On, TestContext.Current.CancellationToken);
         using var rsa = RSA.Create(2048);
-        using var importKey = RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(includePrivateParameters: true));
+        using var importKey = RSAPrivateKey.CreateFromRSA(rsa);
         await (mutation switch
         {
             KeyMutation.Generate => session.GenerateKeyAsync(

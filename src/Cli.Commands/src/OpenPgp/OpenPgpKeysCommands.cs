@@ -5,7 +5,6 @@ using Spectre.Console;
 using Spectre.Console.Cli;
 using System.Buffers;
 using System.ComponentModel;
-using System.Formats.Asn1;
 using System.Security.Cryptography;
 using Yubico.YubiKit.Cli.Commands.Infrastructure;
 using Yubico.YubiKit.Cli.Shared.Output;
@@ -160,7 +159,7 @@ public sealed class OpenPgpKeysImportCommand : YkCommandBase<KeysImportSettings>
         }
 
         var pem = await File.ReadAllTextAsync(settings.PemFile);
-        PrivateKey privateKey;
+        IPrivateKey privateKey;
         try
         {
             privateKey = LoadPrivateKey(pem);
@@ -197,7 +196,7 @@ public sealed class OpenPgpKeysImportCommand : YkCommandBase<KeysImportSettings>
     ///     Reads a PEM private key: PKCS#8 ("PRIVATE KEY", any supported algorithm), PKCS#1 ("RSA PRIVATE KEY")
     ///     or SEC1 ("EC PRIVATE KEY").
     /// </summary>
-    private static PrivateKey LoadPrivateKey(string pem)
+    private static IPrivateKey LoadPrivateKey(string pem)
     {
         if (!PemEncoding.TryFind(pem, out var fields))
         {
@@ -210,13 +209,7 @@ public sealed class OpenPgpKeysImportCommand : YkCommandBase<KeysImportSettings>
             byte[] der = Convert.FromBase64String(pem[fields.Base64Data]);
             try
             {
-                return Pkcs8AlgorithmOid(der) switch
-                {
-                    "1.2.840.113549.1.1.1" => RSAPrivateKey.CreateFromPkcs8(der),
-                    "1.2.840.10045.2.1" => ECPrivateKey.CreateFromPkcs8(der),
-                    "1.3.101.110" or "1.3.101.112" => Curve25519PrivateKey.CreateFromPkcs8(der),
-                    var oid => throw new NotSupportedException($"Unsupported private key algorithm {oid}."),
-                };
+                return PrivateKey.CreateFromPkcs8(der);
             }
             finally
             {
@@ -228,24 +221,17 @@ public sealed class OpenPgpKeysImportCommand : YkCommandBase<KeysImportSettings>
         {
             using var rsa = RSA.Create();
             rsa.ImportFromPem(pem);
-            return RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(includePrivateParameters: true));
+            return RSAPrivateKey.CreateFromRSA(rsa);
         }
 
         if (label == "EC PRIVATE KEY")
         {
             using var ec = ECDsa.Create();
             ec.ImportFromPem(pem);
-            return ECPrivateKey.CreateFromParameters(ec.ExportParameters(includePrivateParameters: true));
+            return ECPrivateKey.CreateFromECDsa(ec);
         }
 
         throw new NotSupportedException($"Unsupported PEM label '{label}'. Expected PRIVATE KEY, RSA PRIVATE KEY or EC PRIVATE KEY.");
-    }
-
-    private static string Pkcs8AlgorithmOid(byte[] pkcs8)
-    {
-        var privateKeyInfo = new AsnReader(pkcs8, AsnEncodingRules.DER).ReadSequence();
-        _ = privateKeyInfo.ReadInteger();
-        return privateKeyInfo.ReadSequence().ReadObjectIdentifier();
     }
 }
 

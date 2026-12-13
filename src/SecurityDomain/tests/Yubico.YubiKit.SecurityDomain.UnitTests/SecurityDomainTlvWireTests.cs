@@ -208,7 +208,7 @@ public class SecurityDomainTlvWireTests
             wrappedKey = encrypted;
         };
         using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-        using var privateKey = ECPrivateKey.CreateFromEcdh(ecdh);
+        using var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
 
         var error = await Record.ExceptionAsync(() => session.PutKeyAsync(new KeyReference(ScpKid.SCP11b, 0x03),
             privateKey, KeyReplacement.New, TestContext.Current.CancellationToken));

@@ -889,10 +889,10 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
             return;
 
         throw new HsmAuthRetryException(
+            response.SW,
             retries.Value,
             $"{errorContext}, {retries} attempt(s) remaining (SW=0x{response.SW:X4})")
         {
-            SW = response.SW,
             Cla = command.Cla,
             Ins = command.Ins,
             P1 = command.P1,

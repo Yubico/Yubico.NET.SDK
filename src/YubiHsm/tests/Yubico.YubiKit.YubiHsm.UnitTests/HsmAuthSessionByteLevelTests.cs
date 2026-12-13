@@ -111,7 +111,7 @@ public class HsmAuthSessionByteLevelTests
         var error = await Assert.ThrowsAsync<ApduException>(() => HsmAuthSession.CreateAsync(connection, options,
             () => cached, TestContext.Current.CancellationToken));
 
-        Assert.Equal(0x6A88, (ushort)error.SW.GetValueOrDefault());
+        Assert.Equal(0x6A88, (ushort)error.SW);
         Assert.Collection(connection.Recorder.TransmittedCommands,
             select => Assert.Equal(0xA4, select[1]),
             authenticate =>
@@ -727,7 +727,7 @@ public class HsmAuthSessionByteLevelTests
 
         var error = await Assert.ThrowsAsync<ApduException>(() => session.ResetAsync(token));
 
-        Assert.Equal(resetConfirmed ? 0x6A82 : 0x6985, (ushort)error.SW.GetValueOrDefault());
+        Assert.Equal(resetConfirmed ? 0x6A82 : 0x6985, (ushort)error.SW);
         Assert.Equal(!resetConfirmed, session.IsInitialized);
         if (resetConfirmed)
             await Assert.ThrowsAsync<ObjectDisposedException>(() => session.GetManagementKeyRetriesAsync(token));
@@ -749,7 +749,7 @@ public class HsmAuthSessionByteLevelTests
             await session.ResetAsync(token);
         });
 
-        Assert.Equal(0x6A82, (ushort)error.SW.GetValueOrDefault());
+        Assert.Equal(0x6A82, (ushort)error.SW);
         Assert.Equal(1, connection.DisposeCalls);
     }
 

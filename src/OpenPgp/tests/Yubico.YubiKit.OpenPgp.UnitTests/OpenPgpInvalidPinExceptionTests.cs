@@ -31,9 +31,28 @@ public sealed class OpenPgpInvalidPinExceptionTests
     [Fact]
     public void OpenPgpInvalidPinException_IsApduException_ForBackwardCompatibleCatchSites()
     {
-        var exception = new OpenPgpInvalidPinException(3, "test");
+        var exception = new OpenPgpInvalidPinException(unchecked((short)0x63C3), 3, "test");
 
         Assert.IsAssignableFrom<ApduException>(exception);
+    }
+
+    [Fact]
+    public void Constructor_CarriesStatusWordAndRetries()
+    {
+        var exception = new OpenPgpInvalidPinException(SWConstants.SecurityStatusNotSatisfied, null, "test");
+
+        Assert.Equal(SWConstants.SecurityStatusNotSatisfied, exception.SW);
+        Assert.Null(exception.RetriesRemaining);
+        Assert.Equal("test", exception.Message);
+    }
+
+    [Fact]
+    public void Constructor_SuccessStatusWord_ThrowsArgumentOutOfRangeException()
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new OpenPgpInvalidPinException(SWConstants.Success, 3, "test"));
+
+        Assert.Equal("sw", error.ParamName);
     }
 
     [Fact]

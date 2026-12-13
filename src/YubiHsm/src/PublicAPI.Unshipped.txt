@@ -23,7 +23,7 @@ Yubico.YubiKit.YubiHsm.HsmAuthCredential.Label.init -> void
 Yubico.YubiKit.YubiHsm.HsmAuthCredential.RetriesRemaining.get -> int
 Yubico.YubiKit.YubiHsm.HsmAuthCredential.RetriesRemaining.init -> void
 Yubico.YubiKit.YubiHsm.HsmAuthRetryException
-Yubico.YubiKit.YubiHsm.HsmAuthRetryException.HsmAuthRetryException(int retriesRemaining, string! message) -> void
+Yubico.YubiKit.YubiHsm.HsmAuthRetryException.HsmAuthRetryException(short sw, int retriesRemaining, string! message) -> void
 Yubico.YubiKit.YubiHsm.HsmAuthRetryException.RetriesRemaining.get -> int
 Yubico.YubiKit.YubiHsm.HsmAuthSession
 Yubico.YubiKit.YubiHsm.HsmAuthSession.Features

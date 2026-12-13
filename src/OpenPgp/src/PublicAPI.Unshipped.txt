@@ -270,7 +270,7 @@ Yubico.YubiKit.OpenPgp.OpenPgpAid.Raw.get -> System.ReadOnlyMemory<byte>
 Yubico.YubiKit.OpenPgp.OpenPgpAid.Serial.get -> int
 Yubico.YubiKit.OpenPgp.OpenPgpAid.Version.get -> (int Major, int Minor)
 Yubico.YubiKit.OpenPgp.OpenPgpInvalidPinException
-Yubico.YubiKit.OpenPgp.OpenPgpInvalidPinException.OpenPgpInvalidPinException(int? retriesRemaining, string! message) -> void
+Yubico.YubiKit.OpenPgp.OpenPgpInvalidPinException.OpenPgpInvalidPinException(short sw, int? retriesRemaining, string! message) -> void
 Yubico.YubiKit.OpenPgp.OpenPgpInvalidPinException.RetriesRemaining.get -> int?
 Yubico.YubiKit.OpenPgp.OpenPgpSession
 Yubico.YubiKit.OpenPgp.OpenPgpSession.AttestKeyAsync(Yubico.YubiKit.OpenPgp.KeyRef keyRef, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Security.Cryptography.X509Certificates.X509Certificate2!>!

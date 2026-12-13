@@ -29,9 +29,28 @@ public class HsmAuthRetryExceptionTests
     [Fact]
     public void HsmAuthRetryException_IsApduException_ForBackwardCompatibleCatchSites()
     {
-        var exception = new HsmAuthRetryException(3, "test");
+        var exception = new HsmAuthRetryException(unchecked((short)0x63C3), 3, "test");
 
         Assert.IsAssignableFrom<ApduException>(exception);
+    }
+
+    [Fact]
+    public void Constructor_CarriesStatusWordAndRetries()
+    {
+        var exception = new HsmAuthRetryException(unchecked((short)0x63C3), 3, "test");
+
+        Assert.Equal(unchecked((short)0x63C3), exception.SW);
+        Assert.Equal(3, exception.RetriesRemaining);
+        Assert.Equal("test", exception.Message);
+    }
+
+    [Fact]
+    public void Constructor_SuccessStatusWord_ThrowsArgumentOutOfRangeException()
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new HsmAuthRetryException(SWConstants.Success, 3, "test"));
+
+        Assert.Equal("sw", error.ParamName);
     }
 
     [Fact]

@@ -294,12 +294,12 @@ public sealed partial class OpenPgpSession
         };
 
         throw new OpenPgpInvalidPinException(
+            response.SW,
             remaining,
             remaining is { } retries
                 ? $"{credential} credential command failed ({retries} attempt(s) remaining)"
                 : $"{credential} credential command failed (attempts remaining unknown)")
         {
-            SW = response.SW,
             Cla = command.Cla,
             Ins = command.Ins,
             P1 = command.P1,

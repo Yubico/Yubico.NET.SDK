@@ -61,10 +61,12 @@ public sealed class HsmAuthRetryException : ApduException
     /// <summary>
     ///     Initializes a new instance of the <see cref="HsmAuthRetryException" /> class.
     /// </summary>
+    /// <param name="sw">The unsuccessful status word the device returned. Must not be 0x9000.</param>
     /// <param name="retriesRemaining">The number of remaining verification attempts.</param>
     /// <param name="message">The message that describes the error.</param>
-    public HsmAuthRetryException(int retriesRemaining, string message)
-        : base(message)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sw" /> is 0x9000 (success).</exception>
+    public HsmAuthRetryException(short sw, int retriesRemaining, string message)
+        : base(sw, message)
     {
         RetriesRemaining = retriesRemaining;
     }

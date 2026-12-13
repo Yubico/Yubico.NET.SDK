@@ -51,12 +51,14 @@ public sealed class OpenPgpInvalidPinException : ApduException
     /// <summary>
     ///     Initializes a new instance of the <see cref="OpenPgpInvalidPinException" /> class.
     /// </summary>
+    /// <param name="sw">The unsuccessful status word the device returned. Must not be 0x9000.</param>
     /// <param name="retriesRemaining">
     ///     The reported retry count, or <c>null</c> if unknown.
     /// </param>
     /// <param name="message">The message that describes the error.</param>
-    public OpenPgpInvalidPinException(int? retriesRemaining, string message)
-        : base(message)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sw" /> is 0x9000 (success).</exception>
+    public OpenPgpInvalidPinException(short sw, int? retriesRemaining, string message)
+        : base(sw, message)
     {
         RetriesRemaining = retriesRemaining;
     }

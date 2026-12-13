@@ -123,7 +123,7 @@ namespace Yubico.YubiKit.Core.Cryptography
         /// A new disposable key that owns and clears its copied private-key material.
         /// </returns>
         /// <exception cref="CryptographicException">
-        /// Thrown if the private key is invalid.
+        /// The private key is invalid, or <paramref name="encodedKey"/> holds a key of another algorithm.
         /// </exception>
         /// <exception cref="NotSupportedException">The key uses a curve the SDK does not model.</exception>
         /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>

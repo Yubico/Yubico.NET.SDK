@@ -35,13 +35,20 @@ internal class AsnPublicKeyDecoder
     /// <param name="subjectPublicKeyInfo">
     /// The ASN.1 DER-encoded SubjectPublicKeyInfo.
     /// </param>
+    /// <param name="expectedAlgorithmOids">
+    /// The key algorithm OIDs a concrete factory accepts, or none to accept every modeled algorithm.
+    /// </param>
     /// <returns>
     /// A new instance of <see cref="IPublicKey"/>.
     /// </returns>
-    /// <exception cref="CryptographicException">Thrown if public key does not match expected format.</exception>
+    /// <exception cref="CryptographicException">
+    /// Thrown if public key does not match expected format, or its algorithm is not one of <paramref name="expectedAlgorithmOids"/>.
+    /// </exception>
     /// <exception cref="AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
     /// <exception cref="NotSupportedException">The algorithm or named curve is not modeled.</exception>
-    public static IPublicKey CreatePublicKey(ReadOnlyMemory<byte> subjectPublicKeyInfo)
+    public static IPublicKey CreatePublicKey(
+        ReadOnlyMemory<byte> subjectPublicKeyInfo,
+        params ReadOnlySpan<string> expectedAlgorithmOids)
     {
         var reader = new AsnReader(subjectPublicKeyInfo, AsnEncodingRules.DER);
         var seqSubjectPublicKeyInfo = reader.ReadSequence();
@@ -49,6 +56,7 @@ internal class AsnPublicKeyDecoder
         var seqAlgorithmIdentifier = seqSubjectPublicKeyInfo.ReadSequence();
 
         var keyAlgorithmOid = seqAlgorithmIdentifier.ReadObjectIdentifier();
+        ThrowIfUnexpectedAlgorithm(keyAlgorithmOid, expectedAlgorithmOids);
         var subjectPublicKey = seqSubjectPublicKeyInfo.ReadBitString(out var unusedBitCount);
         seqSubjectPublicKeyInfo.ThrowIfNotEmpty();
         if (unusedBitCount != 0)
@@ -77,6 +85,18 @@ internal class AsnPublicKeyDecoder
         // Enforce parameter rules only for supported algorithms, preserving the unsupported-OID exception.
         seqAlgorithmIdentifier.ThrowIfNotEmpty();
         return publicKey;
+    }
+
+    private static void ThrowIfUnexpectedAlgorithm(string keyAlgorithmOid, ReadOnlySpan<string> expectedAlgorithmOids)
+    {
+        if (!expectedAlgorithmOids.IsEmpty && !expectedAlgorithmOids.Contains(keyAlgorithmOid))
+        {
+            throw new CryptographicException(
+                string.Format(
+                    CultureInfo.CurrentCulture,
+                    "The SubjectPublicKeyInfo holds a key of another algorithm (OID '{0}').",
+                    keyAlgorithmOid));
+        }
     }
 
     private static RSAPublicKey CreateRSAPublicKey(byte[] subjectPublicKey)

@@ -111,7 +111,7 @@ public sealed class RSAPrivateKey : AsymmetricPrivateKey
     /// A new disposable key that owns and clears its copied private-key material.
     /// </returns>
     /// <exception cref="CryptographicException">
-    /// Thrown if the private key is invalid.
+    /// The private key is invalid, or <paramref name="encodedKey"/> holds a key of another algorithm.
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// When the RSA key length is not supported.

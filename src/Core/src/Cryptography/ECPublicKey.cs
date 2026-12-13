@@ -172,7 +172,7 @@ public sealed class ECPublicKey : AsymmetricPublicKey
     /// <param name="subjectPublicKeyInfo">The DER-encoded SubjectPublicKeyInfo.</param>
     /// <returns>An instance of <see cref="IPublicKey" />.</returns>
     /// <exception cref="CryptographicException">
-    ///     Thrown if the subjectPublicKeyInfo is invalid.
+    ///     The SubjectPublicKeyInfo is invalid or holds a key of another algorithm, or the point is not on the curve.
     /// </exception>
     public static new ECPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo)
     {

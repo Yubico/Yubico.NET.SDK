@@ -130,11 +130,11 @@ public class AsnPrivateKeyDecoderTests
     }
 
     [Fact]
-    public void CreateECParameters_AlgorithmOidNotEcdsa_ThrowsInvalidOperationException()
+    public void CreateECParameters_AlgorithmOidNotEcdsa_ThrowsCryptographicException()
     {
         var pkcs8 = BuildEcPkcs8(Oids.Rsa, Oids.P256, ecVersion: 1, privateKeyValue: new byte[32]);
 
-        Assert.Throws<InvalidOperationException>(() => AsnPrivateKeyDecoder.CreateECParameters(pkcs8));
+        Assert.Throws<CryptographicException>(() => AsnPrivateKeyDecoder.CreateECParameters(pkcs8));
     }
 
     [Fact]
@@ -340,11 +340,11 @@ public class AsnPrivateKeyDecoderTests
     }
 
     [Fact]
-    public void CreateRSAParameters_AlgorithmOidNotRsa_ThrowsInvalidOperationException()
+    public void CreateRSAParameters_AlgorithmOidNotRsa_ThrowsCryptographicException()
     {
         var pkcs8 = BuildRsaPkcs8WithAlgorithmOid(Oids.EcPublicKey);
 
-        Assert.Throws<InvalidOperationException>(() => AsnPrivateKeyDecoder.CreateRSAParameters(pkcs8));
+        Assert.Throws<CryptographicException>(() => AsnPrivateKeyDecoder.CreateRSAParameters(pkcs8));
     }
 
     #endregion
@@ -541,11 +541,11 @@ public class AsnPrivateKeyDecoderTests
     }
 
     [Fact]
-    public void GetCurve25519PrivateKeyData_UnsupportedAlgorithmOid_ThrowsArgumentException()
+    public void GetCurve25519PrivateKeyData_UnsupportedAlgorithmOid_ThrowsCryptographicException()
     {
         var pkcs8 = BuildCurve25519Pkcs8(Oids.Rsa, new byte[32]);
 
-        Assert.Throws<ArgumentException>(() => AsnPrivateKeyDecoder.GetCurve25519PrivateKeyData(pkcs8));
+        Assert.Throws<CryptographicException>(() => AsnPrivateKeyDecoder.GetCurve25519PrivateKeyData(pkcs8));
     }
 
     [Fact]

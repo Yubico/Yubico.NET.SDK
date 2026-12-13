@@ -102,10 +102,10 @@ public sealed class Curve25519PrivateKey : AsymmetricPrivateKey
     /// <returns>
     /// A new disposable key that owns and clears its copied private-key material.
     /// </returns>
-    /// <exception cref="ArgumentException">
-    /// Thrown if the algorithm OID is not X25519 or Ed25519.
+    /// <exception cref="CryptographicException">
+    /// The private key does not match the expected format, or <paramref name="pkcs8EncodedKey"/> holds a key of
+    /// an algorithm other than X25519 or Ed25519.
     /// </exception>
-    /// <exception cref="CryptographicException">Thrown if privateKey does not match expected format.</exception>
     /// <remarks>
     /// This method accepts an attribute-free version-0 PKCS#8 <c>PrivateKeyInfo</c> subset with absent
     /// algorithm parameters. RFC 5958 defines version value 1 for <c>OneAsymmetricKey</c> with a public

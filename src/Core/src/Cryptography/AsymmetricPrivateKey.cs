@@ -18,8 +18,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// Abstract base class for private key implementations.
 /// </summary>
 /// <remarks>
-/// Disposal calls the implementation's <see cref="Clear"/> method and marks the wrapper disposed
-/// after it returns. Dispose keys explicitly;
+/// Disposal zeroes the key-owned private material and marks the wrapper disposed. Dispose keys explicitly;
 /// this base class has no finalizer. Caller inputs, exported arrays, and runtime/provider copies have
 /// separate lifetimes and are not cleared by disposing this wrapper.
 /// <para>
@@ -33,6 +32,11 @@ public abstract class AsymmetricPrivateKey : IPrivateKey, IDisposable
     public abstract KeyInfo KeyInfo { get; }
 
     private bool _isDisposed;
+
+    // Only the SDK's concrete key types derive from this class.
+    private protected AsymmetricPrivateKey()
+    {
+    }
 
     /// <inheritdoc /> 
     public abstract KeyType KeyType { get; }
@@ -69,17 +73,25 @@ public abstract class AsymmetricPrivateKey : IPrivateKey, IDisposable
     /// <inheritdoc />
     public abstract byte[] ExportPkcs8PrivateKey();
 
-    /// <inheritdoc /> 
-    public abstract void Clear();
+    /// <summary>
+    /// Zeroes the key-owned private material. <see cref="Dispose"/> calls this once.
+    /// </summary>
+    /// <remarks>
+    /// Read the backing storage directly: members guarded by <see cref="ThrowIfDisposed"/> are not used here.
+    /// </remarks>
+    private protected abstract void ClearKeyMaterial();
 
     /// <summary>
-    /// Clears the private key data and disposes the object
+    /// Zeroes the private key data and disposes the object.
     /// </summary>
+    /// <remarks>
+    /// After disposal, members that expose or export private material throw <see cref="ObjectDisposedException"/>.
+    /// </remarks>
     public void Dispose()
     {
         if (!_isDisposed)
         {
-            Clear();
+            ClearKeyMaterial();
             _isDisposed = true;
         }
 
@@ -97,7 +109,7 @@ public abstract class AsymmetricPrivateKey : IPrivateKey, IDisposable
     /// in derived classes to prevent operations on disposed cryptographic key material.
     /// The exception message includes the concrete type name for debugging purposes.
     /// </remarks>
-    protected void ThrowIfDisposed()
+    private protected void ThrowIfDisposed()
     {
         if (_isDisposed)
         {

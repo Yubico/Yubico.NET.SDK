@@ -206,6 +206,7 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     Device-accepted administrative authority is also required.
     /// </remarks>
     /// <exception cref="ArgumentException">The private key is not NIST P-256.</exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="privateKey"/> has been disposed.</exception>
     /// <exception cref="InvalidOperationException">No data encryptor is available, or the response checksum does not match.</exception>
     Task PutKeyAsync(
         KeyReference keyReference,

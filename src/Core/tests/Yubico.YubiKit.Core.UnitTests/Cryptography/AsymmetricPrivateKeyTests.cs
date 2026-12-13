@@ -166,6 +166,34 @@ public class AsymmetricPrivateKeyTests
         }
     }
 
+    [Fact]
+    public void Dispose_EcKey_ParametersAndExportThrowObjectDisposedException()
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var key = ECPrivateKey.CreateFromECDsa(ecdsa);
+        var keyOwnedD = Assert.IsType<byte[]>(key.Parameters.D);
+
+        key.Dispose();
+
+        Assert.All(keyOwnedD, value => Assert.Equal(0, value));
+        Assert.Throws<ObjectDisposedException>(() => _ = key.Parameters);
+        Assert.Throws<ObjectDisposedException>(() => key.ExportPkcs8PrivateKey());
+    }
+
+    [Fact]
+    public void Dispose_RsaKey_ParametersAndExportThrowObjectDisposedException()
+    {
+        using var rsa = RSA.Create(2048);
+        var key = RSAPrivateKey.CreateFromRSA(rsa);
+        var keyOwnedD = Assert.IsType<byte[]>(key.Parameters.D);
+
+        key.Dispose();
+
+        Assert.All(keyOwnedD, value => Assert.Equal(0, value));
+        Assert.Throws<ObjectDisposedException>(() => _ = key.Parameters);
+        Assert.Throws<ObjectDisposedException>(() => key.ExportPkcs8PrivateKey());
+    }
+
     private static byte[] EncodeCurve25519Pkcs8(byte[] privateValue, KeyType keyType)
     {
         using var source = Curve25519PrivateKey.CreateFromValue(privateValue, keyType);

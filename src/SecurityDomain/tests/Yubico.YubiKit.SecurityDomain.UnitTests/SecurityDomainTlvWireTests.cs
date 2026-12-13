@@ -220,6 +220,23 @@ public class SecurityDomainTlvWireTests
         Assert.All(Assert.IsType<byte[]>(wrappedKey), value => Assert.Equal(0, value));
     }
 
+    [Fact]
+    public async Task PutKeyAsync_DisposedEcPrivateKey_ThrowsObjectDisposedExceptionBeforeAnyCommand()
+    {
+        var connection = new RecordingSmartCardConnection(Ok);
+        await using var session = await CreateSessionAsync(connection);
+        int commandCount = connection.TransmittedCommands.Count;
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
+        privateKey.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => session.PutKeyAsync(
+            new KeyReference(ScpKid.SCP11b, 0x03), privateKey, KeyReplacement.New,
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal(commandCount, connection.TransmittedCommands.Count);
+    }
+
     private static async Task<SecurityDomainSession> CreateSessionAsync(
         RecordingSmartCardConnection connection,
         FirmwareVersion? firmwareVersion = null) =>

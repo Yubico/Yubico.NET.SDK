@@ -88,13 +88,8 @@ public sealed class Curve25519PrivateKey : AsymmetricPrivateKey
         ThrowIfDisposed();
         return AsnPrivateKeyEncoder.EncodeToPkcs8(_privateKey, KeyType);
     }
-    /// <summary>
-    /// Clears the private key.
-    /// </summary>
-    /// <remarks>
-    /// This method securely zeroes out the private key data.
-    /// </remarks>
-    public override void Clear() => CryptographicOperations.ZeroMemory(_privateKey.Span);
+
+    private protected override void ClearKeyMaterial() => CryptographicOperations.ZeroMemory(_privateKey.Span);
 
     /// <summary>
     /// Creates an instance of <see cref="Curve25519PrivateKey"/> from a PKCS#8

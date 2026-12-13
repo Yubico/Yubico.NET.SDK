@@ -18,8 +18,8 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// Defines the contract for cryptographic private keys.
 /// </summary>
 /// <remarks>
-/// This interface extends <see cref="IKeyBase"/> to include private key-specific operations
-/// for PKCS#8 export and secure memory cleanup.
+/// This interface extends <see cref="IKeyBase"/> with PKCS#8 export and, through <see cref="IDisposable"/>,
+/// clearing of the private material.
 /// Known implementations include <see cref="ECPrivateKey"/>, <see cref="RSAPrivateKey"/> and <see cref="Curve25519PrivateKey"/>.
 /// <para>
 /// A private key owns copies of its private material. Dispose it, for example with a <c>using</c>
@@ -39,10 +39,4 @@ public interface IPrivateKey : IKeyBase, IDisposable
     /// key. The caller must clear the array when it is no longer needed.
     /// </returns>
     public byte[] ExportPkcs8PrivateKey();
-
-    /// <summary>
-    /// Clears the buffers containing private key data.
-    /// </summary>
-    /// <remarks>Callers should not use the key after clearing it.</remarks>
-    public void Clear();
 }

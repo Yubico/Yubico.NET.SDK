@@ -288,6 +288,12 @@ Several current v2 return shapes changed before release. Migrate callers as foll
 | `ReadOnlyMemory<byte> template = await openPgp.GetPublicKeyAsync(keyRef)` | `IPublicKey publicKey = await openPgp.GetPublicKeyAsync(keyRef)` returns the key decoded with the slot's algorithm attributes. For the card's 7F49 template as raw bytes, for example for an algorithm the SDK does not model, call `GetRawPublicKeyAsync(keyRef)`. |
 | `await openPgp.GenerateKeyAsync(keyRef, attributes)` returning `Task` | Returns `Task<IPublicKey>` with the generated public key. Callers that only await it still compile, but must be recompiled: the change breaks binary compatibility. |
 
+#### Key API changes
+
+| Before | Current replacement |
+|---|---|
+| `IPrivateKey.Clear()` and `Clear()` on `ECPrivateKey`, `RSAPrivateKey` and `Curve25519PrivateKey` | Removed. Dispose the key to clear its private material. After disposal, `ECPrivateKey.Parameters` and `RSAPrivateKey.Parameters` throw `ObjectDisposedException`, as `Curve25519PrivateKey.PrivateKey` and `ExportPkcs8PrivateKey` do. A type outside the SDK can no longer derive from `AsymmetricPrivateKey`; to pass a key to the SDK, create an `ECPrivateKey`, `RSAPrivateKey` or `Curve25519PrivateKey`. |
+
 ## Common Migration Recipes
 
 These examples show the shape of common v1 code and the closest v2 pattern. They are intentionally small and source-backed. Treat examples that write applet state, credential material, keys, PINs, PUKs, access codes, or slot configuration as human-reviewed migrations even when the session or member mapping is clear.

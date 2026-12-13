@@ -252,6 +252,24 @@ public class HsmAuthSessionByteLevelTests
     }
 
     [Fact]
+    public async Task PutCredentialAsymmetricAsync_DisposedKey_ThrowsObjectDisposedExceptionBeforeAnyAppletCommand()
+    {
+        using var connection = CreateInitializedConnection(OkResponse());
+        await using var session = await HsmAuthSession.CreateAsync(connection,
+            new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
+            cancellationToken: TestContext.Current.CancellationToken);
+        using var password = CredentialPassword.FromUtf8("pass"u8);
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
+        privateKey.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => session.PutCredentialAsymmetricAsync(
+            new byte[16], "cred", privateKey, password, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Single(connection.TransmittedCommands);
+    }
+
+    [Fact]
     public async Task ListCredentialsAsync_PreservesUnknownAlgorithmAndTouchPolicy()
     {
         using var connection = CreateInitializedConnection([

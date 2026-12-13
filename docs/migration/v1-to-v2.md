@@ -1058,7 +1058,7 @@ V1's `Yubico.Core.Tlv` types map to `TlvReader`, `TlvElement`, `TlvReaderOptions
 | `WriteByte`, `WriteUInt16`, `WriteInt32`, `WriteString` | `Write(tag, bytes)` with the bytes encoded by the caller |
 | `Encode()`, `Clear()` | `WrittenMemory` (valid until the next write or `Dispose`) or `Encode()` (a copy the caller clears); dispose the writer |
 | `TlvObject`, `TlvObjects` | No equivalent |
-| `TlvException` | `BadResponseException` |
+| `TlvException` | `FormatException` from the reader. Application sessions report malformed device responses as `BadResponseException` and keep the `FormatException` as an inner exception. |
 
 ### Asymmetric key and COSE types
 

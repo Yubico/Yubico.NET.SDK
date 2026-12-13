@@ -75,6 +75,18 @@ public sealed class ApplicationRelatedData
     /// </exception>
     public static ApplicationRelatedData Parse(ReadOnlySpan<byte> encoded)
     {
+        try
+        {
+            return ParseElements(encoded);
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The OpenPGP application related data is malformed or lacks a required data object.", ex);
+        }
+    }
+
+    private static ApplicationRelatedData ParseElements(ReadOnlySpan<byte> encoded)
+    {
         var lastWins = new TlvReaderOptions { AllowDuplicateTags = true };
 
         var envelope = new TlvReader(encoded);

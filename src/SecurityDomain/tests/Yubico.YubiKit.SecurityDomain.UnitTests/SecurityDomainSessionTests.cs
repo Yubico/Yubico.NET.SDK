@@ -491,6 +491,19 @@ public class SecurityDomainSessionTests
     }
 
     [Fact]
+    public async Task ListKeyInformationAsync_TruncatedEntry_ThrowsBadResponseWithTlvError()
+    {
+        var connection = new RecordingSmartCardConnection(OkResponse(),
+            [0xC0, 0x02, 0x13, 0x01, 0xC0, 0x04, 0x01, 0xFF, 0x90, 0x00]);
+        await using var session = await SecurityDomainSession.CreateAsync(connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => session.ListKeyInformationAsync(
+            TestContext.Current.CancellationToken));
+        Assert.IsType<FormatException>(exception.InnerException);
+    }
+
+    [Fact]
     public async Task GetCardRecognitionDataAsync_TransmitsGetDataAndReturnsNestedData()
     {
         var connection = new RecordingSmartCardConnection(

@@ -88,7 +88,14 @@ internal static class KeyProtocol
             throw ApduException.FromStatusWord(response.SW, $"Key generation failed for slot 0x{(byte)slot:X2}");
         }
 
-        return Iso7816PublicKeyDecoder.DecodeTemplate(response.Data.Span, keyType);
+        try
+        {
+            return Iso7816PublicKeyDecoder.DecodeTemplate(response.Data.Span, keyType);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException($"Key generation for slot 0x{(byte)slot:X2} returned a malformed public key.", ex);
+        }
     }
 
     /// <summary>

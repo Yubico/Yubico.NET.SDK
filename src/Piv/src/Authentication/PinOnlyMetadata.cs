@@ -144,7 +144,7 @@ internal sealed class PinOnlyMetadata : IDisposable
                 return false;
             }
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
             throw new BadResponseException("Malformed PIN-only metadata TLV.", ex);
         }

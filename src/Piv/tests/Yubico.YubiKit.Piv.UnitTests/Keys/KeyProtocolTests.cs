@@ -144,8 +144,10 @@ public class KeyProtocolTests
     {
         var backend = new ScriptedBackend([.. Convert.FromHexString(hex), .. Ok]);
 
-        await Assert.ThrowsAsync<BadResponseException>(() => KeyProtocol.GenerateKeyAsync(
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => KeyProtocol.GenerateKeyAsync(
             backend, Slot.Authentication, KeyType.Rsa2048, cancellationToken: TestContext.Current.CancellationToken));
+        var decodingError = Assert.IsType<CryptographicException>(exception.InnerException);
+        Assert.IsType<FormatException>(decodingError.InnerException);
     }
 
     [Fact]
@@ -154,8 +156,9 @@ public class KeyProtocolTests
         byte[] point = [0x04, .. new byte[64]];
         var backend = new ScriptedBackend([0x7F, 0x49, 0x43, 0x86, 0x41, .. point, .. Ok]);
 
-        await Assert.ThrowsAsync<BadResponseException>(() => KeyProtocol.GenerateKeyAsync(
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => KeyProtocol.GenerateKeyAsync(
             backend, Slot.Authentication, KeyType.P256, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.IsType<CryptographicException>(exception.InnerException);
     }
 
     [Fact]

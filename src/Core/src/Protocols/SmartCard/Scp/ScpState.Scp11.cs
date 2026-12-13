@@ -183,7 +183,7 @@ internal partial class ScpState
                 }
             }
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
             throw new BadResponseException(message, ex);
         }

@@ -227,31 +227,38 @@ public sealed class OathSession : ApplicationSession, IOathSession
     private List<Credential> ParseListResponse(ReadOnlySpan<byte> data)
     {
         var credentials = new List<Credential>();
-        var reader = new TlvReader(data);
-        while (reader.TryRead(out TlvElement element))
+        try
         {
-            if (element.Tag != OathConstants.TagNameList)
-                continue;
+            var reader = new TlvReader(data);
+            while (reader.TryRead(out TlvElement element))
+            {
+                if (element.Tag != OathConstants.TagNameList)
+                    continue;
 
-            var value = element.Value;
-            if (value.Length < 2)
-                throw new BadResponseException("LIST entry requires a type/algorithm byte and a credential ID.");
+                var value = element.Value;
+                if (value.Length < 2)
+                    throw new BadResponseException("LIST entry requires a type/algorithm byte and a credential ID.");
 
-            byte typeByte = value[0];
-            var oathType = (OathType)(typeByte & OathConstants.MaskType);
-            var credentialId = value[1..].ToArray();
+                byte typeByte = value[0];
+                var oathType = (OathType)(typeByte & OathConstants.MaskType);
+                var credentialId = value[1..].ToArray();
 
-            if (!TryParseCredentialId(credentialId, oathType, "LIST", out var issuer, out var name, out var period))
-                continue;
+                if (!TryParseCredentialId(credentialId, oathType, "LIST", out var issuer, out var name, out var period))
+                    continue;
 
-            credentials.Add(new Credential(
-                DeviceId,
-                credentialId,
-                issuer,
-                name,
-                oathType,
-                period,
-                isTouchRequired: null));
+                credentials.Add(new Credential(
+                    DeviceId,
+                    credentialId,
+                    issuer,
+                    name,
+                    oathType,
+                    period,
+                    isTouchRequired: null));
+            }
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("LIST returned malformed TLV data.", ex);
         }
 
         return credentials;
@@ -507,14 +514,21 @@ public sealed class OathSession : ApplicationSession, IOathSession
     {
         bool found = false;
         value = default;
-        var reader = new TlvReader(data);
-        while (reader.TryRead(out TlvElement element))
+        try
         {
-            if (!found && element.Tag == tag)
+            var reader = new TlvReader(data);
+            while (reader.TryRead(out TlvElement element))
             {
-                value = element.Value;
-                found = true;
+                if (!found && element.Tag == tag)
+                {
+                    value = element.Value;
+                    found = true;
+                }
             }
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The OATH response is not valid BER-TLV.", ex);
         }
 
         return found;
@@ -588,7 +602,16 @@ public sealed class OathSession : ApplicationSession, IOathSession
         try
         {
             // Every entry, including its time window, is validated before any follow-up CALCULATE is sent.
-            var entries = ParseCalculateAllResponse(response.Data.Span, ts);
+            List<(Credential Credential, Code.ParsedCode? ParsedCode)> entries;
+            try
+            {
+                entries = ParseCalculateAllResponse(response.Data.Span, ts);
+            }
+            catch (FormatException ex)
+            {
+                throw new BadResponseException("CALCULATE ALL returned malformed TLV data.", ex);
+            }
+
             var result = new Dictionary<Credential, Code?>();
             foreach (var (credential, parsedCode) in entries)
             {

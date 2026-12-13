@@ -722,7 +722,7 @@ mappings:
     confidence: high
     migration_kind: type
     v1: Yubico.Core.Tlv.TlvReader / TlvWriter / TlvObject / TlvObjects / TlvException
-    v2: Yubico.YubiKit.Core.Utilities.TlvReader / TlvElement / TlvReaderOptions / TlvWriter; Yubico.YubiKit.Core.BadResponseException
+    v2: Yubico.YubiKit.Core.Utilities.TlvReader / TlvElement / TlvReaderOptions / TlvWriter; System.FormatException
     evidence:
       - develop:Yubico.Core/src/Yubico/Core/Tlv/TlvReader.cs
       - develop:Yubico.Core/src/Yubico/Core/Tlv/TlvWriter.cs
@@ -731,7 +731,7 @@ mappings:
       - yubikit:src/Core/src/Utilities/TlvWriter.cs
       - yubikit:src/Core/src/Utilities/TlvReaderOptions.cs
       - yubikit:docs/usage/tlv-processing.md
-    notes: "TlvReader is a ref struct over ReadOnlySpan<byte> and returns spans, so finish reading and copy what you keep before any await. ReadValue(tag) keeps its v1 name; ReadNestedTlv(tag) becomes new TlvReader(reader.ReadValue(tag)); ReadEncoded becomes TryRead plus TlvElement.EncodedValue; HasData/PeekTag loops become TryRead loops. There are no typed ReadByte/ReadUInt16/ReadInt32/ReadString or matching Write helpers: decode or encode the value bytes with BinaryPrimitives or Encoding. GetValue/TryGetValue look a tag up anywhere in the input and throw BadResponseException when it occurs more than once; TlvReaderOptions.AllowDuplicateTags gives TlvObjects.DecodeDictionary's last-wins result. TlvWriter.WriteValue becomes Write, WriteNestedTlv becomes PushNested, WriteEncoded becomes WriteRaw, and Clear becomes disposing the writer. TlvWriter is IDisposable and clears its buffer; WrittenMemory is valid until the next write or Dispose, so keep the writer undisposed until a command that uses it has been sent, or use Encode() for a caller-owned copy. TlvObject/TlvObjects have no equivalent. Malformed data throws BadResponseException instead of TlvException. DER and ASN.1 stay on System.Formats.Asn1."
+    notes: "TlvReader is a ref struct over ReadOnlySpan<byte> and returns spans, so finish reading and copy what you keep before any await. ReadValue(tag) keeps its v1 name; ReadNestedTlv(tag) becomes new TlvReader(reader.ReadValue(tag)); ReadEncoded becomes TryRead plus TlvElement.EncodedValue; HasData/PeekTag loops become TryRead loops. There are no typed ReadByte/ReadUInt16/ReadInt32/ReadString or matching Write helpers: decode or encode the value bytes with BinaryPrimitives or Encoding. GetValue/TryGetValue look a tag up anywhere in the input and throw FormatException when it occurs more than once; TlvReaderOptions.AllowDuplicateTags gives TlvObjects.DecodeDictionary's last-wins result. TlvWriter.WriteValue becomes Write, WriteNestedTlv becomes PushNested, WriteEncoded becomes WriteRaw, and Clear becomes disposing the writer. TlvWriter is IDisposable and clears its buffer; WrittenMemory is valid until the next write or Dispose, so keep the writer undisposed until a command that uses it has been sent, or use Encode() for a caller-owned copy. TlvObject/TlvObjects have no equivalent. Malformed data throws FormatException instead of TlvException; application sessions report a malformed device response as BadResponseException and keep the FormatException as an inner exception. DER and ASN.1 stay on System.Formats.Asn1."
     last_reviewed_commit: 1df942380d58fae741440b58cb231fe99cd75daa
   - id: yubihsm-asymmetric-ec-key-types
     status: assisted

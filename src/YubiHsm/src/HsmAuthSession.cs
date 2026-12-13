@@ -260,29 +260,36 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     private static List<HsmAuthCredential> ParseCredentialList(ReadOnlySpan<byte> data)
     {
         var credentials = new List<HsmAuthCredential>();
-        var reader = new TlvReader(data);
-        while (reader.TryRead(out var element))
+        try
         {
-            if (element.Tag != TagLabelList)
-                continue;
-
-            var value = element.Value;
-            if (value.Length is < (MinLabelLength + 3) or > (MaxLabelLength + 3))
-                throw new BadResponseException("LIST returned a credential record with an invalid label length.");
-
-            var algorithm = (HsmAuthAlgorithm)value[0];
-            var touchByte = value[1];
-            bool? isTouchRequired = touchByte switch
+            var reader = new TlvReader(data);
+            while (reader.TryRead(out var element))
             {
-                0x00 => false,
-                0x01 => true,
-                _ => null
-            };
-            var labelBytes = value[2..^1]; // Everything except algorithm, touch, and retries-remaining
-            var retriesRemaining = value[^1];
-            var label = DecodeListedLabel(labelBytes);
+                if (element.Tag != TagLabelList)
+                    continue;
 
-            credentials.Add(new HsmAuthCredential(label, algorithm, retriesRemaining, isTouchRequired));
+                var value = element.Value;
+                if (value.Length is < (MinLabelLength + 3) or > (MaxLabelLength + 3))
+                    throw new BadResponseException("LIST returned a credential record with an invalid label length.");
+
+                var algorithm = (HsmAuthAlgorithm)value[0];
+                var touchByte = value[1];
+                bool? isTouchRequired = touchByte switch
+                {
+                    0x00 => false,
+                    0x01 => true,
+                    _ => null
+                };
+                var labelBytes = value[2..^1]; // Everything except algorithm, touch, and retries-remaining
+                var retriesRemaining = value[^1];
+                var label = DecodeListedLabel(labelBytes);
+
+                credentials.Add(new HsmAuthCredential(label, algorithm, retriesRemaining, isTouchRequired));
+            }
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("LIST returned malformed TLV data.", ex);
         }
 
         return credentials;

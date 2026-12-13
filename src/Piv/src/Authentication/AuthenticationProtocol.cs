@@ -239,7 +239,7 @@ internal static class AuthenticationProtocol
             value = inner.ReadValue(expectedInnerTag);
             inner.ThrowIfNotEmpty();
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
             throw new BadResponseException("Management key authentication failed: the YubiKey's response is malformed.", ex);
         }

@@ -34,7 +34,7 @@ the shortest form.
 ## Read a response in order
 
 When the specification fixes the order of the elements, read them with `ReadValue`. It returns the value of
-the next element and throws `BadResponseException` if no element is left or the next element has a different
+the next element and throws `FormatException` if no element is left or the next element has a different
 tag. Call `ThrowIfNotEmpty` when the response must not contain anything after the elements you read.
 
 ```csharp
@@ -71,7 +71,7 @@ each time they occur, so lists that repeat a tag read normally.
 
 ## Look up an element by tag
 
-When the order does not matter, look an element up by its tag. `GetValue` throws `BadResponseException` if
+When the order does not matter, look an element up by its tag. `GetValue` throws `FormatException` if
 the tag is missing; `TryGetValue` returns `false` instead, and returns `true` for an element that is present
 with an empty value.
 
@@ -92,7 +92,7 @@ A lookup checks the whole input, including elements you have already read, and d
 position. Because it checks everything, malformed data anywhere in the input throws, even after the element
 you asked for.
 
-If the tag you look up occurs more than once, the lookup throws `BadResponseException`, because a repeated
+If the tag you look up occurs more than once, the lookup throws `FormatException`, because a repeated
 field usually means the response is not what you expect. When the format allows a repeated field and the last
 one should win, pass `TlvReaderOptions`:
 
@@ -215,11 +215,16 @@ thread safe.
 
 ## Errors
 
-The reader throws `BadResponseException` (namespace `Yubico.YubiKit.Core`) for any malformed input: a
-truncated tag, length or value; a tag longer than 4 bytes; an indefinite length (`0x80`); a length byte from
-`0x85` to `0xFF`; or a length larger than `int.MaxValue`. It also throws it for a missing or unexpected tag
-from `ReadValue` or `GetValue`, for a repeated tag from a lookup, and for leftover bytes from
-`ThrowIfNotEmpty`. Messages name the tag and byte offset, never value bytes, so they are safe to log.
+The reader throws `FormatException` for any malformed input: a truncated tag, length or value; a tag longer
+than 4 bytes; an indefinite length (`0x80`); a length byte from `0x85` to `0xFF`; or a length larger than
+`int.MaxValue`. It also throws it for a missing or unexpected tag from `ReadValue` or `GetValue`, for a
+repeated tag from a lookup, and for leftover bytes from `ThrowIfNotEmpty`. Messages name the tag and byte
+offset, never value bytes, so they are safe to log.
+
+Application sessions report a malformed device response as `BadResponseException` (namespace
+`Yubico.YubiKit.Core`) and keep the reader's `FormatException` as an inner exception. When you parse a response
+from a raw APDU yourself and want the same contract, catch `FormatException` around the reader calls and throw
+`new BadResponseException(message, ex)`.
 
 The reader does not move when a `Read` method throws, and the `Get` methods never move it.
 

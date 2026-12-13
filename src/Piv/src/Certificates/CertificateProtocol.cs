@@ -97,12 +97,19 @@ internal static class CertificateProtocol
     /// <exception cref="BadResponseException">The object is not valid BER-TLV.</exception>
     private static (byte[]? Certificate, byte Mode) ParseCertificateObject(ReadOnlySpan<byte> certificateObject)
     {
-        var reader = new TlvReader(certificateObject, new TlvReaderOptions { AllowDuplicateTags = true });
-        byte[]? certificate = reader.TryGetValue(TagCertificate, out var value) ? value.ToArray() : null;
-        byte mode = reader.TryGetValue(TagCertificateInfo, out var info) && !info.IsEmpty
-            ? info[0]
-            : UncompressedCertificate;
-        return (certificate, mode);
+        try
+        {
+            var reader = new TlvReader(certificateObject, new TlvReaderOptions { AllowDuplicateTags = true });
+            byte[]? certificate = reader.TryGetValue(TagCertificate, out var value) ? value.ToArray() : null;
+            byte mode = reader.TryGetValue(TagCertificateInfo, out var info) && !info.IsEmpty
+                ? info[0]
+                : UncompressedCertificate;
+            return (certificate, mode);
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The certificate object is not valid BER-TLV.", ex);
+        }
     }
 
     // The compressed certificate is already in memory, so decompression reads synchronously.

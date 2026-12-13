@@ -71,6 +71,10 @@ internal static class DeviceInfoReader
             {
                 remainingPages = AppendPageFields(pageData.AsSpan(1), page, fields) ?? remainingPages;
             }
+            catch (FormatException ex)
+            {
+                throw new BadResponseException($"Device info page {page} is malformed. {ex.Message}", ex);
+            }
             finally
             {
                 CryptographicOperations.ZeroMemory(pageData);

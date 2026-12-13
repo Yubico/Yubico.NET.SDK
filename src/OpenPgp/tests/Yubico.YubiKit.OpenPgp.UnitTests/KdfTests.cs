@@ -14,7 +14,6 @@
 
 using System.Security.Cryptography;
 using System.Text;
-using Yubico.YubiKit.Core;
 
 namespace Yubico.YubiKit.OpenPgp.UnitTests;
 
@@ -336,7 +335,7 @@ public class KdfTests
     {
         var exception = Assert.Throws<FormatException>(() => Kdf.Parse(Convert.FromHexString(hex)));
 
-        Assert.IsType<BadResponseException>(exception.InnerException);
+        Assert.Contains("TLV", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

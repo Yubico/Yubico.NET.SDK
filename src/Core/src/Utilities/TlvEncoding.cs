@@ -15,7 +15,7 @@ internal static class TlvEncoding
     internal static string FormatTag(int tag) => "0x" + tag.ToString("X2", CultureInfo.InvariantCulture);
 
     /// <summary>Decodes the element at <paramref name="offset"/> and returns the offset just past it.</summary>
-    /// <exception cref="BadResponseException">The element is malformed or truncated.</exception>
+    /// <exception cref="FormatException">The element is malformed or truncated.</exception>
     internal static int ReadElement(ReadOnlySpan<byte> data, int offset, out int tag, out int valueOffset)
     {
         int position = ReadTag(data, offset, out tag);
@@ -190,5 +190,5 @@ internal static class TlvEncoding
         return true;
     }
 
-    private static BadResponseException Malformed(string detail) => new("The TLV data is malformed: " + detail);
+    private static FormatException Malformed(string detail) => new("The TLV data is malformed: " + detail);
 }

@@ -221,8 +221,9 @@ public class MetadataProtocolTests
     {
         var backend = new ScriptedBackend([.. Hex(hex), 0x90, 0x00]);
 
-        await Assert.ThrowsAsync<BadResponseException>(() =>
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() =>
             MetadataProtocol.GetSlotMetadataAsync(backend, Slot.Authentication, TestContext.Current.CancellationToken));
+        Assert.IsType<FormatException>(exception.InnerException);
     }
 
     private static byte[] Hex(string hex) => Convert.FromHexString(hex.Replace(" ", ""));

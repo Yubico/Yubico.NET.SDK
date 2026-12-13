@@ -342,8 +342,19 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     private static byte[] ReadCardRecognitionData(ReadOnlySpan<byte> response)
     {
         // Only the first element is read; anything after it is ignored.
-        var reader = new TlvReader(response);
-        if (!reader.TryRead(out var element) || element.Tag != TagCardRecognitionData || element.Value.IsEmpty)
+        TlvElement element;
+        bool hasElement;
+        try
+        {
+            var reader = new TlvReader(response);
+            hasElement = reader.TryRead(out element);
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The card recognition data is not valid BER-TLV.", ex);
+        }
+
+        if (!hasElement || element.Tag != TagCardRecognitionData || element.Value.IsEmpty)
             throw new InvalidOperationException("Card recognition data not found in response");
 
         return element.Value.ToArray();
@@ -381,10 +392,17 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     {
         // Check the whole bundle and reserve capacity before loading, so a malformed bundle loads nothing
         // and adding a certificate cannot require another allocation.
-        var counter = new TlvReader(certificateTlvData);
         var count = 0;
-        while (counter.TryRead(out _))
-            count++;
+        try
+        {
+            var counter = new TlvReader(certificateTlvData);
+            while (counter.TryRead(out _))
+                count++;
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The certificate store is not valid BER-TLV.", ex);
+        }
 
         var certificates = new List<X509Certificate2>(count);
         try
@@ -472,7 +490,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         {
             return reader.TryRead(out element);
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
             throw new BadResponseException("Malformed TLV in Security Domain listing.", ex);
         }
@@ -685,13 +703,13 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     private static ECPublicKey ReadGeneratedPublicKey(ReadOnlySpan<byte> response)
     {
         // Only the first element is read; anything after it is ignored.
-        var reader = new TlvReader(response);
-        byte[] point = reader.ReadValue(KeyTypeEccPublicKey).ToArray();
         try
         {
+            var reader = new TlvReader(response);
+            byte[] point = reader.ReadValue(KeyTypeEccPublicKey).ToArray();
             return ECPublicKey.CreateFromValue(point, KeyType.P256);
         }
-        catch (Exception ex) when (ex is ArgumentException or CryptographicException)
+        catch (Exception ex) when (ex is FormatException or ArgumentException or CryptographicException)
         {
             throw new BadResponseException("Generate EC key did not return an uncompressed P-256 point.", ex);
         }

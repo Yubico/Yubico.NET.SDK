@@ -308,6 +308,35 @@ public sealed class OpenPgpSessionWireTests
         }
     }
 
+    [Fact]
+    public async Task AlgorithmInformation_TwoBytesShort_KeepsRepeatedSlotEntries()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var connection = CreateInitializedConnection(
+            Convert.FromHexString("FA12" + "C106010800001100" + "C106010C00001100" + "9000"));
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        var entries = await session.GetSupportedAlgorithmsAsync(token);
+
+        Assert.Equal(2, entries.Count);
+        Assert.All(entries, entry => Assert.Equal(KeyRef.Sig, entry.KeyRef));
+        Assert.Equal([2048, 3072], entries.Select(entry => Assert.IsType<RsaAttributes>(entry.Attributes).NLen));
+    }
+
+    [Theory]
+    [InlineData("FA08C10601080000110000")] // byte after the FA element
+    [InlineData("FA09C106010800001100")]   // one byte short; padding leaves a byte after the element
+    [InlineData("FA0BC106010800001100")]   // three bytes short
+    public async Task AlgorithmInformation_MalformedEnvelope_ThrowsBadResponseWithTlvError(string encoded)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var connection = CreateInitializedConnection(Convert.FromHexString(encoded + "9000"));
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => session.GetSupportedAlgorithmsAsync(token));
+        Assert.IsType<FormatException>(exception.InnerException);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1028,7 +1057,8 @@ public sealed class OpenPgpSessionWireTests
         var token = TestContext.Current.CancellationToken;
         await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
 
-        await Assert.ThrowsAsync<BadResponseException>(() => session.GetPublicKeyAsync(KeyRef.Dec, token));
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => session.GetPublicKeyAsync(KeyRef.Dec, token));
+        Assert.IsType<CryptographicException>(exception.InnerException);
     }
 
     [Fact]

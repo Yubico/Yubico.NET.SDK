@@ -218,6 +218,18 @@ public readonly record struct DeviceInfo
     /// </exception>
     internal static DeviceInfo Decode(ReadOnlySpan<byte> data, FirmwareVersion? defaultVersion)
     {
+        try
+        {
+            return DecodeFields(data, defaultVersion);
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException($"The device info is malformed. {ex.Message}", ex);
+        }
+    }
+
+    private static DeviceInfo DecodeFields(ReadOnlySpan<byte> data, FirmwareVersion? defaultVersion)
+    {
         var reader = new TlvReader(data);
 
         int? serialNumber = TryReadFixedField(reader, TAG_SERIAL_NUMBER, 4, out var snBytes)
@@ -360,7 +372,7 @@ public readonly record struct DeviceInfo
             {
             }
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
             throw new BadResponseException($"Invalid device info tag 0x{TAG_VERSION_QUALIFIER:X2} length {versionQualifierBytes.Length}; malformed qualifier TLVs.", ex);
         }

@@ -383,7 +383,7 @@ internal static class PrivateKeyOperations
             template = response.ReadValue(TagDynamicAuth);
             response.ThrowIfNotEmpty();
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
             throw new BadResponseException("Invalid crypto response format", ex);
         }
@@ -395,7 +395,7 @@ internal static class PrivateKeyOperations
             result = inner.ReadValue(TagResponse);
             inner.ThrowIfNotEmpty();
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
             throw new BadResponseException("Invalid crypto response - expected exactly one TAG 0x82", ex);
         }

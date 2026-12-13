@@ -287,6 +287,15 @@ public class ApplicationRelatedDataTests
     }
 
     [Fact]
+    public void Parse_OuterLengthRunsPastTheEnd_ThrowsBadResponseWithTlvError()
+    {
+        var exception = Assert.Throws<BadResponseException>(() => ApplicationRelatedData.Parse(
+            Convert.FromHexString("6E204F10D2760001240103040006123456780000")));
+
+        Assert.IsType<FormatException>(exception.InnerException);
+    }
+
+    [Fact]
     public void Parse_MissingAid_ThrowsBadResponseException()
     {
         byte[] encoded = Convert.FromHexString(

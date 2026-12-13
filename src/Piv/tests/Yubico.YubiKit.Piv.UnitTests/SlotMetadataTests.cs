@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System.Security.Cryptography;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Piv.Keys;
@@ -119,7 +120,9 @@ public class SlotMetadataTests
     {
         var metadata = Metadata(keyType, Convert.FromHexString(hex));
 
-        Assert.Throws<BadResponseException>(() => metadata.GetPublicKey());
+        var exception = Assert.Throws<BadResponseException>(() => metadata.GetPublicKey());
+        var decodingError = Assert.IsType<CryptographicException>(exception.InnerException);
+        Assert.IsType<FormatException>(decodingError.InnerException);
     }
 
     private static SlotMetadata Metadata(KeyType keyType, byte[] publicKey) => new(

@@ -123,6 +123,10 @@ public sealed class DiscretionaryDataObjects
         {
             return ParseFields(data);
         }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The OpenPGP discretionary data objects are malformed or lack a required data object.", ex);
+        }
         catch (ArgumentException ex)
         {
             // Field parsers report malformed input as an argument error; this data came from the card.

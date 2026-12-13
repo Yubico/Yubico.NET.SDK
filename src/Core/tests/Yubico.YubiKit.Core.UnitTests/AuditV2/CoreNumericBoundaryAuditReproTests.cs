@@ -63,7 +63,7 @@ public class CoreNumericBoundaryAuditReproTests
     {
         byte[] encoded = [0x5A, 0x85, 0x01, 0x00, 0x00, 0x00, 0x01, 0xAA];
 
-        Assert.Throws<BadResponseException>(() => new TlvReader(encoded).TryRead(out _));
+        Assert.Throws<FormatException>(() => new TlvReader(encoded).TryRead(out _));
     }
 
     /// <summary>The unsigned length FF FF FF FF exceeds Int32.MaxValue and is rejected, not used to slice.</summary>
@@ -73,7 +73,7 @@ public class CoreNumericBoundaryAuditReproTests
     {
         byte[] encoded = [0x5A, 0x84, 0xFF, 0xFF, 0xFF, 0xFF, 0xAA];
 
-        Assert.Throws<BadResponseException>(() => new TlvReader(encoded).TryRead(out _));
+        Assert.Throws<FormatException>(() => new TlvReader(encoded).TryRead(out _));
     }
 
     /// <summary>
@@ -86,8 +86,8 @@ public class CoreNumericBoundaryAuditReproTests
     [InlineData(new byte[] { 0x5A, 0x82, 0x01 })]
     public void YESDK1628_TlvTruncatedLongFormLength_ThrowsParseError(byte[] encoded)
     {
-        Assert.Throws<BadResponseException>(() => new TlvReader(encoded).TryRead(out _));
-        Assert.Throws<BadResponseException>(() => new TlvReader(encoded).TryGetValue(0x5A, out _));
+        Assert.Throws<FormatException>(() => new TlvReader(encoded).TryRead(out _));
+        Assert.Throws<FormatException>(() => new TlvReader(encoded).TryGetValue(0x5A, out _));
     }
 
     /// <summary>X.690 §8.1.3.5 c): the initial length octet 0xFF is reserved.</summary>
@@ -97,7 +97,7 @@ public class CoreNumericBoundaryAuditReproTests
     {
         byte[] encoded = [0x5A, 0xFF, .. new byte[127]];
 
-        Assert.Throws<BadResponseException>(() => new TlvReader(encoded).TryRead(out _));
+        Assert.Throws<FormatException>(() => new TlvReader(encoded).TryRead(out _));
     }
 
     /// <summary>X.690 §8.1.3.5 Note 2: redundant leading zero length octets are valid BER.</summary>

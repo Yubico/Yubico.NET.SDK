@@ -75,7 +75,7 @@ internal static class BioProtocol
             configured = ReadByte(fields, TagConfigured);
             temporaryPin = ReadByte(fields, TagTemporaryPinActive);
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
             throw new BadResponseException("Malformed biometric metadata response.", ex);
         }

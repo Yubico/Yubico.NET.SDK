@@ -317,9 +317,18 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
     // GET DATA returns the 7A template itself; SecuritySupportTemplate.Parse takes its inner value.
     private static int ParseSignatureCounter(ReadOnlySpan<byte> response)
     {
-        var envelope = new TlvReader(response);
-        var template = envelope.ReadValue((int)DataObject.SecuritySupportTemplate);
-        envelope.ThrowIfNotEmpty();
+        ReadOnlySpan<byte> template;
+        try
+        {
+            var envelope = new TlvReader(response);
+            template = envelope.ReadValue((int)DataObject.SecuritySupportTemplate);
+            envelope.ThrowIfNotEmpty();
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The OpenPGP security support template (DO 7A) response is malformed.", ex);
+        }
+
         return SecuritySupportTemplate.Parse(template).SignatureCounter;
     }
 

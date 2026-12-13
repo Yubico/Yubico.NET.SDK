@@ -44,58 +44,95 @@ internal static class Iso7816PublicKeyDecoder
     /// Decodes data that consists of exactly one '7F49' template nesting the public key data objects, as PIV key
     /// generation and OpenPGP return it.
     /// </summary>
-    /// <exception cref="BadResponseException">The data is malformed or does not hold a <paramref name="keyType"/> key.</exception>
+    /// <exception cref="CryptographicException">
+    /// The data is malformed or does not hold a <paramref name="keyType"/> key. A malformed TLV encoding is the
+    /// <see cref="Exception.InnerException"/>, as a <see cref="FormatException"/>.
+    /// </exception>
     /// <exception cref="NotSupportedException"><paramref name="keyType"/> is not an RSA or elliptic-curve key.</exception>
     internal static IPublicKey DecodeTemplate(ReadOnlySpan<byte> data, KeyType keyType)
     {
-        var reader = new TlvReader(data);
-        ReadOnlySpan<byte> dataObjects = reader.ReadValue(TagPublicKeyTemplate);
-        reader.ThrowIfNotEmpty();
+        ReadOnlySpan<byte> dataObjects;
+        try
+        {
+            var reader = new TlvReader(data);
+            dataObjects = reader.ReadValue(TagPublicKeyTemplate);
+            reader.ThrowIfNotEmpty();
+        }
+        catch (FormatException ex)
+        {
+            throw new CryptographicException("The public key template is malformed.", ex);
+        }
+
         return DecodeDataObjects(dataObjects, keyType);
     }
 
     /// <summary>Decodes the bare public key data objects without the '7F49' template, as PIV slot metadata holds them.</summary>
-    /// <exception cref="BadResponseException">The data objects are malformed or do not hold a <paramref name="keyType"/> key.</exception>
+    /// <exception cref="CryptographicException">
+    /// The data objects are malformed or do not hold a <paramref name="keyType"/> key. A malformed TLV encoding is the
+    /// <see cref="Exception.InnerException"/>, as a <see cref="FormatException"/>.
+    /// </exception>
     /// <exception cref="NotSupportedException"><paramref name="keyType"/> is not an RSA or elliptic-curve key.</exception>
     internal static IPublicKey DecodeDataObjects(ReadOnlySpan<byte> dataObjects, KeyType keyType)
     {
-        var reader = new TlvReader(dataObjects, new TlvReaderOptions { AllowDuplicateTags = true });
-        if (keyType.IsRsa())
-        {
-            var parameters = new RSAParameters
-            {
-                Modulus = reader.GetValue(TagRsaModulus).ToArray(),
-                Exponent = reader.GetValue(TagRsaExponent).ToArray()
-            };
-
-            // Compare values, not encoded lengths: leading zero bytes neither hide a short modulus nor change the
-            // exponent.
-            if (parameters.Modulus.AsSpan().TrimStart((byte)0).Length != keyType.GetKeyInfo().KeySizeBytes)
-                throw new BadResponseException($"The RSA modulus is not a {keyType} modulus.");
-
-            ReadOnlySpan<byte> exponent = parameters.Exponent.AsSpan().TrimStart((byte)0);
-            if (exponent.IsEmpty || (exponent[^1] & 1) == 0 || exponent is [1])
-                throw new BadResponseException("The RSA public exponent is not an odd integer greater than 1.");
-
-            RSAPublicKey rsaKey;
-            try
-            {
-                rsaKey = RSAPublicKey.CreateFromParameters(parameters);
-            }
-            catch (NotSupportedException ex)
-            {
-                throw new BadResponseException($"The RSA modulus is not a valid {keyType} modulus.", ex);
-            }
-
-            return rsaKey.KeyType == keyType
-                ? rsaKey
-                : throw new BadResponseException($"The RSA modulus is a {rsaKey.KeyType} modulus, not {keyType}.");
-        }
-
-        if (!keyType.IsEllipticCurve())
+        bool isRsa = keyType.IsRsa();
+        if (!isRsa && !keyType.IsEllipticCurve())
             throw new NotSupportedException($"Key type {keyType} has no public key data object encoding.");
 
-        return DecodePublicPoint(reader.GetValue(TagPublicPoint).ToArray(), keyType);
+        ReadOnlySpan<byte> modulusOrPoint;
+        ReadOnlySpan<byte> exponent = default;
+        try
+        {
+            var reader = new TlvReader(dataObjects, new TlvReaderOptions { AllowDuplicateTags = true });
+            if (isRsa)
+            {
+                modulusOrPoint = reader.GetValue(TagRsaModulus);
+                exponent = reader.GetValue(TagRsaExponent);
+            }
+            else
+            {
+                modulusOrPoint = reader.GetValue(TagPublicPoint);
+            }
+        }
+        catch (FormatException ex)
+        {
+            throw new CryptographicException("The public key data objects are malformed.", ex);
+        }
+
+        return isRsa
+            ? DecodeRsa(modulusOrPoint, exponent, keyType)
+            : DecodePublicPoint(modulusOrPoint.ToArray(), keyType);
+    }
+
+    private static IPublicKey DecodeRsa(ReadOnlySpan<byte> modulus, ReadOnlySpan<byte> exponent, KeyType keyType)
+    {
+        var parameters = new RSAParameters
+        {
+            Modulus = modulus.ToArray(),
+            Exponent = exponent.ToArray()
+        };
+
+        // Compare values, not encoded lengths: leading zero bytes neither hide a short modulus nor change the
+        // exponent.
+        if (parameters.Modulus.AsSpan().TrimStart((byte)0).Length != keyType.GetKeyInfo().KeySizeBytes)
+            throw new CryptographicException($"The RSA modulus is not a {keyType} modulus.");
+
+        ReadOnlySpan<byte> trimmedExponent = parameters.Exponent.AsSpan().TrimStart((byte)0);
+        if (trimmedExponent.IsEmpty || (trimmedExponent[^1] & 1) == 0 || trimmedExponent is [1])
+            throw new CryptographicException("The RSA public exponent is not an odd integer greater than 1.");
+
+        RSAPublicKey rsaKey;
+        try
+        {
+            rsaKey = RSAPublicKey.CreateFromParameters(parameters);
+        }
+        catch (NotSupportedException ex)
+        {
+            throw new CryptographicException($"The RSA modulus is not a valid {keyType} modulus.", ex);
+        }
+
+        return rsaKey.KeyType == keyType
+            ? rsaKey
+            : throw new CryptographicException($"The RSA modulus is a {rsaKey.KeyType} modulus, not {keyType}.");
     }
 
     private static IPublicKey DecodePublicPoint(byte[] point, KeyType keyType)
@@ -108,7 +145,7 @@ internal static class Iso7816PublicKeyDecoder
         }
         catch (Exception ex) when (ex is ArgumentException or CryptographicException)
         {
-            throw new BadResponseException($"The public point is not a valid {keyType} public key.", ex);
+            throw new CryptographicException($"The public point is not a valid {keyType} public key.", ex);
         }
     }
 }

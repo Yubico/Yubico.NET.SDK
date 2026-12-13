@@ -151,20 +151,27 @@ public sealed partial class OpenPgpSession
 
     private static List<SupportedAlgorithm> ParseAlgorithmInformation(ReadOnlySpan<byte> encoded)
     {
-        var reader = new TlvReader(UnwrapAlgorithmInformation(encoded));
-        var result = new List<SupportedAlgorithm>();
-        while (reader.TryRead(out var element))
+        try
         {
-            // Tag is the DO (0xC1, 0xC2, 0xC3, 0xDA); value is algorithm attributes bytes
-            if (!AlgoAttributeToKeyRef.TryGetValue((DataObject)element.Tag, out var keyRef))
+            var reader = new TlvReader(UnwrapAlgorithmInformation(encoded));
+            var result = new List<SupportedAlgorithm>();
+            while (reader.TryRead(out var element))
             {
-                continue;
+                // Tag is the DO (0xC1, 0xC2, 0xC3, 0xDA); value is algorithm attributes bytes
+                if (!AlgoAttributeToKeyRef.TryGetValue((DataObject)element.Tag, out var keyRef))
+                {
+                    continue;
+                }
+
+                result.Add(new SupportedAlgorithm(keyRef, ParseSupportedAttributes(element.Value)));
             }
 
-            result.Add(new SupportedAlgorithm(keyRef, ParseSupportedAttributes(element.Value)));
+            return result;
         }
-
-        return result;
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The OpenPGP algorithm information (DO FA) is not valid BER-TLV.", ex);
+        }
     }
 
     private static AlgorithmAttributes ParseSupportedAttributes(ReadOnlySpan<byte> encoded)
@@ -192,7 +199,7 @@ public sealed partial class OpenPgpSession
         {
             value = reader.ReadValue((int)DataObject.AlgorithmInformation);
         }
-        catch (BadResponseException)
+        catch (FormatException)
         {
             byte[] padded = [.. encoded, 0, 0];
             var paddedReader = new TlvReader(padded);

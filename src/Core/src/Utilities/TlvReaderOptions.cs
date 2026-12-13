@@ -11,7 +11,7 @@ public readonly struct TlvReaderOptions
     ///     <see cref="TlvReader.TryGetValue(int, out ReadOnlySpan{byte})"/> accept a tag that occurs more than once.
     /// </summary>
     /// <value>
-    ///     <see langword="false"/> (the default) to throw <see cref="BadResponseException"/> when the requested tag
+    ///     <see langword="false"/> (the default) to throw <see cref="FormatException"/> when the requested tag
     ///     occurs more than once; <see langword="true"/> to return the value of its last occurrence.
     /// </value>
     /// <remarks>

@@ -630,7 +630,9 @@ secret output after use; the decoder cannot erase immutable encoded strings.
 `TlvReader` and `TlvWriter` in `Yubico.YubiKit.Core.Utilities` read and write the BER-TLV data objects that
 YubiKey applications use, for raw APDUs or for raw bytes an application session returns. `TlvReader` reads
 elements in order (`TryRead`, `ReadValue`, `ThrowIfNotEmpty`) or looks one up by tag (`GetValue`,
-`TryGetValue`), and throws `BadResponseException` for malformed data or a repeated tag you look up.
+`TryGetValue`), and throws `FormatException` for malformed data or a repeated tag you look up. Application
+sessions report a malformed device response as `BadResponseException` and keep the reader's `FormatException`
+as an inner exception.
 `TlvWriter` writes elements, including nested ones with `PushNested`.
 
 - The reader borrows its input and returns slices of it. It is a `ref struct`: finish reading and copy what

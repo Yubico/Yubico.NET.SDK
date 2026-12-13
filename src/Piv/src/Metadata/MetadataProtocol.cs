@@ -98,7 +98,7 @@ internal static class MetadataProtocol
             {
             }
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
             throw new BadResponseException("Malformed PIV metadata response.", ex);
         }

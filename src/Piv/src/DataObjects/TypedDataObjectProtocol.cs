@@ -36,14 +36,7 @@ internal static class TypedDataObjectProtocol
         Logger.LogDebug("PIV: Getting CHUID");
         var raw = await DataObjectProtocol.GetObjectAsync(backend, DataObject.Chuid, cancellationToken).ConfigureAwait(false);
 
-        try
-        {
-            return CardholderUniqueId.Decode(raw);
-        }
-        catch (BadResponseException ex)
-        {
-            throw new BadResponseException("CHUID object is not encoded as expected.", ex);
-        }
+        return CardholderUniqueId.Decode(raw);
     }
 
     internal static async Task SetCardholderUniqueIdAsync(
@@ -66,14 +59,7 @@ internal static class TypedDataObjectProtocol
         Logger.LogDebug("PIV: Getting CCC");
         var raw = await DataObjectProtocol.GetObjectAsync(backend, DataObject.Capability, cancellationToken).ConfigureAwait(false);
 
-        try
-        {
-            return CardCapabilityContainer.Decode(raw);
-        }
-        catch (BadResponseException ex)
-        {
-            throw new BadResponseException("CCC object is not encoded as expected.", ex);
-        }
+        return CardCapabilityContainer.Decode(raw);
     }
 
     internal static async Task SetCardCapabilityContainerAsync(
@@ -96,14 +82,7 @@ internal static class TypedDataObjectProtocol
         Logger.LogDebug("PIV: Getting ADMIN DATA");
         var raw = await DataObjectProtocol.GetObjectAsync(backend, DataObject.AdminData, cancellationToken).ConfigureAwait(false);
 
-        try
-        {
-            return AdminData.Decode(raw);
-        }
-        catch (BadResponseException ex)
-        {
-            throw new BadResponseException("ADMIN DATA object is not encoded as expected.", ex);
-        }
+        return AdminData.Decode(raw);
     }
 
     internal static async Task SetAdminDataAsync(
@@ -126,14 +105,7 @@ internal static class TypedDataObjectProtocol
         Logger.LogDebug("PIV: Getting Key History");
         var raw = await DataObjectProtocol.GetObjectAsync(backend, DataObject.KeyHistory, cancellationToken).ConfigureAwait(false);
 
-        try
-        {
-            return KeyHistory.Decode(raw);
-        }
-        catch (BadResponseException ex)
-        {
-            throw new BadResponseException("Key History object is not encoded as expected.", ex);
-        }
+        return KeyHistory.Decode(raw);
     }
 
     internal static async Task SetKeyHistoryAsync(

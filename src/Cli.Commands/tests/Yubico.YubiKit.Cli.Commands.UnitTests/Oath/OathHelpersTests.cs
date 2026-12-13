@@ -21,9 +21,13 @@ public sealed class OathHelpersTests
     [InlineData("========")]
     [InlineData("M=Y=====")]
     [InlineData("MZXW6YTB!")]
+    public void Base32Decode_MalformedTerminalForms_ThrowsFormatException(string encoded) =>
+        Assert.Throws<FormatException>(() => OathHelpers.Base32Decode(encoded));
+
+    [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void Base32Decode_MalformedTerminalForms_DoNotProduceKey(string encoded) =>
+    public void Base32Decode_NoSecretMaterial_ThrowsArgumentException(string encoded) =>
         Assert.Throws<ArgumentException>(() => OathHelpers.Base32Decode(encoded));
 
     [Theory]

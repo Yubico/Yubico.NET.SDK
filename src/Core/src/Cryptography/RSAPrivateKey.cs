@@ -62,14 +62,23 @@ public sealed class RSAPrivateKey : AsymmetricPrivateKey
     /// <inheritdoc />
     public override KeyType KeyType => KeyInfo.KeyType;
 
+    /// <exception cref="ArgumentException">A component is missing.</exception>
     /// <exception cref="CryptographicException">
-    ///     Thrown when a component is missing or the RFC 8017 relations between <c>n, e, d, p, q, dP, dQ, qInv</c>
-    ///     do not hold.
+    ///     Thrown when the RFC 8017 relations between <c>n, e, d, p, q, dP, dQ, qInv</c> do not hold.
     /// </exception>
     private RSAPrivateKey(
         RSAParameters parameters,
         Action<RSAParameters>? parametersCopied = null)
     {
+        if (parameters.Modulus is null || parameters.Exponent is null || parameters.D is null ||
+            parameters.P is null || parameters.Q is null || parameters.DP is null ||
+            parameters.DQ is null || parameters.InverseQ is null)
+        {
+            throw new ArgumentException(
+                "RSA private key parameters must contain the modulus, public exponent and every private component.",
+                nameof(parameters));
+        }
+
         var keyLengthBits = AsnUtilities.TrimLeadingZeroes(parameters.Modulus.AsSpan()).Length * 8;
 
         KeyInfo = CryptographicDefinitions.Keys.GetByRsaLength(keyLengthBits); // cheap gate first: unsupported sizes never reach arithmetic
@@ -161,9 +170,13 @@ public sealed class RSAPrivateKey : AsymmetricPrivateKey
     /// <returns>
     /// A new disposable key that owns and clears its copied private-key material.
     /// </returns>
-    /// <exception cref="CryptographicException">
-    /// A component is missing or the RFC 8017 relations between the components do not hold.
+    /// <exception cref="ArgumentException">
+    /// The modulus, public exponent or a private component is missing.
     /// </exception>
+    /// <exception cref="CryptographicException">
+    /// The RFC 8017 relations between the components do not hold.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The RSA key length is not supported.</exception>
     public static RSAPrivateKey CreateFromParameters(RSAParameters parameters) => new(parameters);
 
     // Test-only observers may retain aliases to inspect clearing after the owner exits; never mutate live arrays.

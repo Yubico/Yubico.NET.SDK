@@ -61,12 +61,17 @@ public sealed record KeyApplicability
     /// <summary>Determines whether every specified structural constraint matches a concrete key.</summary>
     /// <param name="keyInfo">The concrete representation to inspect.</param>
     /// <returns>True for a structural match; does not establish provider, device or profile support.</returns>
-    public bool Matches(KeyInfo keyInfo) => keyInfo.Family == Family
-        && (CurveForm is null || keyInfo.Curve?.Form == CurveForm)
-        && (CurveId is null || keyInfo.Curve?.Id == CurveId)
-        && keyInfo.KeySizeBits >= MinimumKeySizeBits
-        && keyInfo.KeySizeBits <= MaximumKeySizeBits.GetValueOrDefault(int.MaxValue)
-        && keyInfo.KeyType == KeyType.GetValueOrDefault(keyInfo.KeyType);
+    /// <exception cref="ArgumentNullException"><paramref name="keyInfo"/> is null.</exception>
+    public bool Matches(KeyInfo keyInfo)
+    {
+        ArgumentNullException.ThrowIfNull(keyInfo);
+        return keyInfo.Family == Family
+            && (CurveForm is null || keyInfo.Curve?.Form == CurveForm)
+            && (CurveId is null || keyInfo.Curve?.Id == CurveId)
+            && keyInfo.KeySizeBits >= MinimumKeySizeBits
+            && keyInfo.KeySizeBits <= MaximumKeySizeBits.GetValueOrDefault(int.MaxValue)
+            && keyInfo.KeyType == KeyType.GetValueOrDefault(keyInfo.KeyType);
+    }
 }
 
 /// <summary>Immutable operation metadata. Applicability does not mean support or recommendation.</summary>

@@ -49,24 +49,14 @@ public sealed class RSAPublicKey : AsymmetricPublicKey
     /// <inheritdoc />
     public override KeyType KeyType => KeyInfo.KeyType;
 
-    private RSAPublicKey(RSAParameters parameters)
+    private RSAPublicKey(RSAParameters parameters, byte[] modulus)
     {
-        ArgumentNullException.ThrowIfNull(parameters.Modulus);
+        KeyInfo = CryptographicDefinitions.Keys.GetByRsaLength(modulus.Length * 8);
         Parameters = parameters.DeepCopy();
-        KeyInfo = CryptographicDefinitions.Keys.GetByRsaLength(parameters.Modulus.Length * 8);
     }
 
     /// <inheritdoc />
-    public override byte[] ExportSubjectPublicKeyInfo()
-    {
-        if (Parameters.Exponent is null ||
-            Parameters.Modulus is null)
-        {
-            throw new InvalidOperationException("Cannot export public key, missing required parameters");
-        }
-
-        return AsnPublicKeyEncoder.EncodeToSubjectPublicKeyInfo(Parameters);
-    }
+    public override byte[] ExportSubjectPublicKeyInfo() => AsnPublicKeyEncoder.EncodeToSubjectPublicKeyInfo(Parameters);
 
     /// <summary>
     /// Creates a new instance of <see cref="RSAPublicKey"/> from the given
@@ -79,10 +69,17 @@ public sealed class RSAPublicKey : AsymmetricPublicKey
     /// A new instance of <see cref="RSAPublicKey"/>.
     /// </returns>
     /// <exception cref="ArgumentException">
-    /// Thrown if the parameters contain private key data.
+    /// The parameters are missing the modulus or public exponent, or contain private key data.
     /// </exception>
+    /// <exception cref="NotSupportedException">The RSA modulus length is not supported.</exception>
     public static RSAPublicKey CreateFromParameters(RSAParameters parameters)
     {
+        if (parameters.Modulus is not { } modulus || parameters.Exponent is null)
+        {
+            throw new ArgumentException("RSA public key parameters must contain the modulus and public exponent.",
+                nameof(parameters));
+        }
+
         if (parameters.D is not null ||
             parameters.P is not null ||
             parameters.Q is not null ||
@@ -91,10 +88,10 @@ public sealed class RSAPublicKey : AsymmetricPublicKey
             parameters.InverseQ is not null
            )
         {
-            throw new ArgumentException("Parameters must not contain private key data");
+            throw new ArgumentException("RSA public key parameters must not contain private key data.", nameof(parameters));
         }
 
-        return new RSAPublicKey(parameters);
+        return new RSAPublicKey(parameters, modulus);
     }
 
     /// <summary>

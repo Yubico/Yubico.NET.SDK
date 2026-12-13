@@ -53,21 +53,22 @@ public sealed class Base32Tests
     [InlineData("MZXW6YTB=OI=====")]
     [InlineData("========")]
     [InlineData("MZXW6YTB========")]
-    public void Decode_InvalidInput_ClearsEntireCallerVisibleDestination(string encoded)
+    public void Decode_MalformedText_ThrowsFormatExceptionAndClearsEntireCallerVisibleDestination(string encoded)
     {
         byte[] destination = new byte[32];
         Array.Fill(destination, (byte)0xA5);
-        var exception = Assert.Throws<ArgumentException>(() => Base32.Decode(encoded.AsSpan(), destination));
+        var exception = Assert.Throws<FormatException>(() => Base32.Decode(encoded.AsSpan(), destination));
         Assert.True(destination.AsSpan().IndexOfAnyExcept((byte)0) < 0);
         Assert.DoesNotContain(encoded, exception.Message);
-        Assert.Throws<ArgumentException>(() => Base32.Decode(encoded.AsSpan()));
+        Assert.Throws<FormatException>(() => Base32.Decode(encoded.AsSpan()));
     }
 
     [Fact]
-    public void Decode_DestinationTooSmall_ClearsPartialOutputRatherThanLeavingPrefix()
+    public void Decode_DestinationTooSmall_ThrowsArgumentExceptionAndClearsPartialOutput()
     {
         byte[] destination = [0xA5, 0xA5];
-        Assert.Throws<ArgumentException>(() => Base32.Decode("MZXW6YTB".AsSpan(), destination));
+        var exception = Assert.Throws<ArgumentException>(() => Base32.Decode("MZXW6YTB".AsSpan(), destination));
+        Assert.Equal("destination", exception.ParamName);
         Assert.True(destination.AsSpan().IndexOfAnyExcept((byte)0) < 0);
     }
 

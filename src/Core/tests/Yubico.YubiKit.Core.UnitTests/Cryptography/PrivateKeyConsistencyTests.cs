@@ -68,6 +68,27 @@ public class PrivateKeyConsistencyTests
         Assert.Throws<CryptographicException>(() => RSAPrivateKey.CreateFromParameters(perturbed));
     }
 
+    [Theory]
+    [InlineData("Modulus")]
+    [InlineData("Exponent")]
+    [InlineData("D")]
+    [InlineData("InverseQ")]
+    public void Rsa_MissingComponent_IsRejectedAsArgumentBeforeSizeOrConsistencyChecks(string component)
+    {
+        var v = KnownPrivateKeyVectors.Rfc7517Rsa2048();
+        var incomplete = component switch
+        {
+            "Modulus" => v with { Modulus = null },
+            "Exponent" => v with { Exponent = null },
+            "D" => v with { D = null },
+            _ => v with { InverseQ = null },
+        };
+
+        var exception = Assert.Throws<ArgumentException>(() => RSAPrivateKey.CreateFromParameters(incomplete));
+
+        Assert.Equal("parameters", exception.ParamName);
+    }
+
     /// <summary>RFC 6979 Appendix A.2.5 (P-256) and A.2.6 (P-384): x with its (Ux, Uy) must load.</summary>
     [Theory]
     [Trait("Audit", "YESDK-1635")]
@@ -195,6 +216,22 @@ public class PrivateKeyConsistencyTests
         var offCurve = parameters with { Q = new ECPoint { X = parameters.Q.X, Y = y } };
 
         Assert.Throws<CryptographicException>(() => ECPrivateKey.CreateFromParameters(offCurve));
+    }
+
+    [Fact]
+    public void Ec_ProviderRejectsCurve_PropagatesWithoutReportingPointMismatch()
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var parameters = ecdsa.ExportParameters(true) with { Curve = ECCurve.CreateFromValue("1.2.3.4.5") };
+        try
+        {
+            Assert.Throws<PlatformNotSupportedException>(() =>
+                PrivateKeyConsistency.ThrowIfPublicPointDoesNotMatch(parameters));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(parameters.D);
+        }
     }
 
     private static ECParameters EcParameters(string curve, string d, string x, string y) => new()

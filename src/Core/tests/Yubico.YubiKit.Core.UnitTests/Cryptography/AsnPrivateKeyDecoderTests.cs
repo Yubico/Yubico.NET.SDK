@@ -405,6 +405,22 @@ public class AsnPrivateKeyDecoderTests
     }
 
     [Fact]
+    public void CreatePrivateKey_EcPrivateValueWrongLength_ThrowsCryptographicException()
+    {
+        var privateKeyValue = new byte[31];
+        Array.Fill(privateKeyValue, (byte)0x07);
+        var pkcs8 = BuildEcPkcs8(Oids.EcPublicKey, Oids.P256, ecVersion: 1, privateKeyValue);
+
+        var exception = Assert.Throws<CryptographicException>(() => AsnPrivateKeyDecoder.CreatePrivateKey(pkcs8));
+        Assert.IsType<ArgumentException>(exception.InnerException);
+        Assert.Throws<CryptographicException>(() => ECPrivateKey.CreateFromPkcs8(pkcs8));
+
+        // The same value supplied directly is a caller argument error.
+        var parameters = new ECParameters { Curve = ECCurve.NamedCurves.nistP256, D = privateKeyValue };
+        Assert.Throws<ArgumentException>(() => ECPrivateKey.CreateFromParameters(parameters));
+    }
+
+    [Fact]
     public void CreatePrivateKey_Pkcs8VersionOne_ThrowsValidButUnsupportedCryptographicException()
     {
         var pkcs8 = BuildCurve25519Pkcs8(Oids.Ed25519, new byte[32], pkcs8Version: 1);

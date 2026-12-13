@@ -621,9 +621,10 @@ or embedded padding are rejected; unused bits in the final symbol are not requir
 
 The span overload requires disjoint source and destination byte ranges. Overlap throws `ArgumentException`
 before decoding and leaves both spans unchanged. An encoded byte length beyond `Int32.MaxValue` likewise
-fails admission with `OverflowException`. After admission, malformed text or insufficient output space clears
-the **entire destination**, including its unused tail. Borrowed source text is never modified. Clear successful
-secret output after use; the decoder cannot erase immutable encoded strings.
+fails admission with `OverflowException`. After admission, malformed text throws `FormatException` and
+insufficient output space throws `ArgumentException`; either failure clears the **entire destination**,
+including its unused tail. Borrowed source text is never modified. Clear successful secret output after use;
+the decoder cannot erase immutable encoded strings.
 
 ### Read and write TLV data
 

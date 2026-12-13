@@ -323,12 +323,17 @@ public class LargeBlobProcessorTests
         Assert.True(result?.LargeBlob?.Written);
     }
 
-    /// <summary>This CTAP storage-write failure becomes Written=false; the assertion does not cover read errors or cancellation.</summary>
-    [Fact]
-    public async Task Authentication_WriteFails_ReportsWrittenFalse()
+    /// <summary>A CTAP status or malformed storage response during the write becomes Written=false.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Authentication_WriteFails_ReportsWrittenFalse(bool badResponse)
     {
+        Exception failure = badResponse
+            ? new Core.BadResponseException("Large-blob fragment exceeds the request or array limit.")
+            : new Ctap2.CtapException(Ctap2.CtapStatus.LargeBlobStorageFull);
         _storage.SetBlobAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
-            .ThrowsAsync(new Ctap2.CtapException(Ctap2.CtapStatus.LargeBlobStorageFull));
+            .ThrowsAsync(failure);
         using var session = AuthenticationExtensionSession.Create(
             new AuthenticationExtensionInputs(LargeBlob: new LargeBlobInput { Write = new byte[] { 1 } }), allowCredentials: null, Context());
         var response = MockCtap2Responses.CreateMockGetAssertionResponse(largeBlobKey: LargeBlobKey);
@@ -341,6 +346,47 @@ public class LargeBlobProcessorTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Authentication_DisposedStorage_Propagates(bool read)
+    {
+        var failure = new ObjectDisposedException("session");
+        _storage.GetBlobAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>()).ThrowsAsync(failure);
+        _storage.SetBlobAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(failure);
+        var input = read ? new LargeBlobInput { Read = true } : new LargeBlobInput { Write = new byte[] { 1 } };
+        using var session = AuthenticationExtensionSession.Create(
+            new AuthenticationExtensionInputs(LargeBlob: input), allowCredentials: null, Context());
+        var response = MockCtap2Responses.CreateMockGetAssertionResponse(largeBlobKey: LargeBlobKey);
+
+        var actual = await Assert.ThrowsAsync<ObjectDisposedException>(() => session.PrepareOutputsAsync(response,
+            WebAuthnAuthenticatorData.Decode(response.AuthenticatorDataRaw),
+            read ? null : new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), new byte[32]),
+            TestContext.Current.CancellationToken).AsTask());
+
+        Assert.Same(failure, actual);
+    }
+
+    [Fact]
+    public async Task Authentication_WriteCancellation_Propagates()
+    {
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        _storage.SetBlobAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                caller.Cancel();
+                return Task.FromCanceled(caller.Token);
+            });
+        using var session = AuthenticationExtensionSession.Create(
+            new AuthenticationExtensionInputs(LargeBlob: new LargeBlobInput { Write = new byte[] { 1 } }), allowCredentials: null, Context());
+        var response = MockCtap2Responses.CreateMockGetAssertionResponse(largeBlobKey: LargeBlobKey);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.PrepareOutputsAsync(response,
+            WebAuthnAuthenticatorData.Decode(response.AuthenticatorDataRaw),
+            new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), new byte[32]), caller.Token).AsTask());
+    }
+
+    [Theory]
     [InlineData(0, false)] // no key
     [InlineData(1, false)] // no stored blob
     [InlineData(2, true)] // stored empty blob
@@ -348,6 +394,7 @@ public class LargeBlobProcessorTests
     [InlineData(4, false)] // malformed returned key, no storage I/O
     [InlineData(5, false)] // unsupported storage route, even with an unsolicited key
     [InlineData(6, false)] // transport I/O failure
+    [InlineData(7, false)] // malformed storage response
     public async Task Authentication_ReadKeepsTheExtensionPresent(int scenario, bool hasBlob)
     {
         var info = Context(largeBlobsSupported: scenario != 5).Info;
@@ -368,6 +415,7 @@ public class LargeBlobProcessorTests
         {
             3 => throw new Yubico.YubiKit.Ctap2.CtapException(Yubico.YubiKit.Ctap2.CtapStatus.InvalidCbor),
             6 => throw new IOException("HID read failed"),
+            7 => throw new Core.BadResponseException("The authenticator returned a malformed large-blob fragment."),
             2 => Array.Empty<byte>(),
             _ => (byte[]?)null
         });
@@ -423,6 +471,32 @@ public class LargeBlobProcessorTests
             Assert.Equal(new byte[] { 0x41 }, Assert.IsType<Memory<byte>>(output.Blob).ToArray());
         else
             Assert.Null(output.Blob);
+        await ctap.Received(1).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Authentication_MalformedStorageFragment_KeepsTheOptionalExtensionResult(bool read)
+    {
+        var context = Context();
+        var ctap = Substitute.For<ICtap2Session>();
+        ctap.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(new AuthenticatorInfo { MaxMsgSize = 1024 });
+        ctap.SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
+            .Returns((ReadOnlyMemory<byte>)new byte[] { 0xA0 }); // authenticatorLargeBlobs response without its fragment
+        _backend.CreateLargeBlobStorage(Arg.Any<PinUvAuthTokenSession?>()).Returns(call =>
+            call.Arg<PinUvAuthTokenSession?>() is { } t ? new LargeBlobStorage(ctap, t.Protocol, t.Token) : new LargeBlobStorage(ctap));
+        var input = read ? new LargeBlobInput { Read = true } : new LargeBlobInput { Write = new byte[] { 1 } };
+        using var session = AuthenticationExtensionSession.Create(
+            new AuthenticationExtensionInputs(LargeBlob: input), allowCredentials: null, context);
+        var response = MockCtap2Responses.CreateMockGetAssertionResponse(largeBlobKey: LargeBlobKey);
+
+        var result = await session.PrepareOutputsAsync(response, WebAuthnAuthenticatorData.Decode(response.AuthenticatorDataRaw),
+            read ? null : new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), new byte[32]), TestContext.Current.CancellationToken);
+
+        var output = Assert.IsType<LargeBlobAuthenticationOutput>(result?.LargeBlob);
+        Assert.Null(output.Blob);
+        Assert.Equal(read ? (bool?)null : false, output.Written);
         await ctap.Received(1).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
     }
 

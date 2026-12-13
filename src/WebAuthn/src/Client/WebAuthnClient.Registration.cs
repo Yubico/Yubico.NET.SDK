@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System.Formats.Cbor;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Ctap2;
 using Yubico.YubiKit.Ctap2.Cose;
@@ -63,6 +65,9 @@ public sealed partial class WebAuthnClient
     /// </remarks>
     /// <exception cref="WebAuthnClientError">Request validation or a mapped ceremony failure occurred.</exception>
     /// <exception cref="OperationCanceledException">The operation observed caller cancellation.</exception>
+    /// <exception cref="BadResponseException">
+    /// The authenticator returns a malformed response, including a malformed credential public key.
+    /// </exception>
     public async Task<RegistrationResponse> MakeCredentialAsync(
         PublicKeyCredentialCreationOptions options,
         ReadOnlyMemory<byte>? pinBytes = null,
@@ -344,7 +349,7 @@ public sealed partial class WebAuthnClient
         var attestedCred = ctapResponse.AuthenticatorData.AttestedCredentialData!;
 
         // Decode public key from COSE
-        var publicKey = CoseKey.Decode(attestedCred.CredentialPublicKey);
+        var publicKey = DecodeCredentialPublicKey(attestedCred.CredentialPublicKey);
 
         // Apply the attestation conveyance preference (WebAuthn L3 §5.4.7, §5.1.3). For "none" the
         // client replaces any statement that is not a self attestation with fmt "none" and an empty
@@ -397,6 +402,20 @@ public sealed partial class WebAuthnClient
             ClientData = clientData,
             ClientExtensionResults = extensionOutputs
         };
+    }
+
+    // The key arrives in a successful device response, so malformed key data is the device's.
+    private static CoseKey DecodeCredentialPublicKey(ReadOnlyMemory<byte> encoded)
+    {
+        try
+        {
+            return CoseKey.Decode(encoded);
+        }
+        catch (Exception ex) when (ex is CborContentException or OverflowException or ArgumentException
+                                       or InvalidOperationException and not ObjectDisposedException)
+        {
+            throw new BadResponseException("The authenticator returned a malformed credential public key.", ex);
+        }
     }
 
     /// <summary>

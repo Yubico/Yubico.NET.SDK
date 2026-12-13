@@ -14,12 +14,16 @@
 
 using System.Formats.Cbor;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.Ctap2.Extensions;
+using Yubico.YubiKit.Ctap2.Pin;
+using Yubico.YubiKit.WebAuthn.Client;
 using Yubico.YubiKit.WebAuthn.Client.Registration;
 using Yubico.YubiKit.WebAuthn.Extensions;
 using Yubico.YubiKit.WebAuthn.Extensions.Inputs;
+using Yubico.YubiKit.WebAuthn.Extensions.Outputs;
 using Yubico.YubiKit.WebAuthn.Extensions.Processing;
 using Yubico.YubiKit.WebAuthn.Preferences;
 using Yubico.YubiKit.WebAuthn.UnitTests.TestSupport;
@@ -297,5 +301,81 @@ public class ExtensionSessionTests
         var session = AuthenticationExtensionSession.Create(new AuthenticationExtensionInputs(GetCredBlob: true), allowCredentials: null, TestExtensionContext.SupportingAll());
 
         Assert.Equal(Yubico.YubiKit.Ctap2.Pin.PinUvAuthTokenPermissions.None, session.Permissions);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AuthenticationOutputs_OmitMalformedResponseOutputButPropagateDisposal(bool disposed)
+    {
+        Exception failure = disposed ? new ObjectDisposedException("session") : new BadResponseException("Malformed response.");
+        var later = new OutputProcessor(failure: null);
+        // Every SDK processor computes its output before assigning it, so a failing processor leaves its slot unset.
+        using var session = new AuthenticationExtensionSession([new OutputProcessor(failure), later], isRequested: true);
+        var response = MockCtap2Responses.CreateMockGetAssertionResponse();
+        var authData = WebAuthnAuthenticatorData.Decode(response.AuthenticatorDataRaw);
+
+        Task Prepare() => session.PrepareOutputsAsync(response, authData, token: null, TestContext.Current.CancellationToken).AsTask();
+
+        if (disposed)
+            Assert.Same(failure, await Assert.ThrowsAsync<ObjectDisposedException>(Prepare));
+        else
+        {
+            var result = await session.PrepareOutputsAsync(response, authData, token: null, TestContext.Current.CancellationToken);
+            Assert.True(later.WasCalled);
+            Assert.True(Assert.IsType<LargeBlobAuthenticationOutput>(result?.LargeBlob).Written);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RegistrationOutputs_OmitMalformedResponseOutputButPropagateDisposal(bool disposed)
+    {
+        Exception failure = disposed ? new ObjectDisposedException("session") : new BadResponseException("Malformed response.");
+        var later = new OutputProcessor(failure: null);
+        // Every SDK processor computes its output before assigning it, so a failing processor leaves its slot unset.
+        using var session = new RegistrationExtensionSession([new OutputProcessor(failure), later], isRequested: true);
+        var response = MockCtap2Responses.CreateMockMakeCredentialResponse();
+        var authData = WebAuthnAuthenticatorData.Decode(response.AuthenticatorDataRaw);
+
+        Task Prepare() => session.PrepareOutputsAsync(response, authData, token: null, TestContext.Current.CancellationToken).AsTask();
+
+        if (disposed)
+            Assert.Same(failure, await Assert.ThrowsAsync<ObjectDisposedException>(Prepare));
+        else
+        {
+            var result = await session.PrepareOutputsAsync(response, authData, token: null, TestContext.Current.CancellationToken);
+            Assert.True(later.WasCalled);
+            Assert.True(Assert.IsType<CredPropsOutput>(result?.CredProps).ResidentKey);
+        }
+    }
+
+    private sealed class OutputProcessor(Exception? failure) : IAuthenticationExtensionProcessor, IRegistrationExtensionProcessor
+    {
+        public bool WasCalled { get; private set; }
+        public string Name => "test";
+        public PinUvAuthTokenPermissions Permissions => PinUvAuthTokenPermissions.None;
+
+        public void PrepareInputs(ExtensionBuilder builder, PublicKeyCredentialDescriptor? selected, PinUvAuthTokenSession? token) { }
+        public void PrepareInputs(ExtensionBuilder builder, PinUvAuthTokenSession? token) { }
+
+        public ValueTask PrepareOutputsAsync(GetAssertionResponse response, WebAuthnAuthenticatorData authData,
+            PinUvAuthTokenSession? token, AuthenticationExtensionOutputsBuilder outputs, CancellationToken cancellationToken) =>
+            Run(() => outputs.LargeBlob = new LargeBlobAuthenticationOutput(Written: true));
+
+        public ValueTask PrepareOutputsAsync(MakeCredentialResponse response, WebAuthnAuthenticatorData authData,
+            PinUvAuthTokenSession? token, RegistrationExtensionOutputsBuilder outputs, CancellationToken cancellationToken) =>
+            Run(() => outputs.CredProps = new CredPropsOutput(true));
+
+        // Like the SDK processors, fail before assigning the output.
+        private ValueTask Run(Action write)
+        {
+            WasCalled = true;
+            if (failure is not null)
+                return ValueTask.FromException(failure);
+            write();
+            return ValueTask.CompletedTask;
+        }
     }
 }

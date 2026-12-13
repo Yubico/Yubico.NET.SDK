@@ -349,7 +349,8 @@ Extensions follow the processor model described in
   typed inputs and an `ExtensionContext` (GetInfo, PIN/UV protocol, backend), plus creation/effective-RK
   or allow-list context. Most unsupported requests, including previewSign, are omitted. credProps is
   client-derived; largeBlob has separate support checks. Inspect optional outputs. Per-processor
-  `CborContentException` and `InvalidOperationException` suppress that output as SDK isolation policy,
+  `CborContentException`, `BadResponseException` and `InvalidOperationException` (except
+  `ObjectDisposedException`) suppress that output as SDK isolation policy,
   not a WebAuthn §9.4 mandate. Other exceptions, including explicit previewSign errors, can propagate.
 - `Client/CredentialFilter` shares eligibility, ordered chunking and association for allow/exclude checks.
   Its `up:false` probe uses a zero client-data hash, authenticated only if a token is available;

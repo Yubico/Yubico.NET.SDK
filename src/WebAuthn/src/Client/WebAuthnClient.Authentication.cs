@@ -78,6 +78,7 @@ public sealed partial class WebAuthnClient
     /// </remarks>
     /// <exception cref="WebAuthnClientError">Request validation or a mapped ceremony failure occurred.</exception>
     /// <exception cref="OperationCanceledException">The operation observed caller cancellation.</exception>
+    /// <exception cref="Core.BadResponseException">The authenticator returns a malformed response.</exception>
     public async Task<IReadOnlyList<MatchedCredential>> GetAssertionAsync(
         PublicKeyCredentialRequestOptions options,
         ReadOnlyMemory<byte>? pinBytes = null,

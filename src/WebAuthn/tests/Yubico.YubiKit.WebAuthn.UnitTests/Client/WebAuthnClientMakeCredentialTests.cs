@@ -393,6 +393,34 @@ public class WebAuthnClientMakeCredentialTests
         Assert.IsType<CoseEc2Key>(response.PublicKey);
     }
 
+    [Theory]
+    [InlineData("A10102", typeof(InvalidOperationException))] // EC2 key without an algorithm.
+    [InlineData("A3010203262001", typeof(InvalidOperationException))] // EC2 ES256 key without coordinates.
+    [InlineData("A203260102", typeof(System.Formats.Cbor.CborContentException))] // Noncanonical key order.
+    public async Task MakeCredential_MalformedCredentialPublicKey_ThrowsBadResponseException(string coseKeyHex, Type innerType)
+    {
+        var options = new PublicKeyCredentialCreationOptions
+        {
+            Challenge = RandomNumberGenerator.GetBytes(32),
+            Rp = new PublicKeyCredentialRpEntity("example.com", "Example"),
+            User = new PublicKeyCredentialUserEntity(RandomNumberGenerator.GetBytes(16), "user@example.com", "User"),
+            PubKeyCredParams = [new CoseAlgorithm(-7)]
+        };
+        byte[] authData =
+        [
+            .. SHA256.HashData("example.com"u8), 0x45, 0, 0, 0, 1, // rpIdHash, UP|UV|AT, signCount
+            .. new byte[16], 0x00, 0x01, 0x7A, // AAGUID, credential ID length 1, credential ID
+            .. Convert.FromHexString(coseKeyHex)
+        ];
+        _mockBackend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
+            .Returns(MakeCredentialResponse.Decode(MockCtap2Responses.BuildMakeCredentialResponseCbor(authData, "none")));
+
+        var exception = await Assert.ThrowsAsync<Core.BadResponseException>(() =>
+            _client.MakeCredentialAsync(options, pinBytes: null, TestContext.Current.CancellationToken));
+
+        Assert.IsType(innerType, exception.InnerException);
+    }
+
     [Fact]
     public async Task MakeCredential_ExcludeListWithoutToken_DoesNotMutateCallerList()
     {

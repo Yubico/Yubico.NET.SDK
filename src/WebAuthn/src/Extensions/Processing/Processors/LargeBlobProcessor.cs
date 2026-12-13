@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2;
 using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.Ctap2.Extensions;
@@ -164,7 +165,8 @@ internal sealed class LargeBlobProcessor : IRegistrationExtensionProcessor, IAut
                 await storage.SetBlobAsync(largeBlobKey, data, cancellationToken).ConfigureAwait(false);
                 written = true;
             }
-            catch (Exception ex) when (ex is CtapException or InvalidOperationException)
+            catch (Exception ex) when (ex is CtapException or BadResponseException
+                                           or InvalidOperationException and not ObjectDisposedException)
             {
                 written = false;
             }
@@ -183,9 +185,13 @@ internal sealed class LargeBlobProcessor : IRegistrationExtensionProcessor, IAut
             var blob = await storage.GetBlobAsync(key, cancellationToken).ConfigureAwait(false);
             return blob is null ? (Memory<byte>?)null : blob.AsMemory();
         }
-        catch (Exception ex) when (ex is CtapException or CborContentException or InvalidOperationException or InvalidDataException or IOException)
+        catch (Exception ex) when (IsReadFailure(ex))
         {
             return null;
         }
     }
+
+    private static bool IsReadFailure(Exception ex) =>
+        ex is CtapException or BadResponseException or CborContentException
+            or InvalidOperationException and not ObjectDisposedException or InvalidDataException or IOException;
 }

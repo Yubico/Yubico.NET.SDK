@@ -227,8 +227,8 @@ public sealed partial class WebAuthnClient
     /// </summary>
     /// <remarks>
     /// Purely informational: a failure to read the counter must not replace the PIN rejection
-    /// the caller is actually dealing with, so failures collapse to <c>null</c>. Caller cancellation
-    /// still propagates.
+    /// the caller is actually dealing with, so failures collapse to <c>null</c>. Cancellation
+    /// propagates whichever token raised it.
     /// </remarks>
     private async Task<int?> TryGetPinRetriesAsync(CancellationToken cancellationToken)
     {
@@ -236,11 +236,7 @@ public sealed partial class WebAuthnClient
         {
             return await _backend.GetPinRetriesAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return null;
         }

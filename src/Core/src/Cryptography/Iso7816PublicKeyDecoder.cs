@@ -68,6 +68,15 @@ internal static class Iso7816PublicKeyDecoder
                 Exponent = reader.GetValue(TagRsaExponent).ToArray()
             };
 
+            // Compare values, not encoded lengths: leading zero bytes neither hide a short modulus nor change the
+            // exponent.
+            if (parameters.Modulus.AsSpan().TrimStart((byte)0).Length != keyType.GetKeyInfo().KeySizeBytes)
+                throw new BadResponseException($"The RSA modulus is not a {keyType} modulus.");
+
+            ReadOnlySpan<byte> exponent = parameters.Exponent.AsSpan().TrimStart((byte)0);
+            if (exponent.IsEmpty || (exponent[^1] & 1) == 0 || exponent is [1])
+                throw new BadResponseException("The RSA public exponent is not an odd integer greater than 1.");
+
             RSAPublicKey rsaKey;
             try
             {

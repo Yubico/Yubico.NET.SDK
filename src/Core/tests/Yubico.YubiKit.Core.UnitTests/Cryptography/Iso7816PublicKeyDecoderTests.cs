@@ -107,12 +107,56 @@ public class Iso7816PublicKeyDecoderTests
     [InlineData(0, 0)]      // empty modulus
     [InlineData(1, 256)]    // 2048-bit modulus with a leading zero byte
     [InlineData(0, 128)]    // 1024-bit modulus
+    [InlineData(128, 128)]  // 1024-bit modulus padded to 256 bytes with leading zero bytes
     public void DecodeDataObjects_ModulusIsNotOfTheExpectedSize_ThrowsBadResponseException(int leadingZeroBytes, int modulusBytes)
     {
         byte[] modulus = [.. new byte[leadingZeroBytes], .. Enumerable.Repeat((byte)0xC5, modulusBytes)];
         byte[] fields = [.. Field(0x81, modulus), .. Field(0x82, [0x01, 0x00, 0x01])];
 
         Assert.Throws<BadResponseException>(() => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, KeyType.Rsa2048));
+    }
+
+    [Theory]
+    [InlineData(KeyType.Rsa1024)]
+    [InlineData(KeyType.Rsa2048)]
+    [InlineData(KeyType.Rsa3072)]
+    [InlineData(KeyType.Rsa4096)]
+    public void DecodeDataObjects_FullWidthModulus_ReturnsKeyOfThatSize(KeyType keyType)
+    {
+        byte[] modulus = [.. Enumerable.Repeat((byte)0xC5, keyType.GetKeyInfo().KeySizeBytes)];
+        byte[] fields = [.. Field(0x81, modulus), .. Field(0x82, [0x01, 0x00, 0x01])];
+
+        var key = Assert.IsType<RSAPublicKey>(Iso7816PublicKeyDecoder.DecodeDataObjects(fields, keyType));
+
+        Assert.Equal(keyType, key.KeyType);
+        Assert.Equal(modulus, key.Parameters.Modulus);
+    }
+
+    [Theory]
+    [InlineData("")]        // empty
+    [InlineData("00")]      // zero
+    [InlineData("0000")]    // zero with a leading zero byte
+    [InlineData("01")]      // one
+    [InlineData("010000")]  // even
+    public void DecodeDataObjects_RsaExponentIsNotAnOddIntegerAboveOne_ThrowsBadResponseException(string exponentHex)
+    {
+        byte[] fields = [.. Field(0x81, [.. Enumerable.Repeat((byte)0xC5, 256)]), .. Field(0x82, Convert.FromHexString(exponentHex))];
+
+        Assert.Throws<BadResponseException>(() => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, KeyType.Rsa2048));
+    }
+
+    [Theory]
+    [InlineData("010001")]
+    [InlineData("00010001")] // leading zero byte
+    [InlineData("03")]
+    public void DecodeDataObjects_RsaExponentIsAnOddIntegerAboveOne_KeepsTheExponentBytes(string exponentHex)
+    {
+        byte[] exponent = Convert.FromHexString(exponentHex);
+        byte[] fields = [.. Field(0x81, [.. Enumerable.Repeat((byte)0xC5, 256)]), .. Field(0x82, exponent)];
+
+        var key = Assert.IsType<RSAPublicKey>(Iso7816PublicKeyDecoder.DecodeDataObjects(fields, KeyType.Rsa2048));
+
+        Assert.Equal(exponent, key.Parameters.Exponent);
     }
 
     // X stands for a 32-byte Ed25519 value.

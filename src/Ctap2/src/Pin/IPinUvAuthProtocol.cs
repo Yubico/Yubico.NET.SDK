@@ -69,12 +69,13 @@ public interface IPinUvAuthProtocol : IDisposable
     /// </returns>
     /// <exception cref="ArgumentNullException">If <paramref name="peerCoseKey"/> is null.</exception>
     /// <remarks>
-    /// The V1/V2 helper explicitly checks coordinate types and lengths, but currently does not
-    /// validate the required kty, alg and crv labels or the optional-parameter restriction.
-    /// Curve-point validation is delegated to the cryptographic provider; this limitation does
-    /// not relax CTAP's required key structure. Each call generates a fresh ephemeral key pair.
+    /// <see cref="PinUvAuthProtocolV1"/> and <see cref="PinUvAuthProtocolV2"/> require byte-array X and Y
+    /// coordinates of 32 bytes each, and kty=2, alg=-25 and crv=1 as boxed <see cref="int"/> values, before they
+    /// import the point as P-256. The cryptographic provider validates the point.
+    /// They ignore any other labels and do not copy them into the platform key.
+    /// Each call generates a fresh ephemeral key pair.
     /// </remarks>
-    /// <exception cref="ArgumentException">If a coordinate is missing, has the wrong type or length, or ECDH derivation raises a cryptographic error.</exception>
+    /// <exception cref="ArgumentException">If a coordinate is missing or has the wrong type or length; if kty, alg or crv is missing or is not 2, -25 or 1 respectively; or if ECDH derivation raises a cryptographic error.</exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">A cryptographic provider may reject the peer key during import, before the derivation error is wrapped.</exception>
     (Dictionary<int, object?> KeyAgreement, byte[] SharedSecret) Encapsulate(
         IReadOnlyDictionary<int, object?> peerCoseKey);

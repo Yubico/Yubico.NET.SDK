@@ -155,19 +155,15 @@ public class HsmAuthSessionByteLevelTests
     private static Scp11KeyParameters CreateScp11Parameters() =>
         new(new KeyReference(0x13, 0xFF), P256PublicKey());
 
-    // P-256 base point (SEC 2, section 2.4.2), encoded as 04 || X || Y.
-    internal static byte[] P256Point() => Convert.FromHexString("04" + P256X + P256Y);
+    internal static ECPublicKey P256PublicKey() =>
+        ECPublicKey.CreateFromValue(EcCurveTestVectors.P256Generator, KeyType.P256);
 
-    internal static ECPublicKey P256PublicKey() => ECPublicKey.CreateFromValue(P256Point(), KeyType.P256);
-
-    private const string P256X = "6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296";
-    private const string P256Y = "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5";
     private const string Zeros32 = "0000000000000000000000000000000000000000000000000000000000000000";
 
     [Fact]
     public async Task GetPublicKeyAsync_ReturnsTheResponsePoint()
     {
-        byte[] point = P256Point();
+        byte[] point = EcCurveTestVectors.P256Generator;
         using var connection = CreateInitializedConnection([.. point, 0x90, 0x00]);
         await using var session = await HsmAuthSession.CreateAsync(connection,
             new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
@@ -179,13 +175,27 @@ public class HsmAuthSessionByteLevelTests
         Assert.Equal(point, publicKey.PublicPoint.ToArray());
     }
 
+    public static TheoryData<string> MalformedP256Responses
+    {
+        get
+        {
+            byte[] generator = EcCurveTestVectors.P256Generator;
+            string x = Convert.ToHexString(generator[1..33]);
+            string y = Convert.ToHexString(generator[33..]);
+            return new()
+            {
+                "",
+                "03" + x, // Compressed encoding of the base point.
+                "05" + x + y, // Unknown point format.
+                "04" + x, // Truncated.
+                "04" + x + y + "00", // Trailing byte.
+                "04" + Zeros32 + Zeros32, // Not on the curve.
+            };
+        }
+    }
+
     [Theory]
-    [InlineData("")]
-    [InlineData("03" + P256X)] // Compressed encoding of the base point.
-    [InlineData("05" + P256X + P256Y)] // Unknown point format.
-    [InlineData("04" + P256X)] // Truncated.
-    [InlineData("04" + P256X + P256Y + "00")] // Trailing byte.
-    [InlineData("04" + Zeros32 + Zeros32)] // Not on the curve.
+    [MemberData(nameof(MalformedP256Responses))]
     public async Task GetPublicKeyAsync_ResponseIsNotAnUncompressedP256Point_ThrowsBadResponseException(string responseHex)
     {
         using var connection = CreateInitializedConnection([.. Convert.FromHexString(responseHex), 0x90, 0x00]);

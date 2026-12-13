@@ -34,6 +34,8 @@
              Link="Infrastructure/TransientScanRetry.cs" />
     <Compile Include="../../../Tests.Shared/Curve25519TestVectors.cs"
              Link="Cryptography/Curve25519TestVectors.cs" />
+    <Compile Include="../../../Tests.Shared/EcCurveTestVectors.cs"
+             Link="Cryptography/EcCurveTestVectors.cs" />
   </ItemGroup>
 
 </Project>

@@ -288,7 +288,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<KeyInfo>> ListKeyInformationAsync(
+    public async Task<IReadOnlyList<SecurityDomainKeyInfo>> ListKeyInformationAsync(
         CancellationToken cancellationToken = default)
     {
         var response = await GetDataAsync(TagKeyInformationTemplate, cancellationToken: cancellationToken)
@@ -300,9 +300,9 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         return ParseKeyInformation(response.Span);
     }
 
-    private static List<KeyInfo> ParseKeyInformation(ReadOnlySpan<byte> response)
+    private static List<SecurityDomainKeyInfo> ParseKeyInformation(ReadOnlySpan<byte> response)
     {
-        var keyInformation = new List<KeyInfo>();
+        var keyInformation = new List<SecurityDomainKeyInfo>();
         var reader = new TlvReader(response);
         while (TryReadListingElement(ref reader, out var element))
         {
@@ -320,7 +320,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
                 currentValue = currentValue[2..];
             }
 
-            keyInformation.Add(new KeyInfo(keyRef, components));
+            keyInformation.Add(new SecurityDomainKeyInfo(keyRef, components));
         }
 
         return keyInformation;
@@ -920,7 +920,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         }
     }
 
-    private async Task BlockResetReferencesAsync(IReadOnlyList<KeyInfo> keyInfo, CancellationToken cancellationToken)
+    private async Task BlockResetReferencesAsync(IReadOnlyList<SecurityDomainKeyInfo> keyInfo, CancellationToken cancellationToken)
     {
         var outcomes = new List<string>(keyInfo.Count);
         var failures = new List<Exception>();

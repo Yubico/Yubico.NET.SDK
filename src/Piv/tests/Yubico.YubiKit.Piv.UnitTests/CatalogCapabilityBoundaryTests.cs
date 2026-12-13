@@ -33,6 +33,7 @@ public class CatalogCapabilityBoundaryTests
         Assert.Equal(initializationCommands, connection.TransmittedCommands.Count);
         Assert.Equal(0, catalogKey.ExportCalls);
         Assert.Equal(0, catalogKey.ClearCalls);
+        Assert.Equal(0, catalogKey.DisposeCalls);
     }
 
     // Catalog-backed carriers avoid a host-provider dependency: protocol policy must reject these
@@ -43,9 +44,11 @@ public class CatalogCapabilityBoundaryTests
         public KeyType KeyType => keyType;
         public int ExportCalls { get; private set; }
         public int ClearCalls { get; private set; }
+        public int DisposeCalls { get; private set; }
         public byte[] ExportPkcs8PrivateKey() => UnexpectedExport();
         public byte[] ExportSubjectPublicKeyInfo() => UnexpectedExport();
         public void Clear() => ClearCalls++;
+        public void Dispose() => DisposeCalls++;
 
         private byte[] UnexpectedExport()
         {

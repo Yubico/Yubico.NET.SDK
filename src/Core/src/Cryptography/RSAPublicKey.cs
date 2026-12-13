@@ -107,10 +107,10 @@ public sealed class RSAPublicKey : PublicKey
     /// </exception>
     /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
     /// <remarks>
-    /// The shared decoder checks the RSA component sequence and AlgorithmIdentifier; it does not
-    /// uniformly check surrounding reader exhaustion or perform full RSA mathematical validation.
+    /// Extra data in or after the encoding is rejected as malformed. The SDK copies the modulus and exponent
+    /// without full RSA mathematical validation.
     /// </remarks>
-    public static RSAPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
+    public static new RSAPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
         AsnPublicKeyDecoder
             .CreatePublicKey(subjectPublicKeyInfo)
             .Cast<RSAPublicKey>();

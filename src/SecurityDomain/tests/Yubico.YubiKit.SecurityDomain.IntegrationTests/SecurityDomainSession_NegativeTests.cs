@@ -52,7 +52,7 @@ public class SecurityDomainSession_NegativeTests : SecurityDomainStateRestoringT
 
         // Create a random EC key pair that does NOT match the device's key
         using var wrongEcdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-        var wrongPublicKey = ECPublicKey.CreateFromEcdh(wrongEcdh);
+        var wrongPublicKey = ECPublicKey.CreateFromECDiffieHellman(wrongEcdh);
         var wrongKeyParams = new Scp11KeyParameters(keyReference, wrongPublicKey);
 
         // Session 2: Attempt authentication with the wrong public key -- should fail

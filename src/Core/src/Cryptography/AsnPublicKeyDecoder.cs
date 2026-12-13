@@ -22,9 +22,9 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// A class that converts ASN.1 DER encoded X.509 SubjectPublicKeyInfo to instances of IPublicKey.
 /// </summary>
 /// <remarks>
-/// AlgorithmIdentifier exhaustion is checked for supported algorithms. Outer SPKI, top-level, and
-/// nested RSA-reader exhaustion are separate and are not all checked here. Point framing and component
-/// widths do not establish full mathematical validity. Inputs remain borrowed and outputs own copies.
+/// The decoder rejects extra data after the SubjectPublicKeyInfo, inside its SEQUENCE, in the
+/// AlgorithmIdentifier of a supported algorithm, and in or after the RSA public-key SEQUENCE. Point framing
+/// and component widths do not establish full mathematical validity. Inputs remain borrowed and outputs own copies.
 /// </remarks>
 internal class AsnPublicKeyDecoder
 {
@@ -45,10 +45,12 @@ internal class AsnPublicKeyDecoder
     {
         var reader = new AsnReader(subjectPublicKeyInfo, AsnEncodingRules.DER);
         var seqSubjectPublicKeyInfo = reader.ReadSequence();
+        reader.ThrowIfNotEmpty();
         var seqAlgorithmIdentifier = seqSubjectPublicKeyInfo.ReadSequence();
 
         var keyAlgorithmOid = seqAlgorithmIdentifier.ReadObjectIdentifier();
         var subjectPublicKey = seqSubjectPublicKeyInfo.ReadBitString(out var unusedBitCount);
+        seqSubjectPublicKeyInfo.ThrowIfNotEmpty();
         if (unusedBitCount != 0)
         {
             throw new CryptographicException("Invalid subject public key encoding");
@@ -81,6 +83,7 @@ internal class AsnPublicKeyDecoder
     {
         var subjectPublicKeyReader = new AsnReader(subjectPublicKey, AsnEncodingRules.DER);
         var seqSubjectPublicKey = subjectPublicKeyReader.ReadSequence();
+        subjectPublicKeyReader.ThrowIfNotEmpty();
         var modulusBigInt = seqSubjectPublicKey.ReadIntegerBytes();
         var exponentBigInt = seqSubjectPublicKey.ReadIntegerBytes();
 

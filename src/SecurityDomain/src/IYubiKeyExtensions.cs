@@ -84,7 +84,7 @@ public static class IYubiKeyExtensions
         /// <param name="options">Optional cross-cutting session creation settings.</param>
         /// <param name="cancellationToken">Cancellation token.</param>
         /// <returns>A list of key information from the Security Domain.</returns>
-        public async Task<IReadOnlyList<KeyInfo>> ListKeyInformationAsync(
+        public async Task<IReadOnlyList<SecurityDomainKeyInfo>> ListKeyInformationAsync(
             SessionCreationOptions? options = null,
             CancellationToken cancellationToken = default)
         {

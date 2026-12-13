@@ -24,6 +24,6 @@ public readonly record struct SecurityDomainKeyInfoComponent(byte Tag, byte Valu
 /// <summary>Parsed metadata for one Security Domain key reference; contains no secret key bytes.</summary>
 /// <param name="KeyReference">The device-reported key identifier and version.</param>
 /// <param name="Components">Component descriptors in response order, not a complete raw entry.</param>
-public sealed record KeyInfo(
+public sealed record SecurityDomainKeyInfo(
     KeyReference KeyReference,
     IReadOnlyList<SecurityDomainKeyInfoComponent> Components);

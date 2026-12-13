@@ -74,7 +74,7 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     descriptors are retained. Use GetDataAsync with object 0xE0 for the raw response bytes.
     /// </remarks>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The response has a malformed key-information entry.</exception>
-    Task<IReadOnlyList<KeyInfo>> ListKeyInformationAsync(
+    Task<IReadOnlyList<SecurityDomainKeyInfo>> ListKeyInformationAsync(
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -195,13 +195,15 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     Puts an EC private key onto the YubiKey using the Security Domain.
     /// </summary>
     /// <param name="keyReference">The key reference identifying where to store the key.</param>
-    /// <param name="privateKey">The EC private key parameters to store.</param>
+    /// <param name="privateKey">
+    ///     The EC private key to store. The session borrows it: keep it alive until the task completes, then
+    ///     dispose it.
+    /// </param>
     /// <param name="replace"><see cref="KeyReplacement.New"/> to add, or <see cref="KeyReplacement.Of"/> to replace an existing version.</param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <remarks>
     ///     Imports a NIST P-256 Security Domain private key using the session's data encryptor.
-    ///     Device-accepted administrative authority is also required. The caller retains responsibility
-    ///     for the private key; keep it in a using scope.
+    ///     Device-accepted administrative authority is also required.
     /// </remarks>
     /// <exception cref="ArgumentException">The private key is not NIST P-256.</exception>
     /// <exception cref="InvalidOperationException">No data encryptor is available, or the response checksum does not match.</exception>

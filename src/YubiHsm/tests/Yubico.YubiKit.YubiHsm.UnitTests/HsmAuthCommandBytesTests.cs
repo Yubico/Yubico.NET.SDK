@@ -14,6 +14,7 @@
 
 using System.Reflection;
 using Yubico.YubiKit.Core;
+using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Sessions;
@@ -71,20 +72,21 @@ public class HsmAuthCommandBytesTests
         using var password = CredentialPassword.FromUtf8("pass"u8);
         using var connection = CreateInitializedConnection(SessionKeyResponse());
         await using var session = await CreateSessionAsync(connection);
-        byte[] publicKey = HsmAuthSessionByteLevelTests.P256Point();
+        var publicKey = HsmAuthSessionByteLevelTests.P256PublicKey();
 
         using var keys = await session.CalculateSessionKeysAsymmetricAsync("cred", Sequence(0x01, 130), publicKey,
             password, Sequence(0x50, 8), Ct);
 
-        var command = LastCommand(connection);
-        Assert.Equal(0x03, command[1]);
+        // CLA INS P1 P2 Lc, the command data, then Le.
         Assert.Equal([
+            0x00, 0x03, 0x00, 0x00, 0xEA,
             0x71, 0x04, (byte)'c', (byte)'r', (byte)'e', (byte)'d',
             0x77, 0x81, 0x82, .. Sequence(0x01, 130),
-            0x7C, 0x41, .. publicKey,
+            0x7C, 0x41, .. HsmAuthSessionByteLevelTests.P256Point(),
             0x78, 0x08, .. Sequence(0x50, 8),
-            0x73, 0x10, (byte)'p', (byte)'a', (byte)'s', (byte)'s', .. new byte[12]
-        ], CommandData(command).ToArray());
+            0x73, 0x10, (byte)'p', (byte)'a', (byte)'s', (byte)'s', .. new byte[12],
+            0x00
+        ], LastCommand(connection));
     }
 
     [Fact]
@@ -93,20 +95,23 @@ public class HsmAuthCommandBytesTests
         using var password = CredentialPassword.FromUtf8("pass"u8);
         using var connection = CreateInitializedConnection(OkResponse());
         await using var session = await CreateSessionAsync(connection);
+        using var privateKey = ECPrivateKey.CreateFromValue(Sequence(0x60, 32), KeyType.P256);
 
-        await session.PutCredentialAsymmetricAsync(Sequence(0x10, 16), "cred", Sequence(0x60, 32), password,
+        await session.PutCredentialAsymmetricAsync(Sequence(0x10, 16), "cred", privateKey, password,
             requireTouch: false, Ct);
 
-        var command = LastCommand(connection);
-        Assert.Equal(0x01, command[1]);
+        // CLA INS P1 P2 Lc, the command data, then Le.
         Assert.Equal([
+            0x00, 0x01, 0x00, 0x00, 0x52,
             0x7B, 0x10, .. Sequence(0x10, 16),
             0x71, 0x04, (byte)'c', (byte)'r', (byte)'e', (byte)'d',
             0x74, 0x01, (byte)HsmAuthAlgorithm.EcP256YubicoAuthentication,
             0x7D, 0x20, .. Sequence(0x60, 32),
             0x73, 0x10, (byte)'p', (byte)'a', (byte)'s', (byte)'s', .. new byte[12],
-            0x7A, 0x01, 0x00
-        ], CommandData(command).ToArray());
+            0x7A, 0x01, 0x00,
+            0x00
+        ], LastCommand(connection));
+        Assert.Equal(Sequence(0x60, 32), privateKey.Parameters.D);
     }
 
     [Fact]
@@ -138,9 +143,8 @@ public class HsmAuthCommandBytesTests
 
         await session.GetPublicKeyAsync("cred", Ct);
 
-        var command = LastCommand(connection);
-        Assert.Equal(0x0A, command[1]);
-        Assert.Equal([0x71, 0x04, (byte)'c', (byte)'r', (byte)'e', (byte)'d'], CommandData(command).ToArray());
+        Assert.Equal([0x00, 0x0A, 0x00, 0x00, 0x06, 0x71, 0x04, (byte)'c', (byte)'r', (byte)'e', (byte)'d', 0x00],
+            LastCommand(connection));
     }
 
     [Fact]
@@ -271,15 +275,14 @@ public class HsmAuthCommandBytesTests
         {
             "PutSymmetric" => session.PutCredentialSymmetricAsync(managementKey, "cred", Sequence(0x20, 16),
                 Sequence(0x30, 16), password, cancellationToken: Ct),
-            "PutAsymmetric" => session.PutCredentialAsymmetricAsync(managementKey, "cred", Sequence(0x60, 32),
-                password, cancellationToken: Ct),
+            "PutAsymmetric" => PutAsymmetricAsync(session, managementKey, password),
             "Generate" => session.GenerateCredentialAsymmetricAsync(managementKey, "cred", password,
                 cancellationToken: Ct),
             "Delete" => session.DeleteCredentialAsync(managementKey, "cred", Ct),
             "CalculateSymmetric" => DisposeKeysAsync(session.CalculateSessionKeysSymmetricAsync("cred",
                 Sequence(0x40, 16), password, Sequence(0x50, 8), Ct)),
             "CalculateAsymmetric" => DisposeKeysAsync(session.CalculateSessionKeysAsymmetricAsync("cred",
-                Sequence(0x01, 130), HsmAuthSessionByteLevelTests.P256Point(), password, Sequence(0x50, 8), Ct)),
+                Sequence(0x01, 130), HsmAuthSessionByteLevelTests.P256PublicKey(), password, Sequence(0x50, 8), Ct)),
             "GetChallenge" => session.GetChallengeAsync("cred", password, Ct),
             "PutManagementKey" => session.PutManagementKeyAsync(managementKey, Sequence(0x20, 16), Ct),
             "ChangePassword" => session.ChangeCredentialPasswordAsync("cred", password,
@@ -290,6 +293,12 @@ public class HsmAuthCommandBytesTests
     }
 
     private static async Task DisposeKeysAsync(Task<SessionKeys> calculation) => (await calculation).Dispose();
+
+    private static async Task PutAsymmetricAsync(HsmAuthSession session, byte[] managementKey, CredentialPassword password)
+    {
+        using var privateKey = ECPrivateKey.CreateFromValue(Sequence(0x60, 32), KeyType.P256);
+        await session.PutCredentialAsymmetricAsync(managementKey, "cred", privateKey, password, cancellationToken: Ct);
+    }
 
     private static Task<HsmAuthSession> CreateSessionAsync(RecordingSmartCardConnection connection) =>
         HsmAuthSession.CreateAsync(connection, new SessionCreationOptions { FirmwareVersionOverride = AllFeatures }, Ct);

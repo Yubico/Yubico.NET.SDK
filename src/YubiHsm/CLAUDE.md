@@ -133,8 +133,14 @@ on-curve P-256 points; point validation does not establish key provenance. Optio
 applet verification step. GET_CHALLENGE response shape and asymmetric point/cryptogram validation remain
 partly delegated to the integration layer/device; preserve that distinction in public contracts.
 
-### EC Private Key Handling
-- `PutCredentialAsymmetricAsync` clears its request copies; the caller clears imported private-key storage
+### EC Key Handling
+- `PutCredentialAsymmetricAsync` borrows a P-256 `ECPrivateKey` and writes `Parameters.D` straight into the
+  request writer, which clears its copy; the caller disposes the key. Reading `ECPrivateKey.Parameters` after
+  `Dispose()` or `Clear()` returns zeroed values without an exception, so the session relies on the caller
+  passing a live key. `SecurityDomainSession.PutKeyAsync(ECPrivateKey)` behaves the same way.
+- `GetPublicKeyAsync` and `CalculateSessionKeysAsymmetricAsync` use `ECPublicKey`, which checks only point
+  framing and coordinate widths. `ThrowIfNotOnCurve` imports the point into the runtime provider to keep the
+  on-curve check.
 - `GenerateCredentialAsymmetricAsync` generates on-device — private key never leaves the YubiKey
 
 ## PBKDF2 Key Derivation
@@ -160,7 +166,7 @@ Located in `tests/Yubico.YubiKit.YubiHsm.UnitTests/`. Pure helpers and recording
 - `RetryExtractionTests` — Status word 0x63Cx parsing
 - `HsmAuthCredentialTests` — Label ordering and all-property record equality
 - `Pbkdf2DerivationTests` — Derivation parameters, split shape and repeatability
-- `HsmAuthSessionByteLevelTests` — Headers, selected TLV bytes/order, context guards and reset override policy
+- `HsmAuthSessionByteLevelTests` — Headers, selected TLV bytes/order, context and EC key guards, GET PUBLIC KEY parsing and reset override policy
 - `HsmAuthCommandBytesTests` — Complete command data for every TLV command, clearing of secret-carrying commands, LIST and SELECT-version parsing
 - `HsmAuthRetryExceptionTests` — Typed retry translation for nine operation paths, excluding GET_CHALLENGE
 - `TouchNotificationTests` — Recording-prompt policy mapping, request/resolution lifecycle, and no-hardware CALCULATE ordering

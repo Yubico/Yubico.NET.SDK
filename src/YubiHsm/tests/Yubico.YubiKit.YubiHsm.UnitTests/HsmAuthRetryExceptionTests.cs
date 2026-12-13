@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Sessions;
@@ -130,11 +131,12 @@ public class HsmAuthRetryExceptionTests
             connection,
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
             cancellationToken: TestContext.Current.CancellationToken);
+        using var privateKey = ECPrivateKey.CreateFromValue(Sequence(0x20, 32), KeyType.P256);
 
         var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.PutCredentialAsymmetricAsync(
             Sequence(0x10, 16),
             "cred",
-            Sequence(0x20, 32),
+            privateKey,
             password,
             cancellationToken: TestContext.Current.CancellationToken));
 
@@ -202,7 +204,7 @@ public class HsmAuthRetryExceptionTests
         var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.CalculateSessionKeysAsymmetricAsync(
             "cred",
             Sequence(0x40, 130),
-            HsmAuthSessionByteLevelTests.P256Point(),
+            HsmAuthSessionByteLevelTests.P256PublicKey(),
             password,
             Sequence(0x70, 8),
             TestContext.Current.CancellationToken));

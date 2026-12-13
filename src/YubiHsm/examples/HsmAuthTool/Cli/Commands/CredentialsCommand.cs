@@ -4,6 +4,7 @@
 using Spectre.Console;
 using System.Security.Cryptography;
 using Yubico.YubiKit.Cli.Commands.HsmAuth;
+using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.YubiHsm.Examples.HsmAuthTool.Cli.Output;
 using Yubico.YubiKit.YubiHsm.Examples.HsmAuthTool.Cli.Prompts;
 
@@ -194,9 +195,11 @@ internal static class CredentialsCommand
             return 1;
         }
 
-        using var privateKey = OutputHelpers.ReadKey("EC P-256 private key (32 bytes, hex)", 32, cancellationToken);
-        if (privateKey is null)
+        using var scalar = OutputHelpers.ReadKey("EC P-256 private key (32 bytes, hex)", 32, cancellationToken);
+        if (scalar is null)
             return 1;
+
+        using var privateKey = ECPrivateKey.CreateFromValue(scalar.Memory, KeyType.P256);
 
         using var credentialPassword = OutputHelpers.ReadPassword("Credential password", cancellationToken);
         if (credentialPassword is null)
@@ -219,7 +222,7 @@ internal static class CredentialsCommand
         await session.PutCredentialAsymmetricAsync(
             mgmtKey.Memory,
             label,
-            privateKey.Memory,
+            privateKey,
             password,
             requireTouch,
             cancellationToken);
@@ -324,7 +327,7 @@ internal static class CredentialsCommand
         // Export credential PK-OCE for enrollment in the matching HSM authentication object.
         // The HSM's own trusted static public key is obtained separately through HSM provisioning.
         var publicKey = await session.GetPublicKeyAsync(label, cancellationToken);
-        OutputHelpers.WriteHex("Public key", publicKey.Span);
+        OutputHelpers.WriteHex("Public key", publicKey.PublicPoint.Span);
 
         return 0;
     }

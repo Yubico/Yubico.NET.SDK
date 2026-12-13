@@ -42,6 +42,10 @@ public static class IYubiKeyExtensions
         ///     including reset reauthentication; it does not dispose them or the caller's user-presence prompt.
         ///     Keep these resources alive through session disposal.
         /// </remarks>
+        /// <exception cref="NotSupportedException">The YubiKey does not expose a SmartCard connection.</exception>
+        /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+        ///     The card's application-related data is malformed or lacks a required data object.
+        /// </exception>
         public async Task<OpenPgpSession> CreateOpenPgpSessionAsync(
             SessionCreationOptions? options = null,
             CancellationToken cancellationToken = default)

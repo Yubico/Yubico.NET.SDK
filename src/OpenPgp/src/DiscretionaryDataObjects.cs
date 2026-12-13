@@ -111,14 +111,27 @@ public sealed class DiscretionaryDataObjects
     ///     When a data object occurs more than once, the last occurrence is used. Unknown data objects are ignored.
     /// </remarks>
     /// <exception cref="BadResponseException">
-    ///     A TLV is malformed, or the extended capabilities, an ordinary-slot algorithm attributes object or the
-    ///     PIN status is missing.
+    ///     A TLV is malformed, the extended capabilities, an ordinary-slot algorithm attributes object or the
+    ///     PIN status is missing, or a modeled field is malformed. For a malformed field, the inner exception
+    ///     describes it.
     /// </exception>
     public static DiscretionaryDataObjects Parse(ReadOnlySpan<byte> encoded)
     {
         var data = new TlvReader(encoded, new TlvReaderOptions { AllowDuplicateTags = true });
 
-        return new DiscretionaryDataObjects
+        try
+        {
+            return ParseFields(data);
+        }
+        catch (ArgumentException ex)
+        {
+            // Field parsers report malformed input as an argument error; this data came from the card.
+            throw new BadResponseException("The OpenPGP discretionary data objects have a malformed field.", ex);
+        }
+    }
+
+    private static DiscretionaryDataObjects ParseFields(TlvReader data) =>
+        new()
         {
             ExtendedCapabilities = ExtendedCapabilities.Parse(
                 data.GetValue((int)DataObject.ExtendedCapabilitiesTag)),
@@ -149,7 +162,6 @@ public sealed class DiscretionaryDataObjects
             UifAut = data.TryGetValue((int)DataObject.UifAut, out var uifAut) ? UifExtensions.ParseUif(uifAut) : null,
             UifAtt = data.TryGetValue((int)DataObject.UifAtt, out var uifAtt) ? UifExtensions.ParseUif(uifAtt) : null,
         };
-    }
 
     private static readonly KeyRef[] KeySlots = [KeyRef.Sig, KeyRef.Dec, KeyRef.Aut, KeyRef.Att];
 

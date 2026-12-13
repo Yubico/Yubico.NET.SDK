@@ -87,6 +87,67 @@ public sealed class OpenPgpSessionWireTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ApplicationData_MalformedField_ThrowsBadResponseOnCreateAndRefresh(bool isAidShort)
+    {
+        var token = TestContext.Current.CancellationToken;
+        // A 6-byte AID, or extended capabilities one byte short of the required 10.
+        byte[] malformed = isAidShort
+            ? ApplicationRelatedDataResponse(aid: [0xD2, 0x76, 0x00, 0x01, 0x24, 0x01])
+            : ApplicationRelatedDataResponse(extendedCapabilities: [0x75, 0x00, 0x00, 0xFF, 0x04, 0x80, 0x00, 0xFF, 0x00]);
+
+        using var createConnection = new RecordingSmartCardConnection(OkResponse(), VersionResponse(), malformed);
+        var createError = await Assert.ThrowsAsync<BadResponseException>(() =>
+            OpenPgpSession.CreateAsync(createConnection, cancellationToken: token));
+        Assert.IsType<ArgumentException>(createError.InnerException);
+
+        using var refreshConnection = CreateInitializedConnection(malformed);
+        await using var session = await OpenPgpSession.CreateAsync(refreshConnection, cancellationToken: token);
+        var refreshError = await Assert.ThrowsAsync<BadResponseException>(() =>
+            session.GetApplicationRelatedDataAsync(token));
+        Assert.IsType<ArgumentException>(refreshError.InnerException);
+    }
+
+    [Fact]
+    public async Task GetPinStatusAsync_ShortPinStatus_ThrowsBadResponse()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var connection = CreateInitializedConnection([0x00, 0x7F, 0x7F, 0x7F, 0x03, 0x00, 0x90, 0x00]);
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        var error = await Assert.ThrowsAsync<BadResponseException>(() => session.GetPinStatusAsync(token));
+
+        Assert.IsType<ArgumentException>(error.InnerException);
+    }
+
+    [Fact]
+    public async Task GetUifAsync_EmptyUif_ThrowsBadResponse()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var connection = CreateInitializedConnection(OkResponse());
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        var error = await Assert.ThrowsAsync<BadResponseException>(() => session.GetUifAsync(KeyRef.Sig, token));
+
+        Assert.IsType<ArgumentException>(error.InnerException);
+        Assert.Equal([0x00, 0xCA, 0x00, 0xD6], LastCommand(connection)[..4]);
+    }
+
+    [Fact]
+    public async Task GetSupportedAlgorithmsAsync_MalformedModeledAttributes_ThrowsBadResponse()
+    {
+        var token = TestContext.Current.CancellationToken;
+        // C1 holds RSA attributes with four bytes after the algorithm identifier instead of five.
+        using var connection = CreateInitializedConnection(Convert.FromHexString("FA07C1050108000011" + "9000"));
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        var error = await Assert.ThrowsAsync<BadResponseException>(() => session.GetSupportedAlgorithmsAsync(token));
+
+        Assert.IsType<ArgumentException>(error.InnerException);
+    }
+
     [Fact]
     public async Task SetResetCode_EmptyAndKdfDisabled_SendsZeroLengthResetCodeWrite()
     {
@@ -184,11 +245,43 @@ public sealed class OpenPgpSessionWireTests
         await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
         Task Verify() => session.VerifyPinAsync("123456"u8.ToArray(), cancellationToken: token);
         if (unsupported)
+        {
             await Assert.ThrowsAsync<NotSupportedException>(Verify);
+        }
         else
-            await Assert.ThrowsAsync<FormatException>(Verify);
+        {
+            var error = await Assert.ThrowsAsync<BadResponseException>(Verify);
+            Assert.IsType<FormatException>(error.InnerException);
+        }
         Assert.Equal(4, connection.TransmittedCommands.Count);
         Assert.Equal(0xF9, LastCommand(connection)[3]);
+    }
+
+    [Theory]
+    [InlineData("810103820108")] // Iterated-salted S2K without its iteration count.
+    [InlineData("810103810103")] // Repeated algorithm field.
+    [InlineData("8101038205")] // Field length beyond the data.
+    public async Task GetKdfAsync_MalformedF9_ThrowsBadResponseWhileStandaloneParseThrowsFormat(string encoded)
+    {
+        var token = TestContext.Current.CancellationToken;
+        byte[] f9 = Convert.FromHexString(encoded);
+        using var connection = CreateInitializedConnection([.. f9, 0x90, 0x00]);
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        var error = await Assert.ThrowsAsync<BadResponseException>(() => session.GetKdfAsync(token));
+
+        Assert.IsType<FormatException>(error.InnerException);
+        Assert.Throws<FormatException>(() => Kdf.Parse(f9));
+    }
+
+    [Fact]
+    public async Task GetKdfAsync_UnsupportedF9Algorithm_ThrowsNotSupported()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var connection = CreateInitializedConnection([0x81, 0x01, 0xFF, 0x90, 0x00]);
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => session.GetKdfAsync(token));
     }
 
     [Theory]
@@ -670,15 +763,17 @@ public sealed class OpenPgpSessionWireTests
     [Theory]
     [InlineData(KeyRef.Sig)]
     [InlineData(KeyRef.Att)]
-    public async Task GetCertificateAsync_MalformedCertificate_PropagatesParsingFailure(KeyRef keyRef)
+    public async Task GetCertificateAsync_MalformedCertificate_ThrowsBadResponseWithDecodingError(KeyRef keyRef)
     {
         var connection = CreateCertificateReadConnection(keyRef, [0x30, 0x01, 0x00, 0x90, 0x00]);
         await using var session = await OpenPgpSession.CreateAsync(
             connection,
             cancellationToken: TestContext.Current.CancellationToken);
 
-        _ = await Assert.ThrowsAsync<CryptographicException>(() =>
+        var error = await Assert.ThrowsAsync<BadResponseException>(() =>
             session.GetCertificateAsync(keyRef, TestContext.Current.CancellationToken));
+
+        Assert.IsAssignableFrom<CryptographicException>(error.InnerException);
 
         AssertCertificateReadCommands(connection, keyRef);
     }
@@ -1121,6 +1216,30 @@ public sealed class OpenPgpSessionWireTests
         Assert.Equal([0x01, 0x02, 0x03], signature.ToArray());
         Assert.Equal(UserPresenceBasis.PolicyMayRequire, Assert.Single(prompt.Requested).Context.Basis);
         Assert.Equal(UserPresenceOutcome.Completed, Assert.Single(prompt.Resolved).Outcome);
+        Assert.Contains(connection.TransmittedCommands, command =>
+            command[1] == (byte)Ins.Pso && command[2] == 0x9E && command[3] == 0x9A);
+    }
+
+    [Fact]
+    public async Task SignAsync_WhenUifIsEmpty_NotifiesMayRequireAndStillSigns()
+    {
+        var connection = CreateInitializedConnection(OkResponse(), CryptoResponse());
+        var prompt = new RecordingUserPresencePrompt(connection);
+        await using var session = await OpenPgpSession.CreateAsync(
+            connection,
+            new SessionCreationOptions { UserPresencePrompt = prompt },
+            TestContext.Current.CancellationToken);
+
+        var signature = await session.SignAsync(
+            "message"u8.ToArray(),
+            HashAlgorithmName.SHA256,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal([0x01, 0x02, 0x03], signature.ToArray());
+        Assert.Equal(UserPresenceBasis.PolicyMayRequire, Assert.Single(prompt.Requested).Context.Basis);
+        Assert.Equal(UserPresenceOutcome.Completed, Assert.Single(prompt.Resolved).Outcome);
+        Assert.Contains(connection.TransmittedCommands, command =>
+            command[1] == 0xCA && command[2] == 0x00 && command[3] == (byte)DataObject.UifSig);
         Assert.Contains(connection.TransmittedCommands, command =>
             command[1] == (byte)Ins.Pso && command[2] == 0x9E && command[3] == 0x9A);
     }
@@ -1939,6 +2058,22 @@ public sealed class OpenPgpSessionWireTests
     }
 
     [Theory]
+    [InlineData(0x81)]
+    [InlineData(0x83)]
+    public async Task ResetAsync_CardAcceptsBlockingPin_ThrowsInvalidOperationBeforeTerminate(byte p2)
+    {
+        byte[][] blockingResponses = p2 == 0x81 ? [OkResponse()] : [[0x69, 0x83], OkResponse()];
+        var connection = CreateInitializedConnection([PwStatusResponse(), .. blockingResponses]);
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: token);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.ResetAsync(token));
+
+        Assert.Equal([0x00, 0x20, 0x00, p2], LastCommand(connection)[..4]);
+        Assert.DoesNotContain(connection.TransmittedCommands, command => command[1] is 0xE6 or 0x44);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ResetAsync_ConfirmedReset_ReselectsAndRequiresSuccessfulRefresh(bool refreshFails)
@@ -2190,22 +2325,24 @@ public sealed class OpenPgpSessionWireTests
         bool attributesChangeable = true,
         byte userLimit = 0x7F,
         bool kdfSupported = true,
-        AlgorithmAttributes? attestationAttributes = null) =>
+        AlgorithmAttributes? attestationAttributes = null,
+        byte[]? aid = null,
+        byte[]? extendedCapabilities = null) =>
         [.. BuildApplicationRelatedData(sig, dec, aut, att, decipherAttributes, attributesChangeable, userLimit, kdfSupported,
-            attestationAttributes), 0x90, 0x00];
+            attestationAttributes, aid, extendedCapabilities), 0x90, 0x00];
 
     private static byte[] BuildApplicationRelatedData(Uif? sig, Uif? dec, Uif? aut, Uif? att,
         AlgorithmAttributes? decipherAttributes, bool attributesChangeable, byte userLimit, bool kdfSupported,
-        AlgorithmAttributes? attestationAttributes)
+        AlgorithmAttributes? attestationAttributes, byte[]? aid, byte[]? extendedCapabilities)
     {
         // AID: D276000124010304000612345678 (OpenPGP v3.4, Yubico, serial 12345678).
-        byte[] aid = [0xD2, 0x76, 0x00, 0x01, 0x24, 0x01, 0x03, 0x04, 0x00, 0x06, 0x12, 0x34, 0x56, 0x78];
+        aid ??= [0xD2, 0x76, 0x00, 0x01, 0x24, 0x01, 0x03, 0x04, 0x00, 0x06, 0x12, 0x34, 0x56, 0x78];
         byte[] historicalBytes = [0x00, 0x73, 0x00, 0x01, 0x80, 0x05, 0x90, 0x00];
         byte[] rsa2048Attributes = [0x01, 0x08, 0x00, 0x00, 0x11, 0x00];
         byte capabilityFlags = attributesChangeable ? (byte)0x75 : (byte)0x71;
         if (!kdfSupported)
             capabilityFlags &= unchecked((byte)~(byte)ExtendedCapabilityFlags.Kdf);
-        byte[] extendedCapabilities = [capabilityFlags, 0x00, 0x00, 0xFF, 0x04, 0x80, 0x00, 0xFF, 0x00, 0x00];
+        extendedCapabilities ??= [capabilityFlags, 0x00, 0x00, 0xFF, 0x04, 0x80, 0x00, 0xFF, 0x00, 0x00];
         byte[] pwStatus = [0x00, userLimit, 0x7F, 0x7F, 0x03, 0x00, 0x03];
         var fingerprints = new byte[60];
         var caFingerprints = new byte[60];

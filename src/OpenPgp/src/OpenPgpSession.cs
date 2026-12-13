@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using Microsoft.Extensions.Logging;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
@@ -126,6 +127,9 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
     ///     An explicit firmware override bypasses discovery. Otherwise a device factory prefers cached device
     ///     firmware and the connection factory reads the applet version. Keep borrowed SCP inputs alive for the session.
     /// </remarks>
+    /// <exception cref="BadResponseException">
+    ///     The card's application-related data is malformed or lacks a required data object.
+    /// </exception>
     public static Task<OpenPgpSession> CreateAsync(
         ISmartCardConnection connection,
         SessionCreationOptions? options = null,
@@ -327,7 +331,14 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
 
         var data = await GetDataCoreAsync(DataObject.PwStatusBytes, cancellationToken)
             .ConfigureAwait(false);
-        return PwStatus.Parse(data.Span);
+        try
+        {
+            return PwStatus.Parse(data.Span);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new BadResponseException("The OpenPGP PIN status is malformed.", ex);
+        }
     }
 
     // ── Internal Helpers ──────────────────────────────────────────────
@@ -469,6 +480,10 @@ public sealed partial class OpenPgpSession : ApplicationSession, IOpenPgpSession
             if (!response.IsOK())
                 throw ApduException.FromResponse(response, command, "Reading OpenPGP KDF failed");
             return Kdf.Parse(response.Data.Span);
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The OpenPGP KDF configuration is malformed.", ex);
         }
         finally
         {

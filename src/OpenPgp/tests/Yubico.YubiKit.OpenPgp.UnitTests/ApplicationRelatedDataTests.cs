@@ -313,6 +313,46 @@ public class ApplicationRelatedDataTests
         Assert.Throws<BadResponseException>(() => DiscretionaryDataObjects.Parse(encoded));
     }
 
+    [Theory]
+    [InlineData("4F06D27600012401")] // AID shorter than 14 bytes.
+    [InlineData("4F10D2760001240103040006123456780000" + "7F660302010C")] // Extended length size of one byte.
+    public void Parse_MalformedOuterField_ThrowsBadResponseException(string outerFields)
+    {
+        byte[] encoded = BuildOuterTemplate(
+            Convert.FromHexString(outerFields + "732D" + "C00A7D000BFE080000FF0000" + RsaSlots + "C407007F7F7F030003"));
+
+        Assert.Throws<BadResponseException>(() => ApplicationRelatedData.Parse(encoded));
+    }
+
+    [Theory]
+    [InlineData("C0097D000BFE080000FF00" + RsaSlots + "C407007F7F7F030003")] // Extended capabilities of 9 bytes.
+    [InlineData("C00A7D000BFE080000FF0000" + "C10401080000" + "C206010800001100C306010800001100" + "C407007F7F7F030003")]
+    [InlineData("C00A7D000BFE080000FF0000" + RsaSlots + "C406007F7F7F0300")] // PIN status of 6 bytes.
+    [InlineData("C00A7D000BFE080000FF0000" + RsaSlots + "C407007F7F7F030003" + "CD03000000")] // Generation times.
+    [InlineData("C00A7D000BFE080000FF0000" + RsaSlots + "C407007F7F7F030003" + "D600")] // Empty UIF.
+    public void DiscretionaryParse_MalformedField_ThrowsBadResponseWithFieldError(string hex)
+    {
+        byte[] discretionary = Convert.FromHexString(hex);
+
+        var error = Assert.Throws<BadResponseException>(() => DiscretionaryDataObjects.Parse(discretionary));
+        Assert.IsAssignableFrom<ArgumentException>(error.InnerException);
+
+        byte[] encoded = BuildOuterTemplate(
+            [.. Convert.FromHexString("4F10D2760001240103040006123456780000"), 0x73, (byte)discretionary.Length, .. discretionary]);
+        var outerError = Assert.Throws<BadResponseException>(() => ApplicationRelatedData.Parse(encoded));
+        Assert.IsAssignableFrom<ArgumentException>(outerError.InnerException);
+    }
+
+    [Fact]
+    public void ParseUif_Empty_ThrowsArgumentException()
+    {
+        Assert.Throws<ArgumentException>(() => UifExtensions.ParseUif([]));
+    }
+
+    private const string RsaSlots = "C106010800001100C206010800001100C306010800001100";
+
+    private static byte[] BuildOuterTemplate(byte[] value) => [0x6E, (byte)value.Length, .. value];
+
     [Fact]
     public void DiscretionaryParse_RepeatedObject_UsesLastOccurrence()
     {

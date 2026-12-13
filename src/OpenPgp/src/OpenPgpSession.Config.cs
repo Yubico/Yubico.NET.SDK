@@ -42,7 +42,14 @@ public sealed partial class OpenPgpSession
 
         var data = await GetDataCoreAsync(keyRef.UifDo(), cancellationToken)
             .ConfigureAwait(false);
-        return UifExtensions.ParseUif(data.Span);
+        try
+        {
+            return UifExtensions.ParseUif(data.Span);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new BadResponseException("The OpenPGP UIF data object is empty.", ex);
+        }
     }
 
     /// <inheritdoc />
@@ -154,10 +161,22 @@ public sealed partial class OpenPgpSession
                 continue;
             }
 
-            result.Add(new SupportedAlgorithm(keyRef, AlgorithmAttributes.Parse(element.Value)));
+            result.Add(new SupportedAlgorithm(keyRef, ParseSupportedAttributes(element.Value)));
         }
 
         return result;
+    }
+
+    private static AlgorithmAttributes ParseSupportedAttributes(ReadOnlySpan<byte> encoded)
+    {
+        try
+        {
+            return AlgorithmAttributes.Parse(encoded);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new BadResponseException("The OpenPGP algorithm information has malformed algorithm attributes.", ex);
+        }
     }
 
     private static ReadOnlySpan<byte> UnwrapAlgorithmInformation(ReadOnlySpan<byte> encoded)

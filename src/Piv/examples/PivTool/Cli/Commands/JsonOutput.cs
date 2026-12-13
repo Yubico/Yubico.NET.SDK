@@ -186,7 +186,7 @@ internal static class JsonOutput
                     ["pinPolicy"] = m.PinPolicy.ToString(),
                     ["touchPolicy"] = m.TouchPolicy.ToString(),
                     ["isGenerated"] = m.IsGenerated,
-                    ["publicKeyBase64"] = m.RawPublicKey.Length > 0
+                    ["rawPublicKeyBase64"] = m.RawPublicKey.Length > 0
                         ? Convert.ToBase64String(m.RawPublicKey.Span)
                         : null
                 };

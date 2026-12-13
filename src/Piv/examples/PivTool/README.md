@@ -91,6 +91,8 @@ rather than CLI commands.
 
 JSON records use lower-camel-case fields: `success`, optional `retriesRemaining` and `error`.
 Key generation includes `keyType` and `publicKeyBase64` (base64 of DER SubjectPublicKeyInfo);
+`slot-info` metadata includes `rawPublicKeyBase64`, the base64 of the PIV public-key data objects the device
+returns (tags 81/82 for RSA, 86 for EC and Curve25519), not SubjectPublicKeyInfo;
 signing includes `signatureBase64`/`signatureHex`;
 decryption includes `decryptedBase64`. Certificate results carry `certificate` metadata (including `pem`)
 or `csrPem`; attestation results carry `attestationCertificate`/`intermediateCertificate` metadata.

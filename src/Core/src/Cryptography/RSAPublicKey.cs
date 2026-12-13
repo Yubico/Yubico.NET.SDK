@@ -98,13 +98,14 @@ public sealed class RSAPublicKey : AsymmetricPublicKey
     }
 
     /// <summary>
-    /// Creates a new instance of <see cref="IPublicKey"/> from ASN.1 DER-encoded SubjectPublicKeyInfo.
+    /// Creates a new instance of <see cref="RSAPublicKey"/> from ASN.1 DER-encoded SubjectPublicKeyInfo.
     /// </summary>
     /// <param name="subjectPublicKeyInfo">The DER-encoded SubjectPublicKeyInfo.</param>
-    /// <returns>A new instance of <see cref="IPublicKey"/>.</returns>
+    /// <returns>A new instance of <see cref="RSAPublicKey"/>.</returns>
     /// <exception cref="CryptographicException">
     /// The public key is invalid, or <paramref name="subjectPublicKeyInfo"/> holds a key of another algorithm.
     /// </exception>
+    /// <exception cref="NotSupportedException">The RSA modulus length is not supported.</exception>
     /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
     /// <remarks>
     /// Extra data in or after the encoding is rejected as malformed. The SDK copies the modulus and exponent

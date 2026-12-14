@@ -55,7 +55,7 @@ internal class FidoHidConnection(IHidConnection connection) : IFidoHidConnection
 
         var report = connection.GetReport();
         if (report.Length != PacketSize)
-            throw new InvalidOperationException($"Expected {PacketSize}-byte packet, got {report.Length} bytes");
+            throw new BadResponseException($"Expected {PacketSize}-byte packet, got {report.Length} bytes");
 
         return Task.FromResult<ReadOnlyMemory<byte>>(report);
     }

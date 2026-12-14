@@ -46,8 +46,8 @@ internal partial class ScpState
     ///     establishment; host receipt verification does not complete that device-side phase or grant applet authority.
     /// </summary>
     /// <exception cref="BadResponseException">
-    ///     The authenticate response is malformed or does not start with the two expected TLVs, or the receipt
-    ///     does not match.
+    ///     The authenticate response is malformed or does not start with the two expected TLVs, the returned
+    ///     SD key is not an uncompressed P-256 point on the curve, or the receipt does not match.
     /// </exception>
     public static async Task<ScpState> Scp11InitAsync(
         IApduProcessor processor,
@@ -161,7 +161,8 @@ internal partial class ScpState
     ///     <paramref name="data"/>. Nothing is copied.
     /// </returns>
     /// <exception cref="BadResponseException">
-    ///     The response is malformed, or does not start with the SD key followed by the receipt.
+    ///     The response is malformed, does not start with the SD key followed by the receipt, or the SD key is
+    ///     not an uncompressed P-256 point on the curve.
     /// </exception>
     private static (Range EpkSdEckaTlv, Range Receipt) ParseAuthenticateResponse(ReadOnlySpan<byte> data)
     {
@@ -191,10 +192,40 @@ internal partial class ScpState
         if (!isWellFormed)
             throw new BadResponseException(message);
 
+        ThrowIfInvalidSdKeyPoint(epkSdEcka.Value);
+
         // The SD key is the first element; the receipt element follows it, and its value ends that element.
         int epkLength = epkSdEcka.EncodedValue.Length;
         int receiptEnd = epkLength + receipt.EncodedValue.Length;
         return (..epkLength, (receiptEnd - receipt.Value.Length)..receiptEnd);
+    }
+
+    /// <summary>
+    ///     Checks that the returned SD key is an uncompressed P-256 point (<c>0x04 || X || Y</c>) on the curve,
+    ///     the only profile the key derivation supports.
+    /// </summary>
+    /// <exception cref="BadResponseException">The point has the wrong length or format, or is not on P-256.</exception>
+    private static void ThrowIfInvalidSdKeyPoint(ReadOnlySpan<byte> point)
+    {
+        const int coordinateLength = 32;
+        if (point.Length != 1 + (2 * coordinateLength) || point[0] != 0x04)
+        {
+            throw new BadResponseException(
+                $"Malformed SCP11 authentication response: ePK.SD.ECKA (5F49) must be a {1 + (2 * coordinateLength)}-byte uncompressed P-256 point; got {point.Length} bytes.");
+        }
+
+        try
+        {
+            EcCurvePoint.ThrowIfNotOnCurve(
+                Oids.P256,
+                point.Slice(1, coordinateLength),
+                point.Slice(1 + coordinateLength, coordinateLength));
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException(
+                "Malformed SCP11 authentication response: ePK.SD.ECKA (5F49) is not a point on P-256.", ex);
+        }
     }
 
     /// <summary>

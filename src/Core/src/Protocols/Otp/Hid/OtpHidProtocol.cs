@@ -487,6 +487,10 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
     {
         var report = await _connection.ReceiveAsync(cancellationToken).ConfigureAwait(false);
         _logger.LogTrace("Read feature report ({ByteCount} bytes)", report.Span.Length);
+        if (report.Length != OtpConstants.FeatureReportSize)
+            throw new BadResponseException(
+                $"Expected {OtpConstants.FeatureReportSize}-byte OTP HID feature report, got {report.Length} bytes.");
+
         return report;
     }
 

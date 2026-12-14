@@ -38,8 +38,10 @@ public class ScpStateScp11Tests
     private const string OcePublicPointHex =
         "04680103F07EBE8E9F8C56A39BA96CC7A0F236D94F68410A05C62A1675C14712079A93453F9A52F76EB87E75C5A0D600AD88C843B260820A6DF978205B2B388BAC";
 
-    private const string SdEphemeralKeyTlvHex =
-        "5F494104182899E51687194868973A16A397EE4BED7DC76800B5614747828DF04446BB4E01AE0614B481317115EEC5A5D09F1E18119BE57B716D87D739288D15BF051167";
+    private const string SdEphemeralPointCoordinatesHex =
+        "182899E51687194868973A16A397EE4BED7DC76800B5614747828DF04446BB4E01AE0614B481317115EEC5A5D09F1E18119BE57B716D87D739288D15BF051167";
+
+    private const string SdEphemeralKeyTlvHex = "5F494104" + SdEphemeralPointCoordinatesHex;
 
     private const string ReceiptTlvHex = "8610171632BF1F7B2CCC8A7BA3254F987AAA";
 
@@ -138,6 +140,38 @@ public class ScpStateScp11Tests
 
         await Assert.ThrowsAsync<BadResponseException>(() => RunWithFixedEphemeralKey(() =>
             ScpState.Scp11InitAsync(raw, keyParams, TestContext.Current.CancellationToken)));
+    }
+
+    [Theory]
+    [InlineData("5F49020401" + ReceiptTlvHex)] // Two-byte point
+    [InlineData("5F4900" + ReceiptTlvHex)] // Empty point
+    [InlineData("5F4941" + "03" + SdEphemeralPointCoordinatesHex + ReceiptTlvHex)] // Not uncompressed
+    [InlineData("5F4942" + "04" + SdEphemeralPointCoordinatesHex + "00" + ReceiptTlvHex)] // One byte too long
+    public async Task Scp11InitAsync_SdKeyWithWrongPointShape_ThrowsBadResponseException(string responseHex)
+    {
+        var raw = new FakeApduProcessor { Formatter = new ApduFormatterShort() };
+        raw.EnqueueResponse(0x90, 0x00, Convert.FromHexString(responseHex));
+        using var keyParams = CreateScp11bParameters();
+
+        var error = await Assert.ThrowsAsync<BadResponseException>(() => RunWithFixedEphemeralKey(() =>
+            ScpState.Scp11InitAsync(raw, keyParams, TestContext.Current.CancellationToken)));
+
+        Assert.Contains("uncompressed P-256 point", error.Message, StringComparison.Ordinal);
+        Assert.Null(error.InnerException);
+    }
+
+    [Fact]
+    public async Task Scp11InitAsync_SdKeyNotOnCurve_ThrowsBadResponseExceptionWithCryptographicInner()
+    {
+        var raw = new FakeApduProcessor { Formatter = new ApduFormatterShort() };
+        raw.EnqueueResponse(0x90, 0x00, Convert.FromHexString("5F494104" + new string('0', 128) + ReceiptTlvHex));
+        using var keyParams = CreateScp11bParameters();
+
+        var error = await Assert.ThrowsAsync<BadResponseException>(() => RunWithFixedEphemeralKey(() =>
+            ScpState.Scp11InitAsync(raw, keyParams, TestContext.Current.CancellationToken)));
+
+        Assert.Contains("not a point on P-256", error.Message, StringComparison.Ordinal);
+        Assert.IsType<CryptographicException>(error.InnerException);
     }
 
     private static async Task<ScpState> RunWithFixedEphemeralKey(Func<Task<ScpState>> setup)

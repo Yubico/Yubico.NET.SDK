@@ -193,6 +193,9 @@ internal static class DeviceInfoReader
             .ConfigureAwait(false);
 
         // Response format: [length][TLV data...][CRC16]. Validate CRC over length + data + CRC.
+        if (response.IsEmpty)
+            throw new BadResponseException("The OTP device information response is empty.");
+
         var totalLength = response.Span[0] + 1 + 2;
         if (totalLength > response.Length)
         {

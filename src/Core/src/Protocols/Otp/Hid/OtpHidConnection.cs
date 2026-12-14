@@ -56,7 +56,7 @@ internal class OtpHidConnection(IHidConnection connection) : IOtpHidConnection
 
         var report = connection.GetReport();
         if (report.Length != FeatureReportSize)
-            throw new InvalidOperationException(
+            throw new BadResponseException(
                 $"Expected {FeatureReportSize}-byte report, got {report.Length} bytes");
 
         return Task.FromResult<ReadOnlyMemory<byte>>(report);

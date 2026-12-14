@@ -594,7 +594,7 @@ public class Ctap2SessionTests
 
         if (partial)
         {
-            Assert.Equal("CTAP HID continuation packet channel mismatch", Assert.IsType<InvalidOperationException>(actual).Message);
+            Assert.Equal("CTAP HID continuation packet channel mismatch", Assert.IsType<BadResponseException>(actual).Message);
         }
         else
             Assert.Same(failure, actual);

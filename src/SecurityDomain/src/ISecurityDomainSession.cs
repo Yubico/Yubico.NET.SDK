@@ -82,8 +82,9 @@ public interface ISecurityDomainSession : IApplicationSession
     /// </summary>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <returns>The value bytes of nested tag 0x73 from GET DATA 0x66, without its tag or length.</returns>
-    /// <exception cref="InvalidOperationException">The recognition value is absent or empty.</exception>
-    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The first TLV of the response is malformed.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The first TLV of the response is malformed, or it is not a nonempty recognition value (tag 0x73).
+    /// </exception>
     Task<ReadOnlyMemory<byte>> GetCardRecognitionDataAsync(
         CancellationToken cancellationToken = default);
 
@@ -101,11 +102,10 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     Loading does not sort certificates or validate signatures, trust, validity periods, chain
     ///     order, or association with the referenced key. Establish trust before using a retrieved public key.
     /// </remarks>
-    /// <exception cref="System.Security.Cryptography.CryptographicException">
-    ///     A certificate cannot be loaded. Already-loaded certificates are disposed and no partial bundle is returned.
-    /// </exception>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
-    ///     The response is not a sequence of well-formed TLVs. No certificate is loaded.
+    ///     The response is not a sequence of well-formed TLVs, in which case no certificate is loaded; or an
+    ///     entry is not an X.509 certificate, in which case the certificates already loaded are disposed and no
+    ///     partial bundle is returned. The original decoding error is the InnerException.
     /// </exception>
     Task<IReadOnlyList<X509Certificate2>> GetCertificatesAsync(
         KeyReference keyReference,
@@ -162,7 +162,11 @@ public interface ISecurityDomainSession : IApplicationSession
     /// </remarks>
     /// <exception cref="ArgumentNullException">The static key set is null.</exception>
     /// <exception cref="ArgumentException">The reference does not use KID 0x01.</exception>
-    /// <exception cref="InvalidOperationException">No data encryptor is available, or KCV validation fails.</exception>
+    /// <exception cref="InvalidOperationException">No data encryptor is available.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The response is not the requested KVN followed by three matching KCVs. The device received the
+    ///     keys and may already have stored them; check with <see cref="ListKeyInformationAsync"/> before retrying.
+    /// </exception>
     // The overloads represent distinct SCP03, EC public-key, and EC private-key payloads.
 #pragma warning disable RS0026
     Task PutKeyAsync(
@@ -185,7 +189,10 @@ public interface ISecurityDomainSession : IApplicationSession
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="publicKey"/> is null.</exception>
     /// <exception cref="ArgumentException">The public key is not NIST P-256.</exception>
-    /// <exception cref="InvalidOperationException">The response checksum does not match the requested version.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The response is not the requested key version. The device received the key and may already have
+    ///     stored it; check with <see cref="ListKeyInformationAsync"/> before retrying.
+    /// </exception>
     Task PutKeyAsync(
         KeyReference keyReference,
         ECPublicKey publicKey,
@@ -209,7 +216,11 @@ public interface ISecurityDomainSession : IApplicationSession
     /// <exception cref="ArgumentNullException"><paramref name="privateKey"/> is null.</exception>
     /// <exception cref="ArgumentException">The private key is not NIST P-256.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="privateKey"/> has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">No data encryptor is available, or the response checksum does not match.</exception>
+    /// <exception cref="InvalidOperationException">No data encryptor is available.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The response is not the requested key version. The device received the key and may already have
+    ///     stored it; check with <see cref="ListKeyInformationAsync"/> before retrying.
+    /// </exception>
     Task PutKeyAsync(
         KeyReference keyReference,
         ECPrivateKey privateKey,

@@ -14,6 +14,7 @@
 
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 using Yubico.YubiKit.Tests.Shared;
 
@@ -23,7 +24,7 @@ public sealed class SecurityDomainCertificateBundleTests
 {
     [Fact]
     [Trait("Audit", "YESDK-1608")]
-    public async Task GetCertificatesAsync_LaterCertificateIsCorrupt_DisposesEveryLoadedCertificateAndThrows()
+    public async Task GetCertificatesAsync_LaterCertificateIsCorrupt_DisposesEveryLoadedCertificateAndThrowsBadResponse()
     {
         byte[] issuer = CreateCertificateData("issuer");
         byte[] leaf = CreateCertificateData("leaf");
@@ -42,9 +43,10 @@ public sealed class SecurityDomainCertificateBundleTests
 
         try
         {
-            await Assert.ThrowsAnyAsync<CryptographicException>(() => session.GetCertificatesAsync(
+            var failure = await Assert.ThrowsAsync<BadResponseException>(() => session.GetCertificatesAsync(
                 new KeyReference(ScpKid.SCP11a, 0x01), TestContext.Current.CancellationToken));
 
+            Assert.IsAssignableFrom<CryptographicException>(failure.InnerException);
             Assert.Equal(2, loaded.Count);
             Assert.All(loaded, certificate => Assert.Equal(IntPtr.Zero, certificate.Handle));
         }
@@ -95,6 +97,40 @@ public sealed class SecurityDomainCertificateBundleTests
         }
 
         Assert.All(loaded, certificate => Assert.Equal(IntPtr.Zero, certificate.Handle));
+    }
+
+    [Fact]
+    public async Task GetCertificatesAsync_ObserverThrowsCryptographicException_PropagatesItAndDisposesLoadedCertificates()
+    {
+        byte[] issuer = CreateCertificateData("issuer");
+        byte[] leaf = CreateCertificateData("leaf");
+        var connection = new RecordingSmartCardConnection(
+            [0x90, 0x00], [.. issuer, .. leaf, 0x90, 0x00]);
+        await using var session = await SecurityDomainSession.CreateAsync(
+            connection, cancellationToken: TestContext.Current.CancellationToken);
+        var expected = new CryptographicException("Observer failed.");
+        List<X509Certificate2> loaded = [];
+        session.CertificateLoadedObserver = certificate =>
+        {
+            loaded.Add(certificate);
+            if (loaded.Count == 2)
+                throw expected;
+        };
+
+        try
+        {
+            var failure = await Assert.ThrowsAsync<CryptographicException>(() => session.GetCertificatesAsync(
+                new KeyReference(ScpKid.SCP11a, 0x01), TestContext.Current.CancellationToken));
+
+            Assert.Same(expected, failure);
+            Assert.Equal(2, loaded.Count);
+            Assert.All(loaded, certificate => Assert.Equal(IntPtr.Zero, certificate.Handle));
+        }
+        finally
+        {
+            foreach (var certificate in loaded)
+                certificate.Dispose();
+        }
     }
 
     private static byte[] CreateCertificateData(string commonName)

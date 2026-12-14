@@ -14,6 +14,7 @@
 
 using System.Buffers;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 using Yubico.YubiKit.Core.Utilities;
 
@@ -23,10 +24,16 @@ internal static class SecurityDomainKeyMaterial
 {
     private const byte KeyTypeAes = 0x88;
 
+    // These checks read the answer to a PUT KEY the device already received, so an invalid answer does not
+    // mean the key was rejected.
+    private const string KeyMayBeStored =
+        " The device may already have stored the key. Use ListKeyInformationAsync to check before retrying.";
+
     internal static void ValidateCheckSum(ReadOnlySpan<byte> expected, ReadOnlySpan<byte> actual)
     {
         if (!CryptographicOperations.FixedTimeEquals(expected, actual))
-            throw new InvalidOperationException("Checksum validation failed");
+            throw new BadResponseException("The PUT KEY response does not confirm the requested key version." +
+                KeyMayBeStored);
     }
 
     internal static void EncodeKeyComponent(
@@ -67,10 +74,12 @@ internal static class SecurityDomainKeyMaterial
     internal static void ValidateKcv(StaticKeys staticKeys, byte expectedKvn, ReadOnlySpan<byte> response)
     {
         if (response.Length != 10)
-            throw new InvalidOperationException("Expected the returned KVN and exactly three key check values.");
+            throw new BadResponseException(
+                "The PUT KEY response is not the key version followed by three key check values." + KeyMayBeStored);
 
         if (response[0] != expectedKvn)
-            throw new InvalidOperationException("Returned key version does not match the imported key version.");
+            throw new BadResponseException(
+                "The PUT KEY response reports a different key version than the one requested." + KeyMayBeStored);
 
         Span<byte> expectedKcvEnc = stackalloc byte[3];
         Span<byte> expectedKcvMac = stackalloc byte[3];
@@ -83,13 +92,19 @@ internal static class SecurityDomainKeyMaterial
             CalculateKcv(staticKeys.Dek, expectedKcvDek);
 
             if (!CryptographicOperations.FixedTimeEquals(expectedKcvEnc, response.Slice(1, 3)))
-                throw new InvalidOperationException("ENC key check value mismatch");
+                throw new BadResponseException(
+                    "The ENC key check value in the PUT KEY response does not match the imported key." +
+                    KeyMayBeStored);
 
             if (!CryptographicOperations.FixedTimeEquals(expectedKcvMac, response.Slice(4, 3)))
-                throw new InvalidOperationException("MAC key check value mismatch");
+                throw new BadResponseException(
+                    "The MAC key check value in the PUT KEY response does not match the imported key." +
+                    KeyMayBeStored);
 
             if (!CryptographicOperations.FixedTimeEquals(expectedKcvDek, response.Slice(7, 3)))
-                throw new InvalidOperationException("DEK key check value mismatch");
+                throw new BadResponseException(
+                    "The DEK key check value in the PUT KEY response does not match the imported key." +
+                    KeyMayBeStored);
         }
         finally
         {

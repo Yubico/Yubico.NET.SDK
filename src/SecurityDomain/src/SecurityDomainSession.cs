@@ -355,7 +355,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         }
 
         if (!hasElement || element.Tag != TagCardRecognitionData || element.Value.IsEmpty)
-            throw new InvalidOperationException("Card recognition data not found in response");
+            throw new BadResponseException("The card data does not start with nonempty card recognition data (tag 0x73).");
 
         return element.Value.ToArray();
     }
@@ -410,7 +410,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
             var reader = new TlvReader(certificateTlvData);
             while (reader.TryRead(out var element))
             {
-                var certificate = X509CertificateLoader.LoadCertificate(element.EncodedValue);
+                var certificate = LoadStoredCertificate(element.EncodedValue);
                 certificates.Add(certificate);
                 CertificateLoadedObserver?.Invoke(certificate);
             }
@@ -423,6 +423,19 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
                 certificate.Dispose();
 
             throw;
+        }
+    }
+
+    private static X509Certificate2 LoadStoredCertificate(ReadOnlySpan<byte> encodedCertificate)
+    {
+        try
+        {
+            return X509CertificateLoader.LoadCertificate(encodedCertificate);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException("The certificate store contains an entry that is not an X.509 certificate.",
+                ex);
         }
     }
 

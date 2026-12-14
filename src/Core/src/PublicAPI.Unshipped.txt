@@ -71,6 +71,11 @@ Yubico.YubiKit.Core.Devices.YubiKeyMonitor.WatchAsync(System.Threading.Cancellat
 Yubico.YubiKit.Core.Utilities.Base32
 static Yubico.YubiKit.Core.Utilities.Base32.Decode(System.ReadOnlySpan<char> encoded) -> byte[]!
 static Yubico.YubiKit.Core.Utilities.Base32.Decode(System.ReadOnlySpan<char> encoded, System.Span<byte> destination) -> int
+Yubico.YubiKit.Core.Utilities.ModHex
+static Yubico.YubiKit.Core.Utilities.ModHex.Decode(System.ReadOnlySpan<char> encoded) -> byte[]!
+static Yubico.YubiKit.Core.Utilities.ModHex.Decode(System.ReadOnlySpan<char> encoded, System.Span<byte> destination) -> int
+static Yubico.YubiKit.Core.Utilities.ModHex.Encode(System.ReadOnlySpan<byte> data) -> string!
+static Yubico.YubiKit.Core.Utilities.ModHex.Encode(System.ReadOnlySpan<byte> data, System.Span<char> destination) -> int
 Yubico.YubiKit.Core.Utilities.TlvElement
 Yubico.YubiKit.Core.Utilities.TlvElement.EncodedValue.get -> System.ReadOnlySpan<byte>
 Yubico.YubiKit.Core.Utilities.TlvElement.Tag.get -> int

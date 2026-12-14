@@ -780,6 +780,17 @@ mappings:
       - yubikit:src/Core/src/Protocols/SmartCard/Scp/ScpKid.cs
     notes: "The byte values are unchanged. ScpKid adds SCP03Mac (0x02) and SCP03Dek (0x03); use SCP03 for a whole SCP03 key set. V1's Scp11BOptionalDek (0x14) and Scp11COptionalDek (0x16) have no v2 constant; use the byte values."
     last_reviewed_commit: c86ede6de3f36bc8141fa3b2e47335be2d8be309
+  - id: core-modhex-codec
+    status: assisted
+    confidence: high
+    migration_kind: member
+    v1: Yubico.Core.Buffers.ModHex.EncodeBytes(data) / EncodeBytes(data, encoded) / DecodeText(encoded) / DecodeText(encoded, data)
+    v2: Yubico.YubiKit.Core.Utilities.ModHex.Encode(data) / Encode(data, destination) / Decode(encoded) / Decode(encoded, destination)
+    evidence:
+      - develop:Yubico.Core/src/Yubico/Core/Buffers/ModHex.cs
+      - yubikit:src/Core/src/Utilities/ModHex.cs
+    notes: "The span overloads return the number of characters or bytes written instead of void; a destination larger than needed is allowed and its unused tail is unchanged. Encoding writes lowercase text and decoding is ASCII case-insensitive. Malformed text, including an odd length or a space, throws FormatException; overlapping storage or a destination that is too small throws ArgumentException with ParamName destination. V1 threw ArgumentException for malformed text, so review catch clauses by hand."
+    last_reviewed_commit: c86ede6de3f36bc8141fa3b2e47335be2d8be309
 manual_review:
   - device discovery call sites
   - low-level transport listener Changed callback signatures

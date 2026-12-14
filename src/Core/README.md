@@ -347,6 +347,22 @@ insufficient output space throws `ArgumentException`; either failure clears the 
 including its unused tail. Borrowed source text is never modified. Clear successful secret output after use;
 the decoder cannot erase immutable encoded strings.
 
+### Encode and decode ModHex text
+
+`Yubico.YubiKit.Core.Utilities.ModHex` converts between bytes and ModHex, the hexadecimal form Yubico OTP
+uses so that text types the same on common keyboard layouts. The digits 0-F become `cbdefghijklnrtuv`, high
+nibble first, so the byte `0x01` encodes as `cb`.
+
+```csharp
+string text = ModHex.Encode([0x01, 0xFF]); // "cbvv"
+byte[] bytes = ModHex.Decode("CBVV");      // 0x01, 0xFF
+```
+
+`Encode` writes lowercase text. `Decode` accepts ASCII upper and lower case and throws `FormatException` for
+an odd character count or any other character, including spaces; the message does not repeat your text. The
+span overloads follow the Base32 rules: overlapping storage throws `ArgumentException` before any output is
+written, and after that any failure clears the **entire destination**. Clear decoded secret material after use.
+
 ### Read and write TLV data
 
 `TlvReader` and `TlvWriter` in `Yubico.YubiKit.Core.Utilities` read and write the BER-TLV data objects that

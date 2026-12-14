@@ -956,9 +956,12 @@ and dispose its provider result; provider disposal does not clear independent ca
 encoded-buffer copies.
 
 Core's shared `Utilities.Base32` is available and is used by OATH. The dated gap report's general codec
-absence claim is not current Base32 guidance; it does not settle the separate Base16/BCD/ModHex gaps.
+absence claim is not current Base32 or ModHex guidance; it does not settle the separate Base16/BCD gaps.
 `Base32.Decode` throws `FormatException` for malformed text, where v1's `Base32.DecodeText` threw
 `ArgumentException`.
+v1's `ModHex.EncodeBytes` and `ModHex.DecodeText` become `Utilities.ModHex.Encode` and `ModHex.Decode`.
+The span overloads return the number of characters or bytes written instead of `void`, and malformed text
+throws `FormatException` where v1 threw `ArgumentException`.
 For buffers, use `Memory<byte>` across awaits. A span can be used within a synchronous segment of an
 async method when it does not cross a suspension point; the restriction is not a blanket ban on spans
 inside async methods. A copied array-bearing struct shares array references: ambiguous mutation and

@@ -448,8 +448,8 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         {
             1 => data[0],
             2 => BinaryPrimitives.ReadUInt16BigEndian(data),
-            _ => throw new InvalidOperationException(
-                $"Unexpected response length {data.Length} for GET_MANAGEMENT_KEY_RETRIES.")
+            _ => throw new BadResponseException(
+                $"GET MANAGEMENT KEY RETRIES returned {data.Length} data bytes; expected 1 or 2.")
         };
     }
 

@@ -293,6 +293,32 @@ public class HsmAuthSessionByteLevelTests
         await Assert.ThrowsAsync<BadResponseException>(() => session.ListCredentialsAsync(TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData("08", 8)]
+    [InlineData("0102", 0x0102)]
+    public async Task GetManagementKeyRetriesAsync_DecodesOneAndTwoByteResponses(string responseHex, int expected)
+    {
+        using var connection = CreateInitializedConnection([.. Convert.FromHexString(responseHex), 0x90, 0x00]);
+        await using var session = await HsmAuthSession.CreateAsync(connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, await session.GetManagementKeyRetriesAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(HsmAuthSession.InsGetManagementKeyRetries, LastCommand(connection)[1]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("000008")]
+    public async Task GetManagementKeyRetriesAsync_ResponseIsNotOneOrTwoBytes_ThrowsBadResponseException(string responseHex)
+    {
+        using var connection = CreateInitializedConnection([.. Convert.FromHexString(responseHex), 0x90, 0x00]);
+        await using var session = await HsmAuthSession.CreateAsync(connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<BadResponseException>(() =>
+            session.GetManagementKeyRetriesAsync(TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task CreateAsync_AppletProbeFailure_DoesNotDisposeTheBorrowedConnection()
     {

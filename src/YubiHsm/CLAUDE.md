@@ -166,7 +166,7 @@ Located in `tests/Yubico.YubiKit.YubiHsm.UnitTests/`. Pure helpers and recording
 - `RetryExtractionTests` — Status word 0x63Cx parsing
 - `HsmAuthCredentialTests` — Label ordering and all-property record equality
 - `Pbkdf2DerivationTests` — Derivation parameters, split shape and repeatability
-- `HsmAuthSessionByteLevelTests` — Headers, selected TLV bytes/order, context and EC key guards, GET PUBLIC KEY parsing and reset override policy
+- `HsmAuthSessionByteLevelTests` — Headers, selected TLV bytes/order, context and EC key guards, GET PUBLIC KEY parsing, management-key retry response lengths and reset override policy
 - `HsmAuthCommandBytesTests` — Complete command data for every TLV command, clearing of secret-carrying commands, LIST and SELECT-version parsing
 - `HsmAuthRetryExceptionTests` — Typed retry translation for nine operation paths, excluding GET_CHALLENGE
 - `TouchNotificationTests` — Recording-prompt policy mapping, request/resolution lifecycle, and no-hardware CALCULATE ordering

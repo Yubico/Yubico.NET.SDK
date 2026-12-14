@@ -174,6 +174,9 @@ public interface IHsmAuthSession : IApplicationSession
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The number of remaining retries.</returns>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The successful response does not contain exactly one or two data bytes.
+    /// </exception>
     Task<int> GetManagementKeyRetriesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>

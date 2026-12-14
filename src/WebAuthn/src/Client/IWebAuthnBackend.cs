@@ -29,14 +29,18 @@ namespace Yubico.YubiKit.WebAuthn.Client;
 internal interface IWebAuthnBackend : IAsyncDisposable
 {
     /// <summary>
-    /// Gets cached authenticator info (does not require user presence).
+    /// Reads authenticator info from the device (does not require user presence). Each call queries the
+    /// authenticator; a ceremony calls this once and passes the result through as its snapshot.
     /// </summary>
-    Task<AuthenticatorInfo> GetCachedInfoAsync(CancellationToken cancellationToken);
+    /// <remarks>
+    /// A successful read renegotiates <see cref="Protocol"/> from the advertised PIN/UV protocols.
+    /// </remarks>
+    Task<AuthenticatorInfo> GetInfoAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// The PIN/UV auth protocol this backend speaks with the authenticator. Available before and without
-    /// a token after GetInfo: extensions such as hmac-secret use it for key agreement. An unsupported
-    /// protocol is reported only when this property is used.
+    /// The PIN/UV auth protocol negotiated from the most recent GetInfo: extensions such as hmac-secret
+    /// use it for key agreement before and without a token. An unsupported protocol is reported only
+    /// when this property is used.
     /// </summary>
     IPinUvAuthProtocol Protocol { get; }
 
@@ -55,6 +59,7 @@ internal interface IWebAuthnBackend : IAsyncDisposable
     /// <summary>
     /// Obtains a PIN/UV auth token with the specified permissions.
     /// </summary>
+    /// <param name="info">The ceremony's GetInfo snapshot; the PIN path chooses its subcommand from it.</param>
     /// <param name="method">The authentication method (PIN or UV).</param>
     /// <param name="permissions">The requested token permissions.</param>
     /// <param name="rpId">Optional RP ID to bind the token to (required for some permissions).</param>
@@ -62,6 +67,7 @@ internal interface IWebAuthnBackend : IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A session holding the PIN/UV auth token and protocol instance.</returns>
     Task<PinUvAuthTokenSession> GetPinUvTokenAsync(
+        AuthenticatorInfo info,
         PinUvAuthMethod method,
         PinUvAuthTokenPermissions permissions,
         string? rpId,
@@ -78,6 +84,14 @@ internal interface IWebAuthnBackend : IAsyncDisposable
     /// failure to read it must not fail the surrounding operation.
     /// </returns>
     Task<int?> GetPinRetriesAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets the number of built-in user-verification attempts remaining (CTAP 2.1 getUVRetries).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The remaining attempt count, or <c>null</c> when the authenticator does not report one.</returns>
+    /// <exception cref="CtapException">The authenticator rejected the query.</exception>
+    Task<int?> GetUvRetriesAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// Creates a new credential via CTAP2 MakeCredential.

@@ -17,6 +17,9 @@ using System.Security.Cryptography;
 using Yubico.YubiKit.Ctap2;
 using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.WebAuthn.Client;
+using Yubico.YubiKit.WebAuthn.Client.Registration;
+using Yubico.YubiKit.Ctap2.Cose;
+using Yubico.YubiKit.WebAuthn.Preferences;
 using Yubico.YubiKit.WebAuthn.UnitTests.TestSupport;
 
 namespace Yubico.YubiKit.WebAuthn.UnitTests.Client;
@@ -73,7 +76,7 @@ public class WebAuthnBackendTests
         await using var backend = new WebAuthnBackend(_session);
         _session.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             new AuthenticatorInfo { PinUvAuthProtocols = [2] });
-        await backend.GetCachedInfoAsync(TestContext.Current.CancellationToken);
+        await backend.GetInfoAsync(TestContext.Current.CancellationToken);
         using var secret = await backend.EncapsulateAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, secret.KeyAgreement[1]);                 // the platform key sent back is EC2
@@ -97,7 +100,7 @@ public class WebAuthnBackendTests
         await using var backend = new WebAuthnBackend(_session);
         _session.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             new AuthenticatorInfo { PinUvAuthProtocols = [2] });
-        await backend.GetCachedInfoAsync(TestContext.Current.CancellationToken);
+        await backend.GetInfoAsync(TestContext.Current.CancellationToken);
 
         var exception = await Assert.ThrowsAsync<Core.BadResponseException>(
             () => backend.EncapsulateAsync(TestContext.Current.CancellationToken));
@@ -123,13 +126,105 @@ public class WebAuthnBackendTests
         _session.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             new AuthenticatorInfo { PinUvAuthProtocols = advertised });
         await using var backend = new WebAuthnBackend(_session);
-        await backend.GetCachedInfoAsync(TestContext.Current.CancellationToken);
+        await backend.GetInfoAsync(TestContext.Current.CancellationToken);
 
         if (expected == 0)
             Assert.Equal(WebAuthnClientErrorCode.NotSupported, Assert.Throws<WebAuthnClientException>(() => backend.Protocol).Code);
         else
             Assert.Equal(expected, backend.Protocol.Version);
     }
+
+    [Fact]
+    public async Task GetInfoAsync_EachCall_QueriesTheAuthenticator()
+    {
+        var first = new AuthenticatorInfo { PinUvAuthProtocols = [2] };
+        var second = new AuthenticatorInfo { PinUvAuthProtocols = [2], Options = new Dictionary<string, bool> { ["clientPin"] = true } };
+        _session.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(first, second);
+        await using var backend = new WebAuthnBackend(_session);
+
+        Assert.Same(first, await backend.GetInfoAsync(TestContext.Current.CancellationToken));
+        Assert.Same(second, await backend.GetInfoAsync(TestContext.Current.CancellationToken));
+        await _session.Received(2).GetInfoAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetInfoAsync_AdvertisedProtocolChanges_RenegotiatesProtocol()
+    {
+        _session.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
+            new AuthenticatorInfo { PinUvAuthProtocols = [2] },
+            new AuthenticatorInfo { PinUvAuthProtocols = [1] },
+            new AuthenticatorInfo { PinUvAuthProtocols = [1] });
+        await using var backend = new WebAuthnBackend(_session);
+
+        await backend.GetInfoAsync(TestContext.Current.CancellationToken);
+        var v2 = backend.Protocol;
+        await backend.GetInfoAsync(TestContext.Current.CancellationToken);
+        var v1 = backend.Protocol;
+        await backend.GetInfoAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, v2.Version);
+        Assert.Equal(1, v1.Version);
+        Assert.Same(v1, backend.Protocol);
+    }
+
+    [Fact]
+    public async Task Ceremonies_OptionsChangeBetweenCeremonies_SecondCeremonyUsesFreshGetInfo()
+    {
+        _session.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
+            new AuthenticatorInfo { Versions = ["FIDO_2_1"], Options = new Dictionary<string, bool> { ["rk"] = true } },
+            new AuthenticatorInfo { Versions = ["FIDO_2_1"], Options = new Dictionary<string, bool> { ["rk"] = false } });
+        var sent = ArrangeSessionMakeCredential();
+        await using var client = CreatePublicClient();
+
+        await client.MakeCredentialAsync(CreateCreationOptions(), cancellationToken: TestContext.Current.CancellationToken);
+        await client.MakeCredentialAsync(CreateCreationOptions(), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal([true, null], sent.Select(options => options.ResidentKey));
+    }
+
+    [Fact]
+    public async Task Ceremonies_GetInfoFailsAfterSuccess_CeremonyFailsWithoutUsingEarlierInfo()
+    {
+        _session.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
+            _ => new AuthenticatorInfo { Versions = ["FIDO_2_1"] },
+            _ => throw new CtapException(CtapStatus.Other));
+        var sent = ArrangeSessionMakeCredential();
+        await using var client = CreatePublicClient();
+        await client.MakeCredentialAsync(CreateCreationOptions(), cancellationToken: TestContext.Current.CancellationToken);
+
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(
+            CreateCreationOptions(), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.IsType<CtapException>(ex.InnerException);
+        Assert.Single(sent);
+    }
+
+    private List<MakeCredentialOptions> ArrangeSessionMakeCredential()
+    {
+        var sent = new List<MakeCredentialOptions>();
+        _session.MakeCredentialAsync(
+                Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<PublicKeyCredentialRpEntity>(),
+                Arg.Any<PublicKeyCredentialUserEntity>(), Arg.Any<IReadOnlyList<PublicKeyCredentialParameters>>(),
+                Arg.Do<MakeCredentialOptions>(options => sent.Add(options)), Arg.Any<CancellationToken>())
+            .Returns(_ => MockCtap2Responses.CreateMockMakeCredentialResponse());
+        return sent;
+    }
+
+    private WebAuthnClient CreatePublicClient()
+    {
+        Assert.True(WebAuthnOrigin.TryParse("https://example.com", out var origin));
+        return new WebAuthnClient(_session, origin!,
+            new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com" });
+    }
+
+    private static PublicKeyCredentialCreationOptions CreateCreationOptions() => new()
+    {
+        Challenge = new byte[32],
+        Rp = new PublicKeyCredentialRpEntity("example.com", "Example"),
+        User = new PublicKeyCredentialUserEntity(new byte[16], "user@example.com", "User"),
+        PubKeyCredParams = [CoseAlgorithm.Es256],
+        ResidentKey = ResidentKeyPreference.Preferred
+    };
 
     [Fact]
     public async Task GetAssertionAsync_DoesNotZeroTheCallersPinUvAuthParam()

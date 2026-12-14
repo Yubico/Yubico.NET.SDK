@@ -58,7 +58,7 @@ public sealed record class RegistrationResponse
     /// Gets an ordinal-sorted, unique snapshot of the authenticator's advertised transport hints.
     /// </summary>
     /// <remarks>
-    /// Populated from the ceremony's cached GetInfo metadata without an additional query. Unknown
+    /// Populated from the ceremony's own GetInfo snapshot without an additional query. Unknown
     /// transport names are preserved; the list is empty when the metadata is unavailable. These
     /// hints describe authenticator support, not current host reachability or the active connection.
     /// </remarks>

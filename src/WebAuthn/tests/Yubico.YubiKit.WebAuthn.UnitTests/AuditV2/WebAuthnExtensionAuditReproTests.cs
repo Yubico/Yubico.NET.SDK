@@ -108,7 +108,7 @@ public class WebAuthnExtensionAuditReproTests
         authData.AddRange(extensions.Encode());
 
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(extensions: MockCtap2Responses.AllKnownExtensions));
         backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
             .Returns(MakeCredentialResponse.Decode(MockCtap2Responses.BuildMakeCredentialResponseCbor([.. authData], "none")));
@@ -187,7 +187,7 @@ public class WebAuthnExtensionAuditReproTests
         outputExtensions.WriteEndMap();
 
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(extensions: MockCtap2Responses.AllKnownExtensions));
         BackendGetAssertionRequest? sent = null;
         ReadOnlyMemory<byte>? sentExtensions = null;

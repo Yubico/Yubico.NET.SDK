@@ -25,13 +25,13 @@ namespace Yubico.YubiKit.WebAuthn.Client;
 /// Concrete implementation of IWebAuthnBackend that wraps ICtap2Session.
 /// </summary>
 /// <remarks>
-/// This adapter owns the CTAP session and the PIN/UV protocol selected from GetInfo.
+/// This adapter owns the CTAP session and the PIN/UV protocol negotiated from the most recent GetInfo.
+/// It keeps no GetInfo result: each ceremony reads its own snapshot.
 /// </remarks>
 internal sealed class WebAuthnBackend : IWebAuthnBackend
 {
     private readonly ICtap2Session _session;
     private IPinUvAuthProtocol? _protocol;
-    private AuthenticatorInfo? _cachedInfo;
     private bool _isDisposed;
 
     /// <summary>
@@ -44,19 +44,27 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     }
 
     /// <inheritdoc/>
-    public async Task<AuthenticatorInfo> GetCachedInfoAsync(CancellationToken cancellationToken)
+    public async Task<AuthenticatorInfo> GetInfoAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
 
-        if (_cachedInfo is null)
+        var info = await _session.GetInfoAsync(cancellationToken).ConfigureAwait(false);
+        int? version = info.PinUvAuthProtocols.Contains(2) ? 2
+            : info.PinUvAuthProtocols.Contains(1) ? 1
+            : null;
+
+        if (_protocol?.Version != version)
         {
-            _cachedInfo = await _session.GetInfoAsync(cancellationToken).ConfigureAwait(false);
-            _protocol = _cachedInfo.PinUvAuthProtocols.Contains(2) ? new PinUvAuthProtocolV2()
-                : _cachedInfo.PinUvAuthProtocols.Contains(1) ? new PinUvAuthProtocolV1()
-                : null;
+            _protocol?.Dispose();
+            _protocol = version switch
+            {
+                2 => new PinUvAuthProtocolV2(),
+                1 => new PinUvAuthProtocolV1(),
+                _ => null
+            };
         }
 
-        return _cachedInfo;
+        return info;
     }
 
     /// <inheritdoc/>
@@ -103,7 +111,19 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     }
 
     /// <inheritdoc/>
+    public async Task<int?> GetUvRetriesAsync(CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+        var clientPin = new ClientPin(_session, Protocol);
+
+        var status = await clientPin.GetUvRetriesAsync(cancellationToken).ConfigureAwait(false);
+        return status.RetriesRemaining;
+    }
+
+    /// <inheritdoc/>
     public async Task<PinUvAuthTokenSession> GetPinUvTokenAsync(
+        AuthenticatorInfo info,
         PinUvAuthMethod method,
         PinUvAuthTokenPermissions permissions,
         string? rpId,
@@ -111,6 +131,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
+        ArgumentNullException.ThrowIfNull(info);
 
         var protocol = Protocol;
         var clientPin = new ClientPin(_session, protocol);
@@ -121,7 +142,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
         byte[] token = method switch
         {
             PinUvAuthMethod.Pin when pinBytes is not null =>
-                await clientPin.GetPinUvAuthTokenUsingPinAsync(pinBytes.Value, permissions, rpId, cancellationToken)
+                await clientPin.GetPinUvAuthTokenUsingPinAsync(info, pinBytes.Value, permissions, rpId, cancellationToken)
                     .ConfigureAwait(false),
 
             PinUvAuthMethod.Uv =>

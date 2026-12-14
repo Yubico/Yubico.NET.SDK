@@ -33,7 +33,7 @@ public sealed partial class WebAuthnClient
     /// and on re-mint; the pinUvAuthParam it signs is zeroed when superseded or on dispose; the prompted
     /// PIN is zeroed on dispose.
     /// </summary>
-    private sealed class CeremonyAuth(WebAuthnClient client, string rpId, ReadOnlyMemory<byte>? callerPin) : IDisposable
+    private sealed class CeremonyAuth(WebAuthnClient client, AuthenticatorInfo info, string rpId, ReadOnlyMemory<byte>? callerPin) : IDisposable
     {
         private IMemoryOwner<byte>? _promptedPin;
         private ReadOnlyMemory<byte>? _pin = callerPin;
@@ -50,7 +50,7 @@ public sealed partial class WebAuthnClient
             Token = null;
 
             var (token, promptedPin, pin) = await client.AcquireTokenForDecisionAsync(
-                decision, rpId, _promptedPin, _pin, cancellationToken).ConfigureAwait(false);
+                info, decision, rpId, _promptedPin, _pin, cancellationToken).ConfigureAwait(false);
             Token = token;
             _promptedPin = promptedPin;
             _pin = pin;
@@ -64,7 +64,7 @@ public sealed partial class WebAuthnClient
         public async Task RemintAsync(UvDecision decision, PinUvAuthTokenPermissions permissions, CancellationToken cancellationToken)
         {
             Token?.Dispose();
-            Token = await client.AcquirePinUvTokenAsync(decision.Method!.Value, permissions, rpId, _pin, cancellationToken)
+            Token = await client.AcquirePinUvTokenAsync(info, decision.Method!.Value, permissions, rpId, _pin, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -213,7 +213,7 @@ public sealed partial class WebAuthnClient
     {
         try
         {
-            return await _backend.GetCachedInfoAsync(cancellationToken).ConfigureAwait(false);
+            return await _backend.GetInfoAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (CtapException ex)
         {

@@ -41,7 +41,7 @@ public class WebAuthnClientGetAssertionTests
 
         // Setup default mock responses
         var mockInfo = MockCtap2Responses.CreateMockAuthenticatorInfo();
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(mockInfo);
 
         _client = new WebAuthnClient(
@@ -230,10 +230,9 @@ public class WebAuthnClientGetAssertionTests
     public async Task GetAssertion_PuatRequired_RetriesWithUserVerificationRequired()
     {
         // Arrange
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(clientPinSupported: true));
-        _mockBackend.GetPinUvTokenAsync(
-            PinUvAuthMethod.Pin,
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
             PinUvAuthTokenPermissions.GetAssertion,
             "example.com",
             Arg.Any<ReadOnlyMemory<byte>?>(),
@@ -280,10 +279,9 @@ public class WebAuthnClientGetAssertionTests
     public async Task GetAssertion_PuatRequiredThenNoCredentials_ReturnsEmptyList()
     {
         // Arrange
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(clientPinSupported: true));
-        _mockBackend.GetPinUvTokenAsync(
-            PinUvAuthMethod.Pin,
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
             PinUvAuthTokenPermissions.GetAssertion,
             "example.com",
             Arg.Any<ReadOnlyMemory<byte>?>(),
@@ -465,8 +463,7 @@ public class WebAuthnClientGetAssertionTests
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, ex.Code);
         Assert.Empty(protocol.IssuedAuthTags);
-        await _mockBackend.DidNotReceive().GetPinUvTokenAsync(
-            Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(), Arg.Any<string?>(),
+        await _mockBackend.DidNotReceive().GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(), Arg.Any<string?>(),
             Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
     }
 
@@ -476,12 +473,11 @@ public class WebAuthnClientGetAssertionTests
     /// </summary>
     private void ArrangePinTokenAcquisition(TestPinUvAuthProtocol protocol)
     {
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
                 clientPinSupported: true, extensions: MockCtap2Responses.AllKnownExtensions, largeBlobsSupported: true));
 
-        _mockBackend.GetPinUvTokenAsync(
-            PinUvAuthMethod.Pin,
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
             PinUvAuthTokenPermissions.GetAssertion,
             "example.com",
             Arg.Any<ReadOnlyMemory<byte>?>(),
@@ -499,11 +495,10 @@ public class WebAuthnClientGetAssertionTests
     /// </remarks>
     private void ArrangePinTokenAcquisition(byte[] token)
     {
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(clientPinSupported: true));
 
-        _mockBackend.GetPinUvTokenAsync(
-            PinUvAuthMethod.Pin,
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
             PinUvAuthTokenPermissions.GetAssertion,
             "example.com",
             Arg.Any<ReadOnlyMemory<byte>?>(),
@@ -516,8 +511,7 @@ public class WebAuthnClientGetAssertionTests
     /// minted a token would never have had a buffer to clear.
     /// </summary>
     private async Task AssertTokenWasAcquired() =>
-        await _mockBackend.Received(1).GetPinUvTokenAsync(
-            PinUvAuthMethod.Pin,
+        await _mockBackend.Received(1).GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
             PinUvAuthTokenPermissions.GetAssertion,
             "example.com",
             Arg.Any<ReadOnlyMemory<byte>?>(),

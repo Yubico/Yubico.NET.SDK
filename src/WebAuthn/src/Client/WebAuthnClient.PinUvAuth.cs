@@ -33,6 +33,7 @@ public sealed partial class WebAuthnClient
         PinUvAuthTokenSession? TokenSession,
         IMemoryOwner<byte>? PinOwner,
         ReadOnlyMemory<byte>? PinBytes)> AcquireTokenForDecisionAsync(
+        AuthenticatorInfo info,
         UvDecision uvDecision,
         string rpId,
         IMemoryOwner<byte>? pinOwner,
@@ -54,6 +55,7 @@ public sealed partial class WebAuthnClient
             }
 
             var (promptedSession, acceptedSecret) = await AcquireTokenViaPromptAsync(
+                info,
                 uvDecision.Permissions,
                 rpId,
                 cancellationToken).ConfigureAwait(false);
@@ -64,6 +66,7 @@ public sealed partial class WebAuthnClient
         }
 
         var tokenSession = await AcquirePinUvTokenAsync(
+            info,
             uvDecision.Method!.Value,
             uvDecision.Permissions,
             rpId,
@@ -82,6 +85,7 @@ public sealed partial class WebAuthnClient
     /// <see cref="AcquireTokenViaPromptAsync"/>.
     /// </remarks>
     private async Task<PinUvAuthTokenSession> AcquirePinUvTokenAsync(
+        AuthenticatorInfo info,
         PinUvAuthMethod method,
         PinUvAuthTokenPermissions permissions,
         string rpId,
@@ -91,6 +95,7 @@ public sealed partial class WebAuthnClient
         try
         {
             return await _backend.GetPinUvTokenAsync(
+                info,
                 method,
                 permissions,
                 rpId,
@@ -116,13 +121,13 @@ public sealed partial class WebAuthnClient
     /// The token session and the accepted secret, whose ownership passes to the caller.
     /// </returns>
     private async Task<(PinUvAuthTokenSession TokenSession, IMemoryOwner<byte> PinOwner)> AcquireTokenViaPromptAsync(
+        AuthenticatorInfo info,
         PinUvAuthTokenPermissions permissions,
         string rpId,
         CancellationToken cancellationToken)
     {
         var prompt = _options.CredentialPrompt ?? throw new InvalidOperationException("No credential prompt configured.");
 
-        var info = await _backend.GetCachedInfoAsync(cancellationToken).ConfigureAwait(false);
         var minPinLength = info.MinPinLength ?? Ctap2MinPinLengthCodePoints;
         var maxAttempts = _options.MaxPromptAttempts;
         int? retriesRemaining = null;
@@ -163,6 +168,7 @@ public sealed partial class WebAuthnClient
             try
             {
                 var tokenSession = await _backend.GetPinUvTokenAsync(
+                    info,
                     PinUvAuthMethod.Pin,
                     permissions,
                     rpId,

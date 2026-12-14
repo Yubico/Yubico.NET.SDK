@@ -46,7 +46,7 @@ public sealed class WebAuthnClientPinRetryTests
 
         // Setup default mock responses
         var mockInfo = MockCtap2Responses.CreateMockAuthenticatorInfo(clientPinSupported: true, uvSupported: true);
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(mockInfo);
 
         _client = new WebAuthnClient(
@@ -60,8 +60,7 @@ public sealed class WebAuthnClientPinRetryTests
     {
         // Arrange: Configure backend to throw PinAuthInvalid on token request
         _tokenCallCount = 0;
-        _mockBackend.GetPinUvTokenAsync(
-            Arg.Any<PinUvAuthMethod>(),
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(),
             Arg.Any<PinUvAuthTokenPermissions>(),
             Arg.Any<string?>(),
             Arg.Any<ReadOnlyMemory<byte>?>(),
@@ -96,8 +95,7 @@ public sealed class WebAuthnClientPinRetryTests
     {
         // Arrange: Configure backend to throw PinAuthInvalid on token request
         _tokenCallCount = 0;
-        _mockBackend.GetPinUvTokenAsync(
-            Arg.Any<PinUvAuthMethod>(),
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(),
             Arg.Any<PinUvAuthTokenPermissions>(),
             Arg.Any<string?>(),
             Arg.Any<ReadOnlyMemory<byte>?>(),

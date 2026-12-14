@@ -128,7 +128,7 @@ public sealed partial class WebAuthnClient
         var context = new ExtensionContext(info, null, _backend);
         var permissions = PinUvAuthTokenPermissions.GetAssertion
             | AuthenticationExtensionSession.Create(options.Extensions, options.AllowCredentials, context).Permissions;
-        using var auth = new CeremonyAuth(this, options.RpId, callerPinBytes);
+        using var auth = new CeremonyAuth(this, info, options.RpId, callerPinBytes);
         PublicKeyCredentialDescriptor? selected = null;
 
         var (matches, extensions) = await RunWithUvEscalationAsync(

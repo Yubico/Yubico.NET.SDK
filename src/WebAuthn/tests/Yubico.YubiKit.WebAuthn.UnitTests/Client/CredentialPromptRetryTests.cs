@@ -137,21 +137,20 @@ public class CredentialPromptRetryTests
         List<byte[]?>? submittedPins = null)
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
                 clientPinSupported: true, uvSupported: false));
 
         backend.GetPinRetriesAsync(Arg.Any<CancellationToken>()).Returns(retriesRemaining);
 
-        backend.GetPinUvTokenAsync(
-                Arg.Any<PinUvAuthMethod>(),
+        backend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(),
                 Arg.Any<PinUvAuthTokenPermissions>(),
                 Arg.Any<string?>(),
                 Arg.Any<ReadOnlyMemory<byte>?>(),
                 Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
-                var pin = callInfo.ArgAt<ReadOnlyMemory<byte>?>(3);
+                var pin = callInfo.ArgAt<ReadOnlyMemory<byte>?>(4);
                 submittedPins?.Add(pin?.ToArray());
 
                 if (pin is null || !pin.Value.Span.SequenceEqual(CorrectPin))
@@ -213,7 +212,7 @@ public class CredentialPromptRetryTests
     public async Task PromptContext_ReportsMinimumInCodePointsAndMaximumInBytes()
     {
         var backend = CreateBackend();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
                 clientPinSupported: true, uvSupported: false, minPinLength: 8));
         var prompt = new ScriptedPrompt(CorrectPin);

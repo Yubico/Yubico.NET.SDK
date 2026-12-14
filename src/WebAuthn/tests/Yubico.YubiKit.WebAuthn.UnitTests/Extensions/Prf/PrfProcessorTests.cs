@@ -14,6 +14,7 @@
 
 using NSubstitute;
 using System.Formats.Cbor;
+using Yubico.YubiKit.Ctap2;
 using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.Ctap2.Pin;
 using Yubico.YubiKit.WebAuthn.Client;
@@ -70,7 +71,7 @@ public class PrfProcessorTests
     {
         _ = Context("hmac-secret");
         _backend.Protocol.Returns(_protocol);
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(uvSupported: applicable, extensions: ["hmac-secret"]));
         var a = new PublicKeyCredentialDescriptor(new byte[] { 1 });
         var b = new PublicKeyCredentialDescriptor(new byte[] { 2 });
@@ -158,9 +159,9 @@ public class PrfProcessorTests
     {
         _ = Context("hmac-secret");
         _backend.Protocol.Returns(_protocol);
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(clientPinSupported: true, extensions: ["hmac-secret"]));
-        _backend.GetPinUvTokenAsync(PinUvAuthMethod.Pin, PinUvAuthTokenPermissions.GetAssertion, "example.com",
+        _backend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin, PinUvAuthTokenPermissions.GetAssertion, "example.com",
                 Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>())
             .Returns(_ => new PinUvAuthTokenSession(_protocol, new byte[32]));
         var a = new PublicKeyCredentialDescriptor(new byte[] { 1 });
@@ -226,7 +227,7 @@ public class PrfProcessorTests
         Assert.Equal(2, silent);
         Assert.Equal(reprobed ? 1 : 0, verifiedSilent);
         Assert.Equal(cancelAfterMiss ? 0 : 1, final);
-        await _backend.Received(reprobed ? 1 : 0).GetPinUvTokenAsync(PinUvAuthMethod.Pin, PinUvAuthTokenPermissions.GetAssertion,
+        await _backend.Received(reprobed ? 1 : 0).GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin, PinUvAuthTokenPermissions.GetAssertion,
             "example.com", Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
         await _backend.Received(reprobed ? 1 : 0).EncapsulateAsync(Arg.Any<CancellationToken>());
     }
@@ -263,7 +264,7 @@ public class PrfProcessorTests
     {
         _ = Context("hmac-secret");
         _backend.Protocol.Returns(_protocol);
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(uvSupported: true, extensions: ["hmac-secret", "credBlob"], maxCredentialCountInList: 2));
         var a = new PublicKeyCredentialDescriptor(new byte[] { 1 });
         var b = new PublicKeyCredentialDescriptor(new byte[] { 2 });

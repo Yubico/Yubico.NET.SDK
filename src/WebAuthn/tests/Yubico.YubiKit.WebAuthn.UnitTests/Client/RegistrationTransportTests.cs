@@ -51,7 +51,7 @@ public class RegistrationTransportTests
     }
 
     [Fact]
-    public async Task MakeCredential_AdvertisedKnownAndFutureTransports_UsesCachedInfoWithoutExtraQuery()
+    public async Task MakeCredential_AdvertisedKnownAndFutureTransports_UsesCeremonyInfoWithoutExtraQuery()
     {
         var info = DecodeInfo(["usb", "nfc", "ble", "smart-card", "hybrid", "internal", "future-link"]);
         var session = CreateSession(info);
@@ -70,12 +70,26 @@ public class RegistrationTransportTests
         Assert.Contains(WebAuthnTransport.Hybrid, first.Transports);
         Assert.Contains(WebAuthnTransport.Internal, first.Transports);
         Assert.Equal(first.Transports, second.Transports);
-        await session.Received(1).GetInfoAsync(Arg.Any<CancellationToken>());
+        await session.Received(2).GetInfoAsync(Arg.Any<CancellationToken>());
         await session.Received(2).MakeCredentialAsync(
             Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<PublicKeyCredentialRpEntity>(),
             Arg.Any<PublicKeyCredentialUserEntity>(), Arg.Any<IReadOnlyList<PublicKeyCredentialParameters>>(),
             Arg.Any<MakeCredentialOptions>(), Arg.Any<CancellationToken>());
         await session.DidNotReceive().SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task MakeCredential_TransportsChangeBetweenCeremonies_EachResponseUsesItsOwnGetInfo()
+    {
+        var session = CreateSession(DecodeInfo(["usb"]));
+        session.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(DecodeInfo(["usb"]), DecodeInfo(["nfc"]));
+        await using var client = CreateClient(session);
+
+        var first = await client.MakeCredentialAsync(CreateOptions(), cancellationToken: TestContext.Current.CancellationToken);
+        var second = await client.MakeCredentialAsync(CreateOptions(), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(["usb"], first.Transports.Select(transport => transport.Value));
+        Assert.Equal(["nfc"], second.Transports.Select(transport => transport.Value));
     }
 
     [Theory]

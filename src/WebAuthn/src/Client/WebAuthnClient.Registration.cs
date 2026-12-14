@@ -141,7 +141,7 @@ public sealed partial class WebAuthnClient
         var uvPreference = Extensions.Processing.Processors.PrfProcessor.RequiresVerifiedCreationEvaluation(options.Extensions?.Prf, context)
             ? Preferences.UserVerificationPreference.Required : options.UserVerification;
 
-        using var auth = new CeremonyAuth(this, options.Rp.Id, callerPinBytes);
+        using var auth = new CeremonyAuth(this, info, options.Rp.Id, callerPinBytes);
         IReadOnlyList<PublicKeyCredentialDescriptor>? probedExcludeList = null;
 
         var (ctapResponse, extensions) = await RunWithUvEscalationAsync(
@@ -390,7 +390,7 @@ public sealed partial class WebAuthnClient
             AuthenticatorData = webAuthnAuthData,
             RawAuthenticatorData = ctapResponse.AuthenticatorDataRaw,
             AttestationStatement = webAuthnStatement,
-            // Advertised hints, not the live connection: reuse the ceremony's cached GetInfo.
+            // Advertised hints, not the live connection: reuse the ceremony's GetInfo snapshot.
             Transports = Array.AsReadOnly(info.Transports
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)

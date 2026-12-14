@@ -308,13 +308,13 @@ policy and extension permissions also affect whether and how the SDK requests ve
 
 | Preference | Behavior |
 |---|---|
-| `Required` | Requires verification, not necessarily a token. Fails with `PinRequired` when a PIN is set but none can be obtained, and with `NotAllowed` when no method is available; lower-level failures can also propagate. |
+| `Required` | Requires verification, not necessarily a token. With no fingerprint configured, fails with `PinRequired` when a usable PIN is set but none can be obtained, `NotAllowed` when the key requires a PIN change first or no method is available, and `NotSupported` when the key does not accept a PIN for the operation; lower-level failures can also propagate. |
 | `Preferred` (default) | Tries configured, available verification; can proceed without verification if no method is available. |
 | `Discouraged` | Normally skips verification. `alwaysUv`, older makeCredential policy, or privileged extension permissions can still require it. |
 
 Each ceremony reads GetInfo once, so a PIN set or a fingerprint enrolled between ceremonies takes
-effect on the next ceremony. A caller-supplied PIN is used first, then built-in verification, then a
-prompted PIN. For an ordinary ceremony, built-in UV can satisfy Required with `uv: true` when the
+effect on the next ceremony. A usable caller-supplied PIN is used first (the key has a PIN set, accepts it for the operation, and
+does not require a PIN change), then built-in verification, then a prompted PIN. For an ordinary ceremony, built-in UV can satisfy Required with `uv: true` when the
 authenticator does not support permission tokens. Extra
 permissions, such as `LargeBlobWrite`, require a permission-scoped token. The client can escalate
 once to Required after `PUAT_REQUIRED` from an eligible credential command. A configured PIN is not

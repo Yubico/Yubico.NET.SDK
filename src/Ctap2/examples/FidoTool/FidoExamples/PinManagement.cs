@@ -141,8 +141,9 @@ public static class PinManagement
     /// Verifies the PIN by requesting a PIN token with the getPinToken subcommand.
     /// </summary>
     /// <remarks>
-    /// The request carries no permissions or RP ID, so authenticators with and without permission
-    /// tokens accept a correct PIN. A correct PIN resets the retry counter; a wrong PIN uses one retry.
+    /// The request carries no permissions or RP ID, so it works on authenticators with and without
+    /// permission tokens. An authenticator that requires a PIN change rejects even a correct PIN until it
+    /// is changed. A correct PIN that is accepted resets the retry counter; a wrong PIN uses one retry.
     /// The token is discarded. This method does not perform an RP assertion/verification.
     /// </remarks>
     /// <param name="yubiKey">The YubiKey device.</param>

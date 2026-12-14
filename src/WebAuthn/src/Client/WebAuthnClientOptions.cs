@@ -89,9 +89,12 @@ public sealed record WebAuthnClientOptions
     /// built-in verification configured, the client calls
     /// <see cref="ICredentialPrompt.RequestUserVerificationAsync"/> at most once per ceremony before
     /// using it; show the instruction to touch the fingerprint reader at that point. It calls
-    /// <see cref="ICredentialPrompt.RequestSecretAsync"/> when the application declines built-in
-    /// verification, when the key rejects the verification or reports no attempts left, or when the
-    /// key has only a PIN.
+    /// <see cref="ICredentialPrompt.RequestSecretAsync"/> only when the key permits a PIN for the
+    /// operation and no PIN change is pending, and then when the application declines built-in
+    /// verification, when the key rejects the fingerprint token request or reports no attempts left, or
+    /// when the key has only a PIN. On a key without permission tokens, an approved ceremony sends the
+    /// credential command with built-in verification requested; if that command fails, the failure is
+    /// reported and the command is not repeated with a PIN.
     /// </remarks>
     public ICredentialPrompt? CredentialPrompt { get; init; }
 }

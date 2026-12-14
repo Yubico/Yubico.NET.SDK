@@ -101,8 +101,11 @@ per ceremony with a `UserVerificationContext`:
 Return `true` to use the fingerprint or `false` to use the PIN. Throw `OperationCanceledException`
 to abandon the ceremony. Any other exception reaches the ceremony's caller; it never selects the PIN.
 The default implementation returns `true`, so a prompt that implements only `RequestSecretAsync`
-uses the fingerprint first. If the key rejects the fingerprint or reports no attempts left, the
-client asks for the PIN through `RequestSecretAsync`.
+uses the fingerprint first. On a key with permission tokens, the client first asks the key for a
+fingerprint token; if the key rejects the fingerprint or reports no attempts left, the client asks
+for the PIN through `RequestSecretAsync`, provided the key permits a PIN for the operation and no PIN
+change is pending. On a key without permission tokens, the fingerprint is checked by the registration
+or sign-in command itself; if that command fails, the ceremony fails and is not repeated with a PIN.
 
 Show the fingerprint instruction when this callback is called and you approve: the key waits for the
 finger as soon as the callback returns `true`. Do not rely on `IUserPresencePrompt` for this step; a

@@ -138,13 +138,17 @@ public interface ICredentialPrompt
     /// when the authenticator permits a PIN for the operation; otherwise configured built-in
     /// verification may be requested. Returning <c>true</c> does not mean the user has been verified:
     /// the authenticator performs the verification afterwards, so show the instruction to use the
-    /// fingerprint reader when this method is called. If built-in verification then fails and a PIN
-    /// can authorize the operation, the SDK asks for the PIN through <see cref="RequestSecretAsync"/>.
+    /// fingerprint reader when this method is called. A component may fall back to the PIN through
+    /// <see cref="RequestSecretAsync"/> when it asked the authenticator for a separate verification
+    /// token and the authenticator rejected the verification, but only when the operation permits a
+    /// PIN and one can be obtained. When built-in verification is carried by the operation itself and
+    /// that operation fails, the failure is reported and the operation is not repeated with a PIN.
     /// </para>
     /// <para>
     /// The same nonblocking and cancellation rules as <see cref="RequestSecretAsync"/> apply. To abandon
-    /// the operation, throw <see cref="OperationCanceledException"/>. Any other exception propagates to
-    /// the caller of the SDK operation; the SDK never treats a failed callback as a request to use the PIN.
+    /// the operation, throw <see cref="OperationCanceledException"/>. Any other exception, including one
+    /// of an SDK exception type, propagates unchanged to the caller of the SDK operation; the SDK never
+    /// treats a failed callback as a request to use the PIN.
     /// An override must keep the same meaning for <c>true</c> and <c>false</c>.
     /// </para>
     /// </remarks>

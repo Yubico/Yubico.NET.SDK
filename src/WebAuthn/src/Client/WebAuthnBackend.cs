@@ -31,6 +31,10 @@ namespace Yubico.YubiKit.WebAuthn.Client;
 internal sealed class WebAuthnBackend : IWebAuthnBackend
 {
     private readonly ICtap2Session _session;
+
+    // The backend owns this protocol; it is replaced on renegotiation and disposed with the backend.
+    // Each operation wraps it in a short-lived ClientPin that is deliberately never disposed, because
+    // ClientPin.Dispose disposes the protocol it was given, and token sessions keep using this instance.
     private IPinUvAuthProtocol? _protocol;
     private bool _isDisposed;
 

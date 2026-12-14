@@ -372,7 +372,8 @@ static async Task ProtectedAdministrationRoundTripAsync(
 
 Enabling checks the PIN and key lengths, reauthenticates the supplied active key before verifying the PIN,
 stores PRINTED, blocks PUK and writes ADMIN DATA, preserving a legacy derivation salt if present. Disabling
-takes no credential: if ADMIN DATA records no PIN-only mode it writes nothing; otherwise it restores the active
+takes no credential: if ADMIN DATA is absent, is not a recognizable ADMIN DATA record, or records no
+PIN-only mode, it writes nothing; otherwise it restores the active
 algorithm's well-known default key first, then deletes PRINTED and ADMIN DATA. Replace that public default promptly
 with a securely backed-up key for deployment. These multi-command workflows provide no rollback: after
 failure, inspect ADMIN/PRINTED and credential metadata, then authenticate with the key that is actually

@@ -105,9 +105,10 @@ FidoTool access verify-pin
 FidoTool access set-pin
 ```
 
-`verify-pin` requests a PIN token with the getPinToken subcommand, without permissions or an RP ID,
-so authenticators with and without permission tokens accept a correct PIN. A correct PIN resets the
-retry counter; each wrong PIN uses one retry.
+`verify-pin` requests a PIN token with the getPinToken subcommand. The request carries no permissions
+or RP ID, so it works on authenticators with and without permission tokens. A key that requires a PIN
+change rejects even a correct PIN until the PIN is changed. An accepted PIN resets the retry counter;
+each wrong PIN uses one retry.
 
 ### config
 

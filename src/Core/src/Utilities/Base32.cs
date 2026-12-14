@@ -6,14 +6,109 @@ using System.Security.Cryptography;
 
 namespace Yubico.YubiKit.Core.Utilities;
 
-/// <summary>Decodes RFC 4648 Base32 text without creating transformed text copies.</summary>
+/// <summary>Encodes and decodes RFC 4648 Base32 text without creating transformed text copies.</summary>
 /// <remarks>
-///     Accepts ASCII upper/lower case, ignores literal ASCII spaces, and accepts either complete padding
+///     Encoding writes the uppercase alphabet with zero unused bits and, by default, '=' padding.
+///     Decoding accepts ASCII upper/lower case, ignores literal ASCII spaces, and accepts either complete padding
 ///     or no padding. Unused bits in the last symbol are ignored, not required to be zero. Empty text is valid.
 ///     Other whitespace, impossible terminal symbol counts, and incomplete or embedded padding are rejected.
 /// </remarks>
 public static class Base32
 {
+    private const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+    /// <summary>Gets the number of Base32 characters that encode a given number of bytes.</summary>
+    /// <param name="byteCount">The number of bytes to encode.</param>
+    /// <param name="includePadding"><see langword="true" /> to count '=' padding to a multiple of 8 characters.</param>
+    /// <returns>The encoded length in characters.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="byteCount" /> is negative.</exception>
+    /// <exception cref="OverflowException">The encoded length exceeds <see cref="int.MaxValue" />.</exception>
+    public static int GetEncodedLength(int byteCount, bool includePadding = true)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
+        long length = includePadding ? ((byteCount + 4L) / 5) * 8 : ((byteCount * 8L) + 4) / 5;
+        return checked((int)length);
+    }
+
+    // The array and span overloads differ by required parameters, so the shared optional flag cannot be ambiguous.
+#pragma warning disable RS0026
+    /// <summary>Encodes bytes as Base32 text.</summary>
+    /// <param name="data">The borrowed bytes to encode.</param>
+    /// <param name="includePadding"><see langword="true" /> to pad the text with '=' to a multiple of 8 characters.</param>
+    /// <returns>The encoded text.</returns>
+    /// <exception cref="OverflowException">The encoded length exceeds <see cref="int.MaxValue" />.</exception>
+    public static string Encode(ReadOnlySpan<byte> data, bool includePadding = true)
+    {
+        int length = GetEncodedLength(data.Length, includePadding);
+        if (length == 0) { return string.Empty; }
+
+        char[] buffer = new char[length];
+        try
+        {
+            EncodeCore(data, buffer, includePadding);
+            return new string(buffer);
+        }
+        finally { CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(buffer.AsSpan())); }
+    }
+
+    /// <summary>Encodes bytes as Base32 text into caller-owned storage.</summary>
+    /// <param name="data">The borrowed bytes to encode.</param>
+    /// <param name="destination">The output buffer, which must not overlap <paramref name="data" />; characters after the returned length are unchanged on success.</param>
+    /// <param name="includePadding"><see langword="true" /> to pad the text with '=' to a multiple of 8 characters.</param>
+    /// <returns>The number of characters written; see <see cref="GetEncodedLength" />.</returns>
+    /// <remarks>
+    ///     Overlapping storage is rejected before encoding, leaving both spans unchanged. A destination that is
+    ///     too small is cleared before the exception is thrown. The borrowed bytes are never modified.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The spans overlap, or the destination is too small.</exception>
+    /// <exception cref="OverflowException">The encoded length exceeds <see cref="int.MaxValue" />.</exception>
+    public static int Encode(ReadOnlySpan<byte> data, Span<char> destination, bool includePadding = true)
+    {
+        if (data.Overlaps(MemoryMarshal.AsBytes(destination)))
+        {
+            throw new ArgumentException("Base32 destination must not overlap the data.", nameof(destination));
+        }
+
+        int length = GetEncodedLength(data.Length, includePadding);
+        if (length > destination.Length)
+        {
+            destination.Clear();
+            throw new ArgumentException("Base32 destination is too small.", nameof(destination));
+        }
+
+        return EncodeCore(data, destination, includePadding);
+    }
+#pragma warning restore RS0026
+
+    private static int EncodeCore(ReadOnlySpan<byte> data, Span<char> destination, bool includePadding)
+    {
+        int buffer = 0, bits = 0, written = 0;
+        foreach (byte value in data)
+        {
+            buffer = (buffer << 8) | value;
+            bits += 8;
+            while (bits >= 5)
+            {
+                bits -= 5;
+                destination[written++] = Alphabet[(buffer >> bits) & 0x1F];
+            }
+
+            buffer &= (1 << bits) - 1;
+        }
+
+        if (bits > 0)
+        {
+            destination[written++] = Alphabet[(buffer << (5 - bits)) & 0x1F];
+        }
+
+        if (includePadding)
+        {
+            while (written % 8 != 0) { destination[written++] = '='; }
+        }
+
+        return written;
+    }
+
     /// <summary>Decodes Base32 text into independently owned storage.</summary>
     /// <param name="encoded">The borrowed encoded text.</param>
     /// <returns>The decoded bytes. The caller must clear them when they contain secret material.</returns>

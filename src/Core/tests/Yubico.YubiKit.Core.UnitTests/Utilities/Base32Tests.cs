@@ -97,4 +97,103 @@ public sealed class Base32Tests
             CryptographicOperations.ZeroMemory(originalDestination);
         }
     }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("f", "MY======")]
+    [InlineData("fo", "MZXQ====")]
+    [InlineData("foo", "MZXW6===")]
+    [InlineData("foob", "MZXW6YQ=")]
+    [InlineData("fooba", "MZXW6YTB")]
+    [InlineData("foobar", "MZXW6YTBOI======")]
+    public void Encode_RfcVectors_WritesPaddedAndUnpaddedTextWithinReturnedLength(string text, string expected)
+    {
+        byte[] data = Encoding.ASCII.GetBytes(text);
+        foreach (bool includePadding in new[] { true, false })
+        {
+            string expectedText = includePadding ? expected : expected.TrimEnd('=');
+
+            Assert.Equal(expectedText, Base32.Encode(data, includePadding));
+            Assert.Equal(expectedText.Length, Base32.GetEncodedLength(data.Length, includePadding));
+
+            char[] destination = new char[expectedText.Length + 3];
+            Array.Fill(destination, '#');
+            int written = Base32.Encode(data, destination, includePadding);
+            Assert.Equal(expectedText, new string(destination, 0, written));
+            Assert.Equal("###", new string(destination, written, 3));
+        }
+
+        Assert.Equal(expected, Base32.Encode(data));
+    }
+
+    [Fact]
+    public void Encode_UnusedLowBits_AreZeroSoDecodeRoundTrips()
+    {
+        byte[] data = [0xFF];
+
+        string encoded = Base32.Encode(data);
+
+        Assert.Equal("74======", encoded);
+        Assert.Equal(data, Base32.Decode(encoded));
+    }
+
+    [Fact]
+    public void Encode_DestinationTooSmall_ThrowsArgumentExceptionAndClearsDestination()
+    {
+        char[] destination = ['#', '#', '#', '#', '#', '#', '#'];
+
+        var exception = Assert.Throws<ArgumentException>(() => Base32.Encode("f"u8, destination));
+
+        Assert.Equal("destination", exception.ParamName);
+        Assert.Equal(new char[7], destination);
+    }
+
+    [Fact]
+    public void Encode_UnpaddedDestinationOfExactLength_Succeeds()
+    {
+        char[] destination = new char[2];
+
+        Assert.Equal(2, Base32.Encode("f"u8, destination, includePadding: false));
+        Assert.Equal("MY", new string(destination));
+    }
+
+    [Fact]
+    public void Encode_OverlappingStorage_RejectsWithoutChangingSourceOrDestination()
+    {
+        byte[] buffer = new byte[32];
+        buffer[0] = 0x66;
+        byte[] original = buffer.ToArray();
+
+        var exception = Record.Exception(() =>
+            Base32.Encode(buffer.AsSpan(0, 1), MemoryMarshal.Cast<byte, char>(buffer.AsSpan())));
+
+        Assert.Equal("destination", Assert.IsType<ArgumentException>(exception).ParamName);
+        Assert.Equal(original, buffer);
+    }
+
+    [Theory]
+    [InlineData(0, true, 0)]
+    [InlineData(1, true, 8)]
+    [InlineData(5, true, 8)]
+    [InlineData(6, true, 16)]
+    [InlineData(1, false, 2)]
+    [InlineData(2, false, 4)]
+    [InlineData(3, false, 5)]
+    [InlineData(4, false, 7)]
+    [InlineData(5, false, 8)]
+    public void GetEncodedLength_ReturnsRfcLength(int byteCount, bool includePadding, int expected) =>
+        Assert.Equal(expected, Base32.GetEncodedLength(byteCount, includePadding));
+
+    [Fact]
+    public void GetEncodedLength_Negative_ThrowsArgumentOutOfRangeException()
+    {
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => Base32.GetEncodedLength(-1));
+        Assert.Equal("byteCount", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GetEncodedLength_ResultBeyondInt32_ThrowsOverflowException(bool includePadding) =>
+        Assert.Throws<OverflowException>(() => Base32.GetEncodedLength(int.MaxValue, includePadding));
 }

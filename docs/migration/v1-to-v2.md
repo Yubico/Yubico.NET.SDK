@@ -958,7 +958,8 @@ encoded-buffer copies.
 Core's shared `Utilities.Base32` is available and is used by OATH. The dated gap report's general codec
 absence claim is not current Base32 or ModHex guidance; it does not settle the separate Base16/BCD gaps.
 `Base32.Decode` throws `FormatException` for malformed text, where v1's `Base32.DecodeText` threw
-`ArgumentException`.
+`ArgumentException`. v1's `Base32.EncodeBytes` becomes `Base32.Encode`, which pads with `=` by default
+(pass `includePadding: false` to omit it), and `Base32.GetEncodedSize` becomes `Base32.GetEncodedLength`.
 v1's `ModHex.EncodeBytes` and `ModHex.DecodeText` become `Utilities.ModHex.Encode` and `ModHex.Decode`.
 The span overloads return the number of characters or bytes written instead of `void`, and malformed text
 throws `FormatException` where v1 threw `ArgumentException`.

@@ -791,6 +791,17 @@ mappings:
       - yubikit:src/Core/src/Utilities/ModHex.cs
     notes: "The span overloads return the number of characters or bytes written instead of void; a destination larger than needed is allowed and its unused tail is unchanged. Encoding writes lowercase text and decoding is ASCII case-insensitive. Malformed text, including an odd length or a space, throws FormatException; overlapping storage or a destination that is too small throws ArgumentException with ParamName destination. V1 threw ArgumentException for malformed text, so review catch clauses by hand."
     last_reviewed_commit: c86ede6de3f36bc8141fa3b2e47335be2d8be309
+  - id: core-base32-codec
+    status: assisted
+    confidence: high
+    migration_kind: member
+    v1: Yubico.Core.Buffers.Base32.EncodeBytes(data) / EncodeBytes(data, encoded) / DecodeText(encoded) / DecodeText(encoded, data) / GetEncodedSize(lengthInBytes)
+    v2: Yubico.YubiKit.Core.Utilities.Base32.Encode(data, includePadding) / Encode(data, destination, includePadding) / Decode(encoded) / Decode(encoded, destination) / GetEncodedLength(byteCount, includePadding)
+    evidence:
+      - develop:Yubico.Core/src/Yubico/Core/Buffers/Base32.cs
+      - yubikit:src/Core/src/Utilities/Base32.cs
+    notes: "Encode writes uppercase RFC 4648 text with '=' padding by default; pass includePadding: false for unpadded text and use the same flag with GetEncodedLength. The span overloads return the number of characters or bytes written instead of void, and a larger destination is allowed. Decode throws FormatException for malformed text where v1 threw ArgumentException; overlapping storage or a destination that is too small throws ArgumentException with ParamName destination. V1's GetDecodedSize has no v2 equivalent; Decode(encoded) allocates the exact length."
+    last_reviewed_commit: c86ede6de3f36bc8141fa3b2e47335be2d8be309
 manual_review:
   - device discovery call sites
   - low-level transport listener Changed callback signatures

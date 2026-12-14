@@ -347,6 +347,24 @@ insufficient output space throws `ArgumentException`; either failure clears the 
 including its unused tail. Borrowed source text is never modified. Clear successful secret output after use;
 the decoder cannot erase immutable encoded strings.
 
+### Encode Base32 text
+
+`Base32.Encode(data)` returns RFC 4648 text in the uppercase alphabet, with unused low bits set to zero and
+`=` padding to a multiple of 8 characters. Pass `includePadding: false` to leave the padding out, for
+example for an `otpauth://` secret. `Base32.Encode(data, destination)` writes into your buffer, returns the
+number of characters written and never writes past that length. `GetEncodedLength(byteCount)` gives the size
+to allocate.
+
+```csharp
+string padded = Base32.Encode("foobar"u8);                           // "MZXW6YTBOI======"
+string unpadded = Base32.Encode("foobar"u8, includePadding: false);  // "MZXW6YTBOI"
+```
+
+The span overload rejects overlapping storage with `ArgumentException` before writing. A destination that is
+too small throws `ArgumentException` and is cleared. `GetEncodedLength` throws `ArgumentOutOfRangeException`
+for a negative count and `OverflowException` when the length does not fit in an `int`. The encoder cannot
+erase the returned string; encode secret material into a buffer you clear when you need to.
+
 ### Encode and decode ModHex text
 
 `Yubico.YubiKit.Core.Utilities.ModHex` converts between bytes and ModHex, the hexadecimal form Yubico OTP

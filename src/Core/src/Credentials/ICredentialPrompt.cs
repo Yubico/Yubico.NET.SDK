@@ -115,4 +115,37 @@ public interface ICredentialPrompt
     ValueTask<IMemoryOwner<byte>?> RequestSecretAsync(
         CredentialPromptContext context,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Asks whether to verify the user with the authenticator's built-in verification, such as a
+    /// fingerprint, before the SDK falls back to a PIN.
+    /// </summary>
+    /// <param name="context">Describes the operation that needs verification.</param>
+    /// <param name="cancellationToken">Token that the implementation must monitor for cancellation requests.</param>
+    /// <returns>
+    /// <c>true</c> to try built-in verification, or <c>false</c> to use the PIN instead. The default
+    /// implementation returns <c>true</c>, so a prompt that implements only
+    /// <see cref="RequestSecretAsync"/> tries built-in verification first.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// The SDK calls this at most once per operation, only when the authenticator has built-in
+    /// verification configured and the caller did not supply a PIN directly. Returning <c>true</c> does
+    /// not mean the user has been verified; the authenticator performs the verification afterwards.
+    /// If built-in verification then fails and a PIN can authorize the operation, the SDK asks for the
+    /// PIN through <see cref="RequestSecretAsync"/>.
+    /// </para>
+    /// <para>
+    /// The same nonblocking and cancellation rules as <see cref="RequestSecretAsync"/> apply. To abandon
+    /// the operation, throw <see cref="OperationCanceledException"/>. Any other exception propagates to
+    /// the caller of the SDK operation; the SDK never treats a failed callback as a request to use the PIN.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="OperationCanceledException">
+    /// Thrown when cancellation is requested through <paramref name="cancellationToken"/>, or when the
+    /// user abandons the operation.
+    /// </exception>
+    ValueTask<bool> RequestUserVerificationAsync(
+        UserVerificationContext context,
+        CancellationToken cancellationToken) => new(true);
 }

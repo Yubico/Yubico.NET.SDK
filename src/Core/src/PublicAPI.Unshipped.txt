@@ -1419,3 +1419,19 @@ static Yubico.YubiKit.Core.Cryptography.KeyApplicability.operator !=(Yubico.Yubi
 static Yubico.YubiKit.Core.Cryptography.KeyApplicability.operator ==(Yubico.YubiKit.Core.Cryptography.KeyApplicability? left, Yubico.YubiKit.Core.Cryptography.KeyApplicability? right) -> bool
 static Yubico.YubiKit.Core.Cryptography.KeyInfo.operator !=(Yubico.YubiKit.Core.Cryptography.KeyInfo? left, Yubico.YubiKit.Core.Cryptography.KeyInfo? right) -> bool
 static Yubico.YubiKit.Core.Cryptography.KeyInfo.operator ==(Yubico.YubiKit.Core.Cryptography.KeyInfo? left, Yubico.YubiKit.Core.Cryptography.KeyInfo? right) -> bool
+override Yubico.YubiKit.Core.Credentials.UserVerificationContext.Equals(object? obj) -> bool
+override Yubico.YubiKit.Core.Credentials.UserVerificationContext.GetHashCode() -> int
+override Yubico.YubiKit.Core.Credentials.UserVerificationContext.ToString() -> string!
+static Yubico.YubiKit.Core.Credentials.UserVerificationContext.operator !=(Yubico.YubiKit.Core.Credentials.UserVerificationContext? left, Yubico.YubiKit.Core.Credentials.UserVerificationContext? right) -> bool
+static Yubico.YubiKit.Core.Credentials.UserVerificationContext.operator ==(Yubico.YubiKit.Core.Credentials.UserVerificationContext? left, Yubico.YubiKit.Core.Credentials.UserVerificationContext? right) -> bool
+Yubico.YubiKit.Core.Credentials.ICredentialPrompt.RequestUserVerificationAsync(Yubico.YubiKit.Core.Credentials.UserVerificationContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
+Yubico.YubiKit.Core.Credentials.UserVerificationContext.CanUsePin.get -> bool
+Yubico.YubiKit.Core.Credentials.UserVerificationContext.CanUsePin.init -> void
+Yubico.YubiKit.Core.Credentials.UserVerificationContext.<Clone>$() -> Yubico.YubiKit.Core.Credentials.UserVerificationContext!
+Yubico.YubiKit.Core.Credentials.UserVerificationContext.Equals(Yubico.YubiKit.Core.Credentials.UserVerificationContext? other) -> bool
+Yubico.YubiKit.Core.Credentials.UserVerificationContext
+Yubico.YubiKit.Core.Credentials.UserVerificationContext.Operation.get -> string!
+Yubico.YubiKit.Core.Credentials.UserVerificationContext.Operation.init -> void
+Yubico.YubiKit.Core.Credentials.UserVerificationContext.Scope.get -> string?
+Yubico.YubiKit.Core.Credentials.UserVerificationContext.Scope.init -> void
+Yubico.YubiKit.Core.Credentials.UserVerificationContext.UserVerificationContext() -> void

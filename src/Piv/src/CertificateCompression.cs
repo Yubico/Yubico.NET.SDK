@@ -17,9 +17,12 @@ namespace Yubico.YubiKit.Piv;
 /// <summary>Specifies how a certificate is compressed before storage.</summary>
 public enum CertificateCompression
 {
-    /// <summary>Uses GZip when the DER encoding exceeds the SDK's 1856-byte threshold; this is not a hard device storage maximum.</summary>
-    Automatic = 0,
+    /// <summary>Stores the DER encoding without compression, whatever its length. This is the default.</summary>
+    Never = 0,
 
-    /// <summary>Always compresses the certificate.</summary>
-    Always = 1
+    /// <summary>Always compresses the certificate with GZip.</summary>
+    Always = 1,
+
+    /// <summary>Uses GZip when the DER encoding exceeds the SDK's 1856-byte threshold; this is not a hard device storage maximum.</summary>
+    Automatic = 2
 }

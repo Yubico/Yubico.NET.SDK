@@ -757,7 +757,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
     public Task StoreCertificateAsync(
         Slot slot,
         X509Certificate2 certificate,
-        CertificateCompression compression = CertificateCompression.Automatic,
+        CertificateCompression compression = CertificateCompression.Never,
         CancellationToken cancellationToken = default)
     {
         EnsureBackend(cancellationToken);

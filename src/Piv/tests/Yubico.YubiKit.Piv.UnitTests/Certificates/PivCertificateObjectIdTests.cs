@@ -278,6 +278,97 @@ public class PivCertificateObjectIdTests
             CertificateProtocol.GetCertificateAsync(backend, Slot.Authentication, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task StoreCertificateAsync_NeverWithCertificateAboveThreshold_StoresDer()
+    {
+        using var expected = CreateLargeCertificate();
+        Assert.True(expected.RawData.Length > 1856);
+        var backend = new ScriptedBackend();
+
+        await CertificateProtocol.StoreCertificateAsync(backend, Slot.Authentication, expected,
+            CertificateCompression.Never, TestContext.Current.CancellationToken);
+
+        var (certificate, info) = ReadStoredCertificate(backend.SentData[0]);
+        Assert.Equal([0x00], info);
+        Assert.Equal(expected.RawData, certificate);
+    }
+
+    [Fact]
+    public async Task StoreCertificateAsync_AutomaticWithCertificateAboveThreshold_Compresses()
+    {
+        using var expected = CreateLargeCertificate();
+        var backend = new ScriptedBackend();
+
+        await CertificateProtocol.StoreCertificateAsync(backend, Slot.Authentication, expected,
+            CertificateCompression.Automatic, TestContext.Current.CancellationToken);
+
+        var (_, info) = ReadStoredCertificate(backend.SentData[0]);
+        Assert.Equal([0x01], info);
+    }
+
+    [Fact]
+    public async Task StoreCertificateAsync_AutomaticWithCertificateAtOrBelowThreshold_StoresDer()
+    {
+        using var expected = CreateRsaCertificate();
+        Assert.True(expected.RawData.Length <= 1856);
+        var backend = new ScriptedBackend();
+
+        await CertificateProtocol.StoreCertificateAsync(backend, Slot.Authentication, expected,
+            CertificateCompression.Automatic, TestContext.Current.CancellationToken);
+
+        var (certificate, info) = ReadStoredCertificate(backend.SentData[0]);
+        Assert.Equal([0x00], info);
+        Assert.Equal(expected.RawData, certificate);
+    }
+
+    [Fact]
+    public async Task StoreCertificateAsync_UndefinedCompression_ThrowsBeforeTransmitting()
+    {
+        using var expected = CreateRsaCertificate();
+        var backend = new ScriptedBackend();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => CertificateProtocol.StoreCertificateAsync(
+            backend, Slot.Authentication, expected, (CertificateCompression)3, TestContext.Current.CancellationToken));
+
+        Assert.Empty(backend.Commands);
+    }
+
+    [Fact]
+    public void StoreCertificateAsync_DefaultCompression_IsNever()
+    {
+        foreach (var type in new[] { typeof(IPivSession), typeof(PivSession) })
+        {
+            var parameter = type.GetMethod(nameof(IPivSession.StoreCertificateAsync))!.GetParameters()[2];
+            Assert.Equal(CertificateCompression.Never, (CertificateCompression)parameter.DefaultValue!);
+        }
+    }
+
+    [Fact]
+    public void CertificateCompression_Values_MatchApprovedEncoding()
+    {
+        Assert.Equal(0, (int)CertificateCompression.Never);
+        Assert.Equal(1, (int)CertificateCompression.Always);
+        Assert.Equal(2, (int)CertificateCompression.Automatic);
+    }
+
+    private static (byte[] Certificate, byte[] Info) ReadStoredCertificate(byte[] putData)
+    {
+        var command = new TlvReader(putData);
+        _ = command.ReadValue(0x5C);
+        var certificateObject = new TlvReader(command.ReadValue(0x53));
+        byte[] certificate = certificateObject.ReadValue(0x70).ToArray();
+        byte[] info = certificateObject.ReadValue(0x71).ToArray();
+        return (certificate, info);
+    }
+
+    private static X509Certificate2 CreateLargeCertificate()
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=PIV unit test above the compression threshold", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509Extension("1.3.6.1.4.1.41482.99", new byte[1200], critical: false));
+        return request.CreateSelfSigned(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddDays(1));
+    }
+
     private static X509Certificate2 CreateRsaCertificate()
     {
         using var key = RSA.Create(2048);

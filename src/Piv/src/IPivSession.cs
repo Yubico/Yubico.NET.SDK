@@ -517,19 +517,23 @@ public interface IPivSession : IApplicationSession
     /// Store certificate in specified slot.
     /// </summary>
     /// <remarks>
-    /// Requires management-key authentication. Automatic compression uses GZip when DER exceeds
-    /// 1856 bytes; this SDK threshold is a recommended PIV length, not a hard storage maximum.
+    /// Requires management-key authentication. By default the DER encoding is stored uncompressed, whatever its
+    /// length. <see cref="CertificateCompression.Always"/> always uses GZip, and
+    /// <see cref="CertificateCompression.Automatic"/> uses GZip only when DER exceeds 1856 bytes; this SDK threshold
+    /// is a recommended PIV length, not a hard storage maximum. A certificate the YubiKey cannot hold fails with
+    /// the YubiKey's status and is not retried with compression.
     /// The caller retains the certificate. Validate its public-key binding to the slot before enrollment;
     /// storage itself performs no binding check.
     /// </remarks>
     /// <param name="slot">PIV slot for certificate storage.</param>
     /// <param name="certificate">X.509 certificate to store.</param>
-    /// <param name="compression">Certificate compression policy.</param>
+    /// <param name="compression">Certificate compression policy. Defaults to <see cref="CertificateCompression.Never"/>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="compression"/> is not a defined value. Nothing is sent.</exception>
     Task StoreCertificateAsync(
         Slot slot,
         X509Certificate2 certificate,
-        CertificateCompression compression = CertificateCompression.Automatic,
+        CertificateCompression compression = CertificateCompression.Never,
         CancellationToken cancellationToken = default);
 
     /// <summary>

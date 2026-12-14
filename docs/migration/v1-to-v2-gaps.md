@@ -114,7 +114,7 @@ v2 location: `src/Piv/src/**`
   **Severity**: Cosmetic | **Confidence**: Medium
 
 - **Feature/API**: Certificate compression default behavior
-  **v2 status**: Behavior-changed — select `CertificateCompression.Always` for GZip, or the default `Automatic` to use GZip above 1856 DER bytes. The current enum has no force-uncompressed mode. This is SDK policy based on a recommended PIV length, not a hard device maximum; the enum replaces the earlier preview boolean.
+  **v2 status**: Supported with a different API — `StoreCertificateAsync` stores DER uncompressed by default (`CertificateCompression.Never`), matching v1's `ImportCertificate` default of `compress: false`. Pass `CertificateCompression.Always` where v1 passed `compress: true`. `CertificateCompression.Automatic` uses GZip only above 1856 DER bytes; that threshold is SDK policy based on a recommended PIV length, not a hard device maximum.
   **Severity**: Minor | **Confidence**: High
 
 - **Feature/API**: Non-throwing `Try*` family — `TryVerifyPin`, `TryChangePin`, `TryChangePuk`, `TryResetPin`, `TryAuthenticateManagementKey`, `TryChangeManagementKey`, `TryReadObject<T>` with `out int? retriesRemaining`

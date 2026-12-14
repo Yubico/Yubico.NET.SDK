@@ -155,7 +155,7 @@ issuer-provided `authentication.cer` for the slot's public key.
 
 ```csharp
 using var certificate = X509CertificateLoader.LoadCertificateFromFile("authentication.cer");
-await session.StoreCertificateAsync(Slot.Authentication, certificate, CertificateCompression.Automatic);
+await session.StoreCertificateAsync(Slot.Authentication, certificate);
 using X509Certificate2? stored = await session.GetCertificateAsync(Slot.Authentication);
 if (stored is null)
     throw new InvalidOperationException("The slot has no usable certificate data.");
@@ -167,9 +167,11 @@ certificate without proving key binding. Compare its public key with slot metada
 signature/agreement proof, before enrolling it. A null certificate result says nothing about private-key occupancy.
 The caller owns certificates returned by retrieval and attestation and disposes them after use.
 
-Automatic compression uses GZip when DER exceeds 1856 bytes. That is an SDK policy based on a recommended
-PIV certificate length, rather than a hard storage limit; device capacity still applies. Select `Always`
-to force GZip even for smaller certificates; the current enum has no force-uncompressed mode.
+By default, `StoreCertificateAsync` stores the DER encoding uncompressed (`CertificateCompression.Never`),
+whatever its length. Select `Always` to force GZip, or `Automatic` to use GZip only when DER exceeds
+1856 bytes. That threshold is an SDK policy based on a recommended PIV certificate length, rather than a hard
+storage limit; device capacity still applies. A certificate too large for the slot fails with the YubiKey's
+status and the SDK does not retry with compression.
 The reader supports ordinary DER, GZip, and Net iD zlib (read only). It rejects unknown nonzero
 CertInfo modes rather than treating them as DER.
 Decompression stops if output would exceed 64 KiB. This is an SDK safety limit, not a measured

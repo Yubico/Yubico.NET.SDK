@@ -392,6 +392,19 @@ mappings:
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
     notes: Protected setup uses PinOnlyMode.PinProtected and disabling uses None. Authenticate first and supply the already-active key again for enabling. Recovery supports existing protected/legacy-derived configurations; new derived setup is excluded. Enable authenticates the supplied key, verifies PIN, stores PRINTED, blocks PUK and updates ADMIN. Disable restores the type-appropriate public default before deleting PRINTED then ADMIN, leaving PUK blocked. Separate commands provide no rollback; keep a secure key backup and inspect/re-authenticate after partial failure. Raw PIN/key/retry changes leave recovery objects unchanged. Reopen and recover to validate migration; see the module task guide.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
+  - id: piv-certificate-compression
+    status: assisted
+    confidence: high
+    migration_kind: member
+    v1: PivSession.ImportCertificate(byte, X509Certificate2, bool compress = false)
+    v2: IPivSession.StoreCertificateAsync(Slot, X509Certificate2, CertificateCompression = CertificateCompression.Never, CancellationToken)
+    evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Piv/PivSession.KeyPairs.cs
+      - yubikit:src/Piv/src/IPivSession.cs
+      - yubikit:src/Piv/src/CertificateCompression.cs
+      - yubikit:src/Piv/src/Certificates/CertificateProtocol.cs
+    notes: "compress: false (the v1 default) maps to CertificateCompression.Never, the v2 default, which stores DER whatever its length. compress: true maps to CertificateCompression.Always. CertificateCompression.Automatic has no v1 counterpart and uses GZip only above 1856 DER bytes. An undefined enum value throws ArgumentOutOfRangeException before anything is sent."
+    last_reviewed_commit: c86ede6de3f36bc8141fa3b2e47335be2d8be309
   - id: piv-typed-data-objects
     status: assisted
     confidence: high

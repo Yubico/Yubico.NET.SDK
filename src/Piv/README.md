@@ -170,8 +170,9 @@ The caller owns certificates returned by retrieval and attestation and disposes 
 By default, `StoreCertificateAsync` stores the DER encoding uncompressed (`CertificateCompression.Never`),
 whatever its length. Select `Always` to force GZip, or `Automatic` to use GZip only when DER exceeds
 1856 bytes. That threshold is an SDK policy based on a recommended PIV certificate length, rather than a hard
-storage limit; device capacity still applies. A certificate too large for the slot fails with the YubiKey's
-status and the SDK does not retry with compression.
+storage limit; device capacity still applies. A certificate too large to store fails without a retry with
+compression: with `NotSupportedException` before anything is sent when the encoded object exceeds the
+connection's maximum command length, or with the YubiKey's status when the slot cannot hold it.
 The reader supports ordinary DER, GZip, and Net iD zlib (read only). It rejects unknown nonzero
 CertInfo modes rather than treating them as DER.
 Decompression stops if output would exceed 64 KiB. This is an SDK safety limit, not a measured

@@ -667,7 +667,7 @@ Migration notes:
 - Enabling blocks the PUK and is state-mutating; treat this as a human-reviewed migration like other PIV write operations.
 - Reopen the session and use `RecoverPinOnlyModeAsync(pin)` before privileged administration. Detection alone
   reads ADMIN DATA. Call `DisablePinOnlyModeAsync()` after authentication to disable; it takes no PIN or key. If
-  ADMIN DATA records no PIN-only mode, nothing is written. Otherwise the SDK restores the type-appropriate public
+  ADMIN DATA is absent, is not a recognizable ADMIN DATA record, or records no PIN-only mode, nothing is written. Otherwise the SDK restores the type-appropriate public
   default management key, deletes PRINTED, then ADMIN DATA. The PUK remains blocked.
 - Each transition spans separate commands without rollback. After failure, inspect objects and credential
   state, reauthenticate with the active key and use your backup to complete recovery. Raw PIN/key/retry changes

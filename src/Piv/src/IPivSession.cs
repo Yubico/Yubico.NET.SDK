@@ -533,8 +533,9 @@ public interface IPivSession : IApplicationSession
     /// Requires management-key authentication. By default the DER encoding is stored uncompressed, whatever its
     /// length. <see cref="CertificateCompression.Always"/> always uses GZip, and
     /// <see cref="CertificateCompression.Automatic"/> uses GZip only when DER exceeds 1856 bytes; this SDK threshold
-    /// is a recommended PIV length, not a hard storage maximum. A certificate the YubiKey cannot hold fails with
-    /// the YubiKey's status and is not retried with compression.
+    /// is a recommended PIV length, not a hard storage maximum. A certificate too large to store fails without a
+    /// retry with compression: either locally, before anything is sent, when the encoded object exceeds the
+    /// connection's maximum command length, or with the YubiKey's status when the key cannot hold it.
     /// The caller retains the certificate. Validate its public-key binding to the slot before enrollment;
     /// storage itself performs no binding check.
     /// </remarks>
@@ -543,6 +544,10 @@ public interface IPivSession : IApplicationSession
     /// <param name="compression">Certificate compression policy. Defaults to <see cref="CertificateCompression.Never"/>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="compression"/> is not a defined value. Nothing is sent.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The encoded certificate object is longer than the connection can send in one extended-length command.
+    /// Nothing is sent. <see cref="CertificateCompression.Always"/> can bring a large certificate under the limit.
+    /// </exception>
     Task StoreCertificateAsync(
         Slot slot,
         X509Certificate2 certificate,
@@ -802,8 +807,8 @@ public interface IPivSession : IApplicationSession
     /// <remarks>
     /// <para>
     /// Requires the management key to already be authenticated (<see cref="AuthenticateAsync"/>). No PIN or key is
-    /// needed. The method reads ADMIN DATA; if it records neither PIN-protected nor PIN-derived mode, nothing is
-    /// written. Otherwise it first resets the management key to the type-appropriate well-known default, then
+    /// needed. The method reads ADMIN DATA. Nothing is written when ADMIN DATA is absent, when its contents are
+    /// not a recognizable ADMIN DATA record, or when it records neither PIN-protected nor PIN-derived mode. Otherwise it first resets the management key to the type-appropriate well-known default, then
     /// deletes PRINTED and ADMIN DATA in that order. The PUK stays blocked.
     /// </para>
     /// <para>These writes are separate commands with no rollback. Inspect the objects and active credentials and

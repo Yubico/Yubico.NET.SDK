@@ -6,9 +6,11 @@ using System.Security.Cryptography;
 
 namespace Yubico.YubiKit.Core.Utilities;
 
-/// <summary>Encodes and decodes RFC 4648 Base32 text without creating transformed text copies.</summary>
+/// <summary>Encodes and decodes RFC 4648 Base32 text.</summary>
 /// <remarks>
-///     Encoding writes the uppercase alphabet with zero unused bits and, by default, '=' padding.
+///     The string and array overloads allocate only their result; the span overloads write to caller-owned
+///     storage and allocate nothing. Encoding writes the uppercase alphabet with zero unused bits and, by
+///     default, '=' padding.
 ///     Decoding accepts ASCII upper/lower case, ignores literal ASCII spaces, and accepts either complete padding
 ///     or no padding. Unused bits in the last symbol are ignored, not required to be zero. Empty text is valid.
 ///     Other whitespace, impossible terminal symbol counts, and incomplete or embedded padding are rejected.
@@ -30,25 +32,25 @@ public static class Base32
         return checked((int)length);
     }
 
-    // The array and span overloads differ by required parameters, so the shared optional flag cannot be ambiguous.
-#pragma warning disable RS0026
     /// <summary>Encodes bytes as Base32 text.</summary>
     /// <param name="data">The borrowed bytes to encode.</param>
     /// <param name="includePadding"><see langword="true" /> to pad the text with '=' to a multiple of 8 characters.</param>
     /// <returns>The encoded text.</returns>
+    /// <remarks>The borrowed bytes are never modified, and no intermediate copy of the text is created.</remarks>
     /// <exception cref="OverflowException">The encoded length exceeds <see cref="int.MaxValue" />.</exception>
+#pragma warning disable RS0026 // The allocating and destination-writing overloads differ by the required destination, so the shared optional flag cannot make a call ambiguous.
     public static string Encode(ReadOnlySpan<byte> data, bool includePadding = true)
+#pragma warning restore RS0026
     {
         int length = GetEncodedLength(data.Length, includePadding);
         if (length == 0) { return string.Empty; }
 
-        char[] buffer = new char[length];
-        try
+        // The length already includes any padding, so filling the remainder with '=' pads exactly.
+        return string.Create(length, data, static (text, bytes) =>
         {
-            EncodeCore(data, buffer, includePadding);
-            return new string(buffer);
-        }
-        finally { CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(buffer.AsSpan())); }
+            int written = EncodeCore(bytes, text, includePadding: false);
+            text[written..].Fill('=');
+        });
     }
 
     /// <summary>Encodes bytes as Base32 text into caller-owned storage.</summary>
@@ -57,12 +59,18 @@ public static class Base32
     /// <param name="includePadding"><see langword="true" /> to pad the text with '=' to a multiple of 8 characters.</param>
     /// <returns>The number of characters written; see <see cref="GetEncodedLength" />.</returns>
     /// <remarks>
-    ///     Overlapping storage is rejected before encoding, leaving both spans unchanged. A destination that is
-    ///     too small is cleared before the exception is thrown. The borrowed bytes are never modified.
+    ///     Admission rejects overlapping storage, a destination whose byte length exceeds
+    ///     <see cref="int.MaxValue" />, and an encoded length exceeding <see cref="int.MaxValue" /> before
+    ///     encoding, leaving both spans unchanged. A destination that is too small is cleared before the
+    ///     exception is thrown. The borrowed bytes are never modified.
     /// </remarks>
     /// <exception cref="ArgumentException">The spans overlap, or the destination is too small.</exception>
-    /// <exception cref="OverflowException">The encoded length exceeds <see cref="int.MaxValue" />.</exception>
+    /// <exception cref="OverflowException">
+    ///     The encoded length, or the destination's length in bytes, exceeds <see cref="int.MaxValue" />.
+    /// </exception>
+#pragma warning disable RS0026 // See the allocating overload.
     public static int Encode(ReadOnlySpan<byte> data, Span<char> destination, bool includePadding = true)
+#pragma warning restore RS0026
     {
         if (data.Overlaps(MemoryMarshal.AsBytes(destination)))
         {
@@ -78,7 +86,6 @@ public static class Base32
 
         return EncodeCore(data, destination, includePadding);
     }
-#pragma warning restore RS0026
 
     private static int EncodeCore(ReadOnlySpan<byte> data, Span<char> destination, bool includePadding)
     {

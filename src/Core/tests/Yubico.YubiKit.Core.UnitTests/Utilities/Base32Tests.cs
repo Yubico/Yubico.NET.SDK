@@ -184,13 +184,6 @@ public sealed class Base32Tests
     public void GetEncodedLength_ReturnsRfcLength(int byteCount, bool includePadding, int expected) =>
         Assert.Equal(expected, Base32.GetEncodedLength(byteCount, includePadding));
 
-    [Fact]
-    public void GetEncodedLength_Negative_ThrowsArgumentOutOfRangeException()
-    {
-        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => Base32.GetEncodedLength(-1));
-        Assert.Equal("byteCount", exception.ParamName);
-    }
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

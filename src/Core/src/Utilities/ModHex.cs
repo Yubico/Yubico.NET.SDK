@@ -8,7 +8,8 @@ namespace Yubico.YubiKit.Core.Utilities;
 
 /// <summary>Encodes and decodes Yubico ModHex text, the keyboard-layout-independent hexadecimal used by Yubico OTP.</summary>
 /// <remarks>
-///     ModHex replaces the hexadecimal digits 0-F with <c>cbdefghijklnrtuv</c> and writes each byte's high
+///     The string and array overloads allocate only their result; the span overloads write to caller-owned
+///     storage and allocate nothing. ModHex replaces the hexadecimal digits 0-F with <c>cbdefghijklnrtuv</c> and writes each byte's high
 ///     nibble first. Encoding writes lowercase text. Decoding accepts ASCII upper and lower case; it rejects
 ///     an odd character count and every other character, including spaces. Empty text is valid.
 /// </remarks>
@@ -19,19 +20,14 @@ public static class ModHex
     /// <summary>Encodes bytes as lowercase ModHex text.</summary>
     /// <param name="data">The borrowed bytes to encode.</param>
     /// <returns>The encoded text, two characters per byte.</returns>
+    /// <remarks>The borrowed bytes are never modified, and no intermediate copy of the text is created.</remarks>
     /// <exception cref="OverflowException">The encoded length exceeds <see cref="int.MaxValue" />.</exception>
     public static string Encode(ReadOnlySpan<byte> data)
     {
         int length = checked(data.Length * 2);
         if (length == 0) { return string.Empty; }
 
-        char[] buffer = new char[length];
-        try
-        {
-            EncodeCore(data, buffer);
-            return new string(buffer);
-        }
-        finally { CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(buffer.AsSpan())); }
+        return string.Create(length, data, static (text, bytes) => EncodeCore(bytes, text));
     }
 
     /// <summary>Encodes bytes as lowercase ModHex text into caller-owned storage.</summary>
@@ -39,10 +35,12 @@ public static class ModHex
     /// <param name="destination">The output buffer, which must not overlap <paramref name="data" />; unused characters are unchanged on success.</param>
     /// <returns>The number of characters written, two per byte.</returns>
     /// <remarks>
-    ///     Overlapping storage is rejected before encoding, leaving both spans unchanged. A destination that is
-    ///     too small is cleared before the exception is thrown. The borrowed bytes are never modified.
+    ///     Admission rejects overlapping storage and a destination whose byte length exceeds
+    ///     <see cref="int.MaxValue" /> before encoding, leaving both spans unchanged. A destination that is too
+    ///     small is cleared before the exception is thrown. The borrowed bytes are never modified.
     /// </remarks>
     /// <exception cref="ArgumentException">The spans overlap, or the destination is too small.</exception>
+    /// <exception cref="OverflowException">The destination's length in bytes exceeds <see cref="int.MaxValue" />.</exception>
     public static int Encode(ReadOnlySpan<byte> data, Span<char> destination)
     {
         if (data.Overlaps(MemoryMarshal.AsBytes(destination)))
@@ -63,6 +61,7 @@ public static class ModHex
     /// <param name="encoded">The borrowed encoded text.</param>
     /// <returns>The decoded bytes. The caller must clear them when they contain secret material.</returns>
     /// <exception cref="FormatException">The text has an invalid character or an odd length.</exception>
+    /// <exception cref="OverflowException">The encoded text's byte length exceeds <see cref="int.MaxValue" />.</exception>
     public static byte[] Decode(ReadOnlySpan<char> encoded)
     {
         byte[] result = new byte[encoded.Length / 2];
@@ -75,13 +74,15 @@ public static class ModHex
     /// <param name="destination">The output buffer, which must not overlap the encoded text's bytes; unused bytes are unchanged on success.</param>
     /// <returns>The number of decoded bytes written.</returns>
     /// <remarks>
-    ///     Admission rejects overlapping storage before decoding, leaving both spans unchanged. Once admitted,
+    ///     Admission rejects overlapping storage or an encoded byte length exceeding <see cref="int.MaxValue" />
+    ///     before decoding, leaving both spans unchanged. Once admitted,
     ///     any decoding failure clears the entire destination, including any partially decoded prefix and unused
     ///     tail. The borrowed text is never modified. On success, the caller owns the output and must clear
     ///     secret material after use.
     /// </remarks>
     /// <exception cref="ArgumentException">The spans overlap, or the destination is too small.</exception>
     /// <exception cref="FormatException">The text has an invalid character or an odd length.</exception>
+    /// <exception cref="OverflowException">The encoded text's byte length exceeds <see cref="int.MaxValue" />.</exception>
     public static int Decode(ReadOnlySpan<char> encoded, Span<byte> destination)
     {
         // Keep admission outside cleanup: clearing an overlapping destination would modify borrowed text.

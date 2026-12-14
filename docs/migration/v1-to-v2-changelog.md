@@ -1,5 +1,26 @@
 # V1 to v2 migration documentation changelog
 
+## 2026-12-14 - Exception contracts by layer
+
+- Manual documentation update accompanying a source change; it does not advance `docs/migration/.state.yml`.
+- Added "Current exception-contract migration" to `v1-to-v2.md` and the `core-apdu-and-bad-response-exceptions`
+  map entry. The contract itself is in `docs/SDK-HOUSE-STYLE.md` § Error And Status Style.
+- **Breaking API:** `ApduException` takes the status word in its constructors (`(sw, message)` and
+  `(sw, message, innerException)`); its parameterless and message-only constructors are removed. `SW` is a get-only
+  `short` and is never 0x9000; constructors and factories reject 0x9000 with `ArgumentOutOfRangeException`.
+  `OpenPgpInvalidPinException` and `HsmAuthRetryException` take the status word as their first constructor argument.
+- **Behavior:** malformed or unverifiable device data throws `BadResponseException` across PIV, OpenPGP, CTAP2,
+  WebAuthn, Security Domain, YubiHSM Auth and the Core SmartCard, SCP11, FIDO HID and OTP HID protocols. A Security
+  Domain session opened with SCP key parameters wraps a malformed SCP11 public key or a short response during
+  secure-channel setup in `SecureChannelException`, with the `BadResponseException` as `InnerException`.
+  `TlvReader` and `Base32` throw `FormatException`; encoded key material throws `CryptographicException`; RSA
+  key factories report a missing component as `ArgumentException`. A PIV or OpenPGP reset that sees the YubiKey
+  accept the PIN or PUK sent to block it throws `InvalidOperationException` and sends no reset. The `yk` tool
+  gives authentication failures exit code 4 and stops reporting other failures as authentication failures or
+  empty PIV slots.
+- **Migration:** pass the status word when constructing these exceptions, read `SW` without null checks, and
+  update `catch` clauses and exception filters that name the old types; the compiler does not report those.
+
 ## 2026-12-01 - Applet feature gates move into nested `Features` classes
 
 - Manual documentation update accompanying a source change; it does not advance `docs/migration/.state.yml`.

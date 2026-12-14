@@ -303,6 +303,106 @@ These changes affect code written against earlier v2 previews. Where v1 code nee
 | `Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier` | Removed. Use `Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm`. For v1's `Yubico.YubiKey.Fido2.Cose.CoseAlgorithmIdentifier`, see [Asymmetric key and COSE types](#asymmetric-key-and-cose-types). |
 | Named arguments `Curve25519PrivateKey.CreateFromPkcs8(pkcs8EncodedKey: ...)` and `Curve25519PrivateKey.CreateFromValue(privateKey: ..., keyType: ...)` | See the named-arguments row in [Asymmetric key and COSE types](#asymmetric-key-and-cose-types). An `ArgumentException` for a wrong-length value names `privateValue`. |
 
+### Current exception-contract migration
+
+These changes affect code written against earlier v2 previews. V1 code that constructs `ApduException` or
+reads its `SW` needs the first table too, because v1's `Yubico.Core.Iso7816.ApduException` had the same shape
+as the earlier previews. The SDK chooses an exception by the layer that throws it:
+
+- `ApduException` reports an unsuccessful status word from the device, and `SW` always holds that status word.
+- `BadResponseException` (namespace `Yubico.YubiKit.Core`) reports device data that is malformed or fails
+  verification. Protocols and applet sessions throw it, with the decoding error as `InnerException` when
+  there is one.
+- Generic codecs, which do not know where their input came from, throw `FormatException` (`TlvReader`,
+  `Base32`). Encoded key material throws `CryptographicException`.
+- `InvalidOperationException` reports an operation that succeeded where the protocol required another outcome.
+
+Code that uses the removed constructors, sets `SW`, or calls `SW.HasValue`, `SW.Value` or
+`SW.GetValueOrDefault()` fails to compile. `ex.SW == null` and `ex.SW != null` still compile, with warning
+CS0472, and are now always `false` and always `true`. The other changes only change which exception a call
+throws, and the compiler does not report them: search for null checks on `SW`, and for `catch` clauses and
+exception filters that name the old type.
+
+#### Exception API changes
+
+| Before | Current replacement |
+|---|---|
+| `new ApduException()`, `new ApduException(message)` or `new ApduException(message, innerException)` | `new ApduException(sw, message)` or `new ApduException(sw, message, innerException)`, where `sw` is the unsuccessful status word the device returned. 0x9000 throws `ArgumentOutOfRangeException`. `ApduException.FromResponse` and `FromStatusWord` keep their signatures and reject 0x9000 the same way. To report malformed response data, throw `BadResponseException` instead. |
+| `ApduException.SW` as a settable `short?` | A get-only `short` that the constructor sets and that is never 0x9000. Replace `ex.SW.HasValue`, `ex.SW.Value`, `ex.SW.GetValueOrDefault()` and `ex.SW ?? fallback` with `ex.SW`. `Cla`, `Ins`, `P1` and `P2` remain settable `byte?`. |
+| `new OpenPgpInvalidPinException(retriesRemaining, message)` | `new OpenPgpInvalidPinException(sw, retriesRemaining, message)`. |
+| `new HsmAuthRetryException(retriesRemaining, message)` | `new HsmAuthRetryException(sw, retriesRemaining, message)`. |
+
+#### Exceptions callers catch
+
+| Module | Operation or input | Before | Current |
+|---|---|---|---|
+| PIV | A malformed or unverifiable response to `AuthenticateAsync`, `VerifyUvAsync`, `GetSerialNumberAsync`, `GetPinAttemptsAsync`, `SignOrDecryptAsync`, `DecryptAsync`, `CalculateSecretAsync`, the metadata methods, the PIN-only methods, and the CHUID, CCC, ADMIN DATA and Key History readers | `ApduException` with no status word | `BadResponseException`. The data objects' `TryDecode` methods still return `false` for malformed data. |
+| PIV | Session creation when the PIV version response is shorter than 3 bytes | `InvalidOperationException` | `BadResponseException` |
+| PIV | `GetCertificateAsync` when the stored certificate has corrupt compressed data, a Net iD header that is truncated or does not match the decompressed length, more than 64 KiB after decompression, or is not a valid X.509 certificate | `InvalidDataException` or `CryptographicException` | `BadResponseException`, with the decoding error as `InnerException` when one exists. An unknown compression mode still throws `NotSupportedException`. |
+| PIV | `AttestKeyAsync` when the response is not a valid X.509 certificate | `CryptographicException` | `BadResponseException` |
+| PIV | `ResetAsync`, or `SetPinOnlyModeAsync` when enabling, if the YubiKey accepts the empty PIN or PUK sent to block it | `ApduException` with status 0x9000 | `InvalidOperationException`. `ResetAsync` does not send RESET. |
+| OpenPGP | Session creation, `GetApplicationRelatedDataAsync`, `ApplicationRelatedData.Parse`, `DiscretionaryDataObjects.Parse` and `ExtendedLengthInfo.Parse` with a malformed AID, capabilities, algorithm attributes, PIN status, generation times, UIF or extended length field | `ArgumentException`, `ArgumentOutOfRangeException` or `IndexOutOfRangeException` | `BadResponseException`, with the parser's exception as `InnerException` |
+| OpenPGP | `GetPinStatusAsync`, `GetUifAsync` and `GetSupportedAlgorithmsAsync` with a malformed or empty data object | `ArgumentException` or `IndexOutOfRangeException` | `BadResponseException` |
+| OpenPGP | `GetKdfAsync`, and the PIN, Admin PIN and Reset Code operations that read the KDF configuration, when it is malformed | `FormatException` | `BadResponseException`. The session sends no credential. `Kdf.Parse` still throws `FormatException`. |
+| OpenPGP | `GetCertificateAsync` when the stored data is not a valid X.509 certificate | `CryptographicException` | `BadResponseException`, with the `CryptographicException` as `InnerException` |
+| OpenPGP | `ResetAsync` when the card accepts the PIN sent to block it | `ApduException` with status 0x9000 | `InvalidOperationException`. The session sends no TERMINATE. |
+| OpenPGP | `UifExtensions.ParseUif` with empty input | `IndexOutOfRangeException` | `ArgumentException` |
+| Core | `TlvReader` with malformed data, a missing, unexpected or repeated tag, or leftover bytes | `BadResponseException` | `FormatException`. Application sessions still report malformed device responses as `BadResponseException`; see [TLV data](#tlv-data). |
+| Core | `Base32.Decode` with malformed text | `ArgumentException` | `FormatException`. An overlapping or too small destination still throws `ArgumentException`. OATH `CredentialData.ParseUri` still throws `ArgumentException` for a malformed secret, with the `FormatException` as `InnerException`. |
+| Core | `AsymmetricPublicKey` or `Curve25519PublicKey.CreateFromSubjectPublicKeyInfo` with an X25519 or Ed25519 value that is not 32 bytes, and `AsymmetricPrivateKey` or `ECPrivateKey.CreateFromPkcs8` with an EC private value of the wrong length | `ArgumentException` | `CryptographicException`, with the `ArgumentException` as `InnerException`. `CreateFromValue` and `CreateFromParameters` keep `ArgumentException`. |
+| Core | `RSAPublicKey.CreateFromParameters` without a modulus or exponent, and `RSAPrivateKey.CreateFromParameters` without any one component | `ArgumentNullException` (`ParamName` `parameters.Modulus`), `NotSupportedException`, `CryptographicException`, or an `InvalidOperationException` later from `ExportSubjectPublicKeyInfo` | `ArgumentException` with `ParamName` `parameters`, from the factory |
+| Core | `ECPrivateKey.CreateFromParameters` or `CreateFromPkcs8` with a public point, on a curve the host cryptography provider does not support | `CryptographicException` | `PlatformNotSupportedException` |
+| Core | `MultiString.GetBytes` with a null element | `NullReferenceException` | `ArgumentException` |
+| Core | A smart-card response shorter than its 2-byte status word, in any SmartCard session or `RawSmartCardSession` | `ArgumentException` | `BadResponseException`. Constructing an `ApduResponse` from fewer than 2 bytes still throws `ArgumentException`. If this happens while a Security Domain session opened with SCP key parameters sets up the secure channel, the session throws `SecureChannelException` with the `BadResponseException` as `InnerException`. |
+| Core | SCP11 setup when the Security Domain public key (tag 5F49) is not a 65-byte uncompressed P-256 point or is not on the curve | `ArgumentOutOfRangeException`, a provider exception, or no error for a 65-byte value without the 0x04 prefix | `BadResponseException`. For an off-curve point, `InnerException` is a `CryptographicException`. A Security Domain session opened with SCP key parameters throws `SecureChannelException` instead, with the `BadResponseException` as `InnerException`. |
+| Core | FIDO HID framing from the YubiKey: a short or mismatched INIT response, a declared length above the maximum, a response to another command, or a packet with the wrong size, channel, initialization bit or sequence number, in `RawCtapHidSession`, CTAP2 over HID and Management over FIDO HID | `InvalidOperationException` | `BadResponseException`. `CTAPHID_ERROR`, overlapping exchanges and disposal still throw `InvalidOperationException`. |
+| Core | An OTP HID report of the wrong size, in `RawOtpHidSession` and in YubiOTP and Management over OTP HID, and an empty OTP device-information response | `InvalidOperationException`, `IndexOutOfRangeException` or `ArgumentOutOfRangeException` | `BadResponseException` |
+| CTAP2 | A malformed response to session creation, `GetInfoAsync`, the GetInfo refresh after `ResetAsync`, `MakeCredentialAsync`, `GetAssertionAsync`, `GetNextAssertionAsync`, credential management, bio enrollment, large-blob storage, and `ClientPin` retry, key-agreement and token responses | `CborContentException`, `InvalidOperationException`, `OverflowException` or `ArgumentException` | `BadResponseException`, with the decoding error as `InnerException`. Public decoders such as `AuthenticatorInfo.Decode` keep their own exception types, and PIN validation keeps `ArgumentException`. |
+| CTAP2 | `ClientPin` when the authenticator's key-agreement key is not an EC2 P-256 key with algorithm -25, 32-byte coordinates and a point on the curve, or the encrypted token has the wrong length | `ArgumentException` or `CryptographicException` | `BadResponseException`. Exceptions from a custom `IPinUvAuthProtocol` or the host cryptography provider propagate unchanged. |
+| CTAP2 | Large-blob reads with too many or oversized fragments, or unusable large-blob limits in GetInfo | `InvalidOperationException` | `BadResponseException`. An array that exceeds the local limit when writing still throws `InvalidOperationException`. |
+| WebAuthn | Either ceremony when the GetInfo, makeCredential or getAssertion response is malformed, as in the first CTAP2 row, or `MakeCredentialAsync` when the credential public key in the response is malformed | `CborContentException`, `InvalidOperationException`, `OverflowException` or `ArgumentException` | `BadResponseException` |
+| WebAuthn | Either ceremony when the client's key agreement reads an authenticator key-agreement key that fails the same checks as `ClientPin` | `ArgumentException` or `CryptographicException` | `BadResponseException`. Host cryptography provider failures propagate unchanged. |
+| WebAuthn | `ObjectDisposedException` while an extension prepares its output | That extension's output was omitted | The exception propagates. `CborContentException`, `BadResponseException` and other `InvalidOperationException`s still omit only that extension's output. |
+| WebAuthn | An `OperationCanceledException` from a token other than the one the ceremony passed in, such as a backend timeout, while the client reads the PIN retry count for a credential prompt | Ignored; the prompt received no retry count | Propagates |
+| Security Domain | `GetCardRecognitionDataAsync` when tag 0x73 is absent or empty | `InvalidOperationException` | `BadResponseException` |
+| Security Domain | `GetCertificatesAsync` when a stored entry is not an X.509 certificate | `CryptographicException` | `BadResponseException`, with the `CryptographicException` as `InnerException` |
+| Security Domain | `PutKeyAsync` when the acknowledgment has the wrong length, key version, checksum or key check value | `InvalidOperationException` | `BadResponseException`. The YubiKey may already have stored the key; check with `ListKeyInformationAsync` before retrying. |
+| YubiHSM Auth | `GetManagementKeyRetriesAsync` when the response does not hold one or two data bytes | `InvalidOperationException` | `BadResponseException` |
+| `yk` tool | `yk piv info` when it cannot read the PIN or PUK retries or slot metadata | Showed `N/A` or an empty slot and exited 0 | Unsupported metadata shows `N/A`. Other failures exit 1, or 5 on cancellation. |
+| `yk` tool | `yk oath` commands that unlock the applet | Any unlock failure, including a malformed response or a transport error, exited 4 (authentication failed) | Exit 4 only for a wrong password or a locked applet; other failures exit 1 |
+| `yk` tool | `yk openpgp` and `yk hsm-auth` commands when the YubiKey rejects a PIN or key | Exit 1 | Exit 4 |
+
+#### Handle device rejections and malformed data
+
+Catch `ApduException` for a status word the YubiKey returned; `SW` is always set, so code that checked
+`SW.HasValue` to tell a rejection from malformed data can drop that check. Catch `BadResponseException` for
+device data the SDK cannot use, where v1 code caught `MalformedYubiKeyResponseException`. Around your own
+`TlvReader` or `Base32` calls, catch `FormatException`. This fragment assumes an open `PivSession session`, a
+`CancellationToken cancellationToken`, and these imports:
+
+```csharp
+using System.Security.Cryptography.X509Certificates;
+using Yubico.YubiKit.Core;
+using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
+using Yubico.YubiKit.Piv;
+
+try
+{
+    using X509Certificate2? certificate = await session.GetCertificateAsync(Slot.Authentication, cancellationToken);
+    // Use the certificate.
+}
+catch (ApduException ex)
+{
+    // The YubiKey rejected the command; SW is the status word it returned, never 0x9000.
+    Console.WriteLine($"The YubiKey rejected the request with SW 0x{ex.SW:X4}.");
+}
+catch (BadResponseException ex)
+{
+    // The YubiKey returned data the SDK cannot use. The message contains no response bytes.
+    Console.WriteLine($"The certificate data is malformed: {ex.Message}");
+}
+```
+
 ## Common Migration Recipes
 
 These examples show the shape of common v1 code and the closest v2 pattern. They are intentionally small and source-backed. Treat examples that write applet state, credential material, keys, PINs, PUKs, access codes, or slot configuration as human-reviewed migrations even when the session or member mapping is clear.
@@ -1034,6 +1134,8 @@ encoded-buffer copies.
 
 Core's shared `Utilities.Base32` is available and is used by OATH. The dated gap report's general codec
 absence claim is not current Base32 guidance; it does not settle the separate Base16/BCD/ModHex gaps.
+`Base32.Decode` throws `FormatException` for malformed text, where v1's `Base32.DecodeText` threw
+`ArgumentException`.
 For buffers, use `Memory<byte>` across awaits. A span can be used within a synchronous segment of an
 async method when it does not cross a suspension point; the restriction is not a blanket ban on spans
 inside async methods. A copied array-bearing struct shares array references: ambiguous mutation and

@@ -261,7 +261,42 @@ If a public API accepts caller-owned sensitive data, document whether the SDK co
 - Use `EnsureSupports(...)` for unsupported firmware/features instead of duplicating version checks.
 - Do not use exceptions for ordinary control flow.
 - Protocol-required probing via exceptions is acceptable only when the protocol provides no non-exception signal; keep it local and documented.
-- Preserve cancellation. Do not swallow `OperationCanceledException` except at CLI/UI boundaries where it maps to a user-visible cancellation result.
+- Preserve cancellation. Do not swallow `OperationCanceledException` except at CLI/UI boundaries where it maps to a user-visible cancellation result. A failure during cleanup must not replace the failure that caused it.
+
+### Exception contract
+
+Each exception belongs to the layer that throws it. A generic codec does not know where its input came from, so
+it reports `FormatException` instead of blaming the device or the caller.
+
+| Situation | Throw |
+|---|---|
+| A generic codec (`TlvReader`, `Base32`) reads malformed input | `FormatException` |
+| Encoded key material (PKCS #8, SubjectPublicKeyInfo, an ISO/IEC 7816-8 public key) is malformed | `CryptographicException`. ASN.1 structure errors keep `AsnContentException`. |
+| A raw construction API (`CreateFromValue`, `CreateFromParameters`) gets incomplete or wrong-width input | `ArgumentException` or a derived type, with the public parameter's name as `ParamName` |
+| A device response is malformed or fails verification | `BadResponseException`. Only device protocols, applet sessions and their domain helpers (such as PIV `SlotMetadata` and OpenPGP `ApplicationRelatedData`) throw it. |
+| The device returns an unsuccessful status word | `ApduException` or a derived type, constructed with that status word. Never construct one for 0x9000 or for malformed data. |
+| An operation succeeds where the protocol required another outcome, such as the YubiKey accepting the PIN sent to block it | `InvalidOperationException` |
+| The SDK or device does not support a feature, algorithm or encoding | `NotSupportedException`. Check support before parsing, so an unsupported key type is not reported as malformed data. |
+
+When you write or change a throw or a catch:
+
+- Translate at the boundary where the translation adds meaning, usually where a protocol or session parses a
+  response: catch the codec's `FormatException` or `CryptographicException` and throw
+  `new BadResponseException(message, ex)`. Translate once per path. Keep the original as `InnerException`,
+  and keep status words, retry counts and the command header.
+- Catch narrowly. Put only the parse call inside the `try`, with no `await` in it. Do not translate
+  cancellation, exceptions from caller callbacks, transport failures or provider failures unrelated to the
+  data. A filter on `InvalidOperationException` excludes `ObjectDisposedException`. Validate device data where
+  you read it, such as a key-agreement key's curve and point, rather than translating exceptions from a later
+  consumer like a cryptography provider or a caller-supplied protocol implementation.
+- Do not report device data as `ArgumentException`, or caller input as `BadResponseException`.
+- When you change an exception type, update every catch that implements recovery so it behaves the same:
+  optional-metadata fallbacks, protocol workarounds, `TryDecode` methods that return `false`, and optional
+  extension outputs.
+- Messages name the operation and the field that failed. They never contain response bytes, secrets or
+  unresolved resource placeholders; see [Exception and log messages](WRITING-STYLE.md#exception-and-log-messages).
+- Change the `<exception>` XML documentation, the unit tests, the [migration guide](migration/v1-to-v2.md)
+  and first-party consumers such as the CLI in the same change as the behavior.
 
 ## Testing Style
 

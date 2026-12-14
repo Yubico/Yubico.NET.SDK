@@ -789,6 +789,21 @@ mappings:
       - yubikit:src/Core/src/Cryptography/Cose/CoseEcCurve.cs
     notes: "CoseKey.Create(..., out bytesRead), CoseKey.CreateOrUnsupported, CoseEcPublicKey.CreateFromEncodedKey and new CoseEcPublicKey(encoded) become CoseKey.Decode plus a CoseEc2Key pattern match; Decode returns CoseOtherKey for an unmodeled key type and reports no consumed length. The other CoseEcPublicKey constructors become new CoseEc2Key(algorithm, curve, x, y), with the algorithm passed explicitly. Build an ECPublicKey with ECPublicKey.CreateFromValue(0x04 || X || Y, keyType); v2 has no public CoseEcCurve-to-KeyType lookup, so the caller maps the curve. Every v1 CoseKeyType and CoseEcCurve member keeps its name in the Core enumerations, which add Rsa, Secp256k1 and the Brainpool curves. A value the enumerations do not name keeps its integer value through decode and encode; detect it with Enum.IsDefined. Every CTAP2 COSE algorithm, including CoseKey.Algorithm, PublicKeyCredentialParameters.Algorithm and PackedAttestationStatement.Algorithm, is a CoseAlgorithm: ES256, ES384, ES512, EdDSA, ESP256, RS256 and ECDHwHKDF256 become Es256, Es384, Es512, EdDsa, Esp256, Rs256 and EcdhEsHkdf256; use CoseAlgorithm.Other(value) for an identifier without a named constant. V1's None has no named constant; use default(CoseAlgorithm) (value 0, IsKnown false) where v1 code used None. Decoding still requires alg: CoseKey.Decode throws InvalidOperationException when a COSE key has no alg label. GetInfo's PublicKeyCredentialParameters differs: it reports an entry without alg as default(CoseAlgorithm)."
     last_reviewed_commit: 43a597ace886de0a271a710600d4906ac3c9f5d4
+  - id: core-apdu-and-bad-response-exceptions
+    status: assisted
+    confidence: high
+    migration_kind: type
+    v1: Yubico.Core.Iso7816.ApduException (constructors (), (message), (message, innerException); settable short? SW) / Yubico.YubiKey.MalformedYubiKeyResponseException / Yubico.Core.Buffers.Base32.DecodeText throwing ArgumentException for malformed text
+    v2: Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException (constructors (sw, message), (sw, message, innerException); get-only short SW, never 0x9000) / Yubico.YubiKit.Core.BadResponseException / Yubico.YubiKit.Core.Utilities.Base32.Decode throwing FormatException
+    evidence:
+      - develop:Yubico.Core/src/Yubico/Core/Iso7816/ApduException.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/MalformedYubiKeyResponseException.cs
+      - develop:Yubico.Core/src/Yubico/Core/Buffers/Base32.cs
+      - yubikit:src/Core/src/Protocols/SmartCard/Apdu/ApduException.cs
+      - yubikit:src/Core/src/Exceptions.cs
+      - yubikit:src/Core/src/Utilities/Base32.cs
+      - yubikit:docs/SDK-HOUSE-STYLE.md
+    notes: "Construct ApduException with the unsuccessful status word the device returned; 0x9000 throws ArgumentOutOfRangeException, and FromResponse/FromStatusWord reject it the same way. Replace SW.HasValue, SW.Value, SW.GetValueOrDefault() and SW ?? fallback with SW. Cla, Ins, P1 and P2 remain settable byte?. OpenPgpInvalidPinException and HsmAuthRetryException take the status word as their first constructor argument. Malformed or unverifiable device data, which v1 reported as MalformedYubiKeyResponseException, is BadResponseException; v2 has none of its diagnostic properties, and the decoding error is the InnerException when there is one. Generic codecs throw FormatException (TlvReader, Base32) and encoded key material throws CryptographicException; application sessions translate those to BadResponseException for device data. Exception-type changes are silent at compile time, so review catch clauses and exception filters by hand. See 'Current exception-contract migration' in v1-to-v2.md for the per-module list."
 manual_review:
   - device discovery call sites
   - low-level transport listener Changed callback signatures

@@ -735,13 +735,19 @@ public interface IOpenPgpSession : IApplicationSession
     /// </param>
     /// <param name="hashAlgorithm">The algorithm that produced <paramref name="digest" />.</param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <returns>
+    ///     The signature in caller-owned storage: modulus-sized raw bytes for RSA, or a DER (r,s) sequence for
+    ///     ECDSA. Clear it after use.
+    /// </returns>
     /// <remarks>
-    ///     Use this when the host has already hashed the data. PIN modes, user-presence notification
-    ///     and result formats match <see cref="SignAsync" />. RSA sends PKCS#1 v1.5 DigestInfo for card padding.
-    ///     ECDSA sends the complete digest unchanged, without truncation or padding, even when it is
-    ///     longer than the curve order. SHA-1 is accepted for legacy interoperability only.
-    ///     Ed25519 signs the message itself, not a digest; use <see cref="SignAsync" /> for it.
-    ///     Validation runs before any user-presence request or APDU.
+    ///     Use this when the host has already hashed the data. Verify the User PIN in signature mode first;
+    ///     policy may require verification for every signature. RSA sends PKCS#1 v1.5 DigestInfo for card
+    ///     padding and transfers the response backing storage to the caller. ECDSA sends the complete digest
+    ///     unchanged, without truncation or padding, even when it is longer than the curve order; the result
+    ///     is converted to DER in new storage and the raw response is cleared. The SDK clears its copy of the
+    ///     digest after the command. SHA-1 is accepted for legacy interoperability only. Ed25519 signs the
+    ///     message itself, not a digest; use <see cref="SignAsync" /> for it. The method uses cached algorithm
+    ///     attributes, and validation runs before any user-presence request or APDU.
     /// </remarks>
     /// <exception cref="NotSupportedException">
     ///     Thrown when the Signature key is not RSA or ECDSA (for example Ed25519, ECDH or an unmodeled
@@ -806,13 +812,19 @@ public interface IOpenPgpSession : IApplicationSession
     /// </param>
     /// <param name="hashAlgorithm">The algorithm that produced <paramref name="digest" />.</param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <returns>
+    ///     The signature in caller-owned storage: modulus-sized raw bytes for RSA, or a DER (r,s) sequence for
+    ///     ECDSA. Clear it after use. The host verifies it against its challenge.
+    /// </returns>
     /// <remarks>
-    ///     Use this when the host has already hashed the data. PIN modes, user-presence notification
-    ///     and result formats match <see cref="AuthenticateAsync" />. RSA sends PKCS#1 v1.5 DigestInfo for card padding.
-    ///     ECDSA sends the complete digest unchanged, without truncation or padding, even when it is
-    ///     longer than the curve order. SHA-1 is accepted for legacy interoperability only.
-    ///     Ed25519 signs the message itself, not a digest; use <see cref="AuthenticateAsync" /> for it.
-    ///     Validation runs before any user-presence request or APDU.
+    ///     Use this when the host has already hashed the data. Verify the User PIN in extended mode first.
+    ///     RSA sends PKCS#1 v1.5 DigestInfo for card padding and transfers the response backing storage to the
+    ///     caller. ECDSA sends the complete digest unchanged, without truncation or padding, even when it is
+    ///     longer than the curve order; the result is converted to DER in new storage and the raw response is
+    ///     cleared. The SDK clears its copy of the digest after the command. SHA-1 is accepted for legacy
+    ///     interoperability only. Ed25519 signs the message itself, not a digest; use
+    ///     <see cref="AuthenticateAsync" /> for it. The method uses cached algorithm attributes, and validation
+    ///     runs before any user-presence request or APDU.
     /// </remarks>
     /// <exception cref="NotSupportedException">
     ///     Thrown when the Authentication key is not RSA or ECDSA (for example Ed25519, ECDH or an unmodeled

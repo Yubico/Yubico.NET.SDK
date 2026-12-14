@@ -465,20 +465,7 @@ public sealed class ExtensionBuilder
         writer.WriteEndMap();
     }
 
-    private bool HasExtensions()
-    {
-        return _credProtect.HasValue ||
-               _credBlob.HasValue ||
-               _getCredBlob ||
-               _requestLargeBlobKey ||
-               _hmacSecret is not null ||
-               _requestHmacSecret ||
-               _hmacSecretMc is not null ||
-               _requestMinPinLength ||
-               _requestThirdPartyPayment ||
-               _previewSignRegistration is not null ||
-               _previewSignAuthentication is not null;
-    }
+    private bool HasExtensions() => CountExtensions() != 0;
 
     private int CountExtensions()
     {

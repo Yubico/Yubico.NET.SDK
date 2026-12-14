@@ -82,12 +82,6 @@ internal static class UvDecisionLogic
     {
         ArgumentNullException.ThrowIfNull(info);
 
-        bool isClientPinConfigured = IsOptionEnabled(info, "clientPin");
-        bool isBuiltInUvConfigured = IsOptionEnabled(info, "uv");
-        bool isUvConfigured = isClientPinConfigured || isBuiltInUvConfigured || IsOptionEnabled(info, "bioEnroll");
-        bool isPinPermitted = isClientPinConfigured && IsPinPermitted(info, requestedPermissions);
-        bool isPinUsable = isPinPermitted && info.ForcePinChange != true;
-
         var noUv = new UvDecision(
             UseToken: false,
             UseUv: false,
@@ -96,83 +90,90 @@ internal static class UvDecisionLogic
             Permissions: requestedPermissions);
 
         bool requiresPermissions = (requestedPermissions & ~CeremonyPermissions) != 0;
-        if (!requiresPermissions && !ShouldUseUv(info, preference, requestedPermissions, isUvConfigured))
+        if (!IsVerificationWanted(info, preference, requestedPermissions, requiresPermissions))
         {
             return noUv;
         }
 
-        bool hasPermissionTokens = IsOptionEnabled(info, "pinUvAuthToken");
-        if (requiresPermissions && !hasPermissionTokens)
+        if (requiresPermissions && !IsOptionEnabled(info, "pinUvAuthToken"))
             throw new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
                 "The authenticator cannot issue a token with the requested permissions.");
 
-        var pin = new UvDecision(
-            UseToken: true,
-            UseUv: false,
-            UvOption: null,
-            Method: PinUvAuthMethod.Pin,
-            Permissions: requestedPermissions);
-
-        // User verification is wanted. Pick a method: a PIN the caller supplied, then built-in UV, then
-        // a prompted PIN. A token carries the verification, so the "uv" option key stays absent with
-        // it: CTAP 2.1-2.3 §6.1/§6.2 forbid "uv" together with pinUvAuthParam, and §6.1 forbids "uv"
-        // at all on an authenticator without built-in UV.
-        if (hasCallerPin && isPinUsable)
+        var pinAvailability = ClassifyPin(info, requestedPermissions);
+        if (SelectMethod(info, pinAvailability, hasCallerPin, hasPrompt, noUv) is { } selected)
         {
-            return pin;
+            return selected;
         }
 
-        if (isBuiltInUvConfigured)
-        {
-            if (!hasPermissionTokens)
-                return noUv with { UseUv = true, UvOption = true };
-
-            return new UvDecision(
-                UseToken: true,
-                UseUv: true,
-                UvOption: null,
-                Method: PinUvAuthMethod.Uv,
-                Permissions: requestedPermissions);
-        }
-
-        if (isPinUsable && hasPrompt)
-        {
-            return pin;
-        }
-
-        // Wanted, but nothing can satisfy it.
-        if (preference == UserVerificationPreference.Required || requiresPermissions)
-        {
-            throw NoUsableMethod(isClientPinConfigured, isPinPermitted, isPinUsable);
-        }
-
-        // The relying party did not require verification, so try the ceremony without it rather
-        // than failing on our own reading of the authenticator's options. If the authenticator
-        // really does insist, it answers CTAP2_ERR_PUAT_REQUIRED and WebAuthnClient retries the
-        // whole ceremony with Required.
-        return noUv;
+        // Wanted, but nothing can satisfy it. When the relying party did not require verification,
+        // try the ceremony without it rather than failing on our own reading of the authenticator's
+        // options. If the authenticator really does insist, it answers CTAP2_ERR_PUAT_REQUIRED and
+        // WebAuthnClient retries the whole ceremony with Required.
+        return preference == UserVerificationPreference.Required || requiresPermissions
+            ? throw NoUsableMethod(pinAvailability)
+            : noUv;
     }
 
-    private static WebAuthnClientException NoUsableMethod(bool isClientPinConfigured, bool isPinPermitted, bool isPinUsable)
+    /// <summary>
+    /// Picks a method once verification is wanted: a usable PIN the caller supplied, then built-in UV,
+    /// then a usable prompted PIN; null when none applies.
+    /// </summary>
+    /// <remarks>
+    /// A token carries the verification, so the "uv" option key stays absent with it: CTAP 2.1-2.3
+    /// §6.1/§6.2 forbid "uv" together with pinUvAuthParam, and §6.1 forbids "uv" at all on an
+    /// authenticator without built-in UV.
+    /// </remarks>
+    private static UvDecision? SelectMethod(
+        AuthenticatorInfo info, PinAvailability pin, bool hasCallerPin, bool hasPrompt, UvDecision noUv)
     {
-        if (isPinPermitted && !isPinUsable)
-            return new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed,
-                "The authenticator requires a PIN change before the PIN can be used.");
+        var pinDecision = noUv with { UseToken = true, Method = PinUvAuthMethod.Pin };
+        if (pin == PinAvailability.Usable && hasCallerPin)
+            return pinDecision;
 
-        if (isClientPinConfigured && !isPinPermitted)
-            return new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
-                "User verification is required, but the authenticator does not accept a PIN for this " +
-                "operation and has no built-in verification configured.");
+        if (IsOptionEnabled(info, "uv"))
+            return IsOptionEnabled(info, "pinUvAuthToken")
+                ? noUv with { UseToken = true, UseUv = true, Method = PinUvAuthMethod.Uv }
+                : noUv with { UseUv = true, UvOption = true };
 
-        if (isPinUsable)
-            return new WebAuthnClientException(WebAuthnClientErrorCode.PinRequired,
-                "A PIN is required for this operation, but none was supplied and no credential prompt is configured.");
-
-        return new WebAuthnClientException(
-            WebAuthnClientErrorCode.NotAllowed,
-            "User verification is required but the authenticator does not support UV " +
-            "and no PIN is available (or PIN is not set on the authenticator).");
+        return pin == PinAvailability.Usable && hasPrompt ? pinDecision : null;
     }
+
+    private static WebAuthnClientException NoUsableMethod(PinAvailability pin) => pin switch
+    {
+        PinAvailability.ForcedChange => new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed,
+            "The authenticator requires a PIN change before the PIN can be used."),
+        PinAvailability.Prohibited => new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
+            "User verification is required, but the authenticator does not accept a PIN for this " +
+            "operation and has no built-in verification configured."),
+        PinAvailability.Usable => new WebAuthnClientException(WebAuthnClientErrorCode.PinRequired,
+            "A PIN is required for this operation, but none was supplied and no credential prompt is configured."),
+        _ => new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed,
+            "User verification is required but the authenticator does not support UV " +
+            "and no PIN is available (or PIN is not set on the authenticator).")
+    };
+
+    /// <summary>Whether and how a PIN set on the authenticator can authorize an operation.</summary>
+    internal enum PinAvailability
+    {
+        /// <summary>No PIN is set.</summary>
+        Unset,
+
+        /// <summary>A PIN is set, but the authenticator does not let a PIN token carry these permissions.</summary>
+        Prohibited,
+
+        /// <summary>A PIN is set and permitted, but must be changed before use.</summary>
+        ForcedChange,
+
+        /// <summary>A PIN is set, permitted and usable.</summary>
+        Usable
+    }
+
+    /// <summary>Classifies the PIN for <paramref name="permissions"/> under the authenticator's current policy.</summary>
+    public static PinAvailability ClassifyPin(AuthenticatorInfo info, PinUvAuthTokenPermissions permissions) =>
+        !IsPinConfigured(info) ? PinAvailability.Unset
+        : !IsPinPermitted(info, permissions) ? PinAvailability.Prohibited
+        : info.ForcePinChange == true ? PinAvailability.ForcedChange
+        : PinAvailability.Usable;
 
     /// <summary>Whether a PIN is set on the authenticator.</summary>
     public static bool IsPinConfigured(AuthenticatorInfo info) => IsOptionEnabled(info, "clientPin");
@@ -190,18 +191,23 @@ internal static class UvDecisionLogic
     /// set, permitted for these permissions, and not waiting for a forced change.
     /// </summary>
     public static bool CanUsePin(AuthenticatorInfo info, PinUvAuthTokenPermissions permissions) =>
-        IsPinConfigured(info) && IsPinPermitted(info, permissions) && info.ForcePinChange != true;
+        ClassifyPin(info, permissions) == PinAvailability.Usable;
 
     /// <summary>
-    /// Decides whether a PIN/UV auth token is needed at all, before any question of which method
-    /// would provide it.
+    /// Decides whether verification is wanted at all, before any question of which method would provide it.
+    /// Extra permissions always need it.
     /// </summary>
-    private static bool ShouldUseUv(
+    private static bool IsVerificationWanted(
         AuthenticatorInfo info,
         UserVerificationPreference preference,
         PinUvAuthTokenPermissions requestedPermissions,
-        bool isUvConfigured) =>
-        preference switch
+        bool requiresPermissions)
+    {
+        if (requiresPermissions)
+            return true;
+
+        bool isUvConfigured = IsOptionEnabled(info, "clientPin") || IsOptionEnabled(info, "uv") || IsOptionEnabled(info, "bioEnroll");
+        return preference switch
         {
             UserVerificationPreference.Required => true,
 
@@ -215,6 +221,7 @@ internal static class UvDecisionLogic
 
             _ => false
         };
+    }
 
     /// <summary>
     /// The relying party discouraged user verification, but the authenticator or the request may

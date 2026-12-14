@@ -14,6 +14,7 @@
 
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Yubico.YubiKit.Core;
@@ -21,6 +22,7 @@ using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Utilities;
 using Yubico.YubiKit.Piv.Backends;
 using Yubico.YubiKit.Piv.Certificates;
+using Yubico.YubiKit.Tests.Shared;
 
 namespace Yubico.YubiKit.Piv.UnitTests.Certificates;
 
@@ -334,13 +336,33 @@ public class PivCertificateObjectIdTests
     }
 
     [Fact]
-    public void StoreCertificateAsync_DefaultCompression_IsNever()
+    public async Task PivSessionStoreCertificateAsync_DefaultCompressionAboveThreshold_StoresDer()
     {
-        foreach (var type in new[] { typeof(IPivSession), typeof(PivSession) })
-        {
-            var parameter = type.GetMethod(nameof(IPivSession.StoreCertificateAsync))!.GetParameters()[2];
-            Assert.Equal(CertificateCompression.Never, (CertificateCompression)parameter.DefaultValue!);
-        }
+        using var expected = CreateLargeCertificate();
+        Assert.True(expected.RawData.Length > 1856);
+        var backend = new ScriptedBackend();
+        await using var session = await CreateAuthenticatedSessionAsync(backend);
+
+        await session.StoreCertificateAsync(Slot.Authentication, expected, cancellationToken: TestContext.Current.CancellationToken);
+
+        var (certificate, info) = ReadStoredCertificate(backend.SentData[0]);
+        Assert.Equal([0x00], info);
+        Assert.Equal(expected.RawData, certificate);
+    }
+
+    [Theory]
+    [InlineData(1856, 0x00)]
+    [InlineData(1857, 0x01)]
+    public async Task StoreCertificateAsync_AutomaticAtThresholdBoundary_CompressesOnlyAbove(int derLength, byte expectedInfo)
+    {
+        using var expected = CreateCertificateOfLength(derLength);
+        var backend = new ScriptedBackend();
+
+        await CertificateProtocol.StoreCertificateAsync(backend, Slot.Authentication, expected,
+            CertificateCompression.Automatic, TestContext.Current.CancellationToken);
+
+        var (_, info) = ReadStoredCertificate(backend.SentData[0]);
+        Assert.Equal([expectedInfo], info);
     }
 
     [Fact]
@@ -367,6 +389,40 @@ public class PivCertificateObjectIdTests
         var request = new CertificateRequest("CN=PIV unit test above the compression threshold", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509Extension("1.3.6.1.4.1.41482.99", new byte[1200], critical: false));
         return request.CreateSelfSigned(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddDays(1));
+    }
+
+    /// <summary>
+    /// Creates an RSA-2048 certificate whose DER encoding is exactly <paramref name="length"/> bytes by
+    /// sizing an opaque extension. RSA PKCS#1 signatures have a fixed length, so the size is stable.
+    /// </summary>
+    private static X509Certificate2 CreateCertificateOfLength(int length)
+    {
+        using var key = RSA.Create(2048);
+        int padding = length - 600;
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            var request = new CertificateRequest("CN=PIV unit test at the compression threshold", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509Extension("1.3.6.1.4.1.41482.99", new byte[padding], critical: false));
+            var certificate = request.CreateSelfSigned(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddDays(1));
+            int difference = length - certificate.RawData.Length;
+            if (difference == 0)
+                return certificate;
+
+            certificate.Dispose();
+            padding += difference;
+        }
+
+        throw new InvalidOperationException($"Could not build a {length}-byte certificate.");
+    }
+
+    private static async Task<PivSession> CreateAuthenticatedSessionAsync(ScriptedBackend backend)
+    {
+        var connection = new RecordingSmartCardConnection([0x90, 0x00], [5, 7, 0, 0x90, 0x00],
+            [0x01, 0x01, 0x0A, 0x02, 0x02, 0x00, 0x00, 0x05, 0x01, 0x01, 0x90, 0x00]);
+        var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
+        typeof(PivSession).GetField("_backend", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(session, backend);
+        typeof(PivSession).GetField("_isAuthenticated", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(session, true);
+        return session;
     }
 
     private static X509Certificate2 CreateRsaCertificate()

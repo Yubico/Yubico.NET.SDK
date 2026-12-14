@@ -18,6 +18,7 @@ using System.Buffers.Binary;
 using System.Formats.Cbor;
 using System.Security.Cryptography;
 using Yubico.YubiKit.Ctap2;
+using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.Ctap2.LargeBlobs;
 using Yubico.YubiKit.Ctap2.Pin;
 using Yubico.YubiKit.WebAuthn.Client;
@@ -102,7 +103,7 @@ public class LargeBlobProcessorTests
             var result = await Assert.Single(await AssertAsync()).SelectAsync(ct);
             Assert.Equal(selected, result.CredentialId.Span);
             Assert.True(result.ClientExtensionResults?.LargeBlob?.Written);
-            storage.Received(1).CreateLargeBlobStorage(token);
+            storage.Received(1).CreateLargeBlobStorage(Arg.Any<AuthenticatorInfo>(), token);
         }
         await storage.DidNotReceive().GetNextAssertionAsync(Arg.Any<CancellationToken>());
         await _storage.Received(assertionCount == 2 ? 0 : 1).SetBlobAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
@@ -193,7 +194,7 @@ public class LargeBlobProcessorTests
         var output = Assert.IsType<LargeBlobAuthenticationOutput>(result.ClientExtensionResults?.LargeBlob);
         Assert.Equal(written, output.Written);
         Assert.Null(output.Blob);
-        _backend.Received(written ? 1 : 0).CreateLargeBlobStorage(Arg.Any<PinUvAuthTokenSession?>());
+        _backend.Received(written ? 1 : 0).CreateLargeBlobStorage(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthTokenSession?>());
         await _storage.Received(written ? 1 : 0).SetBlobAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
     }
 
@@ -202,7 +203,7 @@ public class LargeBlobProcessorTests
 
     private ExtensionContext Context(bool largeBlobsSupported = true)
     {
-        _backend.CreateLargeBlobStorage(Arg.Any<PinUvAuthTokenSession?>()).Returns(_storage);
+        _backend.CreateLargeBlobStorage(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthTokenSession?>()).Returns(_storage);
         return new ExtensionContext(
             MockCtap2Responses.CreateMockAuthenticatorInfo(
                 extensions: largeBlobsSupported ? ["largeBlobKey", "credBlob"] : [], largeBlobsSupported: largeBlobsSupported),
@@ -316,7 +317,7 @@ public class LargeBlobProcessorTests
         var result = await session.PrepareOutputsAsync(response,
             WebAuthnAuthenticatorData.Decode(response.AuthenticatorDataRaw), token, TestContext.Current.CancellationToken);
 
-        _backend.Received(1).CreateLargeBlobStorage(token);
+        _backend.Received(1).CreateLargeBlobStorage(Arg.Any<AuthenticatorInfo>(), token);
         await _storage.Received(1).SetBlobAsync(
             Arg.Is<ReadOnlyMemory<byte>>(k => k.ToArray().SequenceEqual(LargeBlobKey)),
             Arg.Is<ReadOnlyMemory<byte>>(d => d.ToArray().SequenceEqual(data)), Arg.Any<CancellationToken>());
@@ -451,7 +452,7 @@ public class LargeBlobProcessorTests
         ctap.SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
             .Returns((ReadOnlyMemory<byte>)writer.Encode());
         _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(info);
-        _backend.CreateLargeBlobStorage(null).Returns(new LargeBlobStorage(ctap));
+        _backend.CreateLargeBlobStorage(Arg.Any<AuthenticatorInfo>(), null).Returns(new LargeBlobStorage(ctap));
         _backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockGetAssertionResponse(credentialId: [0x44], largeBlobKey: LargeBlobKey));
 
@@ -474,6 +475,38 @@ public class LargeBlobProcessorTests
         await ctap.Received(1).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task Authentication_LargeBlobReadThroughSession_ReadsGetInfoOnce()
+    {
+        var info = Context().Info;
+        var ctap = Substitute.For<ICtap2Session>();
+        ctap.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(info);
+        var writer = new CborWriter();
+        writer.WriteStartMap(1);
+        writer.WriteInt32(1); // authenticatorLargeBlobs response config
+        writer.WriteByteString(BuildStoredEntry(1));
+        writer.WriteEndMap();
+        ctap.SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
+            .Returns((ReadOnlyMemory<byte>)writer.Encode());
+        ctap.GetAssertionAsync(Arg.Any<string>(), Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<GetAssertionOptions>(), Arg.Any<CancellationToken>())
+            .Returns(_ => MockCtap2Responses.CreateMockGetAssertionResponse(credentialId: [0x44], largeBlobKey: LargeBlobKey));
+
+        Assert.True(WebAuthnOrigin.TryParse("https://example.com", out var origin));
+        await using var client = new WebAuthnClient(ctap, origin, new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com" });
+        var ct = TestContext.Current.CancellationToken;
+        var matches = await client.GetAssertionAsync(new()
+        {
+            Challenge = new byte[32],
+            RpId = "example.com",
+            Extensions = new AuthenticationExtensionInputs(LargeBlob: new LargeBlobInput { Read = true })
+        }, cancellationToken: ct);
+
+        var response = await Assert.Single(matches).SelectAsync(ct);
+        var output = Assert.IsType<LargeBlobAuthenticationOutput>(response.ClientExtensionResults?.LargeBlob);
+        Assert.Equal(new byte[] { 0x41 }, Assert.IsType<Memory<byte>>(output.Blob).ToArray());
+        await ctap.Received(1).GetInfoAsync(Arg.Any<CancellationToken>());
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -484,7 +517,7 @@ public class LargeBlobProcessorTests
         ctap.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(new AuthenticatorInfo { MaxMsgSize = 1024 });
         ctap.SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
             .Returns((ReadOnlyMemory<byte>)new byte[] { 0xA0 }); // authenticatorLargeBlobs response without its fragment
-        _backend.CreateLargeBlobStorage(Arg.Any<PinUvAuthTokenSession?>()).Returns(call =>
+        _backend.CreateLargeBlobStorage(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthTokenSession?>()).Returns(call =>
             call.Arg<PinUvAuthTokenSession?>() is { } t ? new LargeBlobStorage(ctap, t.Protocol, t.Token) : new LargeBlobStorage(ctap));
         var input = read ? new LargeBlobInput { Read = true } : new LargeBlobInput { Write = new byte[] { 1 } };
         using var session = AuthenticationExtensionSession.Create(

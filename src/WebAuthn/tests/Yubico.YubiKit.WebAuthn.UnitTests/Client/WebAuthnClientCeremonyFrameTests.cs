@@ -74,6 +74,18 @@ public class WebAuthnClientCeremonyFrameTests
 
     private static ReadOnlyMemory<byte> Pin => "123456"u8.ToArray();
 
+    /// <summary>
+    /// A PIN is set, but neither ceremony needs verification under a discouraged preference, so the
+    /// first attempt goes out unverified.
+    /// </summary>
+    private void ArrangeUnverifiedFirstAttempt() =>
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(new AuthenticatorInfo
+        {
+            Versions = ["FIDO_2_1"],
+            Options = new Dictionary<string, bool> { ["clientPin"] = true, ["makeCredUvNotRqd"] = true },
+            PinUvAuthProtocols = [2]
+        });
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -527,27 +539,56 @@ public class WebAuthnClientCeremonyFrameTests
     [Fact]
     public async Task MakeCredential_PuatRequiredTwice_EscalatesOnceThenMapsTheSecondFailure()
     {
+        ArrangeUnverifiedFirstAttempt();
         _backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
             .Throws(new CtapException(CtapStatus.PuatRequired));
 
         var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
-            _client.MakeCredentialAsync(Registration(), Pin, TestContext.Current.CancellationToken));
+            _client.MakeCredentialAsync(Registration(UserVerificationPreference.Discouraged), Pin, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
         await _backend.Received(2).MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>());
+        await _backend.Received(1).GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
+            Arg.Any<PinUvAuthTokenPermissions>(), RpId, Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task GetAssertion_PuatRequiredTwice_EscalatesOnceThenMapsTheSecondFailure()
     {
+        ArrangeUnverifiedFirstAttempt();
         _backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
             .Throws(new CtapException(CtapStatus.PuatRequired));
 
         var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
-            _client.GetAssertionAsync(Authentication(), Pin, TestContext.Current.CancellationToken));
+            _client.GetAssertionAsync(Authentication(UserVerificationPreference.Discouraged), Pin, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
         await _backend.Received(2).GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>());
+        await _backend.Received(1).GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
+            Arg.Any<PinUvAuthTokenPermissions>(), RpId, Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VerifiedAttemptPuatRequired_MapsWithoutEscalatingOrResendingThePin(bool registration)
+    {
+        _backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
+            .Throws(new CtapException(CtapStatus.PuatRequired));
+        _backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
+            .Throws(new CtapException(CtapStatus.PuatRequired));
+        var ct = TestContext.Current.CancellationToken;
+
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => registration
+            ? _client.MakeCredentialAsync(Registration(), Pin, ct)
+            : _client.GetAssertionAsync(Authentication(), Pin, ct));
+
+        Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
+        Assert.Equal(CtapStatus.PuatRequired, Assert.IsType<CtapException>(error.InnerException).Status);
+        await _backend.Received(1).GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
+            Arg.Any<PinUvAuthTokenPermissions>(), RpId, Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
+        await _backend.Received(registration ? 1 : 0).MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>());
+        await _backend.Received(registration ? 0 : 1).GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>());
     }
 
     /// <summary>The escalated attempt is a new attempt: a fresh extension session produces the outputs.</summary>
@@ -559,7 +600,8 @@ public class WebAuthnClientCeremonyFrameTests
             .Returns(_ => ++calls == 1
                 ? throw new CtapException(CtapStatus.PuatRequired)
                 : MockCtap2Responses.CreateMockMakeCredentialResponse());
-        var options = Registration() with
+        ArrangeUnverifiedFirstAttempt();
+        var options = Registration(UserVerificationPreference.Discouraged) with
         {
             ResidentKey = ResidentKeyPreference.Discouraged,
             Extensions = new RegistrationExtensionInputs(CredProps: new CredPropsInput())

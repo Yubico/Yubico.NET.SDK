@@ -156,6 +156,7 @@ public sealed partial class WebAuthnClient
 
         using var auth = new CeremonyAuth(this, info, options.Rp.Id, UserPresenceOperations.Ctap2.MakeCredential, callerPinBytes);
         IReadOnlyList<PublicKeyCredentialDescriptor>? probedExcludeList = null;
+        bool isProbeVerified = false;
 
         var (ctapResponse, extensions) = await RunWithUvEscalationAsync(
             uvPreference, permissions, auth, AttemptAsync, cancellationToken)
@@ -215,14 +216,21 @@ public sealed partial class WebAuthnClient
             // Exclude-list pre-flight: probe with up:false, with or without a token, and send only
             // the match so the authenticator never sees more than it can process. The final
             // makeCredential still requests user presence before reporting an excluded credential.
-            // The probe's answer does not change across a UV escalation, so it runs once per ceremony.
+            // A match stays valid across a UV escalation. A miss without a token can hide a credential
+            // that only answers a verified request (credProtect), so it is probed again once an
+            // escalation provides a token.
             var excludeList = options.ExcludeCredentials;
-            if (probedExcludeList is not null)
+            if (CanReuseExcludeProbe(probedExcludeList, isProbeVerified, auth.Token is not null))
             {
                 excludeList = probedExcludeList;
             }
             else if (excludeList is { Count: > 0 })
             {
+                // Registration token reuse: the probe below and the makeCredential that follows sign
+                // with the same MC|GA token. This reuse is pending hardware qualification on firmware
+                // 5.8: an earlier revision saw PinAuthInvalid on makeCredential after a probe with
+                // the same token, while reusing a token across assertions is confirmed to work.
+                isProbeVerified = auth.Token is not null;
                 var matched = await ProbeCredentialsAsync(options.Rp.Id, excludeList, info, auth, ct)
                     .ConfigureAwait(false);
                 excludeList = probedExcludeList = matched is null ? [] : [matched];
@@ -234,6 +242,14 @@ public sealed partial class WebAuthnClient
             return (response, extensions);
         }
     }
+
+    /// <summary>
+    /// Whether a cached exclude-list probe still answers for this attempt: a match always does, a
+    /// miss only if it was verified or this attempt is still unverified.
+    /// </summary>
+    private static bool CanReuseExcludeProbe(
+        IReadOnlyList<PublicKeyCredentialDescriptor>? cached, bool isCachedVerified, bool hasToken) =>
+        cached is not null && (cached.Count > 0 || isCachedVerified || !hasToken);
 
     private async Task<MakeCredentialResponse> MakeCredentialWithTokenlessUvAsync(BackendMakeCredentialRequest request,
         IReadOnlyList<PublicKeyCredentialDescriptor> eligible, AuthenticatorInfo info, WebAuthnClientData clientData,

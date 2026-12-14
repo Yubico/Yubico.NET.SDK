@@ -91,12 +91,13 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
     }
 
     /// <inheritdoc/>
-    public ILargeBlobStorage CreateLargeBlobStorage(PinUvAuthTokenSession? token)
+    public ILargeBlobStorage CreateLargeBlobStorage(AuthenticatorInfo info, PinUvAuthTokenSession? token)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
+        ArgumentNullException.ThrowIfNull(info);
         return token is null
-            ? new LargeBlobStorage(_session)
-            : new LargeBlobStorage(_session, token.Protocol, token.Token);
+            ? new LargeBlobStorage(_session, info, protocol: null, pinUvAuthToken: default)
+            : new LargeBlobStorage(_session, info, token.Protocol, token.Token);
     }
 
     /// <inheritdoc/>
@@ -146,7 +147,9 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
                     .ConfigureAwait(false),
 
             PinUvAuthMethod.Uv =>
-                await clientPin.GetPinUvAuthTokenUsingUvAsync(permissions, rpId, cancellationToken)
+                await clientPin.GetPinUvAuthTokenUsingUvAsync(
+                        await GetKeyAgreementAsync(clientPin, cancellationToken).ConfigureAwait(false),
+                        permissions, rpId, cancellationToken)
                     .ConfigureAwait(false),
 
             PinUvAuthMethod.Pin =>
@@ -157,6 +160,20 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
 
         // Ownership transfer: the session zeroes this array when the caller disposes it.
         return new PinUvAuthTokenSession(protocol, token);
+    }
+
+    // A CTAP status from key agreement is not a verification result, so it is mapped here and never
+    // reaches the caller as a CtapException that could be read as a rejected verification.
+    private static async Task<Dictionary<int, object?>> GetKeyAgreementAsync(ClientPin clientPin, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await clientPin.GetKeyAgreementAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (CtapException ex)
+        {
+            throw WebAuthnClient.MapCtapStatusToWebAuthnError(ex);
+        }
     }
 
     /// <inheritdoc/>

@@ -243,7 +243,8 @@ public class WebAuthnClientGetAssertionTests
         var options = new PublicKeyCredentialRequestOptions
         {
             Challenge = RandomNumberGenerator.GetBytes(32),
-            RpId = "example.com"
+            RpId = "example.com",
+            UserVerification = UserVerificationPreference.Discouraged
         };
 
         var requests = new List<BackendGetAssertionRequest>();
@@ -269,6 +270,7 @@ public class WebAuthnClientGetAssertionTests
         Assert.Single(result);
         Assert.Equal(2, requests.Count);
         Assert.Null(requests[0].Options);
+        Assert.Null(requests[0].PinUvAuthParam);
         // The token is the verification; CTAP §6.2 forbids "uv" next to pinUvAuthParam.
         Assert.False(requests[1].Options?.ContainsKey("uv") ?? false);
         Assert.NotNull(requests[1].PinUvAuthParam);
@@ -291,7 +293,8 @@ public class WebAuthnClientGetAssertionTests
         var options = new PublicKeyCredentialRequestOptions
         {
             Challenge = RandomNumberGenerator.GetBytes(32),
-            RpId = "example.com"
+            RpId = "example.com",
+            UserVerification = UserVerificationPreference.Discouraged
         };
 
         var callCount = 0;

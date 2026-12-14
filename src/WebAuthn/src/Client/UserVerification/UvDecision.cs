@@ -65,8 +65,9 @@ internal static class UvDecisionLogic
     /// <param name="requestedPermissions">The permissions needed for the operation.</param>
     /// <returns>The UV decision.</returns>
     /// <remarks>
-    /// When verification is wanted, a caller-supplied PIN wins, then built-in verification, then a
-    /// prompted PIN. A built-in verification decision can still fall back to a PIN during token
+    /// When verification is wanted, a caller-supplied PIN wins if the authenticator permits a PIN for
+    /// the operation, then built-in verification, then a prompted PIN. A PIN awaiting a forced change
+    /// is not usable. A built-in verification decision can still fall back to a PIN during token
     /// acquisition; that step belongs to the client, not to this pure decision.
     /// </remarks>
     /// <exception cref="WebAuthnClientException">
@@ -84,7 +85,8 @@ internal static class UvDecisionLogic
         bool isClientPinConfigured = IsOptionEnabled(info, "clientPin");
         bool isBuiltInUvConfigured = IsOptionEnabled(info, "uv");
         bool isUvConfigured = isClientPinConfigured || isBuiltInUvConfigured || IsOptionEnabled(info, "bioEnroll");
-        bool isPinUsable = isClientPinConfigured && IsPinPermitted(info, requestedPermissions);
+        bool isPinPermitted = isClientPinConfigured && IsPinPermitted(info, requestedPermissions);
+        bool isPinUsable = isPinPermitted && info.ForcePinChange != true;
 
         var noUv = new UvDecision(
             UseToken: false,
@@ -141,19 +143,7 @@ internal static class UvDecisionLogic
         // Wanted, but nothing can satisfy it.
         if (preference == UserVerificationPreference.Required || requiresPermissions)
         {
-            if (isClientPinConfigured && !isPinUsable)
-                throw new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
-                    "User verification is required, but the authenticator does not accept a PIN for this " +
-                    "operation and has no built-in verification configured.");
-
-            if (isPinUsable)
-                throw new WebAuthnClientException(WebAuthnClientErrorCode.PinRequired,
-                    "A PIN is required for this operation, but none was supplied and no credential prompt is configured.");
-
-            throw new WebAuthnClientException(
-                WebAuthnClientErrorCode.NotAllowed,
-                "User verification is required but the authenticator does not support UV " +
-                "and no PIN is available (or PIN is not set on the authenticator).");
+            throw NoUsableMethod(isClientPinConfigured, isPinPermitted, isPinUsable);
         }
 
         // The relying party did not require verification, so try the ceremony without it rather
@@ -161,6 +151,27 @@ internal static class UvDecisionLogic
         // really does insist, it answers CTAP2_ERR_PUAT_REQUIRED and WebAuthnClient retries the
         // whole ceremony with Required.
         return noUv;
+    }
+
+    private static WebAuthnClientException NoUsableMethod(bool isClientPinConfigured, bool isPinPermitted, bool isPinUsable)
+    {
+        if (isPinPermitted && !isPinUsable)
+            return new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed,
+                "The authenticator requires a PIN change before the PIN can be used.");
+
+        if (isClientPinConfigured && !isPinPermitted)
+            return new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
+                "User verification is required, but the authenticator does not accept a PIN for this " +
+                "operation and has no built-in verification configured.");
+
+        if (isPinUsable)
+            return new WebAuthnClientException(WebAuthnClientErrorCode.PinRequired,
+                "A PIN is required for this operation, but none was supplied and no credential prompt is configured.");
+
+        return new WebAuthnClientException(
+            WebAuthnClientErrorCode.NotAllowed,
+            "User verification is required but the authenticator does not support UV " +
+            "and no PIN is available (or PIN is not set on the authenticator).");
     }
 
     /// <summary>Whether a PIN is set on the authenticator.</summary>

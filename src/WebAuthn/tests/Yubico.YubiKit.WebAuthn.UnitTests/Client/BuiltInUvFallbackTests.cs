@@ -84,6 +84,52 @@ public class BuiltInUvFallbackTests
         Assert.DoesNotContain("pin-prompt", _bio.Events);
     }
 
+    [Theory]
+    [InlineData(CtapStatus.PinAuthInvalid)]
+    [InlineData(CtapStatus.InvalidParameter)]
+    [InlineData(CtapStatus.KeepAliveCancel)]
+    public async Task UvTokenUnrelatedCtapStatus_MapsWithoutPin(CtapStatus status)
+    {
+        var failure = new CtapException(status);
+        _bio.UvTokenFailure = () => failure;
+        await using var client = _bio.CreateClient(Prompt(BioBackend.CorrectPin));
+
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
+            client.GetAssertionAsync(BioBackend.Authentication(), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Same(failure, error.InnerException);
+        Assert.DoesNotContain("pin-prompt", _bio.Events);
+        Assert.DoesNotContain("get-assertion", _bio.Events);
+    }
+
+    [Fact]
+    public async Task UvTokenKeyAgreementFailure_PropagatesWithoutPin()
+    {
+        var failure = new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed, "key agreement failed");
+        _bio.UvTokenFailure = () => failure;
+        await using var client = _bio.CreateClient(Prompt(BioBackend.CorrectPin));
+
+        var actual = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
+            client.GetAssertionAsync(BioBackend.Authentication(), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Same(failure, actual);
+        Assert.DoesNotContain("pin-prompt", _bio.Events);
+    }
+
+    [Fact]
+    public async Task UvRetriesQueryUnrelatedCtapStatus_MapsWithoutPromptOrPin()
+    {
+        var failure = new CtapException(CtapStatus.Other);
+        _bio.UvRetries = () => throw failure;
+        await using var client = _bio.CreateClient(Prompt(BioBackend.CorrectPin));
+
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
+            client.GetAssertionAsync(BioBackend.Authentication(), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Same(failure, error.InnerException);
+        Assert.Equal(["get-info", "uv-retries"], _bio.Events);
+    }
+
     public static TheoryData<Exception> NonCtapFailures() => new()
     {
         new IOException("transport failed"),

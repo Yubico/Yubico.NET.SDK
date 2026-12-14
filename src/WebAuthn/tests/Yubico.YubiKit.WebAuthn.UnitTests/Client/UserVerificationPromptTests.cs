@@ -12,10 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using System.Buffers;
 using NSubstitute;
+using System.Buffers;
 using Yubico.YubiKit.Core.Credentials;
-using Yubico.YubiKit.WebAuthn.Client;
 using Yubico.YubiKit.WebAuthn.Preferences;
 using Yubico.YubiKit.WebAuthn.UnitTests.TestSupport;
 
@@ -198,6 +197,34 @@ public class UserVerificationPromptTests
         var request = Assert.Single(bio.GetAssertionRequests);
         Assert.Null(request.PinUvAuthParam);
         Assert.Equal(true, request.Options?["uv"]);
+    }
+
+    [Fact]
+    public async Task Ceremony_WithoutPermissionTokens_ApplicationDeclines_UsesPromptedPinToken()
+    {
+        var bio = new BioBackend(pinUvAuthToken: false);
+        var prompt = new RecordingCredentialPrompt((_, _) => new ValueTask<bool>(false), BioBackend.CorrectPin) { Events = bio.Events };
+        await using var client = bio.CreateClient(prompt);
+
+        await client.GetAssertionAsync(BioBackend.Authentication(), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(["get-info", "uv-prompt", "pin-prompt", "pin-token", "get-assertion"], bio.Events);
+        var request = Assert.Single(bio.GetAssertionRequests);
+        Assert.NotNull(request.PinUvAuthParam);
+        Assert.False(request.Options?.ContainsKey("uv") ?? false);
+    }
+
+    [Fact]
+    public async Task Ceremony_CallerSuppliesPinButNoPinIsSet_UsesBuiltInUv()
+    {
+        var bio = new BioBackend(clientPin: false);
+        var prompt = new RecordingCredentialPrompt { Events = bio.Events };
+        await using var client = bio.CreateClient(prompt);
+
+        await client.GetAssertionAsync(BioBackend.Authentication(), BioBackend.CorrectPin, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["get-info", "uv-retries", "uv-prompt", "uv-token", "get-assertion"], bio.Events);
+        Assert.False(Assert.Single(prompt.UserVerificationContexts).CanUsePin);
     }
 
     [Fact]

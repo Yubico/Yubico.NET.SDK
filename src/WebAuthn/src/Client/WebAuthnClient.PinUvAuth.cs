@@ -33,10 +33,11 @@ public sealed partial class WebAuthnClient
     private const int Ctap2MaxPinLengthBytes = 63;
 
     /// <summary>
-    /// How built-in verification went in one ceremony, so a UV escalation neither asks the application
-    /// again nor makes a second built-in verification attempt.
+    /// How verification went in one ceremony: the application's answer, the single built-in
+    /// verification attempt, whether the caller's PIN was already sent, and the PIN prompt budget.
+    /// A UV escalation reads this state rather than starting over.
     /// </summary>
-    private sealed class UvAttemptState
+    private sealed class VerificationState(int maxPromptAttempts)
     {
         /// <summary>The application's answer, once asked.</summary>
         public bool? IsApproved { get; set; }
@@ -44,11 +45,23 @@ public sealed partial class WebAuthnClient
         /// <summary>The authenticator reported zero remaining built-in verification attempts.</summary>
         public bool IsBlocked { get; set; }
 
-        /// <summary>The built-in verification token request failed with this status.</summary>
+        /// <summary>The built-in verification token request was rejected with this status.</summary>
         public CtapException? Failure { get; set; }
 
         /// <summary>A built-in verification token was already requested in this ceremony.</summary>
         public bool HasAttempted { get; set; }
+
+        /// <summary>The caller-supplied PIN was already sent in this ceremony.</summary>
+        public bool HasUsedCallerPin { get; set; }
+
+        /// <summary>PIN prompts left in this ceremony; never reset.</summary>
+        public int PromptAttemptsRemaining { get; set; } = maxPromptAttempts;
+
+        /// <summary>The prompt was already asked for a PIN in this ceremony.</summary>
+        public bool HasPromptedPin { get; set; }
+
+        /// <summary>The remaining PIN attempts read after the last incorrect prompted PIN.</summary>
+        public int? PinRetriesRemaining { get; set; }
 
         public bool CanTry => IsApproved != false && !IsBlocked && !HasAttempted;
     }
@@ -58,15 +71,15 @@ public sealed partial class WebAuthnClient
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Built-in verification comes first unless the caller supplied a PIN. With permission tokens the
-    /// client reads the remaining built-in attempts, asks the application once through
+    /// Built-in verification comes first unless a PIN the caller supplied can be used. With permission
+    /// tokens the client reads the remaining built-in attempts, asks the application once through
     /// <see cref="ICredentialPrompt.RequestUserVerificationAsync"/>, then requests one token by built-in
     /// verification. Without permission tokens an approved ceremony sends the CTAP "uv" option instead.
     /// </para>
     /// <para>
-    /// Only a declined request, zero remaining attempts, or a <see cref="CtapException"/> from the token
-    /// request moves on to the PIN. Cancellation, transport errors, malformed responses and callback
-    /// faults propagate.
+    /// Only a declined request, zero remaining attempts, or a token request rejected with a
+    /// verification status (see <see cref="IsUvRejection"/>) moves on to the PIN. Any other CTAP
+    /// status, cancellation, transport errors, malformed responses and callback faults propagate.
     /// </para>
     /// </remarks>
     private async Task<(PinUvAuthTokenSession? Token, UvDecision Decision)> AcquireTokenForDecisionAsync(
@@ -75,14 +88,14 @@ public sealed partial class WebAuthnClient
         string rpId,
         string operation,
         ReadOnlyMemory<byte>? callerPin,
-        UvAttemptState uv,
+        VerificationState state,
         CancellationToken cancellationToken)
     {
         var pinDecision = decision with { UseToken = true, UseUv = false, UvOption = null, Method = PinUvAuthMethod.Pin };
 
         if (decision.UseToken && decision.Method == PinUvAuthMethod.Pin)
         {
-            var pinToken = await AcquirePinTokenAsync(info, decision.Permissions, rpId, callerPin, uv, cancellationToken)
+            var pinToken = await AcquirePinTokenAsync(info, decision.Permissions, rpId, callerPin, state, cancellationToken)
                 .ConfigureAwait(false);
             return (pinToken, decision);
         }
@@ -95,44 +108,66 @@ public sealed partial class WebAuthnClient
         if (!decision.UseToken)
         {
             // Built-in UV without permission tokens: the credential command itself carries uv:true.
-            if (await ShouldTryBuiltInUvAsync(info, decision.Permissions, rpId, operation, uv, cancellationToken)
+            if (await ShouldTryBuiltInUvAsync(info, decision.Permissions, rpId, operation, state, cancellationToken)
                     .ConfigureAwait(false))
             {
                 return (null, decision);
             }
 
-            var token = await AcquirePinTokenAsync(info, decision.Permissions, rpId, callerPin: null, uv, cancellationToken)
+            var token = await AcquirePinTokenAsync(info, decision.Permissions, rpId, callerPin: null, state, cancellationToken)
                 .ConfigureAwait(false);
             return (token, pinDecision);
         }
 
-        if (uv.CanTry && uv.IsApproved is null)
+        if (state.CanTry && state.IsApproved is null)
         {
             int? retries = await TryGetUvRetriesAsync(cancellationToken).ConfigureAwait(false);
-            uv.IsBlocked = retries == 0;
+            state.IsBlocked = retries == 0;
         }
 
-        if (await ShouldTryBuiltInUvAsync(info, decision.Permissions, rpId, operation, uv, cancellationToken)
-                .ConfigureAwait(false))
+        if (await ShouldTryBuiltInUvAsync(info, decision.Permissions, rpId, operation, state, cancellationToken)
+                .ConfigureAwait(false)
+            && await TryBuiltInUvTokenAsync(info, decision.Permissions, rpId, state, cancellationToken)
+                .ConfigureAwait(false) is { } uvToken)
         {
-            uv.HasAttempted = true;
-            try
-            {
-                var uvToken = await _backend.GetPinUvTokenAsync(
-                    info, PinUvAuthMethod.Uv, decision.Permissions, rpId, pinBytes: null, cancellationToken)
-                    .ConfigureAwait(false);
-                return (uvToken, decision);
-            }
-            catch (CtapException ex)
-            {
-                uv.Failure = ex;
-            }
+            return (uvToken, decision);
         }
 
-        var fallback = await AcquirePinTokenAsync(info, decision.Permissions, rpId, callerPin: null, uv, cancellationToken)
+        var fallback = await AcquirePinTokenAsync(info, decision.Permissions, rpId, callerPin: null, state, cancellationToken)
             .ConfigureAwait(false);
         return (fallback, pinDecision);
     }
+
+    /// <summary>
+    /// Makes the ceremony's one built-in verification token request. Returns null, recording the
+    /// failure, when the authenticator rejects the verification.
+    /// </summary>
+    private async Task<PinUvAuthTokenSession?> TryBuiltInUvTokenAsync(
+        AuthenticatorInfo info,
+        PinUvAuthTokenPermissions permissions,
+        string rpId,
+        VerificationState state,
+        CancellationToken cancellationToken)
+    {
+        state.HasAttempted = true;
+        try
+        {
+            return await _backend.GetPinUvTokenAsync(info, PinUvAuthMethod.Uv, permissions, rpId, pinBytes: null, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (CtapException ex) when (IsUvRejection(ex.Status))
+        {
+            state.Failure = ex;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The token request statuses that mean built-in verification did not verify the user, so a PIN
+    /// may follow: an unmatched sample, a blocked sensor, or a verification the user declined.
+    /// </summary>
+    private static bool IsUvRejection(CtapStatus status) =>
+        status is CtapStatus.UvInvalid or CtapStatus.UvBlocked or CtapStatus.OperationDenied;
 
     /// <summary>
     /// Asks the application, at most once per ceremony, whether to try built-in verification.
@@ -142,15 +177,15 @@ public sealed partial class WebAuthnClient
         PinUvAuthTokenPermissions permissions,
         string rpId,
         string operation,
-        UvAttemptState uv,
+        VerificationState state,
         CancellationToken cancellationToken)
     {
-        if (!uv.CanTry)
+        if (!state.CanTry)
         {
             return false;
         }
 
-        if (uv.IsApproved is null)
+        if (state.IsApproved is null)
         {
             var context = new UserVerificationContext
             {
@@ -160,13 +195,13 @@ public sealed partial class WebAuthnClient
             };
 
             cancellationToken.ThrowIfCancellationRequested();
-            uv.IsApproved = _options.CredentialPrompt is { } prompt
+            state.IsApproved = _options.CredentialPrompt is { } prompt
                 ? await prompt.RequestUserVerificationAsync(context, cancellationToken).AsTask()
                     .WaitAsync(cancellationToken).ConfigureAwait(false)
                 : true;
         }
 
-        return uv.IsApproved == true;
+        return state.IsApproved == true;
     }
 
     /// <summary>
@@ -175,31 +210,20 @@ public sealed partial class WebAuthnClient
     /// <remarks>
     /// Before any PIN is requested or sent, the authenticator must have a PIN set that may carry these
     /// permissions and must not be waiting for a forced PIN change. When it has none, an earlier built-in
-    /// verification failure is reported rather than replaced. A caller-supplied PIN is never retried
-    /// because the SDK has no replacement value to submit.
+    /// verification failure is reported rather than replaced. A caller-supplied PIN is sent at most once
+    /// per ceremony because the SDK has no replacement value to submit.
     /// </remarks>
     private async Task<PinUvAuthTokenSession> AcquirePinTokenAsync(
         AuthenticatorInfo info,
         PinUvAuthTokenPermissions permissions,
         string rpId,
         ReadOnlyMemory<byte>? callerPin,
-        UvAttemptState uv,
+        VerificationState state,
         CancellationToken cancellationToken)
     {
         if (!UvDecisionLogic.IsPinConfigured(info) || !UvDecisionLogic.IsPinPermitted(info, permissions))
         {
-            if (uv.Failure is { } failure)
-                throw await MapUvRejectionAsync(failure, cancellationToken).ConfigureAwait(false);
-            if (uv.IsBlocked)
-                throw new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed, retriesRemaining: 0,
-                    "Built-in user verification is blocked, and no PIN can authorize this operation.");
-            if (UvDecisionLogic.IsPinConfigured(info))
-                throw new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
-                    "The authenticator does not accept a PIN for this operation.");
-            throw new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed,
-                uv.IsApproved == false
-                    ? "Built-in user verification was declined, and no PIN is set on the authenticator."
-                    : "User verification is required but no PIN is set on the authenticator.");
+            throw await NoPinAvailableAsync(info, state, cancellationToken).ConfigureAwait(false);
         }
 
         if (info.ForcePinChange == true)
@@ -210,23 +234,59 @@ public sealed partial class WebAuthnClient
 
         if (callerPin is { } pin)
         {
-            try
-            {
-                return await _backend.GetPinUvTokenAsync(info, PinUvAuthMethod.Pin, permissions, rpId, pin, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            catch (CtapException ex) when (IsPinRejection(ex.Status))
-            {
-                throw await MapPinRejectionAsync(ex, cancellationToken).ConfigureAwait(false);
-            }
+            return await AcquireCallerPinTokenAsync(info, permissions, rpId, pin, state, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         if (_options.CredentialPrompt is null)
         {
-            throw PinRequired(uv.Failure);
+            throw PinRequired(state.Failure);
         }
 
-        return await AcquireTokenViaPromptAsync(info, permissions, rpId, uv.Failure, cancellationToken).ConfigureAwait(false);
+        return await AcquireTokenViaPromptAsync(info, permissions, rpId, state, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<WebAuthnClientException> NoPinAvailableAsync(
+        AuthenticatorInfo info, VerificationState state, CancellationToken cancellationToken)
+    {
+        if (state.Failure is { } failure)
+            return await MapUvRejectionAsync(failure, cancellationToken).ConfigureAwait(false);
+        if (state.IsBlocked)
+            return new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed, retriesRemaining: 0,
+                "Built-in user verification is blocked, and no PIN can authorize this operation.");
+        if (UvDecisionLogic.IsPinConfigured(info))
+            return new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
+                "The authenticator does not accept a PIN for this operation.");
+        return new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed,
+            state.IsApproved == false
+                ? "Built-in user verification was declined, and no PIN is set on the authenticator."
+                : "User verification is required but no PIN is set on the authenticator.");
+    }
+
+    private async Task<PinUvAuthTokenSession> AcquireCallerPinTokenAsync(
+        AuthenticatorInfo info,
+        PinUvAuthTokenPermissions permissions,
+        string rpId,
+        ReadOnlyMemory<byte> pin,
+        VerificationState state,
+        CancellationToken cancellationToken)
+    {
+        if (state.HasUsedCallerPin)
+        {
+            throw new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed,
+                "The supplied PIN was already used in this request and is not sent again.");
+        }
+
+        state.HasUsedCallerPin = true;
+        try
+        {
+            return await _backend.GetPinUvTokenAsync(info, PinUvAuthMethod.Pin, permissions, rpId, pin, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (CtapException ex) when (IsPinRejection(ex.Status))
+        {
+            throw await MapPinRejectionAsync(ex, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static WebAuthnClientException PinRequired(CtapException? uvFailure)
@@ -244,23 +304,20 @@ public sealed partial class WebAuthnClient
     /// <remarks>
     /// Every attempt comes from a fresh prompt call; each secret is zeroed as soon as its token request
     /// completes and is never resubmitted. The loop stops when the prompt declines, when the
-    /// authenticator reports a terminal PIN state, or when
-    /// <see cref="WebAuthnClientOptions.MaxPromptAttempts"/> is reached.
+    /// authenticator reports a terminal PIN state, or when the ceremony's share of
+    /// <see cref="WebAuthnClientOptions.MaxPromptAttempts"/> is used up.
     /// </remarks>
     private async Task<PinUvAuthTokenSession> AcquireTokenViaPromptAsync(
         AuthenticatorInfo info,
         PinUvAuthTokenPermissions permissions,
         string rpId,
-        CtapException? uvFailure,
+        VerificationState state,
         CancellationToken cancellationToken)
     {
         var prompt = _options.CredentialPrompt ?? throw new InvalidOperationException("No credential prompt configured.");
-
         var minPinLength = info.MinPinLength ?? Ctap2MinPinLengthCodePoints;
-        var maxAttempts = _options.MaxPromptAttempts;
-        int? retriesRemaining = null;
 
-        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        while (state.PromptAttemptsRemaining > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -268,63 +325,105 @@ public sealed partial class WebAuthnClient
             {
                 Kind = CredentialKind.Pin,
                 Scope = rpId,
-                IsRetry = attempt > 0,
-                RetriesRemaining = retriesRemaining,
+                IsRetry = state.HasPromptedPin,
+                RetriesRemaining = state.PinRetriesRemaining,
                 MinLengthCodePoints = minPinLength,
                 MaxLengthBytes = Ctap2MaxPinLengthBytes
             };
 
-            var promptTask = prompt.RequestSecretAsync(context, cancellationToken).AsTask();
-            IMemoryOwner<byte>? secret;
-            try
-            {
-                secret = await promptTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                _ = DisposeLatePromptResultAsync(promptTask);
-                throw;
-            }
+            state.PromptAttemptsRemaining--;
+            state.HasPromptedPin = true;
+            var secret = await RequestPinAsync(prompt, context, cancellationToken).ConfigureAwait(false)
+                ?? throw PinRequired(state.Failure);
 
-            if (secret is null)
+            var token = await TryPromptedPinAsync(info, permissions, rpId, secret, state, cancellationToken)
+                .ConfigureAwait(false);
+            if (token is not null)
             {
-                throw PinRequired(uvFailure);
-            }
-
-            try
-            {
-                return await _backend.GetPinUvTokenAsync(
-                    info,
-                    PinUvAuthMethod.Pin,
-                    permissions,
-                    rpId,
-                    secret.Memory,
-                    cancellationToken).ConfigureAwait(false);
-            }
-            catch (CtapException ex) when (ex.Status == CtapStatus.PinInvalid)
-            {
-                ZeroAndDispose(secret);
-                secret = null;
-
-                retriesRemaining = await TryGetPinRetriesAsync(cancellationToken).ConfigureAwait(false);
-                if (attempt + 1 >= maxAttempts || retriesRemaining == 0)
-                {
-                    throw MapPinRejection(ex, retriesRemaining);
-                }
-            }
-            catch (CtapException ex) when (IsPinRejection(ex.Status))
-            {
-                throw MapPinRejection(ex, retriesRemaining: null);
-            }
-            finally
-            {
-                ZeroAndDispose(secret);
+                return token;
             }
         }
 
         throw new WebAuthnClientException(
             WebAuthnClientErrorCode.NotAllowed,
             "PIN authentication did not complete within the prompt-attempt limit.");
+    }
+
+    private static async Task<IMemoryOwner<byte>?> RequestPinAsync(
+        ICredentialPrompt prompt, CredentialPromptContext context, CancellationToken cancellationToken)
+    {
+        var promptTask = prompt.RequestSecretAsync(context, cancellationToken).AsTask();
+        try
+        {
+            return await promptTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _ = DisposeLatePromptResultAsync(promptTask);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Sends one prompted PIN and takes ownership of <paramref name="secret"/>, releasing it exactly once.
+    /// Returns null when the PIN was incorrect and another prompt may follow.
+    /// </summary>
+    /// <remarks>
+    /// The token stays in a local until the secret is released; if that release fails the token is
+    /// disposed and the release failure is reported. When the token request itself fails, a release
+    /// failure is ignored so it never replaces the request's exception.
+    /// </remarks>
+    private async Task<PinUvAuthTokenSession?> TryPromptedPinAsync(
+        AuthenticatorInfo info,
+        PinUvAuthTokenPermissions permissions,
+        string rpId,
+        IMemoryOwner<byte> secret,
+        VerificationState state,
+        CancellationToken cancellationToken)
+    {
+        PinUvAuthTokenSession token;
+        try
+        {
+            token = await _backend.GetPinUvTokenAsync(
+                info, PinUvAuthMethod.Pin, permissions, rpId, secret.Memory, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception primary)
+        {
+            ReleaseQuietly(secret);
+            if (primary is not CtapException ex || !IsPinRejection(ex.Status))
+                throw;
+            if (ex.Status != CtapStatus.PinInvalid)
+                throw MapPinRejection(ex, retriesRemaining: null);
+
+            state.PinRetriesRemaining = await TryGetPinRetriesAsync(cancellationToken).ConfigureAwait(false);
+            if (state.PromptAttemptsRemaining == 0 || state.PinRetriesRemaining == 0)
+                throw MapPinRejection(ex, state.PinRetriesRemaining);
+            return null;
+        }
+
+        try
+        {
+            ZeroAndDispose(secret);
+        }
+        catch
+        {
+            token.Dispose();
+            throw;
+        }
+
+        return token;
+    }
+
+    private static void ReleaseQuietly(IMemoryOwner<byte> owner)
+    {
+        try
+        {
+            ZeroAndDispose(owner);
+        }
+        catch
+        {
+            // The token request's own failure is the one to report.
+        }
     }
 
     private static async Task DisposeLatePromptResultAsync(Task<IMemoryOwner<byte>?> promptTask)
@@ -371,8 +470,8 @@ public sealed partial class WebAuthnClient
     }
 
     /// <summary>
-    /// Reads the remaining built-in verification attempts. An authenticator that rejects the query
-    /// gives an unknown count, which still allows one attempt; other failures propagate.
+    /// Reads the remaining built-in verification attempts. An authenticator that reports the query as
+    /// unsupported gives an unknown count, which still allows one attempt; other failures propagate.
     /// </summary>
     private async Task<int?> TryGetUvRetriesAsync(CancellationToken cancellationToken)
     {
@@ -380,7 +479,8 @@ public sealed partial class WebAuthnClient
         {
             return await _backend.GetUvRetriesAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (CtapException)
+        catch (CtapException ex) when (ex.Status is CtapStatus.InvalidCommand or CtapStatus.InvalidSubcommand
+                                           or CtapStatus.UnsupportedOption)
         {
             return null;
         }

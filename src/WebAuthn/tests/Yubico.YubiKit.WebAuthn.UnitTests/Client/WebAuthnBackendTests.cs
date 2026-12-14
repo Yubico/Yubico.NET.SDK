@@ -13,12 +13,14 @@
 // limitations under the License.
 
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using System.Security.Cryptography;
 using Yubico.YubiKit.Ctap2;
+using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.Ctap2.Credentials;
+using Yubico.YubiKit.Ctap2.Pin;
 using Yubico.YubiKit.WebAuthn.Client;
 using Yubico.YubiKit.WebAuthn.Client.Registration;
-using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.WebAuthn.Preferences;
 using Yubico.YubiKit.WebAuthn.UnitTests.TestSupport;
 
@@ -109,6 +111,24 @@ public class WebAuthnBackendTests
             Assert.Null(exception.InnerException);
         else
             Assert.IsType(innerType, exception.InnerException);
+    }
+
+    [Fact]
+    public async Task GetPinUvTokenAsync_UvKeyAgreementCtapFailure_IsMappedApartFromTheTokenRequest()
+    {
+        var failure = new CtapException(CtapStatus.UvInvalid);
+        _session.SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>()).Throws(failure);
+        var info = new AuthenticatorInfo { PinUvAuthProtocols = [2] };
+        _session.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(info);
+        await using var backend = new WebAuthnBackend(_session);
+        await backend.GetInfoAsync(TestContext.Current.CancellationToken);
+
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => backend.GetPinUvTokenAsync(
+            info, PinUvAuthMethod.Uv, PinUvAuthTokenPermissions.GetAssertion, "example.com", pinBytes: null,
+            TestContext.Current.CancellationToken));
+
+        Assert.Same(failure, error.InnerException);
+        await _session.Received(1).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
     }
 
     private const string ZeroCoordinate = "0000000000000000000000000000000000000000000000000000000000000000";

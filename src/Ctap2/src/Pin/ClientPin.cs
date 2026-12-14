@@ -532,6 +532,32 @@ public sealed class ClientPin : IDisposable
         var authenticatorKey = await GetKeyAgreementAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        return await GetPinUvAuthTokenUsingUvAsync(authenticatorKey, permissions, rpId, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Requests a permission token by built-in user verification with a key-agreement key the caller
+    /// already read through <see cref="GetKeyAgreementAsync"/>.
+    /// </summary>
+    /// <remarks>
+    /// Lets a caller tell a failed key agreement apart from a rejected verification: a
+    /// <see cref="CtapException"/> from this overload comes from the token request itself.
+    /// </remarks>
+    internal async Task<byte[]> GetPinUvAuthTokenUsingUvAsync(
+        Dictionary<int, object?> authenticatorKey,
+        PinUvAuthTokenPermissions permissions,
+        string? rpId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(authenticatorKey);
+        EnsureNotDisposed();
+
+        if (permissions == PinUvAuthTokenPermissions.None)
+        {
+            throw new ArgumentException("At least one permission must be specified.", nameof(permissions));
+        }
+
         // Perform ECDH key agreement
         var (platformKey, sharedSecret) = _protocol.Encapsulate(authenticatorKey);
 

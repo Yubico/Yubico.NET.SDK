@@ -60,11 +60,13 @@ internal sealed class BioBackend
         bool clientPin = true,
         bool pinUvAuthToken = true,
         bool noMcGaPermissionsWithClientPin = false,
-        bool? forcePinChange = null)
+        bool? forcePinChange = null,
+        bool makeCredUvNotRqd = false)
     {
         var options = new Dictionary<string, bool> { ["uv"] = true, ["bioEnroll"] = true, ["clientPin"] = clientPin };
         if (pinUvAuthToken) options["pinUvAuthToken"] = true;
         if (noMcGaPermissionsWithClientPin) options["noMcGaPermissionsWithClientPin"] = true;
+        if (makeCredUvNotRqd) options["makeCredUvNotRqd"] = true;
         var info = new AuthenticatorInfo
         {
             Versions = ["FIDO_2_1"],
@@ -130,7 +132,7 @@ internal sealed class BioBackend
     public WebAuthnClient CreateClient(ICredentialPrompt? prompt, Func<WebAuthnOrigin, string, bool>? validator = null)
     {
         Assert.True(WebAuthnOrigin.TryParse("https://example.com", out var origin));
-        return new WebAuthnClient(Backend, origin!, new WebAuthnClientOptions
+        return new WebAuthnClient(Backend, Assert.IsType<WebAuthnOrigin>(origin), new WebAuthnClientOptions
         {
             RpIdValidator = validator is null ? (_, rpId) => rpId == RpId : (o, rpId) => validator(o, rpId),
             CredentialPrompt = prompt

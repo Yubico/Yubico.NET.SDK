@@ -89,6 +89,7 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
 
     private int? _maxFragmentLength;
     private int? _maxSerializedLargeBlobArray;
+    private readonly bool _hasInfoSnapshot;
 
     /// <summary>Creates read-only storage. Fragment sizes come from the authenticator's GetInfo.</summary>
     /// <param name="session">A borrowed initialized session; keep it open through each operation.</param>
@@ -111,6 +112,29 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
         ArgumentNullException.ThrowIfNull(protocol);
         _protocol = protocol;
         _pinUvAuthToken = pinUvAuthToken;
+    }
+
+    /// <summary>
+    /// Creates storage whose limits come from a GetInfo snapshot the caller already holds, so the
+    /// storage never queries GetInfo itself. Without a protocol the storage is read-only.
+    /// </summary>
+    /// <param name="session">A borrowed initialized session.</param>
+    /// <param name="info">The caller's GetInfo snapshot.</param>
+    /// <param name="protocol">A borrowed protocol matching the token, or null for read-only storage.</param>
+    /// <param name="pinUvAuthToken">Borrowed token with LargeBlobWrite authorization; ignored without a protocol.</param>
+    internal LargeBlobStorage(
+        ICtap2Session session,
+        AuthenticatorInfo info,
+        IPinUvAuthProtocol? protocol,
+        ReadOnlyMemory<byte> pinUvAuthToken)
+        : this(session)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        _protocol = protocol;
+        _pinUvAuthToken = protocol is null ? default : pinUvAuthToken;
+        _maxFragmentLength = (info.MaxMsgSize ?? DefaultMaxMsgSize) - FragmentOverhead;
+        _maxSerializedLargeBlobArray = info.MaxSerializedLargeBlobArray;
+        _hasInfoSnapshot = true;
     }
 
     /// <summary>
@@ -204,7 +228,7 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
 
         // CTAP §6.10.2: "Platforms MUST NOT attempt to write a serialized large-blob array that exceeds the
         // maxSerializedLargeBlobArray reported by the authenticator in the authenticatorGetInfo response."
-        if (_maxSerializedLargeBlobArray is null)
+        if (_maxSerializedLargeBlobArray is null && !_hasInfoSnapshot)
         {
             await LoadLimitsAsync(cancellationToken).ConfigureAwait(false);
         }

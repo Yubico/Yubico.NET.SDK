@@ -52,9 +52,11 @@ internal interface IWebAuthnBackend : IAsyncDisposable
 
     /// <summary>
     /// Per-credential large-blob storage over authenticatorLargeBlobs (CTAP §6.10). With a token (which
-    /// must carry LargeBlobWrite) the storage can write; without one it is read-only.
+    /// must carry LargeBlobWrite) the storage can write; without one it is read-only. Fragment and array
+    /// limits come from <paramref name="info"/>, the ceremony's GetInfo snapshot, so the storage does
+    /// not read GetInfo again.
     /// </summary>
-    ILargeBlobStorage CreateLargeBlobStorage(PinUvAuthTokenSession? token);
+    ILargeBlobStorage CreateLargeBlobStorage(AuthenticatorInfo info, PinUvAuthTokenSession? token);
 
     /// <summary>
     /// Obtains a PIN/UV auth token with the specified permissions.
@@ -66,6 +68,10 @@ internal interface IWebAuthnBackend : IAsyncDisposable
     /// <param name="pinBytes">PIN bytes (UTF-8 encoded) when method is PIN, otherwise null.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A session holding the PIN/UV auth token and protocol instance.</returns>
+    /// <exception cref="CtapException">The token request itself was rejected.</exception>
+    /// <exception cref="WebAuthnClientException">
+    /// For <see cref="PinUvAuthMethod.Uv"/>, the preliminary key agreement failed with a CTAP status.
+    /// </exception>
     Task<PinUvAuthTokenSession> GetPinUvTokenAsync(
         AuthenticatorInfo info,
         PinUvAuthMethod method,

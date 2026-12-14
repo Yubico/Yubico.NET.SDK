@@ -28,19 +28,27 @@ namespace Yubico.YubiKit.WebAuthn.Client;
 public sealed partial class WebAuthnClient
 {
     /// <summary>
-    /// Owns the PIN/UV token for one ceremony and remembers how built-in verification went, so a
-    /// ceremony asks the application and tries built-in verification at most once. The token is
-    /// replaced only on escalation; the pinUvAuthParam it signs is zeroed when superseded or on dispose.
+    /// Owns the PIN/UV token for one ceremony and remembers how verification went, so a ceremony asks
+    /// the application and tries built-in verification at most once, sends a caller-supplied PIN at
+    /// most once, and shares one PIN prompt budget across escalation. A token is acquired again only
+    /// while the ceremony is still unverified; the pinUvAuthParam it signs is zeroed when superseded or
+    /// on dispose.
     /// </summary>
     private sealed class CeremonyAuth(
         WebAuthnClient client, AuthenticatorInfo info, string rpId, string operation, ReadOnlyMemory<byte>? callerPin) : IDisposable
     {
-        private readonly UvAttemptState _uv = new();
+        private readonly VerificationState _state = new(client._options.MaxPromptAttempts);
         private byte[]? _lastAuthParam;
 
         public PinUvAuthTokenSession? Token { get; private set; }
 
-        public bool HasCallerPin => callerPin is not null;
+        public bool HasCallerPin => callerPin is not null && !_state.HasUsedCallerPin;
+
+        /// <summary>
+        /// Whether an attempt under <paramref name="decision"/> already verifies the user: it carries a
+        /// token, or it sends the CTAP "uv" option.
+        /// </summary>
+        public bool IsVerified(UvDecision decision) => Token is not null || decision.UvOption == true;
 
         /// <summary>Decides how this ceremony verifies the user under <paramref name="preference"/>.</summary>
         public UvDecision Decide(UserVerificationPreference preference, PinUvAuthTokenPermissions permissions) =>
@@ -57,7 +65,7 @@ public sealed partial class WebAuthnClient
             Token = null;
 
             var (token, effective) = await client.AcquireTokenForDecisionAsync(
-                info, decision, rpId, operation, callerPin, _uv, cancellationToken).ConfigureAwait(false);
+                info, decision, rpId, operation, callerPin, _state, cancellationToken).ConfigureAwait(false);
             Token = token;
             return effective;
         }
@@ -97,7 +105,10 @@ public sealed partial class WebAuthnClient
 
     /// <summary>
     /// Runs one ceremony attempt and, if the authenticator answers CTAP2_ERR_PUAT_REQUIRED to a
-    /// request made without required verification, runs it once more with verification required.
+    /// request made without any verification, runs it once more with verification required. An
+    /// attempt that already carried a token or the "uv" option is not escalated: its
+    /// PUAT_REQUIRED maps to an error, and the ceremony state (the application's answer, the single
+    /// built-in verification attempt, the caller's PIN and the prompt budget) carries over.
     /// Only the initial credential command leaves an eligible PUAT_REQUIRED unmapped. Preparation,
     /// probes and continuations handle their CTAP statuses separately and cannot retry that command.
     /// </summary>
@@ -117,12 +128,13 @@ public sealed partial class WebAuthnClient
         {
             var decision = await AcquireCeremonyTokenAsync(auth, auth.Decide(preference, permissions), cancellationToken)
                 .ConfigureAwait(false);
+            var attemptPreference = auth.IsVerified(decision) ? UserVerificationPreference.Required : preference;
 
             try
             {
-                return await attempt(decision, preference, cancellationToken).ConfigureAwait(false);
+                return await attempt(decision, attemptPreference, cancellationToken).ConfigureAwait(false);
             }
-            catch (CtapException ex) when (ShouldRetryWithRequiredUv(ex, preference))
+            catch (CtapException ex) when (ShouldRetryWithRequiredUv(ex, attemptPreference))
             {
                 preference = UserVerificationPreference.Required;
             }

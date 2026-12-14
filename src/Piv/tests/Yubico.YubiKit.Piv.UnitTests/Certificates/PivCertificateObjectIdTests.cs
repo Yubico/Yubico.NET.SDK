@@ -340,12 +340,15 @@ public class PivCertificateObjectIdTests
     {
         using var expected = CreateLargeCertificate();
         Assert.True(expected.RawData.Length > 1856);
-        var backend = new ScriptedBackend();
-        await using var session = await CreateAuthenticatedSessionAsync(backend);
+        byte[] ok = [0x90, 0x00];
+        await using var connection = new RecordingSmartCardConnection([ok, [5, 7, 0, .. ok],
+            [0x01, 0x01, 0x0A, 0x02, 0x02, 0x00, 0x00, 0x05, 0x01, 0x01, .. ok], .. Enumerable.Repeat(ok, 16)]);
+        await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
+        MarkAuthenticated(session);
 
         await session.StoreCertificateAsync(Slot.Authentication, expected, cancellationToken: TestContext.Current.CancellationToken);
 
-        var (certificate, info) = ReadStoredCertificate(backend.SentData[0]);
+        var (certificate, info) = ReadStoredCertificate(PutDataPayload(connection));
         Assert.Equal([0x00], info);
         Assert.Equal(expected.RawData, certificate);
     }
@@ -392,38 +395,48 @@ public class PivCertificateObjectIdTests
     }
 
     /// <summary>
-    /// Creates an RSA-2048 certificate whose DER encoding is exactly <paramref name="length"/> bytes by
-    /// sizing an opaque extension. RSA PKCS#1 signatures have a fixed length, so the size is stable.
+    /// Creates an RSA-2048 certificate whose DER encoding is exactly <paramref name="length"/> bytes. The
+    /// serial number and validity are fixed and RSA PKCS#1 signatures have a fixed length, so one
+    /// measurement tells how much to grow the opaque extension.
     /// </summary>
     private static X509Certificate2 CreateCertificateOfLength(int length)
     {
         using var key = RSA.Create(2048);
+        var generator = X509SignatureGenerator.CreateForRSA(key, RSASignaturePadding.Pkcs1);
         int padding = length - 600;
-        for (int attempt = 0; attempt < 8; attempt++)
-        {
-            var request = new CertificateRequest("CN=PIV unit test at the compression threshold", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-            request.CertificateExtensions.Add(new X509Extension("1.3.6.1.4.1.41482.99", new byte[padding], critical: false));
-            var certificate = request.CreateSelfSigned(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddDays(1));
-            int difference = length - certificate.RawData.Length;
-            if (difference == 0)
-                return certificate;
+        using (var measured = Create(padding))
+            padding += length - measured.RawData.Length;
 
-            certificate.Dispose();
-            padding += difference;
+        var certificate = Create(padding);
+        Assert.Equal(length, certificate.RawData.Length);
+        return certificate;
+
+        X509Certificate2 Create(int extensionLength)
+        {
+            var subject = new X500DistinguishedName("CN=PIV unit test at the compression threshold");
+            var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509Extension("1.3.6.1.4.1.41482.99", new byte[extensionLength], critical: false));
+            return request.Create(subject, generator, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddDays(1), [0x01, 0x23, 0x45, 0x67]);
+        }
+    }
+
+    /// <summary>Joins the data fields of the PUT DATA commands sent after session setup.</summary>
+    private static byte[] PutDataPayload(RecordingSmartCardConnection connection)
+    {
+        var payload = new List<byte>();
+        foreach (byte[] command in connection.TransmittedCommands.Skip(3).Where(c => c[1] == 0xDB))
+        {
+            bool isExtended = command[4] == 0 && command.Length > 7;
+            int length = isExtended ? (command[5] << 8) | command[6] : command[4];
+            payload.AddRange(command.AsSpan(isExtended ? 7 : 5, length).ToArray());
         }
 
-        throw new InvalidOperationException($"Could not build a {length}-byte certificate.");
+        return [.. payload];
     }
 
-    private static async Task<PivSession> CreateAuthenticatedSessionAsync(ScriptedBackend backend)
-    {
-        var connection = new RecordingSmartCardConnection([0x90, 0x00], [5, 7, 0, 0x90, 0x00],
-            [0x01, 0x01, 0x0A, 0x02, 0x02, 0x00, 0x00, 0x05, 0x01, 0x01, 0x90, 0x00]);
-        var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
-        typeof(PivSession).GetField("_backend", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(session, backend);
-        typeof(PivSession).GetField("_isAuthenticated", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(session, true);
-        return session;
-    }
+    private static void MarkAuthenticated(PivSession session) =>
+        (typeof(PivSession).GetField("_isAuthenticated", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("PIV test seam not found.")).SetValue(session, true);
 
     private static X509Certificate2 CreateRsaCertificate()
     {

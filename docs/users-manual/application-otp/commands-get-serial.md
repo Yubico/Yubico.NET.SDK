@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Get serial number
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Reads the serial number of the YubiKey if it is allowed by the configuration. Note that certain
 keys, such as the Security Key by Yubico, do not have serial numbers.
 

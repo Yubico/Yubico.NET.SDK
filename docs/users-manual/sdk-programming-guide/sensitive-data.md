@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Handling Sensitive Data (PINs, Passwords, and Keys)
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 ## Introduction
 
 This guide addresses the challenges of handling sensitive data like PINs, passwords, and keys in C# applications, particularly when using the SDK. While no method provides absolute security, these practices can significantly reduce the risk of data leakage.

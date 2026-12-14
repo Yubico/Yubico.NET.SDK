@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Query FIPs mode
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Determines whether or not the device is loaded with FIPS capable firmware, as well as if the key
 is currently in a FIPS compliant state.
 

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # The FIDO2 PIN
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The FIDO2 standards contain some special requirements on the PIN. One constraint is that
 the PIN must be supplied as "... the UTF-8 representation of" the "Unicode characters in
 Normalization Form C". Another constraint is that the PIN must be a minimum length

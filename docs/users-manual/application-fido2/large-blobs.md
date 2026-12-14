@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 large blobs ("largeBlobs" option)
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 When you build a [Fido2Session](xref:Yubico.YubiKey.Fido2.Fido2Session) object, check the
 [AuthenticatorInfo](xref:Yubico.YubiKey.Fido2.AuthenticatorInfo) to see if "largeBlobs" is
 supported.

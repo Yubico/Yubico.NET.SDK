@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Threads
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The YubiKey is effectively single-threaded. Although there really is no concept of a
 thread on a YubiKey, it is best to think of all operations on the YubiKey happening in the
 same thread.

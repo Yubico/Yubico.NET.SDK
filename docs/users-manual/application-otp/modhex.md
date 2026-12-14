@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Modified hexadecimal encoding (ModHex)
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 As detailed in the section on [USB device communication](xref:OtpHID#usb-communication) via
 the [HID (Human Interface Device)](https://www.usb.org/hid) communication protocol, in order to submit a
 password ([Yubico OTP](xref:OtpYubicoOtp), [OATH-HOTP](xref:OtpHotp), or [static password](xref:OtpStaticPassword)) from

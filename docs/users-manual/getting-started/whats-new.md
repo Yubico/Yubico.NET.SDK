@@ -14,6 +14,8 @@ limitations under the License. -->
 
 # What's new in the SDK?
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Here you can find all of the updates and release notes for published versions of the SDK.
 
 ## 1.18.x Releases

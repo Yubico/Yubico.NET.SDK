@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Device notifications
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 A YubiKey is a device that can be added or removed to a computer at any time. To give the best
 experience to end users, applications should be aware of when a change like this occurs, and
 have this reflected in their UI as soon as possible.

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # The FIDO U2F PIN
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Both the FIDO U2F and FIDO2 standards specify that a device have a "test of user presence"
 in order to perform registration and authentication operations. During the test,
 "the user touches a button (or sensor of some kind) to 'activate' the U2F

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Swap slot configurations
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Swaps the configurations in the short and long press slots.
 
 ## Available

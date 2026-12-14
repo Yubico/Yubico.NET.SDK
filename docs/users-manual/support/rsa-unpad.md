@@ -19,6 +19,8 @@ limitations under the License. -->
 
 # Attacks on RSA decryption and mitigation
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 There are attacks on RSA involving the unpad operation. This document describes those
 attacks, whether the YubiKey and/or SDK is vulnerable, and SDK mitigations.
 

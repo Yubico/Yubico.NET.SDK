@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Credential
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 The core component of the YubiHSM Auth application is the credential, which contains a cryptographic key set that is
 used to establish secure sessions with a YubiHSM 2. Once a credential is added (
 see [Add Credential](xref:YubiHsmAuthCmdAddCredential)), it cannot be changed or modified in any way.

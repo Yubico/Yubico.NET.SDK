@@ -14,6 +14,8 @@ limitations under the License. -->
 
 # What is a YubiKey?
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The YubiKey is a multi-application, multi-protocol personal security device aimed at protecting an
 individual's online identity. YubiKeys currently support the following:
 

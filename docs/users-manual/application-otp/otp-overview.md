@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # OTP application overview
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The OTP application on the YubiKey allows developers to program the device with a variety of configurations through
 two "[slots](xref:OtpSlots)." Each slot may be programmed with a single configuration — no data is shared between slots,
 and each slot may be protected with an [access code](xref:OtpSlotAccessCodes) to prevent modification.

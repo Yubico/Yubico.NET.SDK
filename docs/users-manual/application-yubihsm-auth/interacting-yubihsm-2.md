@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Interacting with a YubiHSM 2
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 `Yubico.YubiKey.YubiHsmAuth` provides an easy way to programmatically manage the YubiHSM Auth application on the
 YubiKey. While this SDK also supports the calculation of session keys, it is instead recommended for developers to rely
 on the [YubiHSM SDK](https://docs.yubico.com/hardware/yubihsm-2/hsm-2-user-guide/) for interactions with the YubiHSM 2.

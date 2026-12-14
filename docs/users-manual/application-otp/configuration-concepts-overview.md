@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Configuration concepts
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The articles in this section cover the four OTP application configurations, as well as
 the [NDEF (NFC Data Exchange Format) tag](xref:OtpNdef):
 

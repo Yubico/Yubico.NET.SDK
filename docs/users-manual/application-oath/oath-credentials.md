@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # OATH credentials overview
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 An OATH credential can be a TOTP (Time-based One-time Password) or a HOTP (HMAC-based One-time Password).
 
 The credential has a set of parameters.

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # PIV slots
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The PIV (Personal Identity Verification) standard specifies 25 slots. Depending on the
 firmware version of the YubiKey, its PIV application will have 5, 25, 26, or 28 slots.
 The table below lists all the slots and the firmware version it is first supported.

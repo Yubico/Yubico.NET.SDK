@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 overview
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The acronym FIDO stands for "Fast IDentity Online". The FIDO Alliance is a standards body,
 of which Yubico is a member, that provides techniques for using security keys to instantly
 access any number of online services (such as login) with no drivers or host device

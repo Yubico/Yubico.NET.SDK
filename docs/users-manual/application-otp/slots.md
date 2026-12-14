@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Slots
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The OTP application on the YubiKey contains two configurable slots: the "long press" slot and the "short press" slot.
 Each slot may be programmed with one of the following configurations:
 

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Change management key
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 This command is used to change the management key. The management key is required
 when [adding](xref:YubiHsmAuthCmdAddCredential) or [deleting](xref:YubiHsmAuthCmdDeleteCredential) credentials from the
 YubiHSM Auth application.

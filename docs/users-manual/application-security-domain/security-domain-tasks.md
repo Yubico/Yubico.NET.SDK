@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Security Domain common tasks
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 This document covers common operational tasks and workflows for managing the Security Domain. For detailed information about secure channels, see the [Secure Channel Protocol (SCP)](xref:UsersManualScp) documentation.
 
 ## Setting up a new YubiKey

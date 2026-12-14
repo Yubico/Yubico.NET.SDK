@@ -23,9 +23,20 @@ allowlists, and attempts a destructive Security Domain reset. Other modules cons
 5.7.2 firmware minimum for key attestation and allowlists. A passing check covers firmware only, not whether a
 device or SCP profile supports the feature; this module has no public key-attestation operation.
 
-Keys are addressed by a `KeyReference(byte Kid, byte Kvn)`. The KID (key identifier) selects the protocol —
-`ScpKid.SCP03` (0x01), `ScpKid.SCP11a` (0x11), `ScpKid.SCP11b` (0x13), `ScpKid.SCP11c` (0x15) — and the KVN
-(key version number) distinguishes multiple versions of the same protocol. `KeyReference.Default` is the
+Keys are addressed by a `KeyReference(byte Kid, byte Kvn)`. The KID (key identifier) selects the key, and the
+KVN (key version number) distinguishes multiple versions of the same key. `ScpKid` names the KIDs:
+
+| Constant | KID | Key |
+|---|---|---|
+| `ScpKid.SCP03` | 0x01 | SCP03 key set, and its ENC key |
+| `ScpKid.SCP03Mac` | 0x02 | MAC key of an SCP03 key set |
+| `ScpKid.SCP03Dek` | 0x03 | DEK key of an SCP03 key set |
+| `ScpKid.CaKloc` | 0x10 | CA-KLOC public key that verifies the off-card entity's certificate chain |
+| `ScpKid.SCP11a` | 0x11 | SCP11a key |
+| `ScpKid.SCP11b` | 0x13 | SCP11b key |
+| `ScpKid.SCP11c` | 0x15 | SCP11c key |
+
+Use `ScpKid.SCP03` for a whole SCP03 key set. `KeyReference.Default` is the
 factory SCP03 reference, KID 0x01 and KVN 0xFF.
 Certificate, allowlist, and CA-issuer operations serialize the current KID and KVN into tag `83`.
 A zero-initialized reference now encodes `83 02 00 00`, not `83 00`; supply an explicit reference for

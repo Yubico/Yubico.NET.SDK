@@ -882,6 +882,11 @@ For key listings, migrate v1 `GetKeyInformation()` from nested dictionaries to t
 `ListKeyInformationAsync()`. Read each `SecurityDomainKeyInfo` entry's key reference and components.
 See `map:security-domain-openpgp-key-info-rename` in the map.
 
+v1's `ScpKeyIds` constants become `Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKid`: `Scp03` becomes
+`SCP03`, `Scp11A`/`Scp11B`/`Scp11C` become `SCP11a`/`SCP11b`/`SCP11c`, and `ScpCaPublicKey` becomes `CaKloc`
+(KID `0x10`). `ScpKid` also names the SCP03 MAC and DEK key IDs (`SCP03Mac`, `SCP03Dek`); v2 has no constants
+for v1's `Scp11BOptionalDek` and `Scp11COptionalDek`, so use the byte values `0x14` and `0x16`.
+
 Session creation with SCP parameters and post-reset default SCP03 setup wrap selected configuration failures
 (`ApduException`, `BadResponseException`, or `NotSupportedException`) in `SecureChannelException`, preserving
 the original failure as `InnerException`. `StatusWord` comes from the first `ApduException` in that chain.

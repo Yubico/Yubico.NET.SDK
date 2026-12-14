@@ -647,6 +647,50 @@ public class SecurityDomainSessionTests
     }
 
     [Theory]
+    [InlineData(ScpKid.SCP03)]
+    [InlineData(ScpKid.SCP03Mac)]
+    [InlineData(ScpKid.SCP03Dek)]
+    public async Task DeleteKeyAsync_ForAnyScp03KeyId_DeletesWholeKeySetByVersion(byte kid)
+    {
+        var connection = new RecordingSmartCardConnection(OkResponse(), OkResponse());
+        using var session = await SecurityDomainSession.CreateAsync(
+            connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        await session.DeleteKeyAsync(new KeyReference(kid, 0x2A), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal([0x80, 0xE4, 0x00, 0x00, 0x03, 0xD2, 0x01, 0x2A, 0x00], connection.TransmittedCommands[1]);
+    }
+
+    [Fact]
+    public async Task DeleteKeyAsync_ForCaKloc_KeepsKeyIdFilter()
+    {
+        var connection = new RecordingSmartCardConnection(OkResponse(), OkResponse());
+        using var session = await SecurityDomainSession.CreateAsync(
+            connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        await session.DeleteKeyAsync(new KeyReference(ScpKid.CaKloc, 0), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal([0x80, 0xE4, 0x00, 0x00, 0x03, 0xD0, 0x01, 0x10, 0x00], connection.TransmittedCommands[1]);
+    }
+
+    [Fact]
+    public async Task ResetAsync_WithOnlyScp03MacAndDekKeyInformation_SkipsWithoutBlocking()
+    {
+        var connection = new RecordingSmartCardConnection(
+            OkResponse(),
+            [0xC0, 0x02, ScpKid.SCP03Mac, 0xFF, 0xC0, 0x02, ScpKid.SCP03Dek, 0xFF, 0x90, 0x00]);
+        using var session = await SecurityDomainSession.CreateAsync(
+            connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        await session.ResetAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, connection.TransmittedCommands.Count);
+    }
+
+    [Theory]
     [InlineData(0x11, 0, 0xD0, 0x11)]
     [InlineData(0, 0x21, 0xD2, 0x21)]
     public async Task DeleteKeyAsync_WithOneWildcard_TransmitsRemainingFilter(byte kid, byte kvn, byte tag, byte value)

@@ -33,7 +33,7 @@ public readonly record struct KeyReference(byte Kid, byte Kvn)
     /// </summary>
     public byte Kvn { get; init; } = Kvn;
 
-    public static KeyReference Default => new(0x01, 0xFF);
+    public static KeyReference Default => new(ScpKid.SCP03, 0xFF);
 
     /// <summary>
     ///     Encodes the current key reference into a new buffer.

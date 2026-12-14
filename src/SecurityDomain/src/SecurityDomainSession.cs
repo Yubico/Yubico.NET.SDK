@@ -555,7 +555,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(staticKeys);
 
-        if (keyReference.Kid != 0x01)
+        if (keyReference.Kid != ScpKid.SCP03)
             throw new ArgumentException("SCP03 keys must use KID 0x01", nameof(keyReference));
 
         _logger.LogInformation("Importing SCP03 static keys into Key Reference: {KeyReference}", keyReference);
@@ -642,7 +642,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         var kid = keyReference.Kid;
         var kvn = keyReference.Kvn;
 
-        if (kid is 0x01 or 0x02 or 0x03)
+        if (kid is ScpKid.SCP03 or ScpKid.SCP03Mac or ScpKid.SCP03Dek)
             kid = 0;
 
         if (kid == 0 && kvn == 0)
@@ -929,7 +929,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     public async Task ResetAsync(CancellationToken cancellationToken = default)
     {
         var keyInfo = await ListKeyInformationAsync(cancellationToken).ConfigureAwait(false);
-        if (!keyInfo.Any(static entry => entry.KeyReference.Kid is not (0x02 or 0x03)))
+        if (!keyInfo.Any(static entry => entry.KeyReference.Kid is not (ScpKid.SCP03Mac or ScpKid.SCP03Dek)))
         {
             _logger.LogInformation("Security Domain reset skipped: no actionable key references reported");
             return;
@@ -1028,8 +1028,8 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
                 overrideKeyReference = new KeyReference(0x00, 0x00);
                 instruction = InsInitializeUpdate;
                 return true;
-            case 0x02: // SCP03_2
-            case 0x03: // SCP03_3
+            case ScpKid.SCP03Mac:
+            case ScpKid.SCP03Dek:
                 return false;
             case ScpKid.SCP11a:
             case ScpKid.SCP11c:

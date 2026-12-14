@@ -769,6 +769,17 @@ mappings:
       - yubikit:src/Core/src/Utilities/Base32.cs
       - yubikit:docs/SDK-HOUSE-STYLE.md
     notes: "Construct ApduException with the unsuccessful status word the device returned; 0x9000 throws ArgumentOutOfRangeException, and FromResponse/FromStatusWord reject it the same way. Replace SW.HasValue, SW.Value, SW.GetValueOrDefault() and SW ?? fallback with StatusWord. Cla, Ins, P1 and P2 remain settable byte?. OpenPgpAuthenticationException and HsmAuthAuthenticationException take the status word as their first constructor argument. Malformed or unverifiable device data, which v1 reported as MalformedYubiKeyResponseException, is BadResponseException; v2 has none of its diagnostic properties, and the decoding error is the InnerException when there is one. Generic codecs throw FormatException (TlvReader, Base32) and encoded key material throws CryptographicException; application sessions translate those to BadResponseException for device data. Exception-type changes are silent at compile time, so review catch clauses and exception filters by hand. See 'Exception contracts' in v1-to-v2.md for the per-module list."
+  - id: core-scp-key-ids
+    status: automatic
+    confidence: high
+    migration_kind: member
+    v1: Yubico.YubiKey.Scp.ScpKeyIds.Scp03 / ScpCaPublicKey / Scp11A / Scp11B / Scp11C
+    v2: Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKid.SCP03 / CaKloc / SCP11a / SCP11b / SCP11c
+    evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Scp/ScpKeyIds.cs
+      - yubikit:src/Core/src/Protocols/SmartCard/Scp/ScpKid.cs
+    notes: "The byte values are unchanged. ScpKid adds SCP03Mac (0x02) and SCP03Dek (0x03); use SCP03 for a whole SCP03 key set. V1's Scp11BOptionalDek (0x14) and Scp11COptionalDek (0x16) have no v2 constant; use the byte values."
+    last_reviewed_commit: c86ede6de3f36bc8141fa3b2e47335be2d8be309
 manual_review:
   - device discovery call sites
   - low-level transport listener Changed callback signatures

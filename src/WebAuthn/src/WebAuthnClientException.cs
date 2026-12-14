@@ -30,7 +30,9 @@ public enum WebAuthnClientErrorCode
     InvalidState,
 
     /// <summary>
-    /// The operation is not allowed (for example, a mapped PIN rejection or client ceremony timeout).
+    /// The operation is not allowed (for example, a rejected or blocked PIN or built-in verification,
+    /// or a client ceremony timeout). <see cref="WebAuthnClientException.RetriesRemaining"/> reports the
+    /// remaining attempts when known.
     /// </summary>
     NotAllowed,
 
@@ -58,7 +60,17 @@ public enum WebAuthnClientErrorCode
     /// <summary>
     /// An unknown or unclassified error occurred.
     /// </summary>
-    Unknown
+    Unknown,
+
+    /// <summary>
+    /// The operation needs a PIN, but the caller supplied none and no PIN could be obtained: no
+    /// credential prompt is configured, or the prompt declined by returning <c>null</c>.
+    /// </summary>
+    /// <remarks>
+    /// Retry the operation with a PIN, for example by passing <c>pinBytes</c>. The authenticator was not
+    /// sent a PIN, so <see cref="WebAuthnClientException.RetriesRemaining"/> is <c>null</c>.
+    /// </remarks>
+    PinRequired = 8
 }
 
 /// <summary>
@@ -70,6 +82,17 @@ public sealed class WebAuthnClientException : Exception
     /// Gets the error code for this exception.
     /// </summary>
     public WebAuthnClientErrorCode Code { get; }
+
+    /// <summary>
+    /// Gets the number of PIN or built-in verification attempts the authenticator reports as
+    /// remaining, or <c>null</c> when unknown or not applicable.
+    /// </summary>
+    /// <remarks>
+    /// <c>0</c> means the PIN or built-in verification is blocked. The count is read from the
+    /// authenticator after a rejection, never computed by the SDK; when that read fails it is
+    /// <c>null</c>. Diagnose the cause before another verification attempt.
+    /// </remarks>
+    public int? RetriesRemaining { get; }
 
     /// <summary>
     /// Initializes a new instance of <see cref="WebAuthnClientException"/> with the specified error code and message.
@@ -92,5 +115,34 @@ public sealed class WebAuthnClientException : Exception
         : base(message, innerException)
     {
         Code = code;
+    }
+
+    /// <summary>
+    /// Initializes a new instance of <see cref="WebAuthnClientException"/> with the specified error code,
+    /// remaining attempt count, and message.
+    /// </summary>
+    /// <param name="code">The error code.</param>
+    /// <param name="retriesRemaining">The reported remaining attempt count, or <c>null</c> if unknown.</param>
+    /// <param name="message">The error message.</param>
+    public WebAuthnClientException(WebAuthnClientErrorCode code, int? retriesRemaining, string message)
+        : base(message)
+    {
+        Code = code;
+        RetriesRemaining = retriesRemaining;
+    }
+
+    /// <summary>
+    /// Initializes a new instance of <see cref="WebAuthnClientException"/> with the specified error code,
+    /// remaining attempt count, message, and inner exception.
+    /// </summary>
+    /// <param name="code">The error code.</param>
+    /// <param name="retriesRemaining">The reported remaining attempt count, or <c>null</c> if unknown.</param>
+    /// <param name="message">The error message.</param>
+    /// <param name="innerException">The inner exception.</param>
+    public WebAuthnClientException(WebAuthnClientErrorCode code, int? retriesRemaining, string message, Exception innerException)
+        : base(message, innerException)
+    {
+        Code = code;
+        RetriesRemaining = retriesRemaining;
     }
 }

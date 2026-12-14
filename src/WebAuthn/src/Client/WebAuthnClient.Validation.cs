@@ -172,11 +172,15 @@ public sealed partial class WebAuthnClient
     internal static WebAuthnClientException MapCtapStatusToWebAuthnError(CtapException ex) =>
         ex.Status switch
         {
+            CtapStatus.PinBlocked
+                => new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed, retriesRemaining: 0, ex.Message, ex),
             CtapStatus.PinAuthInvalid or CtapStatus.PinInvalid or CtapStatus.PinAuthBlocked
-                or CtapStatus.PinBlocked or CtapStatus.PinPolicyViolation
+                or CtapStatus.PinPolicyViolation
                 or CtapStatus.PuatRequired or CtapStatus.PinTokenExpired
-                or CtapStatus.NotAllowed or CtapStatus.OperationDenied
+                or CtapStatus.NotAllowed or CtapStatus.OperationDenied or CtapStatus.UvInvalid
                 => new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed, ex.Message, ex),
+            CtapStatus.UvBlocked
+                => new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed, retriesRemaining: 0, ex.Message, ex),
             CtapStatus.KeyStoreFull or CtapStatus.LargeBlobStorageFull or CtapStatus.FpDatabaseFull
                 or CtapStatus.LimitExceeded or CtapStatus.RequestTooLarge or CtapStatus.UserActionTimeout
                 or CtapStatus.ActionTimeout or CtapStatus.Timeout

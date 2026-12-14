@@ -257,7 +257,7 @@ public sealed partial class WebAuthnClient
         CtapStatus.PinInvalid => new WebAuthnClientException(
             WebAuthnClientErrorCode.NotAllowed, "PIN was incorrect.", ex),
         CtapStatus.PinBlocked => new WebAuthnClientException(
-            WebAuthnClientErrorCode.NotAllowed,
+            WebAuthnClientErrorCode.NotAllowed, retriesRemaining: 0,
             "PIN is blocked. The authenticator must be reset before it can be used again.", ex),
         CtapStatus.PinAuthBlocked => new WebAuthnClientException(
             WebAuthnClientErrorCode.NotAllowed,

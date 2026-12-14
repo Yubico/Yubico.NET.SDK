@@ -330,16 +330,22 @@ when that is your intent.
 
 ## Sign and verify on the host
 
-`SignAsync` and `AuthenticateAsync` accept messages/challenges with algorithm-specific handling:
+`SignAsync` and `AuthenticateAsync` accept messages/challenges. When your code has already hashed the data, pass the
+digest to `SignDigestAsync` or `AuthenticateDigestAsync` instead. Each method handles input by slot algorithm:
 
-| Slot algorithm | SDK input processing | Returned signature |
-|---|---|---|
-| RSA | Hash with the named algorithm; supply DigestInfo; card applies PKCS#1 v1.5 padding | Raw modulus-sized bytes |
-| ECDSA | Hash with the named algorithm | DER sequence of integers `(r, s)` |
-| Ed25519/EdDSA | Send the raw message; `hashAlgorithm` is unused | Raw 64 bytes |
+| Slot algorithm | Message methods | Digest methods | Returned signature |
+|---|---|---|---|
+| RSA | Hash with the named algorithm; supply DigestInfo; card applies PKCS#1 v1.5 padding | Supply DigestInfo for the digest; card applies PKCS#1 v1.5 padding | Raw modulus-sized bytes |
+| ECDSA | Hash with the named algorithm | Send the complete digest, without truncation or padding | DER sequence of integers `(r, s)` |
+| Ed25519/EdDSA | Send the raw message; `hashAlgorithm` is unused | `NotSupportedException`; use the message method | Raw 64 bytes |
 
 RSA/ECDSA accept SHA-1, SHA-256, SHA-384 and SHA-512; choose a current algorithm suitable for your protocol.
 Passing SHA-256 with Ed25519 still performs ordinary Ed25519, rather than selecting a prehashed variant.
+The digest methods throw `ArgumentException` when the digest length differs from the hash size, before any touch
+notification or command. They use the same PIN modes and touch notifications as the message methods, and
+`SignDigestAsync(SHA256.HashData(message), HashAlgorithmName.SHA256)` sends the same command as
+`SignAsync(message, HashAlgorithmName.SHA256)`. The SDK does not shorten a digest longer than the curve, such as
+SHA-512 with P-256; the card receives all of it.
 
 This P-256 method reads the card's signing public key and verifies the returned DER signature on the host.
 `ToECDsa` returns a new `ECDsa` object holding only the public key; the caller disposes it. The input message and

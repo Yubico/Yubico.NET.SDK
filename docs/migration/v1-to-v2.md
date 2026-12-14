@@ -869,6 +869,10 @@ options; a failed refresh ends the session rather than returning a partially ini
 OpenPGP user-interaction-flag policy notifies `SessionCreationOptions.UserPresencePrompt`; cached or unknown
 policy is advisory and may not result in a device wait.
 
+`SignDigestAsync` and `AuthenticateDigestAsync` sign a digest your code has already computed, with RSA or ECDSA
+keys. This is a new v2 capability; v1 had no OpenPGP package. See `openpgp-digest-signing` in
+`v1-to-v2-map.yml`.
+
 ### Security Domain
 
 Use `Yubico.YubiKit.SecurityDomain` for SCP03/SCP11 key and associated-data management. SCP11b establishes a device-authenticated channel, not host authority for key management. Treat all secure channel, cryptographic key, and diversification migrations as manual until a specific high-confidence mapping exists.

@@ -39,23 +39,36 @@ public sealed partial class OpenPgpSession
         var payload = FormatSignPayload(sigAttrs, message.Span, hashAlgorithm);
         try
         {
-            UserPresenceNotification userPresenceNotification = CreateUserPresenceNotification(
-                await GetUserPresenceContextAsync(KeyRef.Sig, UserPresenceOperations.OpenPgp.Sign, cancellationToken).ConfigureAwait(false));
-
             // PSO: COMPUTE DIGITAL SIGNATURE — INS=0x2A, P1=0x9E, P2=0x9A
             var command = new ApduCommand(0x00, (int)Ins.Pso, 0x9E, 0x9A, payload);
-            return await RunWithUserPresenceNotificationAsync(
-                    userPresenceNotification,
-                    async token =>
-                    {
-                        var response = await TransmitWithResponseAsync(command, token).ConfigureAwait(false);
-                        return await FormatResolveAndTransferSignatureAsync(
-                                sigAttrs,
-                                MemoryMarshal.AsMemory(response.RawData),
-                                () => userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed))
-                            .ConfigureAwait(false);
-                    },
-                    cancellationToken)
+            return await TransmitSignatureCommandAsync(
+                    command, sigAttrs, KeyRef.Sig, UserPresenceOperations.OpenPgp.Sign, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(payload);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<ReadOnlyMemory<byte>> SignDigestAsync(
+        ReadOnlyMemory<byte> digest,
+        HashAlgorithmName hashAlgorithm,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        _logger.LogDebug("Signing a precomputed {Hash} digest", hashAlgorithm.Name);
+
+        var sigAttrs = _appData.Discretionary.AlgorithmAttributesSig;
+        var payload = FormatDigestSignPayload(sigAttrs, digest.Span, hashAlgorithm);
+        try
+        {
+            // PSO: COMPUTE DIGITAL SIGNATURE — INS=0x2A, P1=0x9E, P2=0x9A
+            var command = new ApduCommand(0x00, (int)Ins.Pso, 0x9E, 0x9A, payload);
+            return await TransmitSignatureCommandAsync(
+                    command, sigAttrs, KeyRef.Sig, UserPresenceOperations.OpenPgp.Sign, cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -130,23 +143,36 @@ public sealed partial class OpenPgpSession
         var payload = FormatSignPayload(autAttrs, data.Span, hashAlgorithm);
         try
         {
-            UserPresenceNotification userPresenceNotification = CreateUserPresenceNotification(
-                await GetUserPresenceContextAsync(KeyRef.Aut, UserPresenceOperations.OpenPgp.Authenticate, cancellationToken).ConfigureAwait(false));
-
             // INTERNAL AUTHENTICATE — INS=0x88, P1=0x00, P2=0x00
             var command = new ApduCommand(0x00, (int)Ins.InternalAuthenticate, 0x00, 0x00, payload);
-            return await RunWithUserPresenceNotificationAsync(
-                    userPresenceNotification,
-                    async token =>
-                    {
-                        var response = await TransmitWithResponseAsync(command, token).ConfigureAwait(false);
-                        return await FormatResolveAndTransferSignatureAsync(
-                                autAttrs,
-                                MemoryMarshal.AsMemory(response.RawData),
-                                () => userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed))
-                            .ConfigureAwait(false);
-                    },
-                    cancellationToken)
+            return await TransmitSignatureCommandAsync(
+                    command, autAttrs, KeyRef.Aut, UserPresenceOperations.OpenPgp.Authenticate, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(payload);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<ReadOnlyMemory<byte>> AuthenticateDigestAsync(
+        ReadOnlyMemory<byte> digest,
+        HashAlgorithmName hashAlgorithm,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        _logger.LogDebug("Authenticating a precomputed {Hash} digest", hashAlgorithm.Name);
+
+        var autAttrs = _appData.Discretionary.AlgorithmAttributesAut;
+        var payload = FormatDigestSignPayload(autAttrs, digest.Span, hashAlgorithm);
+        try
+        {
+            // INTERNAL AUTHENTICATE — INS=0x88, P1=0x00, P2=0x00
+            var command = new ApduCommand(0x00, (int)Ins.InternalAuthenticate, 0x00, 0x00, payload);
+            return await TransmitSignatureCommandAsync(
+                    command, autAttrs, KeyRef.Aut, UserPresenceOperations.OpenPgp.Authenticate, cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -158,6 +184,35 @@ public sealed partial class OpenPgpSession
     // ── Private Helpers ───────────────────────────────────────────────
 
     /// <summary>
+    ///     Sends a Sign or Authenticate command with user-presence notification and formats the signature.
+    ///     The caller owns and clears the command payload.
+    /// </summary>
+    private async Task<ReadOnlyMemory<byte>> TransmitSignatureCommandAsync(
+        ApduCommand command,
+        AlgorithmAttributes attrs,
+        KeyRef keyRef,
+        string operation,
+        CancellationToken cancellationToken)
+    {
+        UserPresenceNotification userPresenceNotification = CreateUserPresenceNotification(
+            await GetUserPresenceContextAsync(keyRef, operation, cancellationToken).ConfigureAwait(false));
+
+        return await RunWithUserPresenceNotificationAsync(
+                userPresenceNotification,
+                async token =>
+                {
+                    var response = await TransmitWithResponseAsync(command, token).ConfigureAwait(false);
+                    return await FormatResolveAndTransferSignatureAsync(
+                            attrs,
+                            MemoryMarshal.AsMemory(response.RawData),
+                            () => userPresenceNotification.ResolveAsync(UserPresenceOutcome.Completed))
+                        .ConfigureAwait(false);
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
     ///     Formats the payload for Sign and Authenticate operations based on the key algorithm.
     /// </summary>
     private static byte[] FormatSignPayload(
@@ -167,35 +222,68 @@ public sealed partial class OpenPgpSession
     {
         return attrs switch
         {
-            RsaAttributes => FormatRsaSignPayload(message, hashAlgorithm),
             EcAttributes { AlgorithmId: EcAttributes.EddsaAlgorithmId } => message.ToArray(),
-            EcAttributes => FormatEcSignPayload(message, hashAlgorithm),
+            RsaAttributes or EcAttributes => FormatHashedSignPayload(attrs, message, hashAlgorithm),
             _ => throw new NotSupportedException($"Unsupported algorithm: {attrs.AlgorithmId}"),
         };
     }
 
     /// <summary>
-    ///     RSA signing: DigestInfo header (PKCS#1 v1.5) + hash of the message.
+    ///     RSA/ECDSA message signing: hashes the message once, then uses the digest encoder.
     /// </summary>
-    private static byte[] FormatRsaSignPayload(ReadOnlySpan<byte> message, HashAlgorithmName hashAlgorithm)
+    private static byte[] FormatHashedSignPayload(
+        AlgorithmAttributes attrs,
+        ReadOnlySpan<byte> message,
+        HashAlgorithmName hashAlgorithm)
     {
         var hashSize = GetHashSize(hashAlgorithm);
         Span<byte> hash = stackalloc byte[hashSize];
-        HashMessage(hashAlgorithm, message, hash);
-
-        return DigestInfo.Build(hashAlgorithm, hash);
+        try
+        {
+            HashMessage(hashAlgorithm, message, hash);
+            return EncodeDigestPayload(attrs, hash, hashAlgorithm);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(hash);
+        }
     }
 
     /// <summary>
-    ///     EC signing: raw hash of the message.
+    ///     Validates a caller-supplied digest and formats it for RSA or ECDSA (algorithm ID 0x13) keys.
+    ///     Raises before any user-presence request or APDU; the caller's digest is copied, never modified.
     /// </summary>
-    private static byte[] FormatEcSignPayload(ReadOnlySpan<byte> message, HashAlgorithmName hashAlgorithm)
+    private static byte[] FormatDigestSignPayload(
+        AlgorithmAttributes attrs,
+        ReadOnlySpan<byte> digest,
+        HashAlgorithmName hashAlgorithm)
     {
+        if (attrs is not RsaAttributes and not EcAttributes { AlgorithmId: EcAttributes.EcdsaAlgorithmId })
+        {
+            throw new NotSupportedException(
+                $"Digest signing requires an RSA or ECDSA key; algorithm {attrs.AlgorithmId} is not supported.");
+        }
+
         var hashSize = GetHashSize(hashAlgorithm);
-        var hash = new byte[hashSize];
-        HashMessage(hashAlgorithm, message, hash);
-        return hash;
+        if (digest.Length != hashSize)
+        {
+            throw new ArgumentException(
+                $"The {hashAlgorithm.Name} digest must be {hashSize} bytes; got {digest.Length}.",
+                nameof(digest));
+        }
+
+        return EncodeDigestPayload(attrs, digest, hashAlgorithm);
     }
+
+    /// <summary>
+    ///     RSA: DigestInfo header (PKCS#1 v1.5) + digest; the card applies padding.
+    ///     ECDSA: the complete digest, without truncation or padding.
+    /// </summary>
+    private static byte[] EncodeDigestPayload(
+        AlgorithmAttributes attrs,
+        ReadOnlySpan<byte> digest,
+        HashAlgorithmName hashAlgorithm) =>
+        attrs is RsaAttributes ? DigestInfo.Build(hashAlgorithm, digest) : digest.ToArray();
 
     /// <summary>
     ///     Formats an owned Sign or Authenticate response, resolves completion, and transfers the signature.

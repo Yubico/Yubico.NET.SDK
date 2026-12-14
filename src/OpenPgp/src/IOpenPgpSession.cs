@@ -727,6 +727,35 @@ public interface IOpenPgpSession : IApplicationSession
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Signs a precomputed digest using the Signature key.
+    /// </summary>
+    /// <param name="digest">
+    ///     Borrowed hash of the data to sign, exactly the size of <paramref name="hashAlgorithm" />.
+    ///     The SDK copies it and never modifies the caller's buffer.
+    /// </param>
+    /// <param name="hashAlgorithm">The algorithm that produced <paramref name="digest" />.</param>
+    /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <remarks>
+    ///     Use this when the host has already hashed the data. PIN modes, user-presence notification
+    ///     and result formats match <see cref="SignAsync" />. RSA sends PKCS#1 v1.5 DigestInfo for card padding.
+    ///     ECDSA sends the complete digest unchanged, without truncation or padding, even when it is
+    ///     longer than the curve order. SHA-1 is accepted for legacy interoperability only.
+    ///     Ed25519 signs the message itself, not a digest; use <see cref="SignAsync" /> for it.
+    ///     Validation runs before any user-presence request or APDU.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">
+    ///     Thrown when the Signature key is not RSA or ECDSA (for example Ed25519, ECDH or an unmodeled
+    ///     algorithm), or when <paramref name="hashAlgorithm" /> is not SHA1, SHA256, SHA384 or SHA512.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when <paramref name="digest" /> length differs from the <paramref name="hashAlgorithm" /> size.
+    /// </exception>
+    Task<ReadOnlyMemory<byte>> SignDigestAsync(
+        ReadOnlyMemory<byte> digest,
+        HashAlgorithmName hashAlgorithm,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     Performs raw RSA deciphering or ECDH agreement using the Decryption key.
     /// </summary>
     /// <param name="ciphertext">
@@ -765,6 +794,35 @@ public interface IOpenPgpSession : IApplicationSession
     /// </exception>
     Task<ReadOnlyMemory<byte>> AuthenticateAsync(
         ReadOnlyMemory<byte> data,
+        HashAlgorithmName hashAlgorithm,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Performs internal authentication over a precomputed digest using the Authentication key.
+    /// </summary>
+    /// <param name="digest">
+    ///     Borrowed hash of the data to sign, exactly the size of <paramref name="hashAlgorithm" />.
+    ///     The SDK copies it and never modifies the caller's buffer.
+    /// </param>
+    /// <param name="hashAlgorithm">The algorithm that produced <paramref name="digest" />.</param>
+    /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <remarks>
+    ///     Use this when the host has already hashed the data. PIN modes, user-presence notification
+    ///     and result formats match <see cref="AuthenticateAsync" />. RSA sends PKCS#1 v1.5 DigestInfo for card padding.
+    ///     ECDSA sends the complete digest unchanged, without truncation or padding, even when it is
+    ///     longer than the curve order. SHA-1 is accepted for legacy interoperability only.
+    ///     Ed25519 signs the message itself, not a digest; use <see cref="AuthenticateAsync" /> for it.
+    ///     Validation runs before any user-presence request or APDU.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">
+    ///     Thrown when the Authentication key is not RSA or ECDSA (for example Ed25519, ECDH or an unmodeled
+    ///     algorithm), or when <paramref name="hashAlgorithm" /> is not SHA1, SHA256, SHA384 or SHA512.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when <paramref name="digest" /> length differs from the <paramref name="hashAlgorithm" /> size.
+    /// </exception>
+    Task<ReadOnlyMemory<byte>> AuthenticateDigestAsync(
+        ReadOnlyMemory<byte> digest,
         HashAlgorithmName hashAlgorithm,
         CancellationToken cancellationToken = default);
 

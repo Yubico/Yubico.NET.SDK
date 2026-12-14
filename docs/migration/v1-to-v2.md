@@ -752,6 +752,11 @@ V2 provides PIN-only management-key mode (`GetPinOnlyModeAsync`, `EnablePinProte
 and typed CHUID, CCC, ADMIN DATA, and Key History objects. V2 can recover existing PIN-derived modes but
 cannot newly enable them. See `map:piv-pin-only-mode` and `map:piv-typed-data-objects` in `v1-to-v2-map.yml`.
 
+Replace v1's `PivSession.PinVerified` property with `await session.IsPinVerifiedAsync()`. It asks the YubiKey
+on every call without sending a PIN. See `map:piv-pin-verified` in `v1-to-v2-map.yml`. V1's
+`ImportCertificate(slot, certificate, compress)` maps to `StoreCertificateAsync`, whose default
+`CertificateCompression.Never` matches v1's uncompressed default. See `map:piv-certificate-compression`.
+
 Migrate v1 touch notification to
 `SessionCreationOptions.UserPresencePrompt`. This does not collect or retry a PIN, PUK, or management key.
 

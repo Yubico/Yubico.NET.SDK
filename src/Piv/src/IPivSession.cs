@@ -281,6 +281,19 @@ public interface IPivSession : IApplicationSession
     /// <exception cref="BadResponseException">The PIN metadata response is malformed.</exception>
     Task<int> GetPinAttemptsAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Ask the YubiKey whether the PIN is verified in the current card session.
+    /// </summary>
+    /// <remarks>
+    /// Every call sends VERIFY with no data (00 20 00 80). No PIN is sent, no retry is consumed, and the
+    /// session caches nothing. Use it to decide whether to prompt for the PIN before an operation that needs it.
+    /// </remarks>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>True if the PIN is verified; false if it is not verified or is blocked.</returns>
+    /// <exception cref="ApduException">The YubiKey returned a status other than success, 63CX or 6983.</exception>
+    /// <exception cref="BadResponseException">The response is malformed.</exception>
+    Task<bool> IsPinVerifiedAsync(CancellationToken cancellationToken = default);
+
     // Key operations
 
     /// <summary>

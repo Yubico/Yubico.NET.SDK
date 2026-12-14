@@ -422,6 +422,14 @@ public sealed class PivSession : ApplicationSession, IPivSession
     }
 
     /// <inheritdoc />
+    public Task<bool> IsPinVerifiedAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureBackend(cancellationToken);
+
+        return AuthenticationProtocol.IsPinVerifiedAsync(_backend, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<int> GetPinAttemptsAsync(CancellationToken cancellationToken = default)
     {
         EnsureBackend(cancellationToken);
@@ -1271,29 +1279,17 @@ public sealed class PivSession : ApplicationSession, IPivSession
     private async Task RequireCardPinVerificationAsync(CancellationToken cancellationToken)
     {
         EnsureBackend(CancellationToken.None);
+        bool isVerified;
         try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            // VERIFY with no data queries the card's PIN state without presenting a credential.
-            var command = new ApduCommand(0, 0x20, 0, KeyReference.Pin);
-            var response = await _backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
-            try
-            {
-                if (response.IsOK())
-                    return;
-                if (SWConstants.ExtractRetryCount(response.SW) is null && response.SW != SWConstants.AuthenticationMethodBlocked)
-                    throw ApduException.FromStatusWord(response.SW, "Could not query PIV PIN verification state.");
-            }
-            finally
-            {
-                response.Clear();
-            }
+            isVerified = await AuthenticationProtocol.IsPinVerifiedAsync(_backend, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             throw PinOnlyStepFailure("query card PIN verification", null, false, ex, cancellationToken);
         }
-        throw new InvalidOperationException("Verify the PIN on the card before starting this operation.");
+        if (!isVerified)
+            throw new InvalidOperationException("Verify the PIN on the card before starting this operation.");
     }
 
     private static byte[]? PrepareRotationAdminEdit(PinOnlyMetadata admin, bool storeKey, bool wasStored, CancellationToken cancellationToken)

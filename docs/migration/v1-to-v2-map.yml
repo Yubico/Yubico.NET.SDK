@@ -405,6 +405,18 @@ mappings:
       - yubikit:src/Piv/src/Certificates/CertificateProtocol.cs
     notes: "compress: false (the v1 default) maps to CertificateCompression.Never, the v2 default, which stores DER whatever its length. compress: true maps to CertificateCompression.Always. CertificateCompression.Automatic has no v1 counterpart and uses GZip only above 1856 DER bytes. An undefined enum value throws ArgumentOutOfRangeException before anything is sent."
     last_reviewed_commit: c86ede6de3f36bc8141fa3b2e47335be2d8be309
+  - id: piv-pin-verified
+    status: assisted
+    confidence: high
+    migration_kind: member
+    v1: PivSession.PinVerified
+    v2: IPivSession.IsPinVerifiedAsync(CancellationToken)
+    evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Piv/PivSession.Pin.cs
+      - yubikit:src/Piv/src/IPivSession.cs
+      - yubikit:src/Piv/src/Authentication/AuthenticationProtocol.cs
+    notes: "V1's PinVerified property tracked the SDK's own successful VERIFY calls. V2 asks the YubiKey on every call by sending VERIFY with no data (00 20 00 80), so it reports the card state rather than SDK bookkeeping. It never sends a PIN and caches nothing. True for 90 00; false for 63CX and 69 83; any other status throws ApduException, and a response with data throws BadResponseException."
+    last_reviewed_commit: c86ede6de3f36bc8141fa3b2e47335be2d8be309
   - id: piv-typed-data-objects
     status: assisted
     confidence: high

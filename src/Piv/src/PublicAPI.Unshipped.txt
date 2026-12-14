@@ -380,3 +380,5 @@ Yubico.YubiKit.Piv.IPivSession.DisablePinOnlyModeAsync(System.Threading.Cancella
 Yubico.YubiKit.Piv.IPivSession.EnablePinProtectedModeAsync(System.ReadOnlyMemory<byte> pin, System.ReadOnlyMemory<byte> managementKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.Piv.PivSession.DisablePinOnlyModeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.Piv.PivSession.EnablePinProtectedModeAsync(System.ReadOnlyMemory<byte> pin, System.ReadOnlyMemory<byte> managementKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Yubico.YubiKit.Piv.IPivSession.IsPinVerifiedAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Yubico.YubiKit.Piv.PivSession.IsPinVerifiedAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!

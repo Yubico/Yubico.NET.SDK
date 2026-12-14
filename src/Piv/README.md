@@ -275,6 +275,11 @@ authorized destructive reset. `GetPinAttemptsAsync` prefers metadata and falls b
 instruction is unavailable. The older `63CX` status carries 0–15 retries; success without a count raises
 `InvalidOperationException`. Three is the factory count, not the general maximum.
 
+`IsPinVerifiedAsync` asks the YubiKey whether the PIN is verified in the current card session, so an
+application can skip a PIN prompt it does not need. Every call sends VERIFY with no data; it never sends a
+PIN, consumes no retry and caches nothing. It returns `false` when the PIN is unverified or blocked, and throws
+`ApduException` for any other status.
+
 `SetPinAttemptsAsync` accepts limits 1–255 and needs management authentication plus a verified PIN.
 Every call restores PIN `123456` and PUK `12345678`, even for unchanged limits. Change both afterward.
 These are separate commands: retain a recovery plan for a failure between them.

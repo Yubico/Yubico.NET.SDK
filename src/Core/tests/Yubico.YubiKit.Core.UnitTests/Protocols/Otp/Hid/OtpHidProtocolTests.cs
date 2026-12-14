@@ -777,6 +777,48 @@ public class OtpHidProtocolTests
         Assert.All(pool.ReturnedArray, value => Assert.Equal(0, value));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(9)]
+    public async Task ReadStatusAsync_InitialReportWithWrongSize_ThrowsBadResponseException(int reportLength)
+    {
+        var connection = new RetainingOtpHidConnection();
+        connection.Enqueue(new byte[reportLength]);
+        var protocol = new OtpHidProtocol(connection);
+
+        await Assert.ThrowsAsync<BadResponseException>(() =>
+            protocol.ReadStatusAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SendAndReceiveAsync_ShortReportDuringResponse_ResetsAndThrowsBadResponseException()
+    {
+        var connection = new RetainingOtpHidConnection();
+        QueueExchangePrelude(connection);
+        connection.Enqueue(DataReport(sequence: 0, startValue: 1));
+        connection.Enqueue(new byte[OtpConstants.FeatureReportDataSize]);
+        var protocol = new OtpHidProtocol(connection);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => protocol.SendAndReceiveAsync(
+            0x13,
+            ReadOnlyMemory<byte>.Empty,
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal(OtpConstants.DummyReportWrite, connection.SentReportSnapshots[^1][OtpConstants.FeatureReportDataSize]);
+    }
+
+    [Fact]
+    public async Task OtpHidConnection_ReceiveAsync_ReportWithWrongSize_ThrowsBadResponseException()
+    {
+        var mock = new MockHidConnection();
+        mock.QueueReport(new byte[OtpConstants.FeatureReportDataSize]);
+        using var connection = new OtpHidConnection(mock);
+
+        await Assert.ThrowsAsync<BadResponseException>(() =>
+            connection.ReceiveAsync(TestContext.Current.CancellationToken));
+    }
+
     private static void QueueStatusOnlyExchange(RetainingOtpHidConnection connection)
     {
         connection.Enqueue(Status(versionMajor: 5));

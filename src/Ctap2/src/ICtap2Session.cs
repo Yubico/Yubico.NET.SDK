@@ -95,6 +95,7 @@ public interface ICtap2Session : IApplicationSession
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The authenticator information.</returns>
+    /// <exception cref="Core.BadResponseException">The authenticator returns a malformed GetInfo response.</exception>
     Task<AuthenticatorInfo> GetInfoAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -146,6 +147,9 @@ public interface ICtap2Session : IApplicationSession
     /// Thrown with <see cref="CtapStatus.NotAllowed"/> if reset is attempted too long after
     /// power-up; other reset refusals and presence timeouts can have different CTAP statuses.
     /// </exception>
+    /// <exception cref="Core.BadResponseException">
+    /// The GetInfo refresh after a confirmed reset receives a malformed response; the session is disposed.
+    /// </exception>
     Task ResetAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -189,6 +193,7 @@ public interface ICtap2Session : IApplicationSession
     /// Thrown with <see cref="CtapStatus.CredentialExcluded"/> when the authenticator's applicable
     /// RP, credential and authorization processing finds an excluded credential, not a global duplicate-user check.
     /// </exception>
+    /// <exception cref="Core.BadResponseException">The authenticator returns a malformed makeCredential response.</exception>
     Task<MakeCredentialResponse> MakeCredentialAsync(
         ReadOnlyMemory<byte> clientDataHash,
         PublicKeyCredentialRpEntity rp,
@@ -234,6 +239,7 @@ public interface ICtap2Session : IApplicationSession
     /// <exception cref="CtapException">
     /// Thrown with <see cref="CtapStatus.NoCredentials"/> if no matching credential is found.
     /// </exception>
+    /// <exception cref="Core.BadResponseException">The authenticator returns a malformed getAssertion response.</exception>
     Task<GetAssertionResponse> GetAssertionAsync(
         string rpId,
         ReadOnlyMemory<byte> clientDataHash,
@@ -256,5 +262,6 @@ public interface ICtap2Session : IApplicationSession
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The next assertion response.</returns>
+    /// <exception cref="Core.BadResponseException">The authenticator returns a malformed getAssertion response.</exception>
     Task<GetAssertionResponse> GetNextAssertionAsync(CancellationToken cancellationToken = default);
 }

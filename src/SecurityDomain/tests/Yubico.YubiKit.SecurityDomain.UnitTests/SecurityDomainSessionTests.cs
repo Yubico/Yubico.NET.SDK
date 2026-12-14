@@ -10,6 +10,7 @@ using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 using Yubico.YubiKit.Core.Sessions;
 using Yubico.YubiKit.Core.Transports.SmartCard;
+using Yubico.YubiKit.SecurityDomain.Backend;
 using Yubico.YubiKit.Tests.Shared;
 
 namespace Yubico.YubiKit.SecurityDomain.UnitTests;
@@ -488,6 +489,19 @@ public class SecurityDomainSessionTests
 
         await Assert.ThrowsAsync<BadResponseException>(() => session.ListKeyInformationAsync(
             TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ListKeyInformationAsync_TruncatedEntry_ThrowsBadResponseWithTlvError()
+    {
+        var connection = new RecordingSmartCardConnection(OkResponse(),
+            [0xC0, 0x02, 0x13, 0x01, 0xC0, 0x04, 0x01, 0xFF, 0x90, 0x00]);
+        await using var session = await SecurityDomainSession.CreateAsync(connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => session.ListKeyInformationAsync(
+            TestContext.Current.CancellationToken));
+        Assert.IsType<FormatException>(exception.InnerException);
     }
 
     [Fact]
@@ -1047,7 +1061,7 @@ public class SecurityDomainSessionTests
             }
         });
 
-        Assert.Equal(unchecked((short)0x6982), error.SW);
+        Assert.Equal(unchecked((short)0x6982), error.StatusWord);
         Assert.Equal([0x84, 0xD8, oldKvn, ec ? (byte)0x13 : (byte)0x81], connection.TransmittedCommands[3][..4]);
         Assert.Equal(newKvn, connection.PutKeyTargetVersion);
     }
@@ -1100,7 +1114,53 @@ public class SecurityDomainSessionTests
         if (valid)
             Assert.Null(exception);
         else
-            Assert.IsType<InvalidOperationException>(exception);
+            Assert.Contains("may already have stored", Assert.IsType<BadResponseException>(exception).Message);
+    }
+
+    [Theory]
+    [InlineData(9, -1)]
+    [InlineData(10, 0)]
+    [InlineData(10, 4)]
+    public async Task PutKeyAsync_Scp03MalformedAcknowledgment_ThrowsBadResponseAndClearsResponse(
+        int responseLength, int corruptIndex)
+    {
+        using var connection = new Scp03HandshakeFakeConnection();
+        using var parameters = Scp03KeyParameters.Default;
+        await using var session = await SecurityDomainSession.CreateAsync(connection,
+            new SessionCreationOptions { ScpKeyParameters = parameters }, TestContext.Current.CancellationToken);
+        using var keys = StaticKeys.GetDefaultKeys(); // Public factory test material.
+        byte[] acknowledgment = [0x02, .. Kcv(keys.Enc), .. Kcv(keys.Mac), .. Kcv(keys.Dek)];
+        if (corruptIndex >= 0)
+            acknowledgment[corruptIndex] ^= 0xFF;
+        var response = new ApduResponse(acknowledgment[..responseLength], SWConstants.Success);
+        typeof(SecurityDomainSession)
+            .GetField("_backend", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(session, new FixedResponseBackend(response));
+
+        var failure = await Assert.ThrowsAsync<BadResponseException>(() => session.PutKeyAsync(
+            new KeyReference(0x01, 0x02), keys, KeyReplacement.New, TestContext.Current.CancellationToken));
+
+        Assert.Contains("ListKeyInformationAsync", failure.Message);
+        Assert.All(response.RawData.ToArray(), value => Assert.Equal(0, value));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { })]
+    [InlineData(new byte[] { 0x04 })]
+    [InlineData(new byte[] { 0x03, 0x00 })]
+    public async Task PutKeyAsync_EcPublicKeyMalformedAcknowledgment_ThrowsBadResponseException(byte[] acknowledgment)
+    {
+        var connection = new RecordingSmartCardConnection(OkResponse(), [.. acknowledgment, 0x90, 0x00]);
+        await using var session = await SecurityDomainSession.CreateAsync(connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var publicKey = ECPublicKey.CreateFromECDiffieHellman(ecdh);
+
+        var failure = await Assert.ThrowsAsync<BadResponseException>(() => session.PutKeyAsync(
+            new KeyReference(0x10, 0x03), publicKey, KeyReplacement.New, TestContext.Current.CancellationToken));
+
+        Assert.Contains("ListKeyInformationAsync", failure.Message);
+        Assert.Equal(2, connection.TransmittedCommands.Count);
     }
 
     [Fact]
@@ -1125,7 +1185,7 @@ public class SecurityDomainSessionTests
         Assert.Collection(failure.InnerExceptions,
             exhausted => Assert.IsType<InvalidOperationException>(exhausted.InnerException),
             unexpected => Assert.Equal(unchecked((short)0x6A86),
-                Assert.IsType<ApduException>(unexpected.InnerException).SW));
+                Assert.IsType<ApduException>(unexpected.InnerException).StatusWord));
         Assert.Contains("skipped", failure.Message);
         Assert.Contains("0x6982", failure.Message);
         Assert.False(session.IsInitialized);
@@ -1143,6 +1203,26 @@ public class SecurityDomainSessionTests
     ];
 
     private static byte[] GetDataCommand(byte tag) => [0x00, 0xCA, 0x00, tag, 0x00];
+
+    private static byte[] Kcv(ReadOnlySpan<byte> key)
+    {
+        using var aes = Aes.Create();
+        aes.SetKey(key);
+        Span<byte> input = stackalloc byte[16];
+        input.Fill(1);
+        return aes.EncryptEcb(input, PaddingMode.None)[..3];
+    }
+
+    private sealed class FixedResponseBackend(ApduResponse response) : ISecurityDomainBackend
+    {
+        public Task SelectApplicationAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<ApduResponse> SendAsync(
+            ApduCommand command,
+            bool throwOnError = true,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(response);
+    }
 
     private sealed class ThrowingProtocol(Exception exception) : IProtocol
     {

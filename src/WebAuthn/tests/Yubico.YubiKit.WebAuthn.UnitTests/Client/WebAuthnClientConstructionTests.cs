@@ -122,7 +122,7 @@ public class WebAuthnClientConstructionTests
             RpId = "com"
         };
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(
             () => client.GetAssertionAsync(options, pinBytes: null, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.Security, error.Code);
@@ -160,9 +160,9 @@ public class WebAuthnClientConstructionTests
             RpId = "com"
         };
 
-        WebAuthnClientError registrationError = await Assert.ThrowsAsync<WebAuthnClientError>(
+        WebAuthnClientException registrationError = await Assert.ThrowsAsync<WebAuthnClientException>(
             () => client.MakeCredentialAsync(registrationOptions, cancellationToken: TestContext.Current.CancellationToken));
-        WebAuthnClientError authenticationError = await Assert.ThrowsAsync<WebAuthnClientError>(
+        WebAuthnClientException authenticationError = await Assert.ThrowsAsync<WebAuthnClientException>(
             () => client.GetAssertionAsync(authenticationOptions, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.Security, registrationError.Code);

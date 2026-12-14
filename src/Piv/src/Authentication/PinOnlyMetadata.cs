@@ -39,7 +39,7 @@ internal sealed class PinOnlyMetadata : IDisposable
             var original = data.Slice(offset, encodedLength);
             var value = original[(encodedLength - valueLength)..];
             if (IsModeled(wrapper, tag) && (!IsValidLength(tag, value.Length) || Find(tag) >= 0))
-                throw new ApduException("Invalid or duplicated PIN-only metadata field.");
+                throw new BadResponseException("Invalid or duplicated PIN-only metadata field.");
             _fields.Add(new Field(tag, value, original));
             offset += encodedLength;
         }
@@ -78,7 +78,7 @@ internal sealed class PinOnlyMetadata : IDisposable
             {
                 return new PinOnlyMetadata(response, wrapper, data.IsEmpty ? data : Unwrap(data, wrapper));
             }
-            catch (ApduException) when (ignoreMalformed)
+            catch (BadResponseException) when (ignoreMalformed)
             {
                 response.Clear();
                 return null;
@@ -125,10 +125,10 @@ internal sealed class PinOnlyMetadata : IDisposable
     private static ReadOnlyMemory<byte> Unwrap(ReadOnlyMemory<byte> data, byte tag)
     {
         if (data.Span[0] != tag)
-            throw new ApduException("Unsupported PIN-only metadata wrapper.");
+            throw new BadResponseException("The PIN-only metadata object does not start with the expected wrapper tag.");
         var reader = new TlvReader(data.Span);
         if (!TryReadField(ref reader, out _, out int encodedLength, out int valueLength) || encodedLength != data.Length)
-            throw new ApduException("Unexpected bytes after PIN-only metadata wrapper.");
+            throw new BadResponseException("Unexpected bytes after PIN-only metadata wrapper.");
         return data[(encodedLength - valueLength)..];
     }
 
@@ -144,13 +144,13 @@ internal sealed class PinOnlyMetadata : IDisposable
                 return false;
             }
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
-            throw new ApduException("Malformed PIN-only metadata TLV.", ex);
+            throw new BadResponseException("Malformed PIN-only metadata TLV.", ex);
         }
 
         if (element.Tag == 0)
-            throw new ApduException("Malformed PIN-only metadata TLV.");
+            throw new BadResponseException("Malformed PIN-only metadata TLV.");
         (tag, encodedLength, valueLength) = (element.Tag, element.EncodedValue.Length, element.Value.Length);
         return true;
     }

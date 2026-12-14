@@ -86,7 +86,7 @@ public class WebAuthnExtensionAuditReproTests
 
     /// <summary>
     ///     The codec's explicit InvalidState reaches the caller: RegistrationExtensionSession catches
-    ///     CborContentException and InvalidOperationException, not WebAuthnClientError. This missing unsigned
+    ///     CborContentException and InvalidOperationException, not WebAuthnClientException. This missing unsigned
     ///     previewSign output fails instead of substituting the outer credential's key as the signing key.
     ///     Other malformed shapes can take the session's output-omission path instead.
     /// </summary>
@@ -116,7 +116,7 @@ public class WebAuthnExtensionAuditReproTests
         await using var client = new WebAuthnClient(backend, Assert.IsType<WebAuthnOrigin>(origin),
             new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com" });
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(new PublicKeyCredentialCreationOptions
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(new PublicKeyCredentialCreationOptions
         {
             Challenge = new byte[32],
             Rp = new PublicKeyCredentialRpEntity("example.com", "Example"),
@@ -166,7 +166,7 @@ public class WebAuthnExtensionAuditReproTests
         authData.AddRange(extensions.Encode());
 
         var parsed = WebAuthnAuthenticatorData.Decode(authData.ToArray());
-        Assert.Throws<WebAuthnClientError>(() => PreviewSignCodec.ParseRegistrationOutput(parsed, null));
+        Assert.Throws<WebAuthnClientException>(() => PreviewSignCodec.ParseRegistrationOutput(parsed, null));
     }
 
     /// <summary>

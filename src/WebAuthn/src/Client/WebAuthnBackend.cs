@@ -65,7 +65,7 @@ internal sealed class WebAuthnBackend : IWebAuthnBackend
         get
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
-            return _protocol ?? throw new WebAuthnClientError(WebAuthnClientErrorCode.NotSupported,
+            return _protocol ?? throw new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
                 "The authenticator does not advertise a supported PIN/UV protocol.");
         }
     }

@@ -273,14 +273,14 @@ public class Scp11X963KdfTests
     }
 
     [Fact]
-    public void GetSharedSecret_SdKeyWithWrongTag_ThrowsBadResponseException()
+    public void GetSharedSecret_SdKeyWithWrongTag_ThrowsFormatException()
     {
         using var key = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         using ECDiffieHellmanPublicKey publicKey = key.PublicKey;
         byte[] wrongTag = CreateTestEpkSdEckaTlv().ToArray();
         wrongTag[1] = 0x48;
 
-        Assert.Throws<BadResponseException>(() => Scp11X963Kdf.GetSharedSecret(key, key, publicKey, wrongTag));
+        Assert.Throws<FormatException>(() => Scp11X963Kdf.GetSharedSecret(key, key, publicKey, wrongTag));
     }
 
     private static ECDiffieHellman CreateECDiffieHellmanFromPrivateKey(byte[] privateKeyBytes)

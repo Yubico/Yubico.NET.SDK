@@ -159,6 +159,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
     /// </remarks>
     /// <exception cref="ArgumentNullException">If connection is null.</exception>
     /// <exception cref="ApduException">If PIV application selection fails.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The PIV version or management key metadata response is malformed.</exception>
     public static Task<PivSession> CreateAsync(
         ISmartCardConnection connection,
         SessionCreationOptions? options = null,
@@ -342,7 +343,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         {
             return GetConservativeDefaultManagementKeyType(_detectedFirmwareVersion);
         }
-        catch (ApduException ex) when (ex.SW == SWConstants.DataNotFound)
+        catch (ApduException ex) when (ex.StatusWord == SWConstants.DataNotFound)
         {
             return GetConservativeDefaultManagementKeyType(_detectedFirmwareVersion);
         }
@@ -389,6 +390,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>PIN metadata including retry counts and status.</returns>
     /// <exception cref="NotSupportedException">Thrown on firmware older than 5.3.0.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The metadata response is malformed.</exception>
     public Task<PinMetadata> GetPinMetadataAsync(CancellationToken cancellationToken = default)
     {
         EnsureBackend(cancellationToken);
@@ -980,7 +982,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
                 requireTouch,
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (ApduException exception) when (exception.SW == SWConstants.SecurityStatusNotSatisfied)
+        catch (ApduException exception) when (exception.StatusWord == SWConstants.SecurityStatusNotSatisfied)
         {
             SetManagementKeyAuthenticationState(false);
             throw;
@@ -1404,7 +1406,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
             return (await PinOnlyMetadata.ReadForRecoveryAsync(_backend, DataObject.PrintedInformation, cancellationToken)
                 .ConfigureAwait(false), false);
         }
-        catch (ApduException ex) when (ex.SW == SWConstants.SecurityStatusNotSatisfied)
+        catch (ApduException ex) when (ex.StatusWord == SWConstants.SecurityStatusNotSatisfied)
         {
             await VerifyPinAsync(pin, cancellationToken).ConfigureAwait(false);
             return (await PinOnlyMetadata.ReadForRecoveryAsync(_backend, DataObject.PrintedInformation, cancellationToken)
@@ -1422,7 +1424,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
             await AuthenticateAsync(candidate, cancellationToken).ConfigureAwait(false);
             return true;
         }
-        catch (ApduException ex) when (ex.SW == SWConstants.SecurityStatusNotSatisfied)
+        catch (ApduException ex) when (ex.StatusWord == SWConstants.SecurityStatusNotSatisfied)
         {
             // A rejected management-key witness/challenge is not a transport or encoding failure.
             return false;

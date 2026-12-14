@@ -91,7 +91,7 @@ internal static class ScpInitializer
                 _ => throw new ArgumentException("Unsupported SCP key parameters type")
             };
         }
-        catch (ApduException ex) when (ex.SW == SWConstants.ClaNotSupported)
+        catch (ApduException ex) when (ex.StatusWord == SWConstants.ClaNotSupported)
         {
             throw new NotSupportedException("SCP is not supported by this YubiKey", ex);
         }

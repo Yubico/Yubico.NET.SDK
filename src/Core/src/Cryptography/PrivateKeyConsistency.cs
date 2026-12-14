@@ -41,6 +41,9 @@ internal static class PrivateKeyConsistency
     ///     ever imported by this helper. Provider admission and internal storage remain platform-specific.
     /// </summary>
     /// <exception cref="CryptographicException">The point does not match the scalar, or is invalid.</exception>
+    /// <exception cref="PlatformNotSupportedException">
+    ///     The parameters include a public point and the host provider does not support their curve.
+    /// </exception>
     public static void ThrowIfPublicPointDoesNotMatch(in ECParameters parameters)
     {
         if (parameters.Q.X is null || parameters.Q.Y is null)
@@ -59,8 +62,9 @@ internal static class PrivateKeyConsistency
             isMatch = signer.TrySignHash(digest, signature, out var written)
                       && verifier.VerifyHash(digest, signature[..written]);
         }
-        catch (Exception e)
+        catch (CryptographicException e)
         {
+            // Unsupported curves (PlatformNotSupportedException) and unrelated failures propagate unchanged.
             throw new CryptographicException("EC public point does not correspond to the private scalar.", e);
         }
 

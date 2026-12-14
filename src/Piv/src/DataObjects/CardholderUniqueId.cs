@@ -161,19 +161,27 @@ public readonly record struct CardholderUniqueId
             return Empty;
         }
 
-        var reader = new TlvReader(data);
-        if (!reader.ReadValue(FascNumberTag).SequenceEqual(FixedFascNumberBytes))
-            throw UnexpectedValue(FascNumberTag);
-        ReadOnlySpan<byte> guid = reader.ReadValue(GuidTag);
-        if (guid.Length != GuidLength)
-            throw UnexpectedValue(GuidTag);
-        if (!reader.ReadValue(ExpirationDateTag).SequenceEqual(FixedExpirationDateAscii))
-            throw UnexpectedValue(ExpirationDateTag);
-        if (!reader.ReadValue(SignatureTag).IsEmpty)
-            throw UnexpectedValue(SignatureTag);
-        if (!reader.ReadValue(LrcTag).IsEmpty)
-            throw UnexpectedValue(LrcTag);
-        reader.ThrowIfNotEmpty();
+        ReadOnlySpan<byte> guid;
+        try
+        {
+            var reader = new TlvReader(data);
+            if (!reader.ReadValue(FascNumberTag).SequenceEqual(FixedFascNumberBytes))
+                throw UnexpectedValue(FascNumberTag);
+            guid = reader.ReadValue(GuidTag);
+            if (guid.Length != GuidLength)
+                throw UnexpectedValue(GuidTag);
+            if (!reader.ReadValue(ExpirationDateTag).SequenceEqual(FixedExpirationDateAscii))
+                throw UnexpectedValue(ExpirationDateTag);
+            if (!reader.ReadValue(SignatureTag).IsEmpty)
+                throw UnexpectedValue(SignatureTag);
+            if (!reader.ReadValue(LrcTag).IsEmpty)
+                throw UnexpectedValue(LrcTag);
+            reader.ThrowIfNotEmpty();
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The CHUID object is not valid BER-TLV or has fields out of order.", ex);
+        }
 
         return Create(guid.ToArray());
     }

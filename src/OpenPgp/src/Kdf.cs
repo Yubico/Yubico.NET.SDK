@@ -14,7 +14,6 @@
 
 using System.Buffers.Binary;
 using System.Security.Cryptography;
-using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.OpenPgp;
@@ -84,17 +83,10 @@ public abstract class Kdf : IDisposable
     {
         var data = new TlvReader(encoded);
         var tags = new HashSet<int>();
-        try
+        while (data.TryRead(out var element))
         {
-            while (data.TryRead(out var element))
-            {
-                if (!tags.Add(element.Tag))
-                    throw new FormatException("Duplicate OpenPGP KDF field.");
-            }
-        }
-        catch (BadResponseException ex)
-        {
-            throw new FormatException("Malformed OpenPGP KDF data.", ex);
+            if (!tags.Add(element.Tag))
+                throw new FormatException("Duplicate OpenPGP KDF field.");
         }
 
         if (!data.TryGetValue(0x81, out var algorithm) || algorithm.Length != 1)

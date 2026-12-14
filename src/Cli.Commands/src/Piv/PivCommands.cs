@@ -267,15 +267,8 @@ public sealed class PivInfoCommand : YkCommandBase<GlobalSettings>
         OutputHelpers.WriteKeyValue("Management Key Type", session.ManagementKeyType.ToString());
 
         // PIN retries
-        try
-        {
-            var pinRetries = await session.GetPinAttemptsAsync();
-            OutputHelpers.WriteKeyValue("PIN Retries Remaining", pinRetries.ToString());
-        }
-        catch
-        {
-            OutputHelpers.WriteKeyValue("PIN Retries Remaining", "N/A");
-        }
+        var pinRetries = await session.GetPinAttemptsAsync();
+        OutputHelpers.WriteKeyValue("PIN Retries Remaining", pinRetries.ToString());
 
         // PUK retries
         try
@@ -283,7 +276,7 @@ public sealed class PivInfoCommand : YkCommandBase<GlobalSettings>
             var pukMeta = await session.GetPukMetadataAsync();
             OutputHelpers.WriteKeyValue("PUK Retries Remaining", pukMeta.RetriesRemaining.ToString());
         }
-        catch
+        catch (NotSupportedException)
         {
             OutputHelpers.WriteKeyValue("PUK Retries Remaining", "N/A");
         }
@@ -311,9 +304,9 @@ public sealed class PivInfoCommand : YkCommandBase<GlobalSettings>
                     OutputHelpers.WriteKeyValueMarkup(slotNames[i], "[grey]Empty[/]");
                 }
             }
-            catch
+            catch (NotSupportedException)
             {
-                OutputHelpers.WriteKeyValueMarkup(slotNames[i], "[grey]Empty[/]");
+                OutputHelpers.WriteKeyValueMarkup(slotNames[i], "[grey]N/A[/]");
             }
         }
 
@@ -371,7 +364,7 @@ public sealed class PivAccessChangePinCommand : YkCommandBase<PivPinSettings>
             OutputHelpers.WriteSuccess("PIN changed successfully.");
             return ExitCode.Success;
         }
-        catch (InvalidPinException ex)
+        catch (PivAuthenticationException ex)
         {
             OutputHelpers.WriteError($"Invalid current PIN. {ex.RetriesRemaining} retries remaining.");
             return ExitCode.AuthenticationFailed;
@@ -403,7 +396,7 @@ public sealed class PivAccessChangePukCommand : YkCommandBase<PivPukSettings>
             OutputHelpers.WriteSuccess("PUK changed successfully.");
             return ExitCode.Success;
         }
-        catch (InvalidPinException ex)
+        catch (PivAuthenticationException ex)
         {
             OutputHelpers.WriteError($"Invalid current PUK. {ex.RetriesRemaining} retries remaining.");
             return ExitCode.AuthenticationFailed;
@@ -435,7 +428,7 @@ public sealed class PivAccessUnblockPinCommand : YkCommandBase<PivUnblockPinSett
             OutputHelpers.WriteSuccess("PIN unblocked and changed successfully.");
             return ExitCode.Success;
         }
-        catch (InvalidPinException ex)
+        catch (PivAuthenticationException ex)
         {
             OutputHelpers.WriteError($"Invalid PUK. {ex.RetriesRemaining} retries remaining.");
             return ExitCode.AuthenticationFailed;

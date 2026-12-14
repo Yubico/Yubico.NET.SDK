@@ -49,7 +49,7 @@ public sealed record class PreviewSignRegistrationInput
     /// Initializes a new instance of <see cref="PreviewSignRegistrationInput"/>.
     /// </summary>
     /// <param name="algorithms">A list of acceptable signature algorithms, ordered from most preferred to least preferred.</param>
-    /// <exception cref="WebAuthnClientError">
+    /// <exception cref="WebAuthnClientException">
     /// Thrown when algorithms list is empty (InvalidRequest).
     /// </exception>
     /// <remarks>
@@ -59,7 +59,7 @@ public sealed record class PreviewSignRegistrationInput
     {
         if (algorithms.Count == 0)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.InvalidRequest,
                 "previewSign requires at least one algorithm");
         }
@@ -89,14 +89,14 @@ public sealed record class PreviewSignRegistrationInput
     {
         if (algorithms.Count == 0)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.InvalidRequest,
                 "previewSign requires at least one algorithm");
         }
 
         if (!flags.IsValid())
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.InvalidRequest,
                 "Invalid previewSign flags value");
         }

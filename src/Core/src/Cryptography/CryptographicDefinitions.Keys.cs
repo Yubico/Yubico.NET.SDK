@@ -84,12 +84,17 @@ public static partial class CryptographicDefinitions
         /// <summary>Finds all concrete constructions for a mathematical curve, in catalog order.</summary>
         /// <param name="curveInfo">The curve to match by its case-sensitive catalog identity.</param>
         /// <returns>An immutable collection, empty if no construction is modeled.</returns>
-        public static ImmutableList<KeyInfo> FindByCurve(CurveInfo curveInfo) =>
-            ByCurveId.TryGetValue(curveInfo.Id, out var matches) ? matches : [];
+        /// <exception cref="ArgumentNullException"><paramref name="curveInfo"/> is null.</exception>
+        public static ImmutableList<KeyInfo> FindByCurve(CurveInfo curveInfo)
+        {
+            ArgumentNullException.ThrowIfNull(curveInfo);
+            return ByCurveId.TryGetValue(curveInfo.Id, out var matches) ? matches : [];
+        }
 
         /// <summary>Gets the sole modeled construction for a mathematical curve.</summary>
         /// <param name="curveInfo">The curve to match by its case-sensitive catalog identity.</param>
         /// <returns>The unique concrete key; never an arbitrary first match.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="curveInfo"/> is null.</exception>
         /// <exception cref="NotSupportedException">No construction is modeled for the curve.</exception>
         /// <exception cref="InvalidOperationException">Multiple constructions are modeled; use <see cref="FindByCurve"/>.</exception>
         public static KeyInfo GetByCurve(CurveInfo curveInfo) => ResolveByCurve(curveInfo, FindByCurve(curveInfo));

@@ -55,7 +55,7 @@ public static class OathHelpers
             await session.ValidateAsync(key);
             return true;
         }
-        catch (Exception ex)
+        catch (OathException ex) when (ex.Reason is OathFailureReason.WrongPassword or OathFailureReason.Locked)
         {
             OutputHelpers.WriteError($"Failed to unlock OATH session: {ex.Message}");
             return false;
@@ -108,6 +108,8 @@ public static class OathHelpers
     }
 
     /// <summary>Decodes nonempty OATH secret material. The caller owns and must clear returned bytes.</summary>
+    /// <exception cref="FormatException">The text is not valid Base32.</exception>
+    /// <exception cref="ArgumentException">The text decodes to no secret material.</exception>
     public static byte[] Base32Decode(string input)
     {
         byte[] decoded = Base32.Decode(input.AsSpan());

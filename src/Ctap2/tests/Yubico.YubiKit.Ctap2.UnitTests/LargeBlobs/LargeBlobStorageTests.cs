@@ -15,6 +15,7 @@
 using NSubstitute;
 using System.Formats.Cbor;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2.LargeBlobs;
 using Yubico.YubiKit.Ctap2.Pin;
 
@@ -153,7 +154,9 @@ public class LargeBlobStorageTests
             .Returns(response);
         var storage = new LargeBlobStorage(_mockSession);
 
-        await Assert.ThrowsAsync<CborContentException>(() => storage.ReadLargeBlobArrayAsync(TestContext.Current.CancellationToken));
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => storage.ReadLargeBlobArrayAsync(TestContext.Current.CancellationToken));
+
+        Assert.IsType<CborContentException>(exception.InnerException);
     }
 
     [Fact]
@@ -165,12 +168,11 @@ public class LargeBlobStorageTests
             .Returns(CreateReadResponse(new byte[64]));
         var storage = new LargeBlobStorage(_mockSession);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => storage.ReadLargeBlobArrayAsync(ct));
+        await Assert.ThrowsAsync<BadResponseException>(() => storage.ReadLargeBlobArrayAsync(ct));
         await _mockSession.Received(3).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), ct);
     }
 
     [Theory]
-    [InlineData(64, null, 0)] // maxMsgSize leaves no fragment payload.
     [InlineData(128, 16, 0)] // Even the empty serialized array exceeds the advertised capacity.
     [InlineData(65, null, 32730)] // 32768 serialized bytes at one byte per fragment need a 32769th read.
     public async Task WriteLargeBlobArrayAsync_RejectsUnreadableArraysBeforeSending(int maxMsgSize, int? advertised, int ciphertextLength)
@@ -188,6 +190,19 @@ public class LargeBlobStorageTests
 
         var storage = new LargeBlobStorage(_mockSession, _testProtocol, _pinUvAuthToken);
         await Assert.ThrowsAsync<InvalidOperationException>(() => storage.WriteLargeBlobArrayAsync(array, ct));
+        await _mockSession.DidNotReceive().SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), ct);
+    }
+
+    [Theory]
+    [InlineData(64, null)] // maxMsgSize leaves no fragment payload.
+    [InlineData(1024, -1)] // A negative maximum array size.
+    public async Task WriteLargeBlobArrayAsync_WithUnusableGetInfoLimits_ThrowsBadResponseBeforeSending(int maxMsgSize, int? advertised)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _mockSession.GetInfoAsync(ct).Returns(new AuthenticatorInfo { MaxMsgSize = maxMsgSize, MaxSerializedLargeBlobArray = advertised });
+        var storage = new LargeBlobStorage(_mockSession, _testProtocol, _pinUvAuthToken);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => storage.WriteLargeBlobArrayAsync(LargeBlobArray.CreateEmpty(), ct));
         await _mockSession.DidNotReceive().SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), ct);
     }
 
@@ -263,7 +278,8 @@ public class LargeBlobStorageTests
         var storage = new LargeBlobStorage(_mockSession);
 
         if (malformed)
-            await Assert.ThrowsAsync<CborContentException>(() => storage.ReadLargeBlobArrayAsync(ct));
+            Assert.IsType<CborContentException>(
+                (await Assert.ThrowsAsync<BadResponseException>(() => storage.ReadLargeBlobArrayAsync(ct))).InnerException);
         else
             Assert.Empty((await storage.ReadLargeBlobArrayAsync(ct)).Entries);
     }

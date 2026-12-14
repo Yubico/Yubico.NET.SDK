@@ -57,6 +57,7 @@ public static class IYubiKeyExtensions
         /// Console.WriteLine($"Supports CTAP2.1: {info.Versions.Contains("FIDO_2_1")}");
         /// </code>
         /// </example>
+        /// <exception cref="Core.BadResponseException">The authenticator returns a malformed CTAP frame or GetInfo response.</exception>
         public async Task<AuthenticatorInfo> GetCtap2InfoAsync(
             SessionCreationOptions? options = null,
             CancellationToken cancellationToken = default)
@@ -89,6 +90,7 @@ public static class IYubiKeyExtensions
         /// transport CTAP2 cannot use (for example <see cref="ConnectionType.HidOtp"/>).
         /// </exception>
         /// <exception cref="ConnectionInUseException">The physical YubiKey already has a live connection.</exception>
+        /// <exception cref="Core.BadResponseException">The authenticator returns a malformed CTAP frame or GetInfo response.</exception>
         /// <remarks>
         /// <para>
         /// CTAP2 sessions can be created over two transport types:

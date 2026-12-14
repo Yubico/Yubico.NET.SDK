@@ -272,6 +272,32 @@ public class PcscProtocolTests
         Assert.Equal(expectedData, result.Data.ToArray());
     }
 
+    [Theory]
+    [InlineData(new byte[0])]
+    [InlineData(new byte[] { 0x90 })]
+    public async Task TransmitAndReceiveAsync_ResponseShorterThanStatusWord_ThrowsBadResponseException(byte[] response)
+    {
+        var protocol = new PcscProtocol(_fakeConnection, default, _logger);
+        _fakeConnection.EnqueueResponse(response);
+        var command = new ApduCommand(0x00, 0x00, 0x00, 0x00, ReadOnlyMemory<byte>.Empty);
+
+        await Assert.ThrowsAsync<BadResponseException>(() =>
+            protocol.TransmitAndReceiveAsync(command, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task TransmitAndReceiveAsync_ShortContinuationResponse_ThrowsBadResponseException()
+    {
+        var protocol = new PcscProtocol(_fakeConnection, default, _logger);
+        _fakeConnection.EnqueueResponse(new byte[] { 0x01, 0x61, 0x01 });
+        _fakeConnection.EnqueueResponse(new byte[] { 0x02 });
+        var command = new ApduCommand(0x00, 0xA1, 0x00, 0x00);
+
+        await Assert.ThrowsAsync<BadResponseException>(() =>
+            protocol.TransmitAndReceiveAsync(command, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(2, _fakeConnection.TransmittedCommands.Count);
+    }
+
     [Fact]
     public async Task TransmitAndReceiveAsync_NonSuccessResponse_ThrowsInvalidOperationException()
     {

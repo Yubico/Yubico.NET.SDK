@@ -111,8 +111,9 @@ Rules:
 - `PrepareInputs` writes into the CTAP2 `ExtensionBuilder`; it never encodes CBOR itself.
 - `PrepareOutputsAsync` receives the CTAP response and its authenticator data already decoded by the
   ceremony, and fills the typed output record through a small internal builder. Outputs are typed
-  records, not dictionaries. Per-processor `CborContentException` and `InvalidOperationException`
-  omit that processor's result. This is SDK exception-isolation policy, not a rule quoted from
+  records, not dictionaries. Per-processor `CborContentException`, `BadResponseException` and
+  `InvalidOperationException` omit that processor's result; `ObjectDisposedException` propagates. This
+  is SDK exception-isolation policy, not a rule quoted from
   WebAuthn §9.4. Other exceptions, including explicit previewSign errors,
   can propagate after the main authenticator operation succeeded.
 - Processors are **single-use**. A PUAT retry creates a fresh extension session; fresh per-attempt key

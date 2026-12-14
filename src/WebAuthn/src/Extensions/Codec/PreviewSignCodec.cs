@@ -46,7 +46,7 @@ internal static class PreviewSignCodec
     /// <param name="builder">The extension builder.</param>
     /// <param name="input">The previewSign registration input.</param>
     /// <param name="userVerification">The WebAuthn user verification preference (drives the previewSign flags).</param>
-    /// <exception cref="WebAuthnClientError">
+    /// <exception cref="WebAuthnClientException">
     /// Thrown when the previewSign registration input cannot be applied.
     /// </exception>
     /// <remarks>
@@ -90,7 +90,7 @@ internal static class PreviewSignCodec
     /// A <see cref="PreviewSignRegistrationOutput"/> when decoding succeeds, or null when the signed
     /// previewSign output is absent. Attestation decoding does not verify its signature or trust.
     /// </returns>
-    /// <exception cref="WebAuthnClientError">
+    /// <exception cref="WebAuthnClientException">
     /// Thrown with InvalidState when signed previewSign output was decoded but the unsigned
     /// previewSign output is absent, or the decoded inner authenticator data has no attested credential data.
     /// </exception>
@@ -105,7 +105,7 @@ internal static class PreviewSignCodec
     /// (previewSign draft v4 §10.2.1); the outer WebAuthn credential is never a substitute, so a missing
     /// unsigned output fails the parse rather than returning the wrong key.
     /// The extension session suppresses CborContentException and InvalidOperationException from this
-    /// path, omitting the extension result, but explicit WebAuthnClientError failures propagate.
+    /// path, omitting the extension result, but explicit WebAuthnClientException failures propagate.
     /// </remarks>
     public static PreviewSign.PreviewSignRegistrationOutput? ParseRegistrationOutput(
         WebAuthnAuthenticatorData authData,
@@ -132,7 +132,7 @@ internal static class PreviewSignCodec
         // the WebAuthn credential, not the signing key, so there is nothing to fall back to.
         if (unsignedExtensionOutputs?.TryGetValue(ExtensionId, out var unsignedCbor) != true)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.InvalidState,
                 "previewSign output is present in the authenticator data but the generated-key attestation object is missing from unsignedExtensionOutputs (previewSign draft v4 §10.2.1)");
         }
@@ -152,7 +152,7 @@ internal static class PreviewSignCodec
         var attestedCredData = attestationObject.AuthenticatorData.AttestedCredentialData;
         if (attestedCredData is null)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.InvalidState,
                 "previewSign attestation object missing attested credential data");
         }

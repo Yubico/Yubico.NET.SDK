@@ -6,9 +6,11 @@ using Spectre.Console.Cli;
 using Spectre.Console.Testing;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Yubico.YubiKit.Cli.Commands.HsmAuth;
 using Yubico.YubiKit.Cli.Commands.Infrastructure;
 using Yubico.YubiKit.Cli.Commands.Management;
 using Yubico.YubiKit.Cli.Commands.OpenPgp;
+using Yubico.YubiKit.Cli.Commands.Piv;
 using Yubico.YubiKit.Cli.Shared.Device;
 using Yubico.YubiKit.Cli.Shared.Output;
 using Yubico.YubiKit.Core;
@@ -143,6 +145,109 @@ public sealed class CommandMetadataTests
             _ => throw new InvalidOperationException("Unexpected OpenPGP APDU in attest fixture."),
         };
     }
+
+    [Fact]
+    public async Task Attest_RejectedPin_ReturnsAuthenticationFailed()
+    {
+        using var output = new CommandOutput();
+        var device = new LiveKey();
+        device.Connection.Reply = wire => (wire.Span[1], wire.Span[3]) switch
+        {
+            (0xA4, _) => [0x90, 0],
+            (0xF1, _) => [5, 8, 0, 0x90, 0],
+            (0xCA, 0x6E) => Convert.FromHexString("6E3F4F0ED276000124010304000612345678732DC00A00000000000000000000" +
+                "C106010800001100C206010800001100C306010800001100C407007F7F7F0300039000"),
+            (0x20, _) => [0x69, 0x83],
+            _ => throw new InvalidOperationException("Unexpected OpenPGP APDU in attest fixture."),
+        };
+        var command = new OpenPgpKeysAttestCommand
+        {
+            AcquirePin = _ => SecureCredential.FromUtf8String("123456"),
+            SelectDeviceAsync = (_, _, _) => Task.FromResult<DeviceSelection?>(Selection(device)),
+        };
+
+        int exitCode = await command.ExecuteAsync(Context, new KeysAttestSettings { Key = "sig" });
+
+        Assert.Equal(ExitCode.AuthenticationFailed, exitCode);
+        Assert.Equal(new byte[] { 0xA4, 0xF1, 0xCA, 0x20 }, device.Connection.Instructions);
+        Assert.Contains("0 attempt(s) remaining", output.Console.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0x63, 0xC5, ExitCode.AuthenticationFailed)]
+    [InlineData(0x6A, 0x88, ExitCode.GenericError)]
+    public async Task HsmAuthDelete_OnlyRetryStatusReturnsAuthenticationFailed(byte sw1, byte sw2, int expectedExit)
+    {
+        using var output = new CommandOutput();
+        var device = new LiveKey();
+        device.Connection.Reply = wire => wire.Span[1] switch
+        {
+            0xA4 => [0x90, 0],
+            0x02 => [sw1, sw2],
+            _ => throw new InvalidOperationException("Unexpected YubiHSM Auth APDU in delete fixture."),
+        };
+        var command = new HsmAuthCredentialsDeleteCommand
+        {
+            SelectDeviceAsync = (_, _, _) => Task.FromResult<DeviceSelection?>(Selection(device)),
+        };
+
+        int exitCode = await command.ExecuteAsync(Context, new HsmAuthCredentialsDeleteSettings { Label = "fixture", Force = true });
+
+        Assert.Equal(expectedExit, exitCode);
+        Assert.Equal(new byte[] { 0xA4, 0x02 }, device.Connection.Instructions);
+    }
+
+    [Fact]
+    public async Task PivInfo_EmptyAndUnsupportedMetadata_DisplayedDistinctly()
+    {
+        using var output = new CommandOutput();
+        var device = new LiveKey();
+        device.Connection.Reply = wire => ReplyToPivInfo(wire.Span, slot9C: [0x6D, 0x00]);
+        var command = new PivInfoCommand
+        {
+            SelectDeviceAsync = (_, _, _) => Task.FromResult<DeviceSelection?>(Selection(device)),
+        };
+
+        int exitCode = await command.ExecuteAsync(Context, new GlobalSettings());
+
+        Assert.Equal(ExitCode.Success, exitCode);
+        Assert.Contains("PIN Retries Remaining: 3", output.Console.Output, StringComparison.Ordinal);
+        Assert.Contains("PUK Retries Remaining: N/A", output.Console.Output, StringComparison.Ordinal);
+        Assert.Contains("Authentication (9a): Empty", output.Console.Output, StringComparison.Ordinal);
+        Assert.Contains("Signing (9c): N/A", output.Console.Output, StringComparison.Ordinal);
+        Assert.Contains("Card Auth (9e): Empty", output.Console.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PivInfo_MalformedSlotMetadata_FailsInsteadOfShowingEmpty()
+    {
+        using var output = new CommandOutput();
+        var device = new LiveKey();
+        // Algorithm only; the required policy and origin fields are missing.
+        device.Connection.Reply = wire => ReplyToPivInfo(wire.Span, slot9C: [0x01, 0x01, 0x11, 0x90, 0x00]);
+        var command = new PivInfoCommand
+        {
+            SelectDeviceAsync = (_, _, _) => Task.FromResult<DeviceSelection?>(Selection(device)),
+        };
+
+        int exitCode = await command.ExecuteAsync(Context, new GlobalSettings());
+
+        Assert.Equal(ExitCode.GenericError, exitCode);
+        Assert.DoesNotContain("Signing (9c)", output.Console.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Card Auth (9e)", output.Console.Output, StringComparison.Ordinal);
+    }
+
+    // GET METADATA is unsupported for the PIN, PUK and management key, so PIN retries use VERIFY.
+    private static byte[] ReplyToPivInfo(ReadOnlySpan<byte> wire, byte[] slot9C) => (wire[1], wire[3]) switch
+    {
+        (0xA4, _) => [0x90, 0],
+        (0xFD, _) => [5, 7, 0, 0x90, 0],
+        (0xF7, 0x80 or 0x81 or 0x9B) => [0x6D, 0x00],
+        (0x20, 0x80) => [0x63, 0xC3],
+        (0xF7, 0x9C) => slot9C,
+        (0xF7, 0x9A or 0x9D or 0x9E) => [0x6A, 0x82],
+        _ => throw new InvalidOperationException("Unexpected PIV APDU in info fixture."),
+    };
 
     [Fact]
     public async Task OrdinaryCommand_CarriesSelectionMetadataAndRequestedSessionTransport_WithoutExtraRead()

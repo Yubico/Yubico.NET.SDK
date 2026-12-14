@@ -63,9 +63,13 @@ public abstract class AsymmetricPrivateKey : IPrivateKey, IDisposable
     /// curve the SDK does not model, or the RSA modulus length is not supported.
     /// </exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">
-    /// The PKCS#8 version or private-key encoding is invalid, or the key components are inconsistent.
+    /// The PKCS#8 version or private-key encoding is invalid, an EC private value does not have the length its
+    /// curve requires, or the key components are inconsistent.
     /// </exception>
-    /// <exception cref="ArgumentException">An EC private value does not have the length its curve requires.</exception>
+    /// <exception cref="PlatformNotSupportedException">
+    /// The key is an EC key that includes its public point, and the host provider does not support the key's
+    /// curve.
+    /// </exception>
     /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
     public static IPrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> encodedKey) =>
         AsnPrivateKeyDecoder.CreatePrivateKey(encodedKey);

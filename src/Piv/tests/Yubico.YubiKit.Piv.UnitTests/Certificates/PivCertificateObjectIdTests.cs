@@ -115,7 +115,7 @@ public class PivCertificateObjectIdTests
 
         if (lengthDelta != 0)
         {
-            await Assert.ThrowsAsync<InvalidDataException>(() =>
+            await Assert.ThrowsAsync<BadResponseException>(() =>
                 CertificateProtocol.GetCertificateAsync(backend, Slot.Authentication, token));
             return;
         }
@@ -132,10 +132,52 @@ public class PivCertificateObjectIdTests
     {
         var backend = new CertificateBackend(Compress(new byte[64 * 1024 + 1], netId), [0x71, 0x01, 0x01]);
 
-        var failure = await Assert.ThrowsAsync<InvalidDataException>(() =>
+        var failure = await Assert.ThrowsAsync<BadResponseException>(() =>
             CertificateProtocol.GetCertificateAsync(backend, Slot.Authentication, TestContext.Current.CancellationToken));
 
         Assert.Contains("64 KiB", failure.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetCertificateAsync_CorruptCompressedData_ThrowsBadResponseExceptionWithDecoderError(bool netId)
+    {
+        byte[] compressed = Compress(new byte[256], netId);
+        int header = netId ? 4 : 0;
+        compressed.AsSpan(header, compressed.Length - header).Fill(0xFF);
+        var backend = new CertificateBackend(compressed, [0x71, 0x01, 0x01]);
+
+        var failure = await Assert.ThrowsAsync<BadResponseException>(() =>
+            CertificateProtocol.GetCertificateAsync(backend, Slot.Authentication, TestContext.Current.CancellationToken));
+
+        Assert.IsType<InvalidDataException>(failure.InnerException);
+    }
+
+    [Fact]
+    public async Task GetCertificateAsync_CanceledBeforeDecompression_ThrowsOperationCanceledException()
+    {
+        var backend = new CertificateBackend(Compress(new byte[256], netId: false), [0x71, 0x01, 0x01]);
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            CertificateProtocol.GetCertificateAsync(backend, Slot.Authentication, canceled.Token));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetCertificateAsync_InvalidCertificate_ThrowsBadResponseExceptionWithDecoderError(bool isCompressed)
+    {
+        byte[] notCertificate = [0x30, 0x03, 0x02, 0x01, 0x01];
+        var backend = new CertificateBackend(
+            isCompressed ? Compress(notCertificate, netId: false) : notCertificate, [0x71, 0x01, isCompressed ? (byte)1 : (byte)0]);
+
+        var failure = await Assert.ThrowsAsync<BadResponseException>(() =>
+            CertificateProtocol.GetCertificateAsync(backend, Slot.Authentication, TestContext.Current.CancellationToken));
+
+        Assert.IsAssignableFrom<CryptographicException>(failure.InnerException);
     }
 
     [Fact]

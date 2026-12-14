@@ -215,7 +215,7 @@ public class HsmAuthCommandBytesTests
         var backend = new CapturingBackend([0x63, 0xC2]);
         SetBackend(session, backend);
 
-        await Assert.ThrowsAsync<HsmAuthRetryException>(() => RunAsync(session, "PutSymmetric"));
+        await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => RunAsync(session, "PutSymmetric"));
 
         Assert.Contains(backend.SentData, value => value != 0);
         Assert.All(backend.Data.ToArray(), value => Assert.Equal(0, value));
@@ -241,7 +241,21 @@ public class HsmAuthCommandBytesTests
             .. Convert.FromHexString(malformedHex), 0x90, 0x00]);
         await using var session = await CreateSessionAsync(connection);
 
-        await Assert.ThrowsAsync<BadResponseException>(() => session.ListCredentialsAsync(Ct));
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => session.ListCredentialsAsync(Ct));
+        Assert.IsType<FormatException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData("7A807903050800")] // Malformed element before the version.
+    [InlineData("790305")] // Truncated version value.
+    public async Task CreateAsync_MalformedSelectVersionMetadata_CreatesSession(string selectHex)
+    {
+        using var connection = new RecordingSmartCardConnection([
+            [.. Convert.FromHexString(selectHex), 0x90, 0x00],
+            OkResponse()]);
+        await using var session = await HsmAuthSession.CreateAsync(connection, cancellationToken: Ct);
+
+        Assert.Empty(await session.ListCredentialsAsync(Ct));
     }
 
     [Theory]

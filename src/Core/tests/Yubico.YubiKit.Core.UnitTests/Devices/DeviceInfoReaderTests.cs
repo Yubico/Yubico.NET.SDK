@@ -132,6 +132,18 @@ public class DeviceInfoReaderTests
     }
 
     [Fact]
+    public async Task ReadAsync_OtpEmptyResponse_ThrowsBadResponse()
+    {
+        using var protocol = new FakeOtpHidProtocol(Array.Empty<byte>());
+
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
+            DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken));
+
+        Assert.Contains("empty", ex.Message, StringComparison.Ordinal);
+        Assert.Equal([0], protocol.RequestedPages);
+    }
+
+    [Fact]
     public async Task ReadAsync_EmptyConfigLockedValue_ThrowsFieldAwareBadResponse()
     {
         // Audit 21: a valid two-byte TLV container with an empty config-locked field.
@@ -335,8 +347,9 @@ public class DeviceInfoReaderTests
         // The firmware element announces three value bytes but only one follows.
         var protocol = new FakeSmartCardProtocol([3, 0x05, 3, 0x05]);
 
-        await Assert.ThrowsAsync<BadResponseException>(
+        var exception = await Assert.ThrowsAsync<BadResponseException>(
             () => DeviceInfoReader.ReadAsync(protocol, null, TestContext.Current.CancellationToken));
+        Assert.IsType<FormatException>(exception.InnerException);
     }
 
     [Fact]

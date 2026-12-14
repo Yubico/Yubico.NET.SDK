@@ -30,8 +30,10 @@ public static class MultiString
     /// <param name="value">Multi-string to convert.</param>
     /// <param name="encoding">Encoding to use for interpreting the strings.</param>
     /// <returns>Array of converted strings.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> or <paramref name="encoding"/> is null.</exception>
     public static string[] GetStrings(byte[] value, Encoding encoding)
     {
+        ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(encoding);
 
         return encoding
@@ -45,6 +47,8 @@ public static class MultiString
     /// <param name="value">Array of strings.</param>
     /// <param name="encoding">Encoding to apply to the multi-string.</param>
     /// <returns>Byte array containing multi-string.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> or <paramref name="encoding"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> contains a null element.</exception>
     public static byte[] GetBytes(string[] value, Encoding encoding)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -52,6 +56,11 @@ public static class MultiString
         ArgumentNullException.ThrowIfNull(encoding);
 
         if (value.Length == 0) return [];
+
+        if (Array.Exists(value, static str => str is null))
+        {
+            throw new ArgumentException("The string array must not contain null elements.", nameof(value));
+        }
 
         // Take a reasonable guess at the initial buffer size. Hopefully in the worst case, List
         // would only need to resize once. A multiplier of 2 is a reasonable buffer for unicode

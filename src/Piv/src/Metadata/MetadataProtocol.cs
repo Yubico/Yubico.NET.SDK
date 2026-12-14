@@ -62,7 +62,7 @@ internal static class MetadataProtocol
 
         if (response.Data.IsEmpty)
         {
-            throw new ApduException("Empty PIN metadata response");
+            throw new BadResponseException("Empty PIN metadata response");
         }
 
         return ParsePinMetadata(response.Data.Span);
@@ -74,14 +74,14 @@ internal static class MetadataProtocol
         var defaultValue = RequiredField(fields, TagIsDefault, 1);
         var retries = RequiredField(fields, TagRetries, 2);
         if (defaultValue[0] > 1 || retries[1] > retries[0])
-            throw new ApduException("Invalid PIN/PUK metadata values.");
+            throw new BadResponseException("Invalid PIN/PUK metadata values.");
         return new PinMetadata(defaultValue[0] != 0, retries[0], retries[1]);
     }
 
     private static ReadOnlySpan<byte> RequiredField(in TlvReader fields, int tag, int length)
     {
         if (!fields.TryGetValue(tag, out var value) || value.Length != length)
-            throw new ApduException($"Missing or invalid metadata field 0x{tag:X2}.");
+            throw new BadResponseException($"Missing or invalid metadata field 0x{tag:X2}.");
         return value;
     }
 
@@ -98,9 +98,9 @@ internal static class MetadataProtocol
             {
             }
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
-            throw new ApduException("Malformed PIV metadata response.", ex);
+            throw new BadResponseException("Malformed PIV metadata response.", ex);
         }
 
         return fields;
@@ -235,7 +235,7 @@ internal static class MetadataProtocol
         var touchPolicy = (TouchPolicy)RequiredField(fields, TagPolicy, 2)[1];
         var defaultValue = RequiredField(fields, TagIsDefault, 1)[0];
         if (defaultValue > 1)
-            throw new ApduException("Invalid management-key default-state metadata.");
+            throw new BadResponseException("Invalid management-key default-state metadata.");
         var isDefault = defaultValue != 0;
 
         return new ManagementKeyMetadata(
@@ -267,7 +267,7 @@ internal static class MetadataProtocol
 
         if (response.Data.Length != 4)
         {
-            throw new ApduException("Invalid serial number response length");
+            throw new BadResponseException("Invalid serial number response length");
         }
 
         // Serial is returned as big-endian 4-byte integer

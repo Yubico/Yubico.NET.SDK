@@ -13,7 +13,9 @@
 // limitations under the License.
 
 using Microsoft.Extensions.Logging;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Utilities;
 
@@ -37,7 +39,7 @@ public sealed partial class OpenPgpSession
             // Attestation certificate uses its own DO (0xFC)
             var attData = await GetDataCoreAsync(DataObject.AttCertificate, cancellationToken)
                 .ConfigureAwait(false);
-            return attData.Length > 0 ? X509CertificateLoader.LoadCertificate(attData.Span) : null;
+            return LoadStoredCertificate(attData);
         }
 
         EnsureSupports(Features.Certificates);
@@ -50,9 +52,9 @@ public sealed partial class OpenPgpSession
         {
             var certData = await GetDataCoreAsync(DataObject.CardholderCertificate, cancellationToken)
                 .ConfigureAwait(false);
-            return certData.Length > 0 ? X509CertificateLoader.LoadCertificate(certData.Span) : null;
+            return LoadStoredCertificate(certData);
         }
-        catch (ApduException ex) when (ex.SW is SWConstants.DataNotFound)
+        catch (ApduException ex) when (ex.StatusWord is SWConstants.DataNotFound)
         {
             // OpenPGP card v3.4.1 section 7.9: referenced data or DO not found (0x6A88).
             return null;
@@ -114,6 +116,21 @@ public sealed partial class OpenPgpSession
     }
 
     // ── Private Helpers ───────────────────────────────────────────────
+
+    private static X509Certificate2? LoadStoredCertificate(ReadOnlyMemory<byte> data)
+    {
+        if (data.IsEmpty)
+            return null;
+
+        try
+        {
+            return X509CertificateLoader.LoadCertificate(data.Span);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException("The certificate stored on the OpenPGP card is not a valid X.509 certificate.", ex);
+        }
+    }
 
     private async Task SelectCertificateSlotAsync(
         KeyRef keyRef,

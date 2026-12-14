@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
 
 namespace Yubico.YubiKit.Piv;
@@ -95,7 +97,18 @@ public readonly record struct SlotMetadata(
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
     /// <see cref="RawPublicKey"/> is malformed or does not hold a key of <see cref="KeyType"/>.
     /// </exception>
-    public IPublicKey GetPublicKey() => Iso7816PublicKeyDecoder.DecodeDataObjects(RawPublicKey.Span, RequireKeyType());
+    public IPublicKey GetPublicKey()
+    {
+        var keyType = RequireKeyType();
+        try
+        {
+            return Iso7816PublicKeyDecoder.DecodeDataObjects(RawPublicKey.Span, keyType);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException("The slot metadata holds a malformed public key.", ex);
+        }
+    }
 
     /// <summary>Requires a recognized mapped PIV type; operations separately enforce their asymmetric/symmetric subset.</summary>
     internal KeyType RequireKeyType()

@@ -295,7 +295,7 @@ the cancellation request as a device-interruption guarantee.
 - Unsupported feature gates throw `NotSupportedException`; on versions 5.6.0–5.7.0 `GetChallengeAsync`
   omits a supplied password.
 - Enrollment, deletion, management-key changes, both CALCULATE methods and both password-change methods
-  translate retry-count status words into `HsmAuthRetryException` (an `ApduException`) with `RetriesRemaining`.
+  translate retry-count status words into `HsmAuthAuthenticationException` (an `ApduException`) with `RetriesRemaining`.
   `GetChallengeAsync` uses general `ApduException` errors, including with a password; inspect the status word
   before deciding on another attempt. The SDK performs one attempt per call.
 - A context of the wrong length throws `ArgumentException` before calculation device I/O.

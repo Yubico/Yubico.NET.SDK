@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Sessions;
@@ -53,8 +54,8 @@ internal sealed class SmartCardBackend(ISmartCardProtocol protocol) : IBackend
     {
         if (response.Length < 3)
         {
-            throw new InvalidOperationException(
-                $"Invalid version response: expected at least 3 bytes, got {response.Length}");
+            throw new BadResponseException(
+                $"Invalid PIV version response: expected at least 3 bytes, got {response.Length}.");
         }
 
         return new FirmwareVersion(response[0], response[1], response[2]);

@@ -81,7 +81,7 @@ public sealed class WebAuthnClientPinRetryTests
         };
 
         // Act & Assert
-        var ex = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             _client.MakeCredentialAsync(options, pinBytes, CancellationToken.None));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, ex.Code);
@@ -119,7 +119,7 @@ public sealed class WebAuthnClientPinRetryTests
         };
 
         // Act & Assert
-        var ex = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             _client.GetAssertionAsync(options, pinBytes, CancellationToken.None));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, ex.Code);

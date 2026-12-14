@@ -14,6 +14,7 @@
 
 using System.Formats.Cbor;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2.Cbor;
 using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.Ctap2.Pin;
@@ -96,6 +97,7 @@ public sealed class CredentialManagement : IDisposable
     /// CTAP 2.1 (2022-06-21 errata), Section 6.8.2. The remaining count is an estimate,
     /// not reserved storage or a guarantee that the next credential fits.
     /// </remarks>
+    /// <exception cref="BadResponseException">The authenticator returns a malformed metadata response.</exception>
     public async Task<CredentialMetadata> GetCredentialsMetadataAsync(
         CancellationToken cancellationToken = default)
     {
@@ -104,7 +106,7 @@ public sealed class CredentialManagement : IDisposable
         var response = await SendCredentialManagementCommandAsync(request, cancellationToken)
             .ConfigureAwait(false);
 
-        return CredentialMetadata.Decode(response);
+        return DecodeResponse(response, CredentialMetadata.Decode);
     }
 
     /// <summary>
@@ -120,6 +122,9 @@ public sealed class CredentialManagement : IDisposable
     /// a continuation failure throws rather than returning a partial result. Keep the
     /// entire sequence free of intervening commands, including GetInfo and token requests.
     /// </remarks>
+    /// <exception cref="BadResponseException">
+    /// An RP response is malformed, or the begin response reports a total outside 1–65535.
+    /// </exception>
     public async Task<RelyingPartyEnumerationResult> EnumerateRelyingPartiesAsync(
         CancellationToken cancellationToken = default)
     {
@@ -141,7 +146,7 @@ public sealed class CredentialManagement : IDisposable
             return new RelyingPartyEnumerationResult(results, null);
         }
 
-        var firstRp = RelyingPartyInfo.Decode(response);
+        var firstRp = DecodeResponse(response, RelyingPartyInfo.Decode);
         int total = ValidateBeginTotal(firstRp.TotalRpCount);
         results.Add(firstRp);
 
@@ -149,7 +154,7 @@ public sealed class CredentialManagement : IDisposable
         {
             response = await SendContinuationAsync(CredManagementSubCommand.EnumerateRPsGetNextRP, cancellationToken)
                 .ConfigureAwait(false);
-            results.Add(RelyingPartyInfo.Decode(response));
+            results.Add(DecodeResponse(response, RelyingPartyInfo.Decode));
         }
 
         return new RelyingPartyEnumerationResult(results, total);
@@ -174,6 +179,9 @@ public sealed class CredentialManagement : IDisposable
     /// disposes entries already decoded and throws, with no partial result. Do not interleave
     /// other authenticator commands before the awaited sequence completes.
     /// </remarks>
+    /// <exception cref="BadResponseException">
+    /// A credential response is malformed, or the begin response reports a total outside 1–65535.
+    /// </exception>
     public async Task<CredentialEnumerationResult> EnumerateCredentialsAsync(
         ReadOnlyMemory<byte> rpIdHash,
         CancellationToken cancellationToken = default)
@@ -200,7 +208,7 @@ public sealed class CredentialManagement : IDisposable
 
         try
         {
-            var firstCred = StoredCredentialInfo.Decode(response);
+            var firstCred = DecodeResponse(response, StoredCredentialInfo.Decode);
             results.Add(firstCred);
             int total = ValidateBeginTotal(firstCred.TotalCredentials);
 
@@ -208,7 +216,7 @@ public sealed class CredentialManagement : IDisposable
             {
                 response = await SendContinuationAsync(CredManagementSubCommand.EnumerateCredentialsGetNextCredential, cancellationToken)
                     .ConfigureAwait(false);
-                results.Add(StoredCredentialInfo.Decode(response));
+                results.Add(DecodeResponse(response, StoredCredentialInfo.Decode));
             }
 
             return new CredentialEnumerationResult(results, total);
@@ -224,10 +232,26 @@ public sealed class CredentialManagement : IDisposable
         }
     }
 
-    private static int ValidateBeginTotal(int? reportedTotal) =>
-        reportedTotal is > 0 and <= ushort.MaxValue
-            ? reportedTotal.Value
-            : throw new InvalidOperationException("Invalid enumeration begin response: expected an entry count between 1 and 65535 (SDK limit).");
+    private static int ValidateBeginTotal(int? reportedTotal) => reportedTotal switch
+    {
+        > ushort.MaxValue => throw new BadResponseException(
+            "The enumeration begin response reports more than 65535 entries, the most the SDK enumerates."),
+        > 0 => reportedTotal.Value,
+        _ => throw new BadResponseException("The enumeration begin response does not report a positive entry count.")
+    };
+
+    private static T DecodeResponse<T>(ReadOnlyMemory<byte> response, Func<ReadOnlyMemory<byte>, T> decode)
+    {
+        try
+        {
+            return decode(response);
+        }
+        catch (Exception ex) when (ex is CborContentException or OverflowException or ArgumentException
+                                       or InvalidOperationException and not ObjectDisposedException)
+        {
+            throw new BadResponseException("The authenticator returned a malformed credential management response.", ex);
+        }
+    }
 
     /// <summary>
     /// Deletes a discoverable credential.

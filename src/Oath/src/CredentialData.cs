@@ -225,7 +225,7 @@ public sealed class CredentialData : IDisposable
         ValidateRequestNumbers(oathType, digits, period, counter);
         _ = Credential.FormatCredentialId(issuer, name, oathType, period);
 
-        byte[] secret = ParseBase32Key(secretParam);
+        byte[] secret = DecodeUriSecret(secretParam, nameof(uri));
         try
         {
             ValidateSecretMaterial(secret);
@@ -372,5 +372,19 @@ public sealed class CredentialData : IDisposable
     /// </summary>
     /// <param name="key">The Base32-encoded string.</param>
     /// <returns>Independently owned decoded bytes, which the caller must clear.</returns>
+    /// <exception cref="FormatException">The text has invalid characters, length, or padding.</exception>
     internal static byte[] ParseBase32Key(string key) => Base32.Decode(key.AsSpan());
+
+    // The secret is part of the caller's URI, so malformed Base32 is reported as an invalid argument.
+    private static byte[] DecodeUriSecret(string secret, string paramName)
+    {
+        try
+        {
+            return ParseBase32Key(secret);
+        }
+        catch (FormatException e)
+        {
+            throw new ArgumentException("The URI 'secret' parameter is not valid Base32.", paramName, e);
+        }
+    }
 }

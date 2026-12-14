@@ -149,6 +149,47 @@ public class AsymmetricPublicKeyTests
         Assert.Throws<AsnContentException>(() => AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(writer.Encode()));
     }
 
+    [Theory]
+    [InlineData(Oids.Ed25519, KeyType.Ed25519, 31)]
+    [InlineData(Oids.X25519, KeyType.X25519, 33)]
+    public void CreateFromSubjectPublicKeyInfo_Curve25519ValueWrongLength_ThrowsCryptographicException(
+        string algorithmOid,
+        KeyType keyType,
+        int length)
+    {
+        var publicValue = new byte[length];
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        writer.PushSequence();
+        writer.PushSequence();
+        writer.WriteObjectIdentifier(algorithmOid);
+        writer.PopSequence();
+        writer.WriteBitString(publicValue);
+        writer.PopSequence();
+        var spki = writer.Encode();
+
+        var exception = Assert.Throws<CryptographicException>(() => AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(spki));
+        Assert.IsType<ArgumentException>(exception.InnerException);
+        Assert.Throws<CryptographicException>(() => Curve25519PublicKey.CreateFromSubjectPublicKeyInfo(spki));
+
+        // The same value supplied directly is a caller argument error.
+        Assert.Throws<ArgumentException>(() => Curve25519PublicKey.CreateFromValue(publicValue, keyType));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RSAPublicKey_CreateFromParameters_MissingModulusOrExponent_ThrowsArgumentExceptionAtConstruction(
+        bool omitModulus)
+    {
+        using var rsa = RSA.Create(2048);
+        var complete = rsa.ExportParameters(includePrivateParameters: false);
+        var incomplete = omitModulus ? complete with { Modulus = null } : complete with { Exponent = null };
+
+        var exception = Assert.Throws<ArgumentException>(() => RSAPublicKey.CreateFromParameters(incomplete));
+
+        Assert.Equal("parameters", exception.ParamName);
+    }
+
     [Fact]
     public void ECPublicKey_CreateFromParameters_ExplicitCurve_ThrowsNotSupportedException()
     {

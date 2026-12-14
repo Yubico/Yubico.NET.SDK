@@ -316,7 +316,7 @@ public class WebAuthnAuditReproTests
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         await using var client = CreateClient(backend);
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(Registration() with
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(Registration() with
         {
             CrossOrigin = crossOrigin,
             TopOrigin = "https://other.example"
@@ -337,7 +337,7 @@ public class WebAuthnAuditReproTests
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         await using var client = CreateClient(backend);
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(Authentication() with
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(Authentication() with
         {
             CrossOrigin = crossOrigin,
             TopOrigin = "https://other.example"
@@ -460,7 +460,7 @@ public class WebAuthnAuditReproTests
             cancellationToken: guard.Token);
         await entered.Task;
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => operation);
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => operation);
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
         Assert.IsAssignableFrom<OperationCanceledException>(error.InnerException);
         Assert.False(guard.IsCancellationRequested, "the ceremony deadline, not the test guard, must cancel");
@@ -488,12 +488,12 @@ public class WebAuthnAuditReproTests
             cancellationToken: guard.Token);
         await entered.Task;
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => operation);
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => operation);
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
         Assert.False(guard.IsCancellationRequested, "the ceremony deadline, not the test guard, must cancel");
     }
 
-    /// <summary>Caller cancellation is unchanged: OperationCanceledException, never a WebAuthnClientError.</summary>
+    /// <summary>Caller cancellation is unchanged: OperationCanceledException, never a WebAuthnClientException.</summary>
     [Fact(Timeout = 5000)]
     [Trait("Audit", "YESDK-1617")]
     public async Task YESDK1617_CallerCancellationStillSurfacesAsOperationCanceled()
@@ -559,7 +559,7 @@ public class WebAuthnAuditReproTests
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         await using var client = CreateClient(backend);
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(
             Authentication() with { Timeout = TimeSpan.FromMilliseconds(milliseconds) },
             cancellationToken: TestContext.Current.CancellationToken));
 
@@ -587,7 +587,7 @@ public class WebAuthnAuditReproTests
             cancellationToken: guard.Token);
         await prompt.Requested.Task;
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => operation);
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => operation);
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
         Assert.True(prompt.ObservedToken.IsCancellationRequested, "the prompt must see the deadline on its own token");
         Assert.False(guard.IsCancellationRequested, "the ceremony deadline, not the test guard, must cancel");
@@ -610,7 +610,7 @@ public class WebAuthnAuditReproTests
             .Returns<GetAssertionResponse>(_ => throw new CtapException(CtapStatus.NoCredentials));
         using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(1));
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             CredentialFilter.SelectAsync(
                 backend, "example.com", [new PublicKeyCredentialDescriptor(new byte[] { 1 }), new PublicKeyCredentialDescriptor(new byte[] { 2 })],
                 info, new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), new byte[32]), guard.Token));

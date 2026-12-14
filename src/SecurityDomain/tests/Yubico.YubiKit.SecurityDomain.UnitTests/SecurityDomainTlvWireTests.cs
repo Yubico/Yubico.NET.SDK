@@ -51,13 +51,13 @@ public class SecurityDomainTlvWireTests
     [InlineData(new byte[] { })]
     [InlineData(new byte[] { 0x74, 0x02, 0xAA, 0xBB })]
     [InlineData(new byte[] { 0x73, 0x00 })]
-    public async Task GetCardRecognitionDataAsync_RecognitionValueAbsentOrEmpty_ThrowsInvalidOperationException(
+    public async Task GetCardRecognitionDataAsync_RecognitionValueAbsentOrEmpty_ThrowsBadResponseException(
         byte[] responseData)
     {
         var connection = new RecordingSmartCardConnection(Ok, [.. responseData, 0x90, 0x00]);
         await using var session = await CreateSessionAsync(connection);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<BadResponseException>(() =>
             session.GetCardRecognitionDataAsync(TestContext.Current.CancellationToken));
     }
 

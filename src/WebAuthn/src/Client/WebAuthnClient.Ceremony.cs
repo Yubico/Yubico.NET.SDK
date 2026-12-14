@@ -187,7 +187,7 @@ public sealed partial class WebAuthnClient
         }
         catch (CtapException ex)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.Unknown,
                 $"Pre-flight excludeList probe failed (device returned {ex.Status}). " +
                 "This authenticator may not support silent excludeList probing.",
@@ -268,11 +268,11 @@ public sealed partial class WebAuthnClient
     /// is WebAuthn L3 §5.1.3's InvalidStateError; commands carrying previewSign use its mapper; the rest
     /// go through <see cref="MapCtapStatusToWebAuthnError"/>.
     /// </summary>
-    private static WebAuthnClientError MapCeremonyCtapException(CtapException ex, bool hasPreviewSign)
+    private static WebAuthnClientException MapCeremonyCtapException(CtapException ex, bool hasPreviewSign)
     {
         if (ex.Status == CtapStatus.CredentialExcluded)
         {
-            return new WebAuthnClientError(
+            return new WebAuthnClientException(
                 WebAuthnClientErrorCode.InvalidState,
                 "A credential matching the exclude list already exists on this authenticator.",
                 ex);

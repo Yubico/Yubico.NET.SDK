@@ -76,7 +76,14 @@ internal static class DataObjectProtocol
             return [];
         if (data[0] != TagData)
             return data.ToArray();
-        return new TlvReader(data).ReadValue(TagData).ToArray();
+        try
+        {
+            return new TlvReader(data).ReadValue(TagData).ToArray();
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The GET DATA response has a malformed data object (0x53).", ex);
+        }
     }
 
     /// <summary>

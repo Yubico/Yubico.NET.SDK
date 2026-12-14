@@ -14,7 +14,9 @@
 
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
@@ -152,7 +154,14 @@ public sealed partial class OpenPgpSession
             "Call GetRawPublicKeyAsync for the card's public-key template and GetAlgorithmAttributesAsync for the slot's attributes.");
 
         var template = await ReadPublicKeyTemplateAsync(keyRef, cancellationToken).ConfigureAwait(false);
-        return Iso7816PublicKeyDecoder.DecodeTemplate(template.Span, keyType);
+        try
+        {
+            return Iso7816PublicKeyDecoder.DecodeTemplate(template.Span, keyType);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException($"The public key template of the {keyRef} key is malformed.", ex);
+        }
     }
 
     /// <inheritdoc />
@@ -293,7 +302,14 @@ public sealed partial class OpenPgpSession
             .ConfigureAwait(false);
         _updatedUifs.Clear();
 
-        return Iso7816PublicKeyDecoder.DecodeTemplate(response.Data.Span, keyType);
+        try
+        {
+            return Iso7816PublicKeyDecoder.DecodeTemplate(response.Data.Span, keyType);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException($"Key generation for the {keyRef} key returned a malformed public key.", ex);
+        }
     }
 
     private async Task<ReadOnlyMemory<byte>> ReadPublicKeyTemplateAsync(

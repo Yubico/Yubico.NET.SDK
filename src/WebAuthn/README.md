@@ -296,9 +296,9 @@ required verification and an observed ceremony timeout map to `NotAllowed`. Call
 propagates `OperationCanceledException`, not the client's `Cancelled` error code. Authenticator timeout
 statuses instead map to `Constraint`. GetInfo and token acquisition use general CTAP status mappings
 without triggering command escalation. Transport/setup and extension
-output processing can propagate lower-level exceptions: not every failure is `WebAuthnClientError`.
+output processing can propagate lower-level exceptions: not every failure is `WebAuthnClientException`.
 A failure does not trigger a retry on another transport. See
-[`WebAuthnClientError`](src/WebAuthnClientError.cs) for the error vocabulary.
+[`WebAuthnClientException`](src/WebAuthnClientException.cs) for the error vocabulary.
 
 ## Use extensions
 

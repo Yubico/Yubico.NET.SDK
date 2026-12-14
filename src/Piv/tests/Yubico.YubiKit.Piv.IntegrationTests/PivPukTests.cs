@@ -52,7 +52,7 @@ public class PivPukTests
             {
                 await session.VerifyPinAsync(wrongPin);
             }
-            catch (InvalidPinException)
+            catch (PivAuthenticationException)
             {
                 // Expected
             }
@@ -107,7 +107,7 @@ public class PivPukTests
             Assert.Equal(0, attempts);
 
             // Verify PIN fails
-            await Assert.ThrowsAsync<InvalidPinException>(
+            await Assert.ThrowsAsync<PivAuthenticationException>(
                 () => session.VerifyPinAsync(DefaultPin));
 
             // Unblock with PUK

@@ -22,7 +22,12 @@ public sealed class OathInputTests
     [InlineData("MZXW6YTB!")]
     public void Decode_MalformedTerminalForms_DoNotProduceCredentialMaterial(string encoded)
     {
-        Assert.Throws<ArgumentException>(() => CredentialData.ParseBase32Key(encoded));
+        Assert.Throws<FormatException>(() => CredentialData.ParseBase32Key(encoded));
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            CredentialData.ParseUri($"otpauth://totp/name?secret={Uri.EscapeDataString(encoded)}"));
+        Assert.Equal("uri", exception.ParamName);
+        Assert.IsType<FormatException>(exception.InnerException);
     }
 
     [Theory]

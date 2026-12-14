@@ -157,6 +157,7 @@ public sealed class Ctap2Session : ApplicationSession, ICtap2Session
     /// <returns>An initialized Ctap2Session.</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="connection"/> is null.</exception>
     /// <exception cref="NotSupportedException">If the connection type is not supported.</exception>
+    /// <exception cref="BadResponseException">The authenticator returns a malformed CTAP frame or GetInfo response.</exception>
     public static Task<Ctap2Session> CreateAsync(
         IConnection connection,
         SessionCreationOptions? options = null,
@@ -555,6 +556,10 @@ public sealed class Ctap2Session : ApplicationSession, ICtap2Session
         {
             return decode(response);
         }
+        catch (Exception ex) when (IsMalformedResponse(ex))
+        {
+            throw new BadResponseException("The authenticator returned a malformed credential response.", ex);
+        }
         finally
         {
             // Both backends transfer their writable response storage to this session.
@@ -642,8 +647,20 @@ public sealed class Ctap2Session : ApplicationSession, ICtap2Session
         var request = CtapRequestBuilder.Create(CtapCommand.GetInfo).Build();
         var response = await backend.SendCborAsync(request, UserPresenceNotification.None, cancellationToken)
             .ConfigureAwait(false);
-        return AuthenticatorInfo.Decode(response);
+        try
+        {
+            return AuthenticatorInfo.Decode(response);
+        }
+        catch (Exception ex) when (IsMalformedResponse(ex))
+        {
+            throw new BadResponseException("The authenticator returned a malformed GetInfo response.", ex);
+        }
     }
+
+    // The public decoders report format errors with these types; the session attributes them to the device.
+    private static bool IsMalformedResponse(Exception ex) =>
+        ex is CborContentException or OverflowException or ArgumentException
+            or InvalidOperationException and not ObjectDisposedException;
 
     private void EnsureInitialized()
     {

@@ -48,7 +48,7 @@ public sealed class OathResponseTests
         {
             var failure = await Assert.ThrowsAsync<OathException>(() => session.ValidateAsync(key, TestContext.Current.CancellationToken));
             Assert.Equal(unchecked((short)status), failure.StatusWord);
-            Assert.Equal(unchecked((short)status), Assert.IsAssignableFrom<ApduException>(failure.InnerException).SW);
+            Assert.Equal(unchecked((short)status), Assert.IsAssignableFrom<ApduException>(failure.InnerException).StatusWord);
             Assert.DoesNotContain("password is incorrect", failure.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
@@ -206,6 +206,19 @@ public sealed class OathResponseTests
         var backend = new ResponseBackend(_ => Response([.. data, 0x90, 0]));
         await using var session = await CreateAsync(backend);
         await Assert.ThrowsAsync<BadResponseException>(() => session.CalculateAllAsync(30, TestContext.Current.CancellationToken));
+        AssertCleared(backend.LastResponse);
+    }
+
+    [Fact]
+    public async Task CalculateAllAsync_TlvRunsPastTheEnd_ThrowsBadResponseWithTlvErrorAndClearsOriginal()
+    {
+        var backend = new ResponseBackend(_ => Response([0x71, 5, 0x61, 0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() =>
+            session.CalculateAllAsync(30, TestContext.Current.CancellationToken));
+
+        Assert.IsType<FormatException>(exception.InnerException);
         AssertCleared(backend.LastResponse);
     }
 
@@ -508,8 +521,13 @@ public sealed class OathResponseTests
         byte[] secret = Enumerable.Repeat((byte)0xA5, secretLength).ToArray();
         using var data = new CredentialData
         {
-            Name = "n", OathType = type, HashAlgorithm = algorithm, Digits = digits,
-            RequireTouch = touch, Counter = counter, Secret = secret
+            Name = "n",
+            OathType = type,
+            HashAlgorithm = algorithm,
+            Digits = digits,
+            RequireTouch = touch,
+            Counter = counter,
+            Secret = secret
         };
 
         await session.PutCredentialAsync(data, TestContext.Current.CancellationToken);
@@ -720,6 +738,16 @@ public sealed class OathResponseTests
 
         await Assert.ThrowsAsync<BadResponseException>(() => OathSession.CreateAsync(connection,
             cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CreateAsync_SelectTlvRunsPastTheEnd_ThrowsBadResponseWithTlvError()
+    {
+        var connection = new RecordingSmartCardConnection([0x79, 3, 5, 7, 0, 0x71, 4, 1, 2, 0x90, 0]);
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => OathSession.CreateAsync(connection,
+            cancellationToken: TestContext.Current.CancellationToken));
+        Assert.IsType<FormatException>(exception.InnerException);
     }
 
     [Fact]

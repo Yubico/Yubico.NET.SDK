@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System.Formats.Cbor;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Ctap2;
 using Yubico.YubiKit.Ctap2.Cose;
@@ -58,11 +60,14 @@ public sealed partial class WebAuthnClient
     /// <para>
     /// Capability discovery, PIN/UV token acquisition, transport operations, and extension output
     /// processing can propagate lower-level exceptions; not every failure is normalized to
-    /// <see cref="WebAuthnClientError"/>.
+    /// <see cref="WebAuthnClientException"/>.
     /// </para>
     /// </remarks>
-    /// <exception cref="WebAuthnClientError">Request validation or a mapped ceremony failure occurred.</exception>
+    /// <exception cref="WebAuthnClientException">Request validation or a mapped ceremony failure occurred.</exception>
     /// <exception cref="OperationCanceledException">The operation observed caller cancellation.</exception>
+    /// <exception cref="BadResponseException">
+    /// The authenticator returns a malformed response, including a malformed credential public key.
+    /// </exception>
     public async Task<RegistrationResponse> MakeCredentialAsync(
         PublicKeyCredentialCreationOptions options,
         ReadOnlyMemory<byte>? pinBytes = null,
@@ -78,7 +83,7 @@ public sealed partial class WebAuthnClient
         if (options.ResidentKey == Preferences.ResidentKeyPreference.Discouraged
             && options.Extensions?.LargeBlob?.Support == Extensions.Inputs.LargeBlobSupport.Required)
         {
-            throw new WebAuthnClientError(WebAuthnClientErrorCode.NotSupported,
+            throw new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
                 "Required largeBlob storage needs a discoverable credential.");
         }
 
@@ -120,7 +125,7 @@ public sealed partial class WebAuthnClient
         bool canResidentKey = info.Options.TryGetValue("rk", out var isRkSupported) && isRkSupported;
         bool requireResidentKey = options.ResidentKey switch
         {
-            Preferences.ResidentKeyPreference.Required when !canResidentKey => throw new WebAuthnClientError(
+            Preferences.ResidentKeyPreference.Required when !canResidentKey => throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotSupported,
                 "Resident key required but the authenticator does not support discoverable credentials."),
             Preferences.ResidentKeyPreference.Required => true,
@@ -254,7 +259,7 @@ public sealed partial class WebAuthnClient
         (eligible.Count == 0 || eligible.Count <= CredentialFilter.MaxListCount(info))
         && WebAuthnBackend.FitsMakeCredential(request, info);
 
-    private static WebAuthnClientError OversizeMakeCredential() => new(WebAuthnClientErrorCode.Constraint,
+    private static WebAuthnClientException OversizeMakeCredential() => new(WebAuthnClientErrorCode.Constraint,
         "The makeCredential request exceeds the authenticator's maximum message size.");
 
     private async Task<PublicKeyCredentialDescriptor?> CheckTokenlessUvExclusionsAsync(string rpId,
@@ -344,7 +349,7 @@ public sealed partial class WebAuthnClient
         var attestedCred = ctapResponse.AuthenticatorData.AttestedCredentialData!;
 
         // Decode public key from COSE
-        var publicKey = CoseKey.Decode(attestedCred.CredentialPublicKey);
+        var publicKey = DecodeCredentialPublicKey(attestedCred.CredentialPublicKey);
 
         // Apply the attestation conveyance preference (WebAuthn L3 §5.4.7, §5.1.3). For "none" the
         // client replaces any statement that is not a self attestation with fmt "none" and an empty
@@ -397,6 +402,20 @@ public sealed partial class WebAuthnClient
             ClientData = clientData,
             ClientExtensionResults = extensionOutputs
         };
+    }
+
+    // The key arrives in a successful device response, so malformed key data is the device's.
+    private static CoseKey DecodeCredentialPublicKey(ReadOnlyMemory<byte> encoded)
+    {
+        try
+        {
+            return CoseKey.Decode(encoded);
+        }
+        catch (Exception ex) when (ex is CborContentException or OverflowException or ArgumentException
+                                       or InvalidOperationException and not ObjectDisposedException)
+        {
+            throw new BadResponseException("The authenticator returned a malformed credential public key.", ex);
+        }
     }
 
     /// <summary>

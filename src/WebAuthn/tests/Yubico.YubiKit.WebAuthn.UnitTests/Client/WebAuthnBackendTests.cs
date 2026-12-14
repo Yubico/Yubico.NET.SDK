@@ -85,6 +85,33 @@ public class WebAuthnBackendTests
         Assert.False(retained.Span.ContainsAnyExcept((byte)0));
     }
 
+    [Theory]
+    [InlineData("A101A301020338182001", null)] // EC2 key without coordinates.
+    [InlineData("A101A501020338182002215820" + GeneratorX + "225820" + GeneratorY, null)] // crv is P-384, not P-256.
+    [InlineData("A101A501020338182001215820" + ZeroCoordinate + "225820" + ZeroCoordinate, typeof(CryptographicException))] // Off-curve point.
+    [InlineData("A10101", typeof(InvalidOperationException))] // keyAgreement is an integer.
+    public async Task EncapsulateAsync_MalformedAuthenticatorKey_ThrowsBadResponseException(string responseHex, Type? innerType)
+    {
+        _session.SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>())
+            .Returns(new ReadOnlyMemory<byte>(Convert.FromHexString(responseHex)));
+        await using var backend = new WebAuthnBackend(_session);
+        _session.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
+            new AuthenticatorInfo { PinUvAuthProtocols = [2] });
+        await backend.GetCachedInfoAsync(TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<Core.BadResponseException>(
+            () => backend.EncapsulateAsync(TestContext.Current.CancellationToken));
+
+        if (innerType is null)
+            Assert.Null(exception.InnerException);
+        else
+            Assert.IsType(innerType, exception.InnerException);
+    }
+
+    private const string ZeroCoordinate = "0000000000000000000000000000000000000000000000000000000000000000";
+    private const string GeneratorX = "6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296"; // P-256 G (SEC 2 §2.4.2)
+    private const string GeneratorY = "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5";
+
     /// <summary>The backend exposes its protocol-2 object without acquiring a token; this does not prove protocol-1 compatibility.</summary>
     [Theory]
     [InlineData(new[] { 1 }, 1)]
@@ -99,7 +126,7 @@ public class WebAuthnBackendTests
         await backend.GetCachedInfoAsync(TestContext.Current.CancellationToken);
 
         if (expected == 0)
-            Assert.Equal(WebAuthnClientErrorCode.NotSupported, Assert.Throws<WebAuthnClientError>(() => backend.Protocol).Code);
+            Assert.Equal(WebAuthnClientErrorCode.NotSupported, Assert.Throws<WebAuthnClientException>(() => backend.Protocol).Code);
         else
             Assert.Equal(expected, backend.Protocol.Version);
     }

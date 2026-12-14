@@ -63,7 +63,7 @@ internal static class UvDecisionLogic
     /// </param>
     /// <param name="requestedPermissions">The permissions needed for the operation.</param>
     /// <returns>The UV decision.</returns>
-    /// <exception cref="WebAuthnClientError">
+    /// <exception cref="WebAuthnClientException">
     /// Thrown when UV is required but the authenticator doesn't support it and no PIN is available.
     /// </exception>
     public static UvDecision Decide(
@@ -93,7 +93,7 @@ internal static class UvDecisionLogic
 
         bool hasPermissionTokens = IsOptionEnabled(info, "pinUvAuthToken");
         if (requiresPermissions && !hasPermissionTokens)
-            throw new WebAuthnClientError(WebAuthnClientErrorCode.NotSupported,
+            throw new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
                 "The authenticator cannot issue a token with the requested permissions.");
 
         // User verification is wanted. Pick a method: PIN first, then built-in UV. Either way the
@@ -126,7 +126,7 @@ internal static class UvDecisionLogic
         // Wanted, but nothing can satisfy it.
         if (preference == UserVerificationPreference.Required || requiresPermissions)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotAllowed,
                 "User verification is required but the authenticator does not support UV " +
                 "and no PIN is available (or PIN is not set on the authenticator).");

@@ -574,7 +574,7 @@ public class PcscProtocolScpTests
         var failure = await Assert.ThrowsAsync<ApduException>(() => protectedCommand
             ? wrapped.TransmitAndReceiveAsync(command, cancellationToken: TestContext.Current.CancellationToken)
             : baseProtocol.TransmitAndReceiveAsync(command, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Equal((short)0x6985, failure.SW);
+        Assert.Equal((short)0x6985, failure.StatusWord);
         Assert.Single(connection.TransmittedCommands);
 
         if (protectedCommand)
@@ -613,7 +613,7 @@ public class PcscProtocolScpTests
 
         var error = await Assert.ThrowsAsync<ApduException>(() => wrapped.TransmitAndReceiveAsync(
             new ApduCommand(0, 0xCA, 0, 0), cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Equal((short)0x6A82, error.SW);
+        Assert.Equal((short)0x6A82, error.StatusWord);
         Assert.True((await wrapped.TransmitAndReceiveAsync(new ApduCommand(0, 0xCB, 0, 0),
             cancellationToken: TestContext.Current.CancellationToken)).IsOK());
         Assert.Equal(new byte[] { 0xCA, 0xCB }, connection.Instructions);

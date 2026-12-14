@@ -191,7 +191,7 @@ public class PreviewSignCodecTests
         if (!signed)
             Assert.Null(ExtractWebAuthn());
         else if (!unsigned)
-            Assert.Equal(WebAuthnClientErrorCode.InvalidState, Assert.Throws<WebAuthnClientError>(() => ExtractWebAuthn()).Code);
+            Assert.Equal(WebAuthnClientErrorCode.InvalidState, Assert.Throws<WebAuthnClientException>(() => ExtractWebAuthn()).Code);
         else
             Assert.Throws<CborContentException>(() => ExtractWebAuthn());
     }
@@ -409,7 +409,7 @@ public class PreviewSignCodecTests
         var ct = TestContext.Current.CancellationToken;
         if (outcome == "error")
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(options, cancellationToken: ct));
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(options, cancellationToken: ct));
             Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
             Assert.False(parsed.Raw.Span.ContainsAnyExcept((byte)0));
             Assert.False(parsedExtension.Span.ContainsAnyExcept((byte)0));

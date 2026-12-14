@@ -45,7 +45,7 @@ namespace Yubico.YubiKit.YubiHsm;
 ///         Malformed responses, strict key parsing and transport failures can use other exception types.
 ///     </para>
 /// </remarks>
-public sealed class HsmAuthRetryException : ApduException
+public sealed class HsmAuthAuthenticationException : ApduException
 {
     /// <summary>
     ///     Gets the attempts remaining before credential deletion or management-key blocking.
@@ -59,12 +59,14 @@ public sealed class HsmAuthRetryException : ApduException
     public int RetriesRemaining { get; }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="HsmAuthRetryException" /> class.
+    ///     Initializes a new instance of the <see cref="HsmAuthAuthenticationException" /> class.
     /// </summary>
+    /// <param name="sw">The unsuccessful status word the device returned. Must not be 0x9000.</param>
     /// <param name="retriesRemaining">The number of remaining verification attempts.</param>
     /// <param name="message">The message that describes the error.</param>
-    public HsmAuthRetryException(int retriesRemaining, string message)
-        : base(message)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sw" /> is 0x9000 (success).</exception>
+    public HsmAuthAuthenticationException(short sw, int retriesRemaining, string message)
+        : base(sw, message)
     {
         RetriesRemaining = retriesRemaining;
     }

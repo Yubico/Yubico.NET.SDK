@@ -25,7 +25,11 @@ public static class IPublicKeyExtensions
     /// <param name="key">The public key to cast. It must not be <see langword="null"/>.</param>
     /// <typeparam name="T">The concrete key type to cast to, such as <see cref="ECPublicKey"/> or <see cref="RSAPublicKey"/>.</typeparam>
     /// <returns>The same <paramref name="key"/> instance, typed as <typeparamref name="T"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
     /// <exception cref="InvalidCastException"><paramref name="key"/> is not a <typeparamref name="T"/>.</exception>
     public static T Cast<T>(this IPublicKey key) where T : class, IPublicKey
-        => key as T ?? throw new InvalidCastException($"Cannot cast {key.GetType()} to {typeof(T)}");
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return key as T ?? throw new InvalidCastException($"Cannot cast {key.GetType()} to {typeof(T)}");
+    }
 }

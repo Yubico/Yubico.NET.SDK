@@ -114,7 +114,7 @@ public sealed class WebAuthnAttestationObject
 
         if (fmt is null || authDataBytes is null || !attStmtRawCbor.HasValue)
         {
-            throw new WebAuthnClientError(WebAuthnClientErrorCode.InvalidState, "Attestation object missing required fields (fmt, authData, attStmt).");
+            throw new WebAuthnClientException(WebAuthnClientErrorCode.InvalidState, "Attestation object missing required fields (fmt, authData, attStmt).");
         }
 
         var authenticatorData = WebAuthnAuthenticatorData.Decode(authDataBytes);

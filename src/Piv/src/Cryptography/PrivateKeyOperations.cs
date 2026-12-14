@@ -307,7 +307,7 @@ internal static class PrivateKeyOperations
             // Parse response: TAG 0x7C [ TAG 0x82 (shared secret) ]
             result = ParseCryptoResponse(response.Data.Span);
             if (result.Length != keyType.GetKeySizeBytes())
-                throw new ApduException($"Invalid PIV agreement result width for {keyType}.");
+                throw new BadResponseException($"Invalid PIV agreement result width for {keyType}.");
             byte[] transferredResult = await ResolveAndTransferCryptoResultAsync(
                     result,
                     userPresenceNotification)
@@ -383,9 +383,9 @@ internal static class PrivateKeyOperations
             template = response.ReadValue(TagDynamicAuth);
             response.ThrowIfNotEmpty();
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
-            throw new ApduException("Invalid crypto response format", ex);
+            throw new BadResponseException("Invalid crypto response format", ex);
         }
 
         ReadOnlySpan<byte> result;
@@ -395,9 +395,9 @@ internal static class PrivateKeyOperations
             result = inner.ReadValue(TagResponse);
             inner.ThrowIfNotEmpty();
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
-            throw new ApduException("Invalid crypto response - expected exactly one TAG 0x82", ex);
+            throw new BadResponseException("Invalid crypto response - expected exactly one TAG 0x82", ex);
         }
 
         return result.ToArray();
@@ -413,7 +413,7 @@ internal static class PrivateKeyOperations
             _ => keyType.IsRsa() && result.Length == keyType.GetKeySizeBytes()
         };
         if (!isValid)
-            throw new ApduException($"Invalid PIV sign/decrypt result for {keyType}.");
+            throw new BadResponseException($"Invalid PIV sign/decrypt result for {keyType}.");
     }
 
     private static bool IsValidEcdsaSignature(ReadOnlyMemory<byte> result, ReadOnlySpan<byte> order)

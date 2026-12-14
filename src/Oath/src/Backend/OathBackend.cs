@@ -33,7 +33,14 @@ internal sealed class OathBackend(ISmartCardProtocol protocol) : IOathBackend
     public async Task<OathInitialization> ReadInitialStateAsync(CancellationToken cancellationToken = default)
     {
         var selectResponse = await SelectAsync(cancellationToken).ConfigureAwait(false);
-        return ParseSelectResponse(selectResponse.Span);
+        try
+        {
+            return ParseSelectResponse(selectResponse.Span);
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("OATH SELECT returned malformed TLV data.", ex);
+        }
     }
 
     private static OathInitialization ParseSelectResponse(ReadOnlySpan<byte> data)

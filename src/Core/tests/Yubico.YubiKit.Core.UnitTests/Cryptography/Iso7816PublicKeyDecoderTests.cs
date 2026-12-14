@@ -91,12 +91,22 @@ public class Iso7816PublicKeyDecoderTests
     [InlineData(KeyType.Rsa2048, "8203010001")]      // modulus missing
     [InlineData(KeyType.Rsa2048, "8101AA")]          // exponent missing
     [InlineData(KeyType.Rsa2048, "81820100AA")]      // modulus shorter than its length
-    public void DecodeDataObjects_MalformedDataObjects_ThrowsBadResponseException(KeyType keyType, string hex)
+    public void DecodeDataObjects_MalformedDataObjects_ThrowsCryptographicException(KeyType keyType, string hex)
     {
         byte[] fields = Convert.FromHexString(
             hex.Replace("P", P256Point()).Replace("X", Ed25519Point()).Replace("Z", new string('0', 128)));
 
-        Assert.Throws<BadResponseException>(() => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, keyType));
+        Assert.Throws<CryptographicException>(() => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, keyType));
+    }
+
+    [Theory]
+    [InlineData("")]        // no data objects
+    [InlineData("8641")]    // truncated element
+    public void DecodeDataObjects_KeyTypeWithoutPublicKey_ThrowsNotSupportedException(string hex)
+    {
+        byte[] fields = Convert.FromHexString(hex);
+
+        Assert.Throws<NotSupportedException>(() => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, KeyType.Aes128));
     }
 
     // The caller expects RSA 2048, so the modulus must be 256 bytes.
@@ -105,12 +115,12 @@ public class Iso7816PublicKeyDecoderTests
     [InlineData(1, 256)]    // 2048-bit modulus with a leading zero byte
     [InlineData(0, 128)]    // 1024-bit modulus
     [InlineData(128, 128)]  // 1024-bit modulus padded to 256 bytes with leading zero bytes
-    public void DecodeDataObjects_ModulusIsNotOfTheExpectedSize_ThrowsBadResponseException(int leadingZeroBytes, int modulusBytes)
+    public void DecodeDataObjects_ModulusIsNotOfTheExpectedSize_ThrowsCryptographicException(int leadingZeroBytes, int modulusBytes)
     {
         byte[] modulus = [.. new byte[leadingZeroBytes], .. Enumerable.Repeat((byte)0xC5, modulusBytes)];
         byte[] fields = [.. Field(0x81, modulus), .. Field(0x82, [0x01, 0x00, 0x01])];
 
-        Assert.Throws<BadResponseException>(() => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, KeyType.Rsa2048));
+        Assert.Throws<CryptographicException>(() => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, KeyType.Rsa2048));
     }
 
     [Theory]
@@ -135,11 +145,11 @@ public class Iso7816PublicKeyDecoderTests
     [InlineData("0000")]    // zero with a leading zero byte
     [InlineData("01")]      // one
     [InlineData("010000")]  // even
-    public void DecodeDataObjects_RsaExponentIsNotAnOddIntegerAboveOne_ThrowsBadResponseException(string exponentHex)
+    public void DecodeDataObjects_RsaExponentIsNotAnOddIntegerAboveOne_ThrowsCryptographicException(string exponentHex)
     {
         byte[] fields = [.. Field(0x81, [.. Enumerable.Repeat((byte)0xC5, 256)]), .. Field(0x82, Convert.FromHexString(exponentHex))];
 
-        Assert.Throws<BadResponseException>(() => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, KeyType.Rsa2048));
+        Assert.Throws<CryptographicException>(() => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, KeyType.Rsa2048));
     }
 
     [Theory]
@@ -163,11 +173,26 @@ public class Iso7816PublicKeyDecoderTests
     [InlineData("7F48228620X")]      // wrong template tag
     [InlineData("7F49238620X")]      // template longer than the data
     [InlineData("7F49228620X00")]    // byte after the template
-    public void DecodeTemplate_MalformedTemplate_ThrowsBadResponseException(string hex)
+    public void DecodeTemplate_MalformedTemplate_ThrowsCryptographicExceptionWithTlvError(string hex)
     {
         byte[] data = Convert.FromHexString(hex.Replace("X", Ed25519Point()));
 
-        Assert.Throws<BadResponseException>(() => Iso7816PublicKeyDecoder.DecodeTemplate(data, KeyType.Ed25519));
+        var exception = Assert.Throws<CryptographicException>(
+            () => Iso7816PublicKeyDecoder.DecodeTemplate(data, KeyType.Ed25519));
+        Assert.IsType<FormatException>(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData(KeyType.P256, "")]               // point missing
+    [InlineData(KeyType.P256, "8641P86")]        // truncated element after the point
+    [InlineData(KeyType.Rsa2048, "8101AA")]      // exponent missing
+    public void DecodeDataObjects_MalformedTlv_ThrowsCryptographicExceptionWithTlvError(KeyType keyType, string hex)
+    {
+        byte[] fields = Convert.FromHexString(hex.Replace("P", P256Point()));
+
+        var exception = Assert.Throws<CryptographicException>(
+            () => Iso7816PublicKeyDecoder.DecodeDataObjects(fields, keyType));
+        Assert.IsType<FormatException>(exception.InnerException);
     }
 
     private static (byte[] Fields, byte[] ExpectedSpki) CreateFields(KeyType keyType)

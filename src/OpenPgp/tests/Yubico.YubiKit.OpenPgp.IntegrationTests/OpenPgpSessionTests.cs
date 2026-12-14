@@ -94,12 +94,12 @@ public class OpenPgpSessionTests
             resetBeforeUse: true,
             action: async session =>
             {
-                var exception = await Assert.ThrowsAsync<OpenPgpInvalidPinException>(
+                var exception = await Assert.ThrowsAsync<OpenPgpAuthenticationException>(
                     () => session.VerifyPinAsync(Encoding.UTF8.GetBytes("999999")));
                 Assert.Equal(2, exception.RetriesRemaining);
                 short?[] allowedStatusWords =
                     [unchecked((short)0x63C2), SWConstants.SecurityStatusNotSatisfied];
-                Assert.Contains(exception.SW, allowedStatusWords);
+                Assert.Contains(exception.StatusWord, allowedStatusWords);
             });
 
     [SkippableTheory]

@@ -42,7 +42,8 @@ internal class AsnPublicKeyDecoder
     /// A new instance of <see cref="IPublicKey"/>.
     /// </returns>
     /// <exception cref="CryptographicException">
-    /// Thrown if public key does not match expected format, or its algorithm is not one of <paramref name="expectedAlgorithmOids"/>.
+    /// Thrown if public key does not match expected format, including an X25519 or Ed25519 value that is not
+    /// 32 bytes, or its algorithm is not one of <paramref name="expectedAlgorithmOids"/>.
     /// </exception>
     /// <exception cref="AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
     /// <exception cref="NotSupportedException">The algorithm or named curve is not modeled.</exception>
@@ -77,8 +78,8 @@ internal class AsnPublicKeyDecoder
         {
             Oids.Rsa => CreateRSAPublicKey(subjectPublicKey),
             Oids.EcPublicKey => CreateECPublicKey(curveOid, subjectPublicKey),
-            Oids.X25519 => Curve25519PublicKey.CreateFromValue(subjectPublicKey, KeyType.X25519),
-            Oids.Ed25519 => Curve25519PublicKey.CreateFromValue(subjectPublicKey, KeyType.Ed25519),
+            Oids.X25519 => CreateCurve25519PublicKey(subjectPublicKey, KeyType.X25519),
+            Oids.Ed25519 => CreateCurve25519PublicKey(subjectPublicKey, KeyType.Ed25519),
             _ => throw new NotSupportedException($"Unsupported public key algorithm OID '{keyAlgorithmOid}'.")
         };
 
@@ -118,6 +119,19 @@ internal class AsnPublicKeyDecoder
         };
 
         return RSAPublicKey.CreateFromParameters(rsaParameters);
+    }
+
+    private static Curve25519PublicKey CreateCurve25519PublicKey(byte[] subjectPublicKey, KeyType keyType)
+    {
+        try
+        {
+            return Curve25519PublicKey.CreateFromValue(subjectPublicKey, keyType);
+        }
+        catch (ArgumentException e)
+        {
+            // The value came from encoded key material, not from the caller's arguments.
+            throw new CryptographicException("Invalid subject public key: the 25519 public value has the wrong length.", e);
+        }
     }
 
     private static ECPublicKey CreateECPublicKey(string curveOid, byte[] subjectPublicKey)

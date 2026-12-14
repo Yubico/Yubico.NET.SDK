@@ -260,29 +260,36 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     private static List<HsmAuthCredential> ParseCredentialList(ReadOnlySpan<byte> data)
     {
         var credentials = new List<HsmAuthCredential>();
-        var reader = new TlvReader(data);
-        while (reader.TryRead(out var element))
+        try
         {
-            if (element.Tag != TagLabelList)
-                continue;
-
-            var value = element.Value;
-            if (value.Length is < (MinLabelLength + 3) or > (MaxLabelLength + 3))
-                throw new BadResponseException("LIST returned a credential record with an invalid label length.");
-
-            var algorithm = (HsmAuthAlgorithm)value[0];
-            var touchByte = value[1];
-            bool? isTouchRequired = touchByte switch
+            var reader = new TlvReader(data);
+            while (reader.TryRead(out var element))
             {
-                0x00 => false,
-                0x01 => true,
-                _ => null
-            };
-            var labelBytes = value[2..^1]; // Everything except algorithm, touch, and retries-remaining
-            var retriesRemaining = value[^1];
-            var label = DecodeListedLabel(labelBytes);
+                if (element.Tag != TagLabelList)
+                    continue;
 
-            credentials.Add(new HsmAuthCredential(label, algorithm, retriesRemaining, isTouchRequired));
+                var value = element.Value;
+                if (value.Length is < (MinLabelLength + 3) or > (MaxLabelLength + 3))
+                    throw new BadResponseException("LIST returned a credential record with an invalid label length.");
+
+                var algorithm = (HsmAuthAlgorithm)value[0];
+                var touchByte = value[1];
+                bool? isTouchRequired = touchByte switch
+                {
+                    0x00 => false,
+                    0x01 => true,
+                    _ => null
+                };
+                var labelBytes = value[2..^1]; // Everything except algorithm, touch, and retries-remaining
+                var retriesRemaining = value[^1];
+                var label = DecodeListedLabel(labelBytes);
+
+                credentials.Add(new HsmAuthCredential(label, algorithm, retriesRemaining, isTouchRequired));
+            }
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("LIST returned malformed TLV data.", ex);
         }
 
         return credentials;
@@ -441,8 +448,8 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         {
             1 => data[0],
             2 => BinaryPrimitives.ReadUInt16BigEndian(data),
-            _ => throw new InvalidOperationException(
-                $"Unexpected response length {data.Length} for GET_MANAGEMENT_KEY_RETRIES.")
+            _ => throw new BadResponseException(
+                $"GET MANAGEMENT KEY RETRIES returned {data.Length} data bytes; expected 1 or 2.")
         };
     }
 
@@ -880,7 +887,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 
     /// <summary>
     ///     Checks an APDU response for the 0x63Cx retry failure pattern and throws
-    ///     <see cref="HsmAuthRetryException" /> with retry information if detected.
+    ///     <see cref="HsmAuthAuthenticationException" /> with retry information if detected.
     /// </summary>
     private static void ThrowOnRetryFailure(ApduResponse response, ApduCommand command, string errorContext)
     {
@@ -888,11 +895,11 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         if (retries is null)
             return;
 
-        throw new HsmAuthRetryException(
+        throw new HsmAuthAuthenticationException(
+            response.SW,
             retries.Value,
             $"{errorContext}, {retries} attempt(s) remaining (SW=0x{response.SW:X4})")
         {
-            SW = response.SW,
             Cla = command.Cla,
             Ins = command.Ins,
             P1 = command.P1,
@@ -902,14 +909,14 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 
     /// <summary>
     ///     Checks an APDU response for the 0x63Cx management key verification failure pattern.
-    ///     Throws <see cref="HsmAuthRetryException" /> with retry information if detected.
+    ///     Throws <see cref="HsmAuthAuthenticationException" /> with retry information if detected.
     /// </summary>
     private static void ThrowOnManagementKeyFailure(ApduResponse response, ApduCommand command) =>
         ThrowOnRetryFailure(response, command, "Management key verification failed");
 
     /// <summary>
     ///     Checks an APDU response for the 0x63Cx credential password verification failure pattern.
-    ///     Throws <see cref="HsmAuthRetryException" /> with retry information if detected.
+    ///     Throws <see cref="HsmAuthAuthenticationException" /> with retry information if detected.
     /// </summary>
     private static void ThrowOnCredentialPasswordFailure(ApduResponse response, ApduCommand command) =>
         ThrowOnRetryFailure(response, command, "Invalid credential password");

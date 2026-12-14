@@ -621,16 +621,19 @@ or embedded padding are rejected; unused bits in the final symbol are not requir
 
 The span overload requires disjoint source and destination byte ranges. Overlap throws `ArgumentException`
 before decoding and leaves both spans unchanged. An encoded byte length beyond `Int32.MaxValue` likewise
-fails admission with `OverflowException`. After admission, malformed text or insufficient output space clears
-the **entire destination**, including its unused tail. Borrowed source text is never modified. Clear successful
-secret output after use; the decoder cannot erase immutable encoded strings.
+fails admission with `OverflowException`. After admission, malformed text throws `FormatException` and
+insufficient output space throws `ArgumentException`; either failure clears the **entire destination**,
+including its unused tail. Borrowed source text is never modified. Clear successful secret output after use;
+the decoder cannot erase immutable encoded strings.
 
 ### Read and write TLV data
 
 `TlvReader` and `TlvWriter` in `Yubico.YubiKit.Core.Utilities` read and write the BER-TLV data objects that
 YubiKey applications use, for raw APDUs or for raw bytes an application session returns. `TlvReader` reads
 elements in order (`TryRead`, `ReadValue`, `ThrowIfNotEmpty`) or looks one up by tag (`GetValue`,
-`TryGetValue`), and throws `BadResponseException` for malformed data or a repeated tag you look up.
+`TryGetValue`), and throws `FormatException` for malformed data or a repeated tag you look up. Application
+sessions report a malformed device response as `BadResponseException` and keep the reader's `FormatException`
+as an inner exception.
 `TlvWriter` writes elements, including nested ones with `PushNested`.
 
 - The reader borrows its input and returns slices of it. It is a `ref struct`: finish reading and copy what

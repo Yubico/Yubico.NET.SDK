@@ -243,7 +243,7 @@ public class MigrationDiagnosticsTests
         using var protocol = new FidoHidProtocol(connection, factory.CreateLogger<FidoHidProtocol>());
         try
         {
-            InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() => protocol.SendCommandAsync(
+            BadResponseException failure = await Assert.ThrowsAsync<BadResponseException>(() => protocol.SendCommandAsync(
                 CtapConstants.CtapVendorFirst, secret, UserPresenceNotification.Create(
                     new FailingPrompt(Encoding.ASCII.GetString(secret)),
                     new UserPresenceContext { Basis = UserPresenceBasis.PolicyRequires, Application = "FIDO2", Scope = "example.com" }), Ct));

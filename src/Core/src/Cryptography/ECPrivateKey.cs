@@ -123,9 +123,13 @@ namespace Yubico.YubiKit.Core.Cryptography
         /// A new disposable key that owns and clears its copied private-key material.
         /// </returns>
         /// <exception cref="CryptographicException">
-        /// The private key is invalid, or <paramref name="encodedKey"/> holds a key of another algorithm.
+        /// The private key is invalid, its private value does not have the length its curve requires, or
+        /// <paramref name="encodedKey"/> holds a key of another algorithm.
         /// </exception>
         /// <exception cref="NotSupportedException">The key uses a curve the SDK does not model.</exception>
+        /// <exception cref="PlatformNotSupportedException">
+        /// The key includes its public point and the host provider does not support the key's curve.
+        /// </exception>
         /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
         /// <remarks>
         /// Accepts the typed decoder's attribute-free, version-0 PKCS#8 subset. AlgorithmIdentifier
@@ -144,7 +148,16 @@ namespace Yubico.YubiKit.Core.Cryptography
             try
             {
                 parametersDecoded?.Invoke(parameters);
-                return CreateFromParameters(parameters);
+                try
+                {
+                    return CreateFromParameters(parameters);
+                }
+                catch (ArgumentException e)
+                {
+                    // The parameters came from encoded key material, not from the caller's arguments.
+                    throw new CryptographicException(
+                        "Invalid EC private key: the private value does not match its curve.", e);
+                }
             }
             finally
             {
@@ -163,8 +176,16 @@ namespace Yubico.YubiKit.Core.Cryptography
         /// remains responsible for clearing sensitive arrays.
         /// </param>
         /// <returns>A new disposable key that owns and clears its copied private-key material.</returns>
+        /// <exception cref="ArgumentException">
+        ///     <paramref name="parameters"/> has no private value <c>D</c>, or <c>D</c> does not have the length
+        ///     its curve requires.
+        /// </exception>
         /// <exception cref="CryptographicException">
         ///     <paramref name="parameters"/> carries a <c>Q</c> that is not <c>d·G</c> on the curve.
+        /// </exception>
+        /// <exception cref="NotSupportedException">The key uses a curve the SDK does not model.</exception>
+        /// <exception cref="PlatformNotSupportedException">
+        ///     <c>Q</c> is present and the host provider does not support the key's curve.
         /// </exception>
         public static ECPrivateKey CreateFromParameters(ECParameters parameters) => new(parameters);
 

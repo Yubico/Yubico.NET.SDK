@@ -71,7 +71,7 @@ public static class PinManagement
             await session.VerifyPinAsync(pin, cancellationToken);
             return PinOperationResult.Succeeded();
         }
-        catch (InvalidPinException ex)
+        catch (PivAuthenticationException ex)
         {
             return PinOperationResult.Failed(
                 $"Invalid PIN. {ex.RetriesRemaining} retries remaining.",
@@ -119,7 +119,7 @@ public static class PinManagement
             await session.ChangePinAsync(oldPin, newPin, cancellationToken);
             return PinOperationResult.Succeeded();
         }
-        catch (InvalidPinException ex)
+        catch (PivAuthenticationException ex)
         {
             return PinOperationResult.Failed(
                 $"Invalid current PIN. {ex.RetriesRemaining} retries remaining.",
@@ -152,7 +152,7 @@ public static class PinManagement
             await session.ChangePukAsync(oldPuk, newPuk, cancellationToken);
             return PinOperationResult.Succeeded();
         }
-        catch (InvalidPinException ex)
+        catch (PivAuthenticationException ex)
         {
             return PinOperationResult.Failed(
                 $"Invalid current PUK. {ex.RetriesRemaining} retries remaining.",
@@ -200,7 +200,7 @@ public static class PinManagement
             await session.UnblockPinAsync(puk, newPin, cancellationToken);
             return PinOperationResult.Succeeded();
         }
-        catch (InvalidPinException ex)
+        catch (PivAuthenticationException ex)
         {
             return PinOperationResult.Failed(
                 $"Invalid PUK. {ex.RetriesRemaining} retries remaining.",

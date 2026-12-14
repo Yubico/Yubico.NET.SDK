@@ -42,8 +42,9 @@ The unit test project also references FidoTool, so FidoTool changes can break th
 - Set `AppletTransports` to the transports the application supports, in preference order. `--transport`
   restricts selection to one of them; an unknown or unsupported value fails before device discovery.
 - The base class selects the device and prints the active-device banner. It returns
-  `ExitCode.UserCancelled` on `OperationCanceledException`, and prints the message and returns
-  `ExitCode.GenericError` for any other exception.
+  `ExitCode.UserCancelled` on `OperationCanceledException`, and `ExitCode.AuthenticationFailed` with the
+  message on `OpenPgpAuthenticationException` or `HsmAuthAuthenticationException`. For any other exception it prints the
+  message and returns `ExitCode.GenericError`.
 - `YkDeviceContext.Info` is the snapshot from device selection, suitable for display. Call
   `ReadLiveInfoAsync` when the command depends on the current configuration.
 - `YkDeviceContext.SessionOptions` carries the `--transport` choice and the console touch prompt.

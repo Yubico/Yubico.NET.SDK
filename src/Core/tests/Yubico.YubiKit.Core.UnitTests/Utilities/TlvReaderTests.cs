@@ -90,11 +90,11 @@ public sealed class TlvReaderTests
     }
 
     [Fact]
-    public void ReadValue_DifferentTag_ThrowsBadResponseExceptionNamingBothTags()
+    public void ReadValue_DifferentTag_ThrowsFormatExceptionNamingBothTags()
     {
         byte[] data = [0x01, 0x01, 0x11, 0x02, 0x01, 0x22];
 
-        var exception = Assert.Throws<BadResponseException>(() =>
+        var exception = Assert.Throws<FormatException>(() =>
         {
             var reader = new TlvReader(data);
             _ = reader.ReadValue(0x01);
@@ -117,7 +117,7 @@ public sealed class TlvReaderTests
             _ = reader.ReadValue(0x01);
             Assert.Fail("ReadValue accepted a different tag.");
         }
-        catch (BadResponseException)
+        catch (FormatException)
         {
         }
 
@@ -125,11 +125,11 @@ public sealed class TlvReaderTests
     }
 
     [Fact]
-    public void ReadValue_AtEndOfData_ThrowsBadResponseExceptionNamingTag()
+    public void ReadValue_AtEndOfData_ThrowsFormatExceptionNamingTag()
     {
         byte[] data = [0x01, 0x01, 0x11];
 
-        var exception = Assert.Throws<BadResponseException>(() =>
+        var exception = Assert.Throws<FormatException>(() =>
         {
             var reader = new TlvReader(data);
             _ = reader.ReadValue(0x01);
@@ -140,11 +140,11 @@ public sealed class TlvReaderTests
     }
 
     [Fact]
-    public void ThrowIfNotEmpty_WithUnreadElement_ThrowsBadResponseExceptionNamingOffset()
+    public void ThrowIfNotEmpty_WithUnreadElement_ThrowsFormatExceptionNamingOffset()
     {
         byte[] data = [0x01, 0x01, 0x11, 0x02, 0x01, 0x22];
 
-        var exception = Assert.Throws<BadResponseException>(() =>
+        var exception = Assert.Throws<FormatException>(() =>
         {
             var reader = new TlvReader(data);
             _ = reader.ReadValue(0x01);
@@ -191,11 +191,11 @@ public sealed class TlvReaderTests
     }
 
     [Fact]
-    public void GetValue_MissingTag_ThrowsBadResponseExceptionNamingTag()
+    public void GetValue_MissingTag_ThrowsFormatExceptionNamingTag()
     {
         byte[] data = [0x01, 0x01, 0x11];
 
-        var exception = Assert.Throws<BadResponseException>(() =>
+        var exception = Assert.Throws<FormatException>(() =>
         {
             var reader = new TlvReader(data);
             _ = reader.GetValue(0x5FC105);
@@ -217,11 +217,11 @@ public sealed class TlvReaderTests
     }
 
     [Fact]
-    public void GetValue_DuplicateRequestedTag_ThrowsBadResponseExceptionByDefault()
+    public void GetValue_DuplicateRequestedTag_ThrowsFormatExceptionByDefault()
     {
         byte[] data = [0x01, 0x01, 0x11, 0x02, 0x00, 0x01, 0x01, 0x12];
 
-        var exception = Assert.Throws<BadResponseException>(() =>
+        var exception = Assert.Throws<FormatException>(() =>
         {
             var reader = new TlvReader(data);
             _ = reader.GetValue(0x01);
@@ -231,11 +231,11 @@ public sealed class TlvReaderTests
     }
 
     [Fact]
-    public void TryGetValue_DuplicateRequestedTag_ThrowsBadResponseExceptionByDefault()
+    public void TryGetValue_DuplicateRequestedTag_ThrowsFormatExceptionByDefault()
     {
         byte[] data = [0x01, 0x01, 0x11, 0x01, 0x01, 0x12];
 
-        _ = Assert.Throws<BadResponseException>(() =>
+        _ = Assert.Throws<FormatException>(() =>
         {
             var reader = new TlvReader(data);
             _ = reader.TryGetValue(0x01, out _);
@@ -263,17 +263,17 @@ public sealed class TlvReaderTests
     }
 
     [Fact]
-    public void GetValue_MalformedDataAfterRequestedTag_ThrowsBadResponseException()
+    public void GetValue_MalformedDataAfterRequestedTag_ThrowsFormatException()
     {
         // The requested tag is first; the second element claims 5 value bytes but has 1.
         byte[] data = [0x01, 0x01, 0x11, 0x02, 0x05, 0x22];
 
-        _ = Assert.Throws<BadResponseException>(() =>
+        _ = Assert.Throws<FormatException>(() =>
         {
             var reader = new TlvReader(data);
             _ = reader.GetValue(0x01);
         });
-        _ = Assert.Throws<BadResponseException>(() =>
+        _ = Assert.Throws<FormatException>(() =>
         {
             var reader = new TlvReader(data);
             _ = reader.TryGetValue(0x01, out _);
@@ -306,14 +306,14 @@ public sealed class TlvReaderTests
     [Theory]
     [InlineData(new byte[] { 0x7F, 0x81, 0x81, 0x81, 0x01, 0x00 })]
     [InlineData(new byte[] { 0x1F, 0x81, 0x81, 0x81, 0x81 })]
-    public void TryRead_TagLongerThanFourBytes_ThrowsBadResponseException(byte[] data) =>
+    public void TryRead_TagLongerThanFourBytes_ThrowsFormatException(byte[] data) =>
         AssertReadThrows(data, "offset 0");
 
     [Theory]
     [InlineData(new byte[] { 0x5F })]
     [InlineData(new byte[] { 0x7F, 0x81 })]
     [InlineData(new byte[] { 0x7F, 0x81, 0x82 })]
-    public void TryRead_TruncatedTag_ThrowsBadResponseException(byte[] data) =>
+    public void TryRead_TruncatedTag_ThrowsFormatException(byte[] data) =>
         AssertReadThrows(data, "offset 0");
 
     [Theory]
@@ -374,7 +374,7 @@ public sealed class TlvReaderTests
     [InlineData(new byte[] { 0x53, 0x84, 0xFF, 0xFF, 0xFF, 0xFF })]
     [InlineData(new byte[] { 0x53, 0x03, 0x01, 0x02 })]
     [InlineData(new byte[] { 0x53, 0x81, 0x80, 0x01 })]
-    public void TryRead_UnsupportedOrTruncatedLength_ThrowsBadResponseExceptionNamingTag(byte[] data) =>
+    public void TryRead_UnsupportedOrTruncatedLength_ThrowsFormatExceptionNamingTag(byte[] data) =>
         AssertReadThrows(data, "0x53");
 
     [Fact]
@@ -479,11 +479,11 @@ public sealed class TlvReaderTests
 
     private static void AssertReadThrows(byte[] data, string expectedInMessage)
     {
-        var exception = Assert.Throws<BadResponseException>(() => ReadAll(data));
+        var exception = Assert.Throws<FormatException>(() => ReadAll(data));
         Assert.Contains(expectedInMessage, exception.Message, StringComparison.Ordinal);
 
         // A lookup scans the whole input, so it reports the same malformed data.
-        _ = Assert.Throws<BadResponseException>(() =>
+        _ = Assert.Throws<FormatException>(() =>
         {
             var reader = new TlvReader(data);
             _ = reader.TryGetValue(0x01, out _);
@@ -491,5 +491,5 @@ public sealed class TlvReaderTests
     }
 
     private static string CatchMessage(Action action) =>
-        Assert.Throws<BadResponseException>(action).Message;
+        Assert.Throws<FormatException>(action).Message;
 }

@@ -55,9 +55,9 @@ public abstract class AsymmetricPublicKey : IPublicKey
     /// the SDK does not model, or the RSA modulus length is not supported.
     /// </exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">
-    /// The public-key encoding is invalid, or an EC point is not on its curve.
+    /// The public-key encoding is invalid, an EC point is not on its curve, or an X25519 or Ed25519 public value
+    /// is not 32 bytes.
     /// </exception>
-    /// <exception cref="ArgumentException">An X25519 or Ed25519 public value is not 32 bytes.</exception>
     /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
     public static IPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
         AsnPublicKeyDecoder.CreatePublicKey(subjectPublicKeyInfo);

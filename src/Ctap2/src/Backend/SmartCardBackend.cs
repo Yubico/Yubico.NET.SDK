@@ -58,7 +58,7 @@ internal sealed class SmartCardBackend : ICtap2Backend
             _logger.LogDebug("Selecting FIDO2 application via SmartCard");
             await _protocol.SelectAsync(ApplicationIds.Fido, cancellationToken).ConfigureAwait(false);
         }
-        catch (ApduException ex) when (ex.SW is 0x6A82 or 0x6D00 or 0x6E00)
+        catch (ApduException ex) when (ex.StatusWord is 0x6A82 or 0x6D00 or 0x6E00)
         {
             throw new NotSupportedException(
                 "FIDO2 over SmartCard is not supported because the authenticator did not expose the FIDO2 AID.",

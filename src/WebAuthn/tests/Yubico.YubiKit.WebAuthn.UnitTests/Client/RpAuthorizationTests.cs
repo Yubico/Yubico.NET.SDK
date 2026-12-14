@@ -77,9 +77,9 @@ public class RpAuthorizationTests
         }));
         backend.ClearReceivedCalls();
 
-        var registrationError = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(
+        var registrationError = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(
             Registration("example.com"), cancellationToken: TestContext.Current.CancellationToken));
-        var authenticationError = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(
+        var authenticationError = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(
             Authentication("example.com"), cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.Security, registrationError.Code);
@@ -119,9 +119,9 @@ public class RpAuthorizationTests
         }));
         backend.ClearReceivedCalls();
 
-        var registrationError = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(
+        var registrationError = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(
             Registration(rpId), cancellationToken: TestContext.Current.CancellationToken));
-        var authenticationError = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(
+        var authenticationError = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(
             Authentication(rpId), cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.Security, registrationError.Code);
@@ -184,7 +184,7 @@ public class RpAuthorizationTests
 
         foreach (var request in requests)
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(
                 request, cancellationToken: TestContext.Current.CancellationToken));
             Assert.Equal(WebAuthnClientErrorCode.InvalidRequest, error.Code);
         }
@@ -204,9 +204,9 @@ public class RpAuthorizationTests
         }));
         backend.ClearReceivedCalls();
 
-        var registrationError = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(
+        var registrationError = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(
             Registration(rpId), cancellationToken: TestContext.Current.CancellationToken));
-        var authenticationError = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(
+        var authenticationError = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(
             Authentication(rpId), cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.InvalidRequest, registrationError.Code);

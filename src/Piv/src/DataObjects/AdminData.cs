@@ -25,7 +25,8 @@ namespace Yubico.YubiKit.Piv.DataObjects;
 /// <para>
 /// ADMIN DATA records whether the PIV management key is PIN-protected and/or PIN-derived, along
 /// with the salt used for PIN-derivation and the date the PIN was last changed. It is used by
-/// <see cref="IPivSession.GetPinOnlyModeAsync"/>, <see cref="IPivSession.SetPinOnlyModeAsync"/>,
+/// <see cref="IPivSession.GetPinOnlyModeAsync"/>, <see cref="IPivSession.EnablePinProtectedModeAsync"/>,
+/// <see cref="IPivSession.DisablePinOnlyModeAsync"/>,
 /// and <see cref="IPivSession.RecoverPinOnlyModeAsync"/>.
 /// </para>
 /// <para>

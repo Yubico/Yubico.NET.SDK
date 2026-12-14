@@ -383,14 +383,14 @@ mappings:
     confidence: high
     migration_kind: behavior
     v1: PivSession.GetPinOnlyMode() / PivSession.SetPinOnlyMode(PivPinOnlyMode, PivAlgorithm) / PivSession.TryRecoverPinOnlyMode()
-    v2: IPivSession.GetPinOnlyModeAsync(...) / IPivSession.SetPinOnlyModeAsync(...) / IPivSession.RecoverPinOnlyModeAsync(...)
+    v2: IPivSession.GetPinOnlyModeAsync(...) / IPivSession.EnablePinProtectedModeAsync(pin, managementKey, ...) / IPivSession.DisablePinOnlyModeAsync(...) / IPivSession.RecoverPinOnlyModeAsync(...)
     evidence:
       - develop:Yubico.YubiKey/src/Yubico/YubiKey/Piv/PivSession.Pinonly.cs
       - yubikit:src/Piv/src/IPivSession.cs
       - yubikit:src/Piv/src/Authentication/PinOnlyProtocol.cs
       - yubikit:src/Piv/src/PinOnlyMode.cs
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
-    notes: Protected setup uses PinOnlyMode.PinProtected and disabling uses None. Authenticate first and supply the already-active key again for enabling. Recovery supports existing protected/legacy-derived configurations; new derived setup is excluded. Enable authenticates the supplied key, verifies PIN, stores PRINTED, blocks PUK and updates ADMIN. Disable restores the type-appropriate public default before deleting PRINTED then ADMIN, leaving PUK blocked. Separate commands provide no rollback; keep a secure key backup and inspect/re-authenticate after partial failure. Raw PIN/key/retry changes leave recovery objects unchanged. Reopen and recover to validate migration; see the module task guide.
+    notes: SetPinOnlyMode(PinProtected, algorithm) maps to EnablePinProtectedModeAsync; SetPinOnlyMode(None) maps to DisablePinOnlyModeAsync, which takes no credential and writes nothing when ADMIN DATA records no mode. Authenticate first and supply the already-active key again for enabling; key and PIN lengths are checked before anything is sent. Recovery supports existing protected/legacy-derived configurations; new derived setup is excluded. Enable authenticates the supplied key before verifying the PIN, stores PRINTED, blocks PUK and updates ADMIN. Disable restores the type-appropriate public default before deleting PRINTED then ADMIN, leaving PUK blocked. Separate commands provide no rollback; keep a secure key backup and inspect/re-authenticate after partial failure. Raw PIN/key/retry changes leave recovery objects unchanged. Reopen and recover to validate migration; see the module task guide.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: piv-certificate-compression
     status: assisted

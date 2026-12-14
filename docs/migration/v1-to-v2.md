@@ -203,7 +203,7 @@ tell you when an operation throws a different exception type.
 | PIV | Session creation when the PIV version response is shorter than 3 bytes | `BadResponseException` |
 | PIV | `GetCertificateAsync` when the stored certificate has corrupt compressed data, a Net iD header that is truncated or does not match the decompressed length, more than 64 KiB after decompression, or is not a valid X.509 certificate | `BadResponseException`, with the decoding error as `InnerException` when one exists. An unknown compression mode still throws `NotSupportedException`. |
 | PIV | `AttestKeyAsync` when the response is not a valid X.509 certificate | `BadResponseException` |
-| PIV | `ResetAsync`, or `SetPinOnlyModeAsync` when enabling, if the YubiKey accepts the empty PIN or PUK sent to block it | `InvalidOperationException`. `ResetAsync` does not send RESET. |
+| PIV | `ResetAsync` or `EnablePinProtectedModeAsync`, if the YubiKey accepts the empty PIN or PUK sent to block it | `InvalidOperationException`. `ResetAsync` does not send RESET. |
 | OpenPGP | Session creation, `GetApplicationRelatedDataAsync`, `ApplicationRelatedData.Parse`, `DiscretionaryDataObjects.Parse` and `ExtendedLengthInfo.Parse` with a malformed AID, capabilities, algorithm attributes, PIN status, generation times, UIF or extended length field | `BadResponseException`, with the parser's exception as `InnerException` |
 | OpenPGP | `GetPinStatusAsync`, `GetUifAsync` and `GetSupportedAlgorithmsAsync` with a malformed or empty data object | `BadResponseException` |
 | OpenPGP | `GetKdfAsync`, and the PIN, Admin PIN and Reset Code operations that read the KDF configuration, when it is malformed | `BadResponseException`. The session sends no credential. `Kdf.Parse` still throws `FormatException`. |
@@ -656,22 +656,19 @@ static async Task EnableProtectedAdministrationAsync(
 {
     await using var piv = await device.CreatePivSessionAsync(cancellationToken: cancellationToken);
     await piv.AuthenticateAsync(activeManagementKey, cancellationToken);
-    await piv.SetPinOnlyModeAsync(
-        PinOnlyMode.PinProtected,
-        pin,
-        activeManagementKey,
-        cancellationToken);
+    await piv.EnablePinProtectedModeAsync(pin, activeManagementKey, cancellationToken);
 }
 ```
 
 Migration notes:
 
-- Only `PinOnlyMode.PinProtected` can be newly enabled in v2. V1's `PinDerived` mode is a deprecated, weaker mechanism; v2 can still detect and recover an existing PIN-derived configuration (`GetPinOnlyModeAsync`/`RecoverPinOnlyModeAsync`) but cannot enable a new one.
-- The caller must authenticate the management key explicitly before calling `SetPinOnlyModeAsync`; v1's `KeyCollector` handled this implicitly.
+- Only PIN-protected mode can be newly enabled in v2, with `EnablePinProtectedModeAsync`. V1's `PinDerived` mode is a deprecated, weaker mechanism; v2 can still detect and recover an existing PIN-derived configuration (`GetPinOnlyModeAsync`/`RecoverPinOnlyModeAsync`) but cannot enable a new one.
+- The caller must authenticate the management key explicitly before calling `EnablePinProtectedModeAsync` or `DisablePinOnlyModeAsync`; v1's `KeyCollector` handled this implicitly.
 - Enabling blocks the PUK and is state-mutating; treat this as a human-reviewed migration like other PIV write operations.
 - Reopen the session and use `RecoverPinOnlyModeAsync(pin)` before privileged administration. Detection alone
-  reads ADMIN DATA. Pass `PinOnlyMode.None` to disable after authentication: the SDK restores the type-appropriate
-  public default management key, deletes PRINTED, then ADMIN DATA. The PUK remains blocked.
+  reads ADMIN DATA. Call `DisablePinOnlyModeAsync()` after authentication to disable; it takes no PIN or key. If
+  ADMIN DATA records no PIN-only mode, nothing is written. Otherwise the SDK restores the type-appropriate public
+  default management key, deletes PRINTED, then ADMIN DATA. The PUK remains blocked.
 - Each transition spans separate commands without rollback. After failure, inspect objects and credential
   state, reauthenticate with the active key and use your backup to complete recovery. Raw PIN/key/retry changes
   leave related recovery objects unchanged. See the [complete reopen/recover/disable task](../../src/Piv/README.md#enable-reopen-recover-and-disable-pin-protected-administration).
@@ -751,7 +748,7 @@ Migration notes:
 
 Use `Yubico.YubiKit.Piv` for PIV operations. Review authentication, PIN/PUK handling, key import/generation, certificate management, and APDU-level customization manually because lifecycle and security-sensitive buffer handling can differ between v1 and v2.
 
-V2 provides PIN-only management-key mode (`GetPinOnlyModeAsync`, `SetPinOnlyModeAsync`, `RecoverPinOnlyModeAsync`)
+V2 provides PIN-only management-key mode (`GetPinOnlyModeAsync`, `EnablePinProtectedModeAsync`, `DisablePinOnlyModeAsync`, `RecoverPinOnlyModeAsync`)
 and typed CHUID, CCC, ADMIN DATA, and Key History objects. V2 can recover existing PIN-derived modes but
 cannot newly enable them. See `map:piv-pin-only-mode` and `map:piv-typed-data-objects` in `v1-to-v2-map.yml`.
 

@@ -27,7 +27,7 @@ namespace Yubico.YubiKit.Piv;
 public enum PinOnlyMode
 {
     /// <summary>No mode is recorded/detected, or no recovery candidate succeeded, according to the operation.
-    /// Absence of ADMIN DATA leaves PRINTED occupancy unknown. Pass this value to SetPinOnlyModeAsync to disable.</summary>
+    /// Absence of ADMIN DATA leaves PRINTED occupancy unknown. Call DisablePinOnlyModeAsync to disable.</summary>
     None = 0,
 
     /// <summary>

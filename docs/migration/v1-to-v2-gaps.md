@@ -86,7 +86,7 @@ v1 location: `Yubico.YubiKey/src/Yubico/YubiKey/Piv/**`
 v2 location: `src/Piv/src/**`
 
 - **Feature/API**: PIN-only mode (PIN-protected / PIN-derived management key) — `GetPinOnlyMode()`, `TryRecoverPinOnlyMode()`, `SetPinOnlyMode()` (`PivSession.Pinonly.cs`, `PivPinOnlyMode.cs`, ~1700 lines)
-  **v2 status**: Supported with a different API — `GetPinOnlyModeAsync`, `RecoverPinOnlyModeAsync`, and `SetPinOnlyModeAsync` support protected-mode setup and recovery of existing protected or derived keys. Enabling legacy PIN-derived mode is intentionally unavailable.
+  **v2 status**: Supported with a different API — `GetPinOnlyModeAsync`, `RecoverPinOnlyModeAsync`, `EnablePinProtectedModeAsync`, and `DisablePinOnlyModeAsync` support protected-mode setup, disabling, and recovery of existing protected or derived keys. Enabling legacy PIN-derived mode is intentionally unavailable.
   **User impact**: Migrate to async calls with explicit caller-owned credentials. Existing PIN-derived keys can be recovered, but new setup must use PIN-protected mode.
   **Severity**: Minor (API adaptation and legacy derived-mode setup restriction) | **Confidence**: High
 

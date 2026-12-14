@@ -290,8 +290,8 @@ PRINTED. Opt in on `IPivSession` when managing these recovery objects:
 | `ChangePinWithMetadataAsync` | Changes the PIN. A PIN-protected independent key remains unchanged. For legacy derived Triple-DES, the SDK authenticates with the old derived key after the PIN change, verifies the new PIN, and installs the new derived key without touch before writing a fresh salt. Mixed stored and derived metadata is refused before changing the PIN. |
 | `SetPinAttemptsWithMetadataAsync` | With management authentication and a verified PIN, sets both limits (1–255), restores PIN `123456` and PUK `12345678`, and clears only the ADMIN DATA PUK-blocked flag. Refuses any legacy derivation salt before mutation. Set new credentials separately; there is no automatic reblocking or PRINTED edit. |
 
-Rotation changes **key storage only**. Unlike `SetPinOnlyModeAsync`, it does not block the PUK or
-restore a default key. An already blocked PUK stays blocked. Keep an independent secure backup of the
+Rotation changes **key storage only**. Unlike `EnablePinProtectedModeAsync` and `DisablePinOnlyModeAsync`, it
+does not block the PUK or restore a default key. An already blocked PUK stays blocked. Keep an independent secure backup of the
 replacement. Example for a human-coordinated rotation (the caller supplies and owns the three buffers):
 
 ```csharp
@@ -346,7 +346,7 @@ static async Task ProtectedAdministrationRoundTripAsync(
     await using (var setup = await device.CreatePivSessionAsync(cancellationToken: cancellationToken))
     {
         await setup.AuthenticateAsync(activeManagementKey, cancellationToken);
-        await setup.SetPinOnlyModeAsync(PinOnlyMode.PinProtected, pin, activeManagementKey, cancellationToken);
+        await setup.EnablePinProtectedModeAsync(pin, activeManagementKey, cancellationToken);
     }
 
     await using (var reopened = await device.CreatePivSessionAsync(cancellationToken: cancellationToken))
@@ -359,14 +359,15 @@ static async Task ProtectedAdministrationRoundTripAsync(
             throw new InvalidOperationException("Use the backed-up active management key to recover access.");
 
         // Perform authorized administration here, then restore the type-appropriate public default.
-        await reopened.SetPinOnlyModeAsync(PinOnlyMode.None, pin, cancellationToken: cancellationToken);
+        await reopened.DisablePinOnlyModeAsync(cancellationToken);
     }
 }
 ```
 
-Enabling reauthenticates the supplied active key, verifies the PIN, stores PRINTED, blocks PUK and writes
-ADMIN DATA, preserving a legacy derivation salt if present. Disabling restores the active algorithm's
-well-known default key first, then deletes PRINTED and ADMIN DATA. Replace that public default promptly
+Enabling checks the PIN and key lengths, reauthenticates the supplied active key before verifying the PIN,
+stores PRINTED, blocks PUK and writes ADMIN DATA, preserving a legacy derivation salt if present. Disabling
+takes no credential: if ADMIN DATA records no PIN-only mode it writes nothing; otherwise it restores the active
+algorithm's well-known default key first, then deletes PRINTED and ADMIN DATA. Replace that public default promptly
 with a securely backed-up key for deployment. These multi-command workflows provide no rollback: after
 failure, inspect ADMIN/PRINTED and credential metadata, then authenticate with the key that is actually
 active before deciding how to complete recovery. Keep caller-controlled backups through partial transitions.
@@ -467,7 +468,7 @@ never cast from Core `KeyType` or infer PIV support from catalog representation/
 - One live connection per physical YubiKey, and one session per connection. Whoever creates a connection
   disposes it with `await using`; a session from `CreatePivSessionAsync` owns and disposes the one it opened.
 - `ResetAsync`, `DeleteKeyAsync`, `DeleteCertificateAsync`, `MoveKeyAsync`, `SetManagementKeyAsync`,
-  `SetPinAttemptsAsync`, and `SetPinOnlyModeAsync` change persistent state. Normal reset retains F9 material.
+  `SetPinAttemptsAsync`, `EnablePinProtectedModeAsync`, and `DisablePinOnlyModeAsync` change persistent state. Normal reset retains F9 material.
   `SetPinAttemptsAsync` resets the PIN to `123456` and the PUK to `12345678` every time it runs, even with
   unchanged limits; follow it with `ChangePinAsync` and `ChangePukAsync`.
 - Operations enforce firmware gates themselves and throw `NotSupportedException` before transmitting an

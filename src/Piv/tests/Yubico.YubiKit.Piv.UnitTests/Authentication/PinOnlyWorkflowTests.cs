@@ -17,11 +17,23 @@ public class PinOnlyWorkflowTests
         using var backend = new WorkflowBackend();
         await using var session = await CreateSessionAsync(backend);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => session.SetPinOnlyModeAsync(PinOnlyMode.PinProtected,
+        await Assert.ThrowsAsync<ArgumentException>(() => session.EnablePinProtectedModeAsync(
             "123"u8.ToArray(), backend.Key, TestContext.Current.CancellationToken));
 
         Assert.Empty(backend.Commands);
         Assert.True(session.IsManagementKeyAuthenticated);
+    }
+
+    [Fact]
+    public async Task Enable_WrongKeyLength_DoesNotSendCommands()
+    {
+        using var backend = new WorkflowBackend();
+        await using var session = await CreateSessionAsync(backend);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => session.EnablePinProtectedModeAsync(
+            "123456"u8.ToArray(), new byte[16], TestContext.Current.CancellationToken));
+
+        Assert.Empty(backend.Commands);
     }
 
     [Fact]
@@ -30,7 +42,7 @@ public class PinOnlyWorkflowTests
         using var backend = new WorkflowBackend();
         await using var session = await CreateSessionAsync(backend);
 
-        await session.SetPinOnlyModeAsync(PinOnlyMode.PinProtected, "123456"u8.ToArray(), backend.Key,
+        await session.EnablePinProtectedModeAsync("123456"u8.ToArray(), backend.Key,
             TestContext.Current.CancellationToken);
 
         Assert.Equal(new byte[] { 0x87, 0x87, 0x20, 0xDB, 0x2C, 0xCB, 0xDB }, backend.Commands.Select(c => c.Ins));
@@ -47,7 +59,7 @@ public class PinOnlyWorkflowTests
         using var backend = new WorkflowBackend { FailedInstruction = (byte)failedInstruction };
         await using var session = await CreateSessionAsync(backend);
 
-        await Assert.ThrowsAsync<ApduException>(() => session.SetPinOnlyModeAsync(PinOnlyMode.PinProtected,
+        await Assert.ThrowsAsync<ApduException>(() => session.EnablePinProtectedModeAsync(
             "123456"u8.ToArray(), backend.Key, TestContext.Current.CancellationToken));
 
         Assert.Equal(failedInstruction, backend.Commands[^1].Ins);
@@ -68,8 +80,7 @@ public class PinOnlyWorkflowTests
         byte[] defaultSnapshot = defaultView.ToArray();
         Assert.True(defaultView.Equals(AuthenticationProtocol.GetDefaultManagementKey(type)));
 
-        await session.SetPinOnlyModeAsync(PinOnlyMode.None, ReadOnlyMemory<byte>.Empty,
-            cancellationToken: TestContext.Current.CancellationToken);
+        await session.DisablePinOnlyModeAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(new byte[] { 0xCB, 0xFF, 0xDB, 0xDB }, backend.Commands.Select(c => c.Ins));
         byte[] replacement = backend.CommandData[1];
@@ -94,8 +105,7 @@ public class PinOnlyWorkflowTests
         using var backend = new WorkflowBackend { HasProtectedMode = true, FailedInstruction = (byte)failedInstruction, FailedCommandNumber = commandCount };
         await using var session = await CreateSessionAsync(backend);
 
-        await Assert.ThrowsAsync<ApduException>(() => session.SetPinOnlyModeAsync(PinOnlyMode.None,
-            ReadOnlyMemory<byte>.Empty, cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ApduException>(() => session.DisablePinOnlyModeAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(commandCount, backend.Commands.Count);
     }
@@ -106,8 +116,7 @@ public class PinOnlyWorkflowTests
         using var backend = new WorkflowBackend();
         await using var session = await CreateSessionAsync(backend);
 
-        await session.SetPinOnlyModeAsync(PinOnlyMode.None, ReadOnlyMemory<byte>.Empty,
-            cancellationToken: TestContext.Current.CancellationToken);
+        await session.DisablePinOnlyModeAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0xCB, Assert.Single(backend.Commands).Ins);
     }

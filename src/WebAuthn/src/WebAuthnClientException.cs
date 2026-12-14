@@ -76,6 +76,11 @@ public enum WebAuthnClientErrorCode
 /// <summary>
 /// Exception thrown by WebAuthn Client operations.
 /// </summary>
+/// <remarks>
+/// Inspect <see cref="Code"/> for the failure kind. For a missing PIN, retry with PIN bytes on
+/// <see cref="WebAuthnClientErrorCode.PinRequired"/>; for a rejected PIN or built-in verification,
+/// <see cref="RetriesRemaining"/> reports what the authenticator has left.
+/// </remarks>
 public sealed class WebAuthnClientException : Exception
 {
     /// <summary>

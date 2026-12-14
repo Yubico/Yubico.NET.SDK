@@ -77,8 +77,16 @@ public sealed record WebAuthnClientOptions
 
     /// <summary>
     /// Gets the prompt used to obtain a PIN when a ceremony needs one and the caller did not supply
-    /// it. When <see langword="null"/>, such ceremonies fail with
-    /// <see cref="WebAuthnClientErrorCode.NotAllowed"/> rather than prompting.
+    /// it, and to approve built-in verification such as a fingerprint. When <see langword="null"/>, a
+    /// ceremony that needs a PIN fails with <see cref="WebAuthnClientErrorCode.PinRequired"/> rather
+    /// than prompting, and built-in verification is used without asking.
     /// </summary>
+    /// <remarks>
+    /// On a key with built-in verification configured, the client calls
+    /// <see cref="ICredentialPrompt.RequestUserVerificationAsync"/> once per ceremony before using it,
+    /// unless the caller passed PIN bytes. It calls <see cref="ICredentialPrompt.RequestSecretAsync"/>
+    /// when the application declines built-in verification, when the key rejects it or reports no
+    /// attempts left, or when the key has only a PIN.
+    /// </remarks>
     public ICredentialPrompt? CredentialPrompt { get; init; }
 }

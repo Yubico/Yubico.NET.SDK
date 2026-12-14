@@ -18,7 +18,8 @@ using Yubico.YubiKit.Core.Utilities;
 namespace Yubico.YubiKit.Core.Credentials;
 
 /// <summary>
-/// Supplies secrets (PINs, passwords, keys) to SDK components on demand.
+/// Supplies secrets (PINs, passwords, keys) to SDK components on demand, and approves built-in
+/// user verification where a component supports it.
 /// </summary>
 /// <remarks>
 /// <para>

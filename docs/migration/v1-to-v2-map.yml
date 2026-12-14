@@ -604,6 +604,21 @@ mappings:
       - yubikit:src/WebAuthn/CLAUDE.md
     notes: V1 had no WebAuthn package; interactive PIN retry for FIDO2 operations went through the global, cross-applet Fido2Session.KeyCollector. V2 introduces Yubico.YubiKit.WebAuthn, a new higher-level package built on Yubico.YubiKit.Ctap2 (ICtap2Session); its WebAuthnClient accepts an optional Yubico.YubiKit.Core.Credentials.ICredentialPrompt (set via WebAuthnClientOptions.CredentialPrompt), an async, cancellable, context-carrying callback (CredentialPromptContext, carrying Kind, Scope, RetriesRemaining, and IsRetry) invoked when an operation needs a PIN and the caller did not pass pinBytes directly. The client, not the prompt, owns the bounded retry loop (WebAuthnClientOptions.MaxPromptAttempts, default 3); returning null from the prompt means the user declined, not a retry request. This replaces the credential-collection part of KeyCollector only for WebAuthn; lower-level CTAP callers pass PIN bytes to ClientPin to acquire a token, then supply PinUvAuthParam/PinUvAuthProtocol through credential options on ICtap2Session (omitting the mutually exclusive uv key). Touch is separate; supply IUserPresencePrompt through CTAP2 SessionCreationOptions. HID reports DeviceWaiting on a user-presence-needed keep-alive; SmartCard ordinary creation/assertion reports PolicyRequires before the APDU, while generic helper traffic has no modeled notification. A notification is not proof of gesture, UV or RP acceptance. Review the credential prompt's exactly-sized-buffer and ownership-transfer contract against any existing v1 KeyCollector implementation being carried forward.
     last_reviewed_commit: a05f96552f504a031823fd8c315df4e37656abff
+  - id: webauthn-builtin-uv-approval
+    status: assisted
+    confidence: medium
+    migration_kind: behavior
+    v1: Fido2Session.KeyCollector called with KeyEntryRequest.VerifyFido2Uv before built-in (fingerprint) verification; KeyEntryData.RetriesRemaining on retry prompts
+    v2: ICredentialPrompt.RequestUserVerificationAsync(UserVerificationContext, CancellationToken) on WebAuthnClientOptions.CredentialPrompt; WebAuthnClientErrorCode.PinRequired and WebAuthnClientException.RetriesRemaining
+    evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/KeyEntryRequest.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/Fido2Session.Pin.cs
+      - yubikit:src/Core/src/Credentials/ICredentialPrompt.cs
+      - yubikit:src/Core/src/Credentials/UserVerificationContext.cs
+      - yubikit:src/WebAuthn/src/Client/WebAuthnClient.PinUvAuth.cs
+      - yubikit:src/WebAuthn/src/WebAuthnClientException.cs
+    notes: The v1 VerifyFido2Uv KeyCollector request becomes a default interface method on ICredentialPrompt. WebAuthnClient calls it at most once per ceremony, only on a key with built-in verification configured and only when the caller did not pass pinBytes. Return true to use the fingerprint, false to use the PIN, or throw OperationCanceledException to abandon; other exceptions propagate and never select the PIN. The default returns true, so a prompt that implements only RequestSecretAsync uses the fingerprint first. A rejected fingerprint or zero remaining fingerprint attempts falls back to RequestSecretAsync. A ceremony that needs a PIN and cannot obtain one (no prompt, or the prompt returns null) fails with WebAuthnClientErrorCode.PinRequired instead of NotAllowed. Rejected or blocked PIN and fingerprint failures stay NotAllowed and carry WebAuthnClientException.RetriesRemaining (the count re-read from the key, 0 when blocked, null when unknown); replace message parsing with that property.
+    last_reviewed_commit: 6e9eadb9646589d0c0b863e6790b00efb9821d02
   - id: yubihsm-credential-password-bytes
     status: assisted
     confidence: high

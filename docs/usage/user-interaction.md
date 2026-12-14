@@ -4,9 +4,10 @@ YubiKit separates secret acquisition from physical user-presence notifications. 
 SDK-to-application callbacks, but they have different contracts:
 
 - `ICredentialPrompt` obtains secret bytes such as a PIN. It returns an exactly sized owned buffer,
-  and the consuming component owns verification and retry policy. It is currently used by
-  `WebAuthnClient` through `WebAuthnClientOptions.CredentialPrompt`; lower-level applet methods still
-  take credentials directly unless their documentation says otherwise.
+  and the consuming component owns verification and retry policy. It is used by `WebAuthnClient`
+  through `WebAuthnClientOptions.CredentialPrompt`, which also calls its
+  `RequestUserVerificationAsync` before using a fingerprint; lower-level applet methods take
+  credentials directly unless their documentation says otherwise.
 - `IUserPresencePrompt` reports that an operation requires or may require a physical touch. It never
   supplies a credential and does not report that the user touched the device. Configure it once in
   `SessionCreationOptions.UserPresencePrompt` for participating applet sessions and one-shot operations.
@@ -84,6 +85,23 @@ These are cooperative checks: an active synchronous `ReadLine` cannot be interru
 line after cancellation, that line is consumed but not accepted as a credential. Unread keys are not
 flushed. Serialize console reads and keep blocking reads off a UI dispatcher; use a genuinely asynchronous
 UI adapter for callbacks.
+
+### Approving built-in verification
+
+On a key with a fingerprint enrolled, `WebAuthnClient` uses the fingerprint before the PIN unless the
+caller passes PIN bytes. It first calls `ICredentialPrompt.RequestUserVerificationAsync` once per
+ceremony with a `UserVerificationContext`:
+
+- `Operation` is `UserPresenceOperations.Ctap2.MakeCredential` or `UserPresenceOperations.Ctap2.GetAssertion`.
+- `Scope` is the relying-party identifier.
+- `CanUsePin` is `true` when a PIN set on the key can authorize the operation instead.
+
+Return `true` to use the fingerprint or `false` to use the PIN. Throw `OperationCanceledException`
+to abandon the ceremony. Any other exception reaches the ceremony's caller; it never selects the PIN.
+The default implementation returns `true`, so a prompt that implements only `RequestSecretAsync`
+uses the fingerprint first. If the key rejects the fingerprint or reports no attempts left, the
+client asks for the PIN through `RequestSecretAsync`. Show the touch or fingerprint request through
+`IUserPresencePrompt`; this callback only chooses the method.
 
 ### Reporting presence
 

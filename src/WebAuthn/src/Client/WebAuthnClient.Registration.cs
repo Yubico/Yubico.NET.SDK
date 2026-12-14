@@ -38,10 +38,12 @@ public sealed partial class WebAuthnClient
     /// </summary>
     /// <param name="options">The registration options.</param>
     /// <param name="pinBytes">
-    /// Optional PIN bytes (UTF-8 encoded). The caller owns and zeroes this memory. When omitted
-    /// and the operation needs a PIN, the client asks the configured
-    /// <see cref="ICredentialPrompt"/>; if none is configured the operation fails with
-    /// <see cref="WebAuthnClientErrorCode.NotAllowed"/>.
+    /// Optional PIN bytes (UTF-8 encoded). The caller owns and zeroes this memory. When supplied, the
+    /// client uses the PIN once and skips built-in verification; a rejected PIN fails the operation
+    /// without prompting. When omitted, the client uses built-in verification if the key has it
+    /// configured, and asks the configured <see cref="ICredentialPrompt"/> for a PIN otherwise or as a
+    /// fallback; if no PIN can be obtained the operation fails with
+    /// <see cref="WebAuthnClientErrorCode.PinRequired"/>.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The registration response with credential details.</returns>
@@ -58,13 +60,24 @@ public sealed partial class WebAuthnClient
     /// before the creation command; the SDK does not cache a user gesture across these commands.
     /// </para>
     /// <para>
+    /// The client reads GetInfo once per call. When verification is needed and no PIN was supplied, it
+    /// calls <see cref="ICredentialPrompt.RequestUserVerificationAsync"/> once before built-in
+    /// verification; see <see cref="WebAuthnClientOptions.CredentialPrompt"/>.
+    /// </para>
+    /// <para>
     /// Capability discovery, PIN/UV token acquisition, transport operations, and extension output
     /// processing can propagate lower-level exceptions; not every failure is normalized to
     /// <see cref="WebAuthnClientException"/>.
     /// </para>
     /// </remarks>
-    /// <exception cref="WebAuthnClientException">Request validation or a mapped ceremony failure occurred.</exception>
-    /// <exception cref="OperationCanceledException">The operation observed caller cancellation.</exception>
+    /// <exception cref="WebAuthnClientException">
+    /// Request validation or a mapped ceremony failure occurred. A rejected or blocked PIN or built-in
+    /// verification reports <see cref="WebAuthnClientErrorCode.NotAllowed"/> with
+    /// <see cref="WebAuthnClientException.RetriesRemaining"/> when known.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The operation observed caller cancellation, or the credential prompt abandoned built-in verification.
+    /// </exception>
     /// <exception cref="BadResponseException">
     /// The authenticator returns a malformed response, including a malformed credential public key.
     /// </exception>

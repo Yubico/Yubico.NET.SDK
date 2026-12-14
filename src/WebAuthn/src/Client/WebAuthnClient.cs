@@ -42,7 +42,7 @@ namespace Yubico.YubiKit.WebAuthn.Client;
 /// Adopting a session does not acquire ownership of a connection that session already borrowed.
 /// </para>
 /// <para>
-/// The backend negotiates PIN/UV protocol 2, then 1, from GetInfo. A supported protocol is needed
+/// Each ceremony reads GetInfo once and negotiates PIN/UV protocol 2, then 1, from it. A supported protocol is needed
 /// only for token acquisition or extension key agreement. Built-in UV token acquisition also needs
 /// advertised permission-token support; ordinary ceremonies can use the internal UV option instead.
 /// </para>

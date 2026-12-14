@@ -797,6 +797,9 @@ and `AuthenticatorData.GetThirdPartyPaymentExtension` map to `ExtensionBuilder.W
 requests and `ExtensionOutput.TryGetThirdPartyPayment` for the assertion result. See `map:ctap2-third-party-payment` in
 `v1-to-v2-map.yml`.
 
+v1 `FingerprintSensorInfo.MaxFriendlyNameBytes` maps to `FingerprintSensorInfo.MaxTemplateFriendlyNameBytes`, which is
+`int?` and `null` when the authenticator omits the value. See `map:ctap2-bio-max-friendly-name-bytes` in `v1-to-v2-map.yml`.
+
 ### WebAuthn
 
 Use `Yubico.YubiKit.WebAuthn` for the higher-level W3C WebAuthn API. It is a new package built on top of `Yubico.YubiKit.Ctap2` (`ICtap2Session`); v1 had no equivalent package. `WebAuthnClient` accepts an optional `ICredentialPrompt` (`Yubico.YubiKit.Core.Credentials`) that supplies a PIN on demand instead of requiring `pinBytes` up front, and owns a bounded retry loop instead of v1 FIDO2 code's global, unbounded `KeyCollector` pattern; see `map:webauthn-credential-prompt` in `v1-to-v2-map.yml`.

@@ -172,6 +172,33 @@ public class BioEnrollmentModelsTests
             : EnrollmentSampleResult.Decode(response));
     }
 
+    [Fact]
+    public void FingerprintSensorInfo_Decode_ReadsMaxTemplateFriendlyNameBytes()
+    {
+        var info = FingerprintSensorInfo.Decode(Convert.FromHexString("A3020103040818" + "20"));
+
+        Assert.Equal(32, info.MaxTemplateFriendlyNameBytes);
+    }
+
+    [Fact]
+    public void FingerprintSensorInfo_Decode_MissingMaxTemplateFriendlyName_IsNull()
+    {
+        var info = FingerprintSensorInfo.Decode(Convert.FromHexString("A202010304"));
+
+        Assert.Null(info.MaxTemplateFriendlyNameBytes);
+    }
+
+    [Theory]
+    [InlineData("A302010304086161")] // Text string.
+    [InlineData("A3020103040820")] // Negative.
+    [InlineData("A302010304081A80000000")] // Exceeds Int32.MaxValue.
+    public void FingerprintSensorInfo_Decode_InvalidMaxTemplateFriendlyName_IsMalformed(string encoded)
+    {
+        var ex = Record.Exception(() => FingerprintSensorInfo.Decode(Convert.FromHexString(encoded)));
+
+        Assert.True(ex is CborContentException or OverflowException or InvalidOperationException, ex?.GetType().Name);
+    }
+
     [Theory]
     [InlineData("A10305")]
     [InlineData("A10201")]

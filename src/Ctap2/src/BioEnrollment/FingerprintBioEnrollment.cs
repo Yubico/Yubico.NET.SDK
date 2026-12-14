@@ -240,7 +240,8 @@ public sealed class FingerprintBioEnrollment
     /// <param name="templateId">The opaque template ID to rename, not fingerprint template bytes.</param>
     /// <param name="friendlyName">The nonblank friendly name to set. The device's advertised
     /// UTF-8 byte limit applies; CTAP 2.1 Section 6.7.7 recommends at most the lesser of 64
-    /// bytes and maxTemplateFriendlyName. This helper only checks null/blank locally.</param>
+    /// bytes and <see cref="FingerprintSensorInfo.MaxTemplateFriendlyNameBytes"/>. This helper only
+    /// checks null/blank locally.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <remarks>
     /// No sensor capture is needed.

@@ -935,3 +935,4 @@ Yubico.YubiKit.Ctap2.LargeBlobs.ILargeBlobStorage.DeleteBlobAsync(System.ReadOnl
 Yubico.YubiKit.Ctap2.Extensions.ExtensionBuilder.WithThirdPartyPayment() -> Yubico.YubiKit.Ctap2.Extensions.ExtensionBuilder!
 Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetThirdPartyPayment(out bool isEnabled) -> bool
 const Yubico.YubiKit.Ctap2.Extensions.ExtensionIdentifiers.ThirdPartyPayment = "thirdPartyPayment" -> string!
+Yubico.YubiKit.Ctap2.BioEnrollment.FingerprintSensorInfo.MaxTemplateFriendlyNameBytes.get -> int?

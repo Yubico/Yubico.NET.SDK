@@ -668,6 +668,17 @@ mappings:
       - yubikit:src/Ctap2/src/Extensions/Shared/ExtensionOutput.cs
     notes: One builder method serves both makeCredential and getAssertion. The builder does not check support; check that AuthenticatorInfo.Extensions contains ExtensionIdentifiers.ThirdPartyPayment. TryGetThirdPartyPayment returns false when the result is absent or not a Boolean. CTAP 2.2 §12.9 defines no makeCredential output.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
+  - id: ctap2-bio-max-friendly-name-bytes
+    status: assisted
+    confidence: high
+    migration_kind: member
+    v1: FingerprintSensorInfo.MaxFriendlyNameBytes
+    v2: FingerprintSensorInfo.MaxTemplateFriendlyNameBytes
+    evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/FingerprintSensorInfo.cs
+      - yubikit:src/Ctap2/src/BioEnrollment/BioEnrollmentModels.cs
+    notes: The v2 property is `int?` and is `null` when the getFingerprintSensorInfo response omits key 0x08. A value that is not an unsigned integer or does not fit `int` makes GetFingerprintSensorInfoAsync throw BadResponseException. SetFriendlyNameAsync does not enforce the limit; keep names to at most the lesser of 64 UTF-8 bytes and this value.
+    last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: fido2-forward-compat-raw-data
     status: assisted
     confidence: high

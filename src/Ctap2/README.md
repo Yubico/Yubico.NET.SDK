@@ -249,6 +249,10 @@ the credential for third-party payment; at assertion, `ExtensionOutput.TryGetThi
 credential is marked. The builder does not check support; confirm that `AuthenticatorInfo.Extensions` contains
 `ExtensionIdentifiers.ThirdPartyPayment` first.
 
+`FingerprintSensorInfo.MaxTemplateFriendlyNameBytes` reports the sensor's friendly-name limit in UTF-8 bytes, or
+`null` when the authenticator omits it. `SetFriendlyNameAsync` does not enforce it; keep names to at most the
+lesser of 64 bytes and that limit (CTAP 2.1 §6.7.7).
+
 `FingerprintBioEnrollment` sends the standard CTAP 2.1 command by default. For an authenticator that advertises
 only `userVerificationMgmtPreview` (CTAP 2.1 pre-release), pass `usePreviewCommand: true` to send the preview
 command; the helper does not check that the authenticator accepts it.

@@ -116,9 +116,8 @@ public enum FingerprintSampleStatus
 /// Information about the fingerprint sensor capabilities.
 /// </summary>
 /// <remarks>
-/// Models selected sensor response fields. CTAP 2.1 (2022-06-21 errata), Section 6.7.3,
-/// also supplies maxTemplateFriendlyName at key 8, which is available only through RawData
-/// here. A decoded object does not establish physical sensor interoperability.
+/// Models selected sensor response fields (CTAP 2.1 (2022-06-21 errata), Section 6.7.3).
+/// A decoded object does not establish physical sensor interoperability.
 /// </remarks>
 public sealed class FingerprintSensorInfo
 {
@@ -142,6 +141,16 @@ public sealed class FingerprintSensorInfo
     public int MaxCaptureSamplesRequiredForEnroll { get; private init; }
 
     /// <summary>
+    /// Gets the maximum template friendly name length in UTF-8 bytes (maxTemplateFriendlyName,
+    /// key 0x08), or <c>null</c> when the authenticator does not report it.
+    /// </summary>
+    /// <remarks>
+    /// CTAP 2.1 Section 6.7.7 recommends friendly names of at most the lesser of 64 bytes and this
+    /// value. <see cref="FingerprintBioEnrollment.SetFriendlyNameAsync"/> does not enforce it.
+    /// </remarks>
+    public int? MaxTemplateFriendlyNameBytes { get; private init; }
+
+    /// <summary>
     /// Decodes a FingerprintSensorInfo from a CBOR response.
     /// </summary>
     /// <param name="data">The CBOR-encoded response data.</param>
@@ -153,6 +162,7 @@ public sealed class FingerprintSensorInfo
 
         FingerprintKind? fingerprintKind = null;
         int? maxSamples = null;
+        int? maxFriendlyNameBytes = null;
 
         var mapCount = reader.ReadStartMap() ?? 0;
 
@@ -170,6 +180,10 @@ public sealed class FingerprintSensorInfo
                     maxSamples = reader.ReadInt32();
                     break;
 
+                case 8: // maxTemplateFriendlyName (0x08)
+                    maxFriendlyNameBytes = checked((int)reader.ReadUInt32());
+                    break;
+
                 default:
                     reader.SkipValue();
                     break;
@@ -185,7 +199,8 @@ public sealed class FingerprintSensorInfo
         {
             RawData = rawData,
             FingerprintKind = fingerprintKind.Value,
-            MaxCaptureSamplesRequiredForEnroll = maxSamples.Value
+            MaxCaptureSamplesRequiredForEnroll = maxSamples.Value,
+            MaxTemplateFriendlyNameBytes = maxFriendlyNameBytes
         };
     }
 }

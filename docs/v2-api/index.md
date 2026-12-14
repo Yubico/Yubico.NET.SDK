@@ -7,7 +7,7 @@ uid: YubiKitV2ApiIndexPage
 API reference for version 2 of the YubiKey .NET SDK.
 
 > [!IMPORTANT]
-> **Alpha documentation**
+> **Beta documentation**
 >
 > APIs may change. This reference follows the `yubikit` branch.
 > V2 is intended for evaluation and is not yet recommended for production use.

@@ -19,9 +19,16 @@ namespace Yubico.YubiKit.Core.Credentials;
 /// fingerprint, made through <see cref="ICredentialPrompt.RequestUserVerificationAsync"/>.
 /// </summary>
 /// <remarks>
+/// <para>
+/// The SDK creates one context per approval request. Use <see cref="Operation"/> and
+/// <see cref="Scope"/> to tell the user what the fingerprint unlocks, and <see cref="CanUsePin"/>
+/// to decide whether to offer a PIN instead.
+/// </para>
+/// <para>
 /// This is a non-positional record so that optional properties can be added in later releases
 /// without breaking implementations or callers. Implementations should ignore properties they do
 /// not use.
+/// </para>
 /// </remarks>
 public sealed record UserVerificationContext
 {
@@ -39,6 +46,10 @@ public sealed record UserVerificationContext
     /// Gets a display-oriented description of what the verification unlocks, such as a
     /// relying-party identifier (<c>"example.com"</c>), or <c>null</c> when no meaningful scope exists.
     /// </summary>
+    /// <remarks>
+    /// The value can identify the site the user is signing in to, so it is excluded from
+    /// <see cref="ToString"/>.
+    /// </remarks>
     public string? Scope { get; init; }
 
     /// <summary>
@@ -50,4 +61,8 @@ public sealed record UserVerificationContext
     /// fails. A prompt can use this to hide a "use PIN instead" choice.
     /// </remarks>
     public bool CanUsePin { get; init; }
+
+    /// <summary>Returns <see cref="Operation"/> and <see cref="CanUsePin"/> for diagnostics, without <see cref="Scope"/>.</summary>
+    public override string ToString() =>
+        $"{nameof(UserVerificationContext)} {{ {nameof(Operation)} = {Operation}, {nameof(CanUsePin)} = {CanUsePin} }}";
 }

@@ -43,4 +43,34 @@ public class CredentialPromptDefaultTests
 
         Assert.True(approved);
     }
+
+    [Fact]
+    public async Task RequestUserVerificationAsync_DefaultWithCanceledToken_ThrowsOperationCanceled()
+    {
+        ICredentialPrompt prompt = new SecretOnlyPrompt();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        await cts.CancelAsync();
+
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await prompt.RequestUserVerificationAsync(
+                new UserVerificationContext { Operation = UserPresenceOperations.Ctap2.GetAssertion }, cts.Token));
+
+        Assert.Equal(cts.Token, error.CancellationToken);
+    }
+
+    [Fact]
+    public void UserVerificationContext_ToString_OmitsScope()
+    {
+        var context = new UserVerificationContext
+        {
+            Operation = UserPresenceOperations.Ctap2.GetAssertion,
+            Scope = "example.com",
+            CanUsePin = true
+        };
+
+        string text = context.ToString();
+
+        Assert.Contains(UserPresenceOperations.Ctap2.GetAssertion, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("example.com", text, StringComparison.Ordinal);
+    }
 }

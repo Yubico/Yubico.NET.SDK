@@ -31,12 +31,14 @@ public sealed partial class WebAuthnClient
     /// </summary>
     /// <param name="options">The authentication options.</param>
     /// <param name="pinBytes">
-    /// Optional PIN bytes (UTF-8 encoded). The caller owns and zeroes this memory. When supplied, the
-    /// client uses the PIN once and skips built-in verification; a rejected PIN fails the operation
-    /// without prompting. When omitted, the client uses built-in verification if the key has it
-    /// configured, and asks the configured <see cref="Core.Credentials.ICredentialPrompt"/> for a PIN
-    /// otherwise or as a fallback; if no PIN can be obtained the operation fails with
-    /// <see cref="WebAuthnClientErrorCode.PinRequired"/>.
+    /// Optional PIN bytes (UTF-8 encoded). The caller owns and zeroes this memory. A supplied PIN takes
+    /// precedence when the authenticator permits a PIN for the operation: the client sends it at most
+    /// once and skips built-in verification, and a rejected PIN fails the operation without prompting.
+    /// When the authenticator does not permit a PIN for the operation or has none set, the PIN is not
+    /// sent and configured built-in verification may be requested instead. When omitted, the client
+    /// uses built-in verification if the key has it configured, and asks the configured
+    /// <see cref="Core.Credentials.ICredentialPrompt"/> for a PIN otherwise or as a fallback; if no PIN
+    /// can be obtained the operation fails with <see cref="WebAuthnClientErrorCode.PinRequired"/>.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>
@@ -77,8 +79,8 @@ public sealed partial class WebAuthnClient
     /// verify the response and its credential/account binding.
     /// </para>
     /// <para>
-    /// The client reads GetInfo once per call. When verification is needed and no PIN was supplied, it
-    /// calls <see cref="Core.Credentials.ICredentialPrompt.RequestUserVerificationAsync"/> once before
+    /// The client reads GetInfo once per call. When verification is needed and no supplied PIN can be
+    /// used, it calls <see cref="Core.Credentials.ICredentialPrompt.RequestUserVerificationAsync"/> once before
     /// built-in verification; see <see cref="WebAuthnClientOptions.CredentialPrompt"/>.
     /// </para>
     /// <para>

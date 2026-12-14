@@ -229,30 +229,44 @@ clientOptions = clientOptions with { CredentialPrompt = new PinPrompt(ReadPinAsy
 
 ### Fingerprint first, then PIN
 
-On a key with a fingerprint enrolled, a ceremony that needs verification uses the fingerprint first
-unless you pass `pinBytes`. Before the key asks for a fingerprint, the client calls the prompt's
-`RequestUserVerificationAsync` once. Return `true` to use the fingerprint, `false` to use the PIN
-instead, or throw `OperationCanceledException` to abandon the ceremony. A prompt that implements only
-`RequestSecretAsync` approves the fingerprint. If the key reports no fingerprint attempts left, or
-rejects the fingerprint, the client asks for the PIN through `RequestSecretAsync`.
+On a key with a fingerprint enrolled, a ceremony that needs verification uses the fingerprint first. A
+PIN you pass as `pinBytes` takes precedence when the key permits a PIN for the operation; when the key
+does not permit one (for example, it advertises `noMcGaPermissionsWithClientPin`) or has no PIN set,
+the client does not send it and may ask for the fingerprint instead. Before the key asks for a
+fingerprint, the client calls the prompt's `RequestUserVerificationAsync` at most once per ceremony.
+Return `true` to use the fingerprint, `false` to use the PIN instead, or throw
+`OperationCanceledException` to abandon the ceremony. A prompt that implements only `RequestSecretAsync`
+approves the fingerprint. If the key reports no fingerprint attempts left, or rejects the fingerprint,
+the client asks for the PIN through `RequestSecretAsync`.
+
+Show the instruction to touch the fingerprint reader when `RequestUserVerificationAsync` is called and
+you approve. The key waits for the finger right after that call returns, and your
+`IUserPresencePrompt` is not guaranteed a separate notification for this fingerprint request. The
+approval function below is application-supplied, like `ReadPinAsync`: it shows your own dialog and
+must not block the calling thread.
 
 ```csharp
-internal sealed class FingerprintOrPinPrompt(PinPrompt pin) : ICredentialPrompt
+internal sealed class FingerprintOrPinPrompt(
+    PinPrompt pin,
+    Func<UserVerificationContext, CancellationToken, Task<bool>> approveFingerprint) : ICredentialPrompt
 {
     public ValueTask<IMemoryOwner<byte>?> RequestSecretAsync(
         CredentialPromptContext context, CancellationToken cancellationToken) =>
         pin.RequestSecretAsync(context, cancellationToken);
 
+    // CanUsePin is false when declining would leave no PIN alternative; hide "use PIN" then.
     public async ValueTask<bool> RequestUserVerificationAsync(
-        UserVerificationContext context, CancellationToken cancellationToken)
-    {
-        // CanUsePin is false when declining would leave no PIN alternative.
-        string choice = context.CanUsePin ? "Press Enter for fingerprint, or type P for PIN: " : "Press Enter for fingerprint: ";
-        await Console.Out.WriteAsync(choice);
-        string? answer = await Console.In.ReadLineAsync(cancellationToken);
-        return !context.CanUsePin || !string.Equals(answer, "P", StringComparison.OrdinalIgnoreCase);
-    }
+        UserVerificationContext context, CancellationToken cancellationToken) =>
+        await approveFingerprint(context, cancellationToken);
 }
+```
+
+```csharp
+// Alternative configuration: insert before the demo's single CreateWebAuthnClientAsync call.
+clientOptions = clientOptions with
+{
+    CredentialPrompt = new FingerprintOrPinPrompt(new PinPrompt(ReadPinAsync), ApproveFingerprintAsync)
+};
 ```
 
 When the PIN or fingerprint is rejected for good, `WebAuthnClientException.RetriesRemaining` reports

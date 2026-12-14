@@ -61,8 +61,10 @@ public sealed record WebAuthnClientOptions
     /// during a single ceremony. Defaults to <see cref="DefaultMaxPromptAttempts"/>.
     /// </summary>
     /// <remarks>
-    /// Reaching the cap fails the ceremony. The authenticator independently enforces its own retry
-    /// limit and may report a terminal PIN state before this cap is reached.
+    /// The cap covers the whole ceremony, including a retry the client makes when the authenticator
+    /// asks for verification it was not given. Reaching the cap fails the ceremony. The authenticator
+    /// independently enforces its own retry limit and may report a terminal PIN state before this cap
+    /// is reached.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or negative.</exception>
     public int MaxPromptAttempts
@@ -82,11 +84,14 @@ public sealed record WebAuthnClientOptions
     /// than prompting, and built-in verification is used without asking.
     /// </summary>
     /// <remarks>
-    /// On a key with built-in verification configured, the client calls
-    /// <see cref="ICredentialPrompt.RequestUserVerificationAsync"/> once per ceremony before using it,
-    /// unless the caller passed PIN bytes. It calls <see cref="ICredentialPrompt.RequestSecretAsync"/>
-    /// when the application declines built-in verification, when the key rejects it or reports no
-    /// attempts left, or when the key has only a PIN.
+    /// A PIN the caller passes as <c>pinBytes</c> takes precedence when the authenticator permits a PIN
+    /// for the operation; otherwise configured built-in verification may be requested. On a key with
+    /// built-in verification configured, the client calls
+    /// <see cref="ICredentialPrompt.RequestUserVerificationAsync"/> at most once per ceremony before
+    /// using it; show the instruction to touch the fingerprint reader at that point. It calls
+    /// <see cref="ICredentialPrompt.RequestSecretAsync"/> when the application declines built-in
+    /// verification, when the key rejects the verification or reports no attempts left, or when the
+    /// key has only a PIN.
     /// </remarks>
     public ICredentialPrompt? CredentialPrompt { get; init; }
 }

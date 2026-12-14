@@ -63,12 +63,15 @@ public enum WebAuthnClientErrorCode
     Unknown,
 
     /// <summary>
-    /// The operation needs a PIN, but the caller supplied none and no PIN could be obtained: no
-    /// credential prompt is configured, or the prompt declined by returning <c>null</c>.
+    /// The operation needs a PIN, and no PIN was obtained for the current request: the caller supplied
+    /// none, and either no credential prompt is configured or the prompt declined by returning
+    /// <c>null</c>.
     /// </summary>
     /// <remarks>
-    /// Retry the operation with a PIN, for example by passing <c>pinBytes</c>. The authenticator was not
-    /// sent a PIN, so <see cref="WebAuthnClientException.RetriesRemaining"/> is <c>null</c>.
+    /// Retry the operation with a PIN, for example by passing <c>pinBytes</c>. The remaining PIN
+    /// attempt count is not available with this code, so <see cref="WebAuthnClientException.RetriesRemaining"/>
+    /// is <c>null</c>; if the prompt declined after an incorrect PIN, the count it was shown is in
+    /// <see cref="Core.Credentials.CredentialPromptContext.RetriesRemaining"/>.
     /// </remarks>
     PinRequired = 8
 }

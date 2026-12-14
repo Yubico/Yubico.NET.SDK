@@ -294,8 +294,32 @@ Built-in UV needs `pinUvAuthToken` for token acquisition; ordinary commands can 
 Extra permissions require a permission token. See the CTAP module for current-PIN and legacy token rules.
 
 Backstop: if the client's model of the authenticator is wrong and the key answers
-`CTAP2_ERR_PUAT_REQUIRED` (0x36), `ShouldRetryWithRequiredUv` escalates to `Required` and retries the
-ceremony once.
+`CTAP2_ERR_PUAT_REQUIRED` (0x36) to an attempt that carried neither a token nor `uv: true`,
+`ShouldRetryWithRequiredUv` escalates to `Required` and retries the ceremony once. An attempt that was
+already verified uses `Required` error mapping, so its PUAT_REQUIRED maps to `NotAllowed`.
+`CeremonyAuth` owns one `VerificationState` per ceremony and escalation never resets it:
+
+| State | Rule |
+|---|---|
+| Application approval | Asked at most once; the tokenless `uv: true` path reuses the answer. |
+| Fingerprint token | At most one `GetPinUvTokenAsync(Uv)` per ceremony. |
+| Caller PIN | Sent at most once; never replaced by a prompt. |
+| Prompt budget | `MaxPromptAttempts` counts every prompt in the ceremony. |
+
+PIN fallback after the UV token request happens only for `UV_INVALID`, `UV_BLOCKED` and
+`OPERATION_DENIED`. getUVRetries counts as unsupported only for `INVALID_COMMAND`,
+`INVALID_SUBCOMMAND` and `UNSUPPORTED_OPTION`. The backend reads the UV token's key agreement itself and
+maps its CTAP failure, so it cannot be mistaken for a rejected fingerprint.
+
+Exclude-list probe cache: a match is kept across escalation; a miss from an unverified probe is probed
+again when the escalated attempt has a token (credProtect level 3 hides credentials from unverified probes).
+
+**Registration token reuse is pending hardware qualification on firmware 5.8.** The exclude-list probe
+and the makeCredential sign with the same makeCredential|getAssertion token. Commit dc2ed141d saw
+`PinAuthInvalid` on makeCredential after a probe with the same token; commit 91254cca6 confirmed reuse
+across assertions works. The behavior is kept until the attended
+`WebAuthnBioUserVerificationTests.MakeCredential_ExcludeListProbeThenCreate_ReusesOneFingerprintToken`
+run on a 5.8 YubiKey Bio settles it. Do not add a unit test that fails on reuse.
 
 Both ceremonies union extension permissions before the decision; largeBlob writes contribute
 `LargeBlobWrite`. The SDK requires a permission-scoped token for those writes, even though CTAP permits an

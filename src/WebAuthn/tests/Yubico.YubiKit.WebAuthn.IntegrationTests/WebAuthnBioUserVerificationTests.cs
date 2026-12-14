@@ -53,9 +53,8 @@ public class WebAuthnBioUserVerificationTests
     public async Task MakeCredentialThenGetAssertion_FingerprintFirst_NoPinPrompt(YubiKeyTestState state)
     {
         // Attended: present an enrolled finger when the key blinks, twice.
-        await using var session = await OpenBioSessionAsync(state);
         var prompt = new AttendedPrompt(approveBuiltInUv: true);
-        await using var client = CreateClient(session, prompt);
+        await using var client = await CreateBioClientAsync(state, prompt);
 
         var registration = await client.MakeCredentialAsync(Registration(UserVerificationPreference.Required));
         var matches = await client.GetAssertionAsync(Authentication(registration.CredentialId));
@@ -72,33 +71,37 @@ public class WebAuthnBioUserVerificationTests
     [SkippableTheory]
     [WithYubiKey(ConnectionType = ConnectionType.HidFido)]
     [Trait(TestCategories.Category, TestCategories.RequiresUserPresence)]
-    public async Task GetAssertion_ApplicationDeclinesBuiltInUv_UsesPromptedPin(YubiKeyTestState state)
+    public async Task GetAssertion_ApplicationDeclinesBuiltInUv_VerifiesWithPromptedPin(YubiKeyTestState state)
     {
-        // Attended: touch the key (a fingerprint is not requested in this test).
-        await using var session = await OpenBioSessionAsync(state);
+        // Attended: touch the key twice (a fingerprint is not requested in this test).
         var prompt = new AttendedPrompt(approveBuiltInUv: false);
-        await using var client = CreateClient(session, prompt);
+        await using var client = await CreateBioClientAsync(state, prompt);
+        var registration = await client.MakeCredentialAsync(Registration(UserVerificationPreference.Required), KnownTestPin);
 
-        var matches = await client.GetAssertionAsync(Authentication());
+        var matches = await client.GetAssertionAsync(Authentication(registration.CredentialId));
+        var assertion = await Assert.Single(matches).SelectAsync();
 
-        Assert.Single(prompt.UserVerificationContexts);
-        Assert.True(prompt.UserVerificationContexts[0].CanUsePin);
+        Assert.True(assertion.AuthenticatorData.UserVerified);
+        Assert.True(assertion.CredentialId.Span.SequenceEqual(registration.CredentialId.Span));
+        Assert.True(Assert.Single(prompt.UserVerificationContexts).CanUsePin);
         Assert.False(Assert.Single(prompt.SecretContexts).IsRetry);
-        Assert.NotNull(matches);
     }
 
     [SkippableTheory]
     [WithYubiKey(ConnectionType = ConnectionType.HidFido)]
     [Trait(TestCategories.Category, TestCategories.RequiresUserPresence)]
-    public async Task GetAssertion_CallerSuppliesPin_SkipsBuiltInUv(YubiKeyTestState state)
+    public async Task GetAssertion_CallerSuppliesPin_VerifiesWithoutAskingForApproval(YubiKeyTestState state)
     {
-        // Attended: touch the key (a fingerprint is not requested in this test).
-        await using var session = await OpenBioSessionAsync(state);
+        // Attended: touch the key twice (a fingerprint is not requested in this test).
         var prompt = new AttendedPrompt(approveBuiltInUv: true);
-        await using var client = CreateClient(session, prompt);
+        await using var client = await CreateBioClientAsync(state, prompt);
+        var registration = await client.MakeCredentialAsync(Registration(UserVerificationPreference.Required), KnownTestPin);
 
-        _ = await client.GetAssertionAsync(Authentication(), KnownTestPin);
+        var matches = await client.GetAssertionAsync(Authentication(registration.CredentialId), KnownTestPin);
+        var assertion = await Assert.Single(matches).SelectAsync();
 
+        Assert.True(assertion.AuthenticatorData.UserVerified);
+        Assert.True(assertion.CredentialId.Span.SequenceEqual(registration.CredentialId.Span));
         Assert.Empty(prompt.UserVerificationContexts);
         Assert.Empty(prompt.SecretContexts);
     }
@@ -110,9 +113,8 @@ public class WebAuthnBioUserVerificationTests
     {
         // Attended: present an enrolled finger for the first registration, then again for the second
         // (the excluded credential is reported only after user presence).
-        await using var session = await OpenBioSessionAsync(state);
         var prompt = new AttendedPrompt(approveBuiltInUv: true);
-        await using var client = CreateClient(session, prompt);
+        await using var client = await CreateBioClientAsync(state, prompt);
         var existing = await client.MakeCredentialAsync(Registration(UserVerificationPreference.Required));
 
         var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(
@@ -130,13 +132,14 @@ public class WebAuthnBioUserVerificationTests
     [SkippableTheory]
     [WithYubiKey(ConnectionType = ConnectionType.HidFido)]
     [Trait(TestCategories.Category, TestCategories.RequiresUserPresence)]
-    public async Task MakeCredential_ExcludeListWithoutMatch_ReusesOneTokenForProbeAndCreation(YubiKeyTestState state)
+    public async Task MakeCredential_ExcludeListProbeThenCreate_ReusesOneFingerprintToken(YubiKeyTestState state)
     {
-        // Attended: present an enrolled finger once. A second fingerprint request would mean the
-        // token from the probe was not reused for creation.
-        await using var session = await OpenBioSessionAsync(state);
+        // Attended: present an enrolled finger once.
+        // Registration token reuse is pending qualification on firmware 5.8: the exclude-list probe and
+        // makeCredential sign with the same fingerprint token. If the key rejects the reused token, this
+        // test fails with NotAllowed (inner PinAuthInvalid); the client must not fall back to the PIN.
         var prompt = new AttendedPrompt(approveBuiltInUv: true);
-        await using var client = CreateClient(session, prompt);
+        await using var client = await CreateBioClientAsync(state, prompt);
 
         var registration = await client.MakeCredentialAsync(Registration(UserVerificationPreference.Required) with
         {
@@ -145,6 +148,7 @@ public class WebAuthnBioUserVerificationTests
 
         Assert.True(registration.AuthenticatorData.UserVerified);
         Assert.Single(prompt.UserVerificationContexts);
+        Assert.Empty(prompt.SecretContexts);
     }
 
     [SkippableTheory]
@@ -153,9 +157,8 @@ public class WebAuthnBioUserVerificationTests
     public async Task GetAssertion_ApplicationCancelsVerification_StopsWithoutPin(YubiKeyTestState state)
     {
         // Attended: nothing to do; the key must not ask for a fingerprint or touch.
-        await using var session = await OpenBioSessionAsync(state);
         var prompt = new AttendedPrompt(approveBuiltInUv: null);
-        await using var client = CreateClient(session, prompt);
+        await using var client = await CreateBioClientAsync(state, prompt);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetAssertionAsync(Authentication()));
 
@@ -168,9 +171,8 @@ public class WebAuthnBioUserVerificationTests
     public async Task SequentialCeremonies_EachReadsGetInfoAndAsksAgain(YubiKeyTestState state)
     {
         // Attended: present an enrolled finger three times.
-        await using var session = await OpenBioSessionAsync(state);
         var prompt = new AttendedPrompt(approveBuiltInUv: true);
-        await using var client = CreateClient(session, prompt);
+        await using var client = await CreateBioClientAsync(state, prompt);
 
         var registration = await client.MakeCredentialAsync(Registration(UserVerificationPreference.Required));
         _ = await client.GetAssertionAsync(Authentication(registration.CredentialId));
@@ -180,7 +182,11 @@ public class WebAuthnBioUserVerificationTests
         Assert.Empty(prompt.SecretContexts);
     }
 
-    private static async Task<Ctap2Session> OpenBioSessionAsync(YubiKeyTestState state)
+    /// <summary>
+    /// Opens a CTAP2 session on a key with an enrolled fingerprint and hands it to a new client, which
+    /// owns it from then on. Dispose only the client.
+    /// </summary>
+    private static async Task<WebAuthnClient> CreateBioClientAsync(YubiKeyTestState state, ICredentialPrompt prompt)
     {
         var session = await state.Device.CreateCtap2SessionAsync();
         try
@@ -189,23 +195,18 @@ public class WebAuthnBioUserVerificationTests
             Skip.IfNot(info.Options.TryGetValue("uv", out bool hasFingerprint) && hasFingerprint,
                 "Key does not report an enrolled fingerprint (GetInfo uv: true).");
             await NormalizePinAsync(session);
-            return session;
+            Assert.True(WebAuthnOrigin.TryParse(TestOriginUrl, out var origin));
+            return new WebAuthnClient(session, Assert.IsType<WebAuthnOrigin>(origin), new WebAuthnClientOptions
+            {
+                RpIdValidator = (requestOrigin, rpId) => requestOrigin.StringValue == TestOriginUrl && rpId == TestRpId,
+                CredentialPrompt = prompt
+            });
         }
         catch
         {
             await session.DisposeAsync();
             throw;
         }
-    }
-
-    private static WebAuthnClient CreateClient(Ctap2Session session, ICredentialPrompt prompt)
-    {
-        Assert.True(WebAuthnOrigin.TryParse(TestOriginUrl, out var origin));
-        return new WebAuthnClient(session, origin!, new WebAuthnClientOptions
-        {
-            RpIdValidator = (requestOrigin, rpId) => requestOrigin.StringValue == TestOriginUrl && rpId == TestRpId,
-            CredentialPrompt = prompt
-        });
     }
 
     private static PublicKeyCredentialCreationOptions Registration(UserVerificationPreference uv) => new()

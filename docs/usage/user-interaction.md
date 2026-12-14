@@ -88,9 +88,11 @@ UI adapter for callbacks.
 
 ### Approving built-in verification
 
-On a key with a fingerprint enrolled, `WebAuthnClient` uses the fingerprint before the PIN unless the
-caller passes PIN bytes. It first calls `ICredentialPrompt.RequestUserVerificationAsync` once per
-ceremony with a `UserVerificationContext`:
+On a key with a fingerprint enrolled, `WebAuthnClient` uses the fingerprint before the PIN. PIN bytes
+the caller passes to a ceremony take precedence when the key permits a PIN for the operation; when it
+does not, or has no PIN set, the client does not send them and may request the fingerprint instead.
+Before the fingerprint, the client calls `ICredentialPrompt.RequestUserVerificationAsync` at most once
+per ceremony with a `UserVerificationContext`:
 
 - `Operation` is `UserPresenceOperations.Ctap2.MakeCredential` or `UserPresenceOperations.Ctap2.GetAssertion`.
 - `Scope` is the relying-party identifier.
@@ -100,8 +102,33 @@ Return `true` to use the fingerprint or `false` to use the PIN. Throw `Operation
 to abandon the ceremony. Any other exception reaches the ceremony's caller; it never selects the PIN.
 The default implementation returns `true`, so a prompt that implements only `RequestSecretAsync`
 uses the fingerprint first. If the key rejects the fingerprint or reports no attempts left, the
-client asks for the PIN through `RequestSecretAsync`. Show the touch or fingerprint request through
-`IUserPresencePrompt`; this callback only chooses the method.
+client asks for the PIN through `RequestSecretAsync`.
+
+Show the fingerprint instruction when this callback is called and you approve: the key waits for the
+finger as soon as the callback returns `true`. Do not rely on `IUserPresencePrompt` for this step; a
+separate presence notification is not guaranteed for the fingerprint request. Supply the approval as
+an injected asynchronous function, in the same way as the PIN routine:
+
+```csharp
+using System.Buffers;
+using Yubico.YubiKit.Core.Credentials;
+
+internal sealed class FingerprintOrPinPrompt(
+    ICredentialPrompt pin,
+    Func<UserVerificationContext, CancellationToken, Task<bool>> approveFingerprint) : ICredentialPrompt
+{
+    public ValueTask<IMemoryOwner<byte>?> RequestSecretAsync(
+        CredentialPromptContext context, CancellationToken cancellationToken) =>
+        pin.RequestSecretAsync(context, cancellationToken);
+
+    public async ValueTask<bool> RequestUserVerificationAsync(
+        UserVerificationContext context, CancellationToken cancellationToken) =>
+        await approveFingerprint(context, cancellationToken);
+}
+```
+
+`approveFingerprint` shows your dialog, with a "use PIN" choice only when `context.CanUsePin` is
+`true`, and returns the user's choice without blocking the calling thread.
 
 ### Reporting presence
 

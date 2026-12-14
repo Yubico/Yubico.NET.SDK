@@ -147,6 +147,10 @@ Explicit false enablement/support/write results remain different states.
    ceremony's makeCredential|getAssertion token when there is one.
 6. Send `authenticatorMakeCredential` with the prepared extension inputs and required-UP policy.
    Reuse the probe's token and sign a fresh pinUvAuthParam over the real client-data hash.
+   This reuse is pending hardware qualification on firmware 5.8: one test run saw `PinAuthInvalid`
+   on makeCredential after a probe with the same token, while reusing a token across assertions is
+   confirmed to work. Until an attended YubiKey Bio run settles it, the client keeps one token per
+   attempt.
    If a probe was needed, carry the matched descriptor or an empty list into this command; do not
    reject directly from the probe or replay tokenless creation with a smaller list after a device error.
    Exclusion maps to `InvalidState`.
@@ -206,7 +210,11 @@ does not establish that outcome: the verified fallback stops rather than trying 
   prove that every requested operation is authorized.
 - With an allow list, the real `getAssertion` carries exactly one descriptor.
 - A `selected`-dependent input (`evalByCredential`, `signByCredential`) always names the selected credential.
-- A PUAT retry never reuses a processor instance.
+- A PUAT retry never reuses a processor instance. It happens only after an attempt that carried no
+  verification, and it keeps the ceremony's verification state (approval, single fingerprint attempt,
+  caller PIN use and PIN prompt budget).
+- A cached exclude-list match survives a PUAT retry; an unverified miss is probed again with the
+  retry's token.
 - Output preparation never outlives the token.
 
 ## Current policy and lifetime boundaries

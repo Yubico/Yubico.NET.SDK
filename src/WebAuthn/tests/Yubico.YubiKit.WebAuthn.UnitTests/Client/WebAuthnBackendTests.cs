@@ -233,7 +233,7 @@ public class WebAuthnBackendTests
     private WebAuthnClient CreatePublicClient()
     {
         Assert.True(WebAuthnOrigin.TryParse("https://example.com", out var origin));
-        return new WebAuthnClient(_session, origin!,
+        return new WebAuthnClient(_session, Assert.IsType<WebAuthnOrigin>(origin),
             new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com" });
     }
 

@@ -78,8 +78,10 @@ public sealed partial class WebAuthnClient
     /// </para>
     /// <para>
     /// Only a declined request, zero remaining attempts, or a token request rejected with a
-    /// verification status (see <see cref="IsUvRejection"/>) moves on to the PIN. Any other CTAP
-    /// status, cancellation, transport errors, malformed responses and callback faults propagate.
+    /// verification status (see <see cref="IsUvRejection"/>) moves on to the PIN. A CTAP status from
+    /// any other backend call maps through <see cref="MapCtapStatusToWebAuthnError"/>. Cancellation,
+    /// transport errors, malformed responses and every exception thrown by the application's prompt,
+    /// including a <see cref="CtapException"/>, propagate unchanged.
     /// </para>
     /// </remarks>
     private async Task<(PinUvAuthTokenSession? Token, UvDecision Decision)> AcquireTokenForDecisionAsync(
@@ -160,14 +162,21 @@ public sealed partial class WebAuthnClient
             state.Failure = ex;
             return null;
         }
+        catch (CtapException ex)
+        {
+            throw MapCtapStatusToWebAuthnError(ex);
+        }
     }
 
     /// <summary>
     /// The token request statuses that mean built-in verification did not verify the user, so a PIN
-    /// may follow: an unmatched sample, a blocked sensor, or a verification the user declined.
+    /// may follow: an unmatched sample or a blocked sensor. Moving to the PIN right after one
+    /// UV_INVALID, instead of letting the user try the fingerprint again, is SDK policy.
+    /// OPERATION_DENIED is not here: it means the user refused the requested permissions before any
+    /// verification (CTAP 2.2 §6.5.5.7.3), so it maps to NotAllowed.
     /// </summary>
     private static bool IsUvRejection(CtapStatus status) =>
-        status is CtapStatus.UvInvalid or CtapStatus.UvBlocked or CtapStatus.OperationDenied;
+        status is CtapStatus.UvInvalid or CtapStatus.UvBlocked;
 
     /// <summary>
     /// Asks the application, at most once per ceremony, whether to try built-in verification.
@@ -228,8 +237,10 @@ public sealed partial class WebAuthnClient
 
         if (info.ForcePinChange == true)
         {
-            throw new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed,
-                "The authenticator requires a PIN change before the PIN can be used.");
+            const string forcedChange = "The authenticator requires a PIN change before the PIN can be used.";
+            throw state.Failure is { } uvFailure
+                ? new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed, forcedChange, uvFailure)
+                : new WebAuthnClientException(WebAuthnClientErrorCode.NotAllowed, forcedChange);
         }
 
         if (callerPin is { } pin)
@@ -287,11 +298,15 @@ public sealed partial class WebAuthnClient
         {
             throw await MapPinRejectionAsync(ex, cancellationToken).ConfigureAwait(false);
         }
+        catch (CtapException ex)
+        {
+            throw MapCtapStatusToWebAuthnError(ex);
+        }
     }
 
     private static WebAuthnClientException PinRequired(CtapException? uvFailure)
     {
-        const string message = "A PIN is required for this operation, but none was supplied and no PIN was provided by a credential prompt.";
+        const string message = "A PIN is required for this operation, but no PIN was obtained for the current request.";
         return uvFailure is null
             ? new WebAuthnClientException(WebAuthnClientErrorCode.PinRequired, message)
             : new WebAuthnClientException(WebAuthnClientErrorCode.PinRequired, message, uvFailure);
@@ -381,17 +396,31 @@ public sealed partial class WebAuthnClient
         VerificationState state,
         CancellationToken cancellationToken)
     {
+        // Reading the application's buffer is application code: its failure propagates unchanged.
+        ReadOnlyMemory<byte> pin;
+        try
+        {
+            pin = secret.Memory;
+        }
+        catch
+        {
+            ReleaseQuietly(secret);
+            throw;
+        }
+
         PinUvAuthTokenSession token;
         try
         {
             token = await _backend.GetPinUvTokenAsync(
-                info, PinUvAuthMethod.Pin, permissions, rpId, secret.Memory, cancellationToken).ConfigureAwait(false);
+                info, PinUvAuthMethod.Pin, permissions, rpId, pin, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception primary)
         {
             ReleaseQuietly(secret);
-            if (primary is not CtapException ex || !IsPinRejection(ex.Status))
+            if (primary is not CtapException ex)
                 throw;
+            if (!IsPinRejection(ex.Status))
+                throw MapCtapStatusToWebAuthnError(ex);
             if (ex.Status != CtapStatus.PinInvalid)
                 throw MapPinRejection(ex, retriesRemaining: null);
 
@@ -483,6 +512,10 @@ public sealed partial class WebAuthnClient
                                            or CtapStatus.UnsupportedOption)
         {
             return null;
+        }
+        catch (CtapException ex)
+        {
+            throw MapCtapStatusToWebAuthnError(ex);
         }
     }
 

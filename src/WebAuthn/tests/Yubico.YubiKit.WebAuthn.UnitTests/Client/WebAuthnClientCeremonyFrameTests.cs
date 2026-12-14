@@ -813,7 +813,7 @@ public class WebAuthnClientCeremonyFrameTests
         Assert.Equal([PinUvAuthTokenPermissions.MakeCredential | PinUvAuthTokenPermissions.GetAssertion], permissions);
         Assert.Equal(protocol.Authenticate(TokenBytes, new byte[32]), probeParam);
         Assert.Equal(protocol.Authenticate(TokenBytes, clientDataHash), createParam);
-        Assert.Equal(isExcluded ? 1 : 0, sentExcludeList!.Count);
+        Assert.Equal(isExcluded ? 1 : 0, Assert.IsAssignableFrom<IReadOnlyList<PublicKeyCredentialDescriptor>>(sentExcludeList).Count);
     }
 
     [Theory]

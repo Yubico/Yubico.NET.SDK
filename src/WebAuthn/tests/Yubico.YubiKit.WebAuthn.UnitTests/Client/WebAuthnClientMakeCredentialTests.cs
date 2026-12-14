@@ -543,7 +543,7 @@ public class WebAuthnClientMakeCredentialTests
             Arg.Any<PinUvAuthTokenPermissions>(), "example.com", Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>())
             .Returns(_ => new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), new byte[32]));
         var options = CreateExcludeListOptions(UserVerificationPreference.Discouraged);
-        var excluded = Assert.Single(options.ExcludeCredentials!);
+        var excluded = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<PublicKeyCredentialDescriptor>>(options.ExcludeCredentials));
         var probes = new List<bool>();
         _mockBackend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
             .Returns(call =>
@@ -567,8 +567,8 @@ public class WebAuthnClientMakeCredentialTests
         // Assert
         Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
         Assert.Equal([false, true], probes);
-        Assert.Empty(requests[0].ExcludeList!);
-        Assert.True(Assert.Single(requests[1].ExcludeList!).Id.Span.SequenceEqual(excluded.Id.Span));
+        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<PublicKeyCredentialDescriptor>>(requests[0].ExcludeList));
+        Assert.True(Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<PublicKeyCredentialDescriptor>>(requests[1].ExcludeList)).Id.Span.SequenceEqual(excluded.Id.Span));
     }
 
     [Fact]
@@ -795,10 +795,6 @@ public class WebAuthnClientMakeCredentialTests
     }
 
     /// <summary>
-    /// Makes the silent pre-flight probe report no match, so pre-flight runs to completion and
-    /// re-mints the token.
-    /// </summary>
-    /// <summary>
     /// A PIN is set and the authenticator lets makeCredential run unverified, so a discouraged
     /// ceremony sends its first attempt without a token.
     /// </summary>
@@ -810,6 +806,10 @@ public class WebAuthnClientMakeCredentialTests
             PinUvAuthProtocols = [2]
         });
 
+    /// <summary>
+    /// Makes the silent pre-flight probe report no match, so the creation command carries an empty
+    /// exclude list.
+    /// </summary>
     private void ArrangePreflightMiss() =>
         _mockBackend.GetAssertionAsync(
             Arg.Any<BackendGetAssertionRequest>(),

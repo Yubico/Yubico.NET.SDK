@@ -33,7 +33,6 @@ public class BuiltInUvFallbackTests
     [Theory]
     [InlineData(CtapStatus.UvInvalid)]
     [InlineData(CtapStatus.UvBlocked)]
-    [InlineData(CtapStatus.OperationDenied)]
     public async Task UvTokenRejected_FallsBackToPromptedPinOnce(CtapStatus status)
     {
         _bio.UvTokenFailure = () => new CtapException(status);
@@ -100,6 +99,21 @@ public class BuiltInUvFallbackTests
         Assert.Same(failure, error.InnerException);
         Assert.DoesNotContain("pin-prompt", _bio.Events);
         Assert.DoesNotContain("get-assertion", _bio.Events);
+    }
+
+    [Fact]
+    public async Task UvTokenOperationDenied_MapsToNotAllowedWithoutPin()
+    {
+        var failure = new CtapException(CtapStatus.OperationDenied);
+        _bio.UvTokenFailure = () => failure;
+        await using var client = _bio.CreateClient(Prompt(BioBackend.CorrectPin));
+
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
+            client.MakeCredentialAsync(BioBackend.Registration(), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
+        Assert.Same(failure, error.InnerException);
+        Assert.Equal(["get-info", "uv-retries", "uv-prompt", "uv-token"], _bio.Events);
     }
 
     [Fact]
@@ -236,7 +250,8 @@ public class BuiltInUvFallbackTests
     public async Task UvFailsAndForcePinChange_StopsBeforePinEntry()
     {
         var bio = new BioBackend(forcePinChange: true);
-        bio.UvTokenFailure = () => new CtapException(CtapStatus.UvInvalid);
+        var uvFailure = new CtapException(CtapStatus.UvInvalid);
+        bio.UvTokenFailure = () => uvFailure;
         var prompt = new RecordingCredentialPrompt(null, BioBackend.CorrectPin) { Events = bio.Events };
         await using var client = bio.CreateClient(prompt);
 
@@ -244,6 +259,7 @@ public class BuiltInUvFallbackTests
             client.GetAssertionAsync(BioBackend.Authentication(), cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
+        Assert.Same(uvFailure, error.InnerException);
         Assert.False(Assert.Single(prompt.UserVerificationContexts).CanUsePin);
         Assert.Empty(prompt.SecretContexts);
     }

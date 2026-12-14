@@ -218,14 +218,17 @@ public interface ICredentialPrompt
 
     ValueTask<bool> RequestUserVerificationAsync(
         UserVerificationContext context,
-        CancellationToken cancellationToken) => new(true);
+        CancellationToken cancellationToken) =>
+        cancellationToken.IsCancellationRequested ? ValueTask.FromCanceled<bool>(cancellationToken) : new(true);
 }
 ```
 
 `RequestUserVerificationAsync` is called at most once per ceremony, before built-in verification,
-and never when the caller passed `pinBytes`. `true` tries built-in UV, `false` goes to the PIN,
-`OperationCanceledException` abandons the ceremony, and any other exception propagates (never a PIN
-fallback). `UserVerificationContext` carries `Operation` (`UserPresenceOperations.Ctap2.MakeCredential`
+and never when the caller passed `pinBytes` that the key can use (PIN set, permitted for the
+permissions, no forced change). `true` tries built-in UV, `false` goes to the PIN,
+`OperationCanceledException` abandons the ceremony, and any other exception, including a
+`CtapException`, propagates unchanged (never a PIN fallback). The same holds for `RequestSecretAsync`
+and for the returned memory owner: CTAP statuses are mapped only at backend calls. `UserVerificationContext` carries `Operation` (`UserPresenceOperations.Ctap2.MakeCredential`
 or `.GetAssertion`), `Scope` (RP ID) and `CanUsePin`.
 
 Contract:
@@ -273,16 +276,21 @@ as "verification is available" on a key that has none.
 
 WebAuthn L2 [§5.8.6](https://www.w3.org/TR/2021/REC-webauthn-2-20210408/#enumdef-userverificationrequirement)
 defines preference intent. The enabled-option checks, method order and availability fallback
-are SDK policy, not a quotation of that section. Method order: caller `pinBytes` (when the PIN is set and
-`noMcGaPermissionsWithClientPin` does not refuse it), then built-in UV, then a prompted PIN. Configured
+are SDK policy, not a quotation of that section. Method order: caller `pinBytes` (when the PIN is set,
+`noMcGaPermissionsWithClientPin` does not refuse it and no forced change is pending), then built-in UV,
+then a prompted PIN. `UvDecisionLogic.ClassifyPin` (unset / prohibited / forced change / usable) drives
+both the choice and `CanUsePin`. Configured
 `clientPin` without PIN bytes/prompt is not an obtainable method.
 
-Built-in UV with `pinUvAuthToken` (`WebAuthnClient.PinUvAuth.cs`, `UvAttemptState`): read getUVRetries
-(zero skips UV; a `CtapException` means unknown and allows one attempt), ask the prompt once, then make
-one getPinUvAuthTokenUsingUvWithPermissions request. Only a decline, zero retries or a `CtapException`
-from that request moves to the PIN. Cancellation, transport errors, `BadResponseException` and callback
-faults propagate. PIN fallback stops before PIN entry when the PIN is unset or refused (the UV failure is
-preserved) or `forcePINChange` is set (`NotAllowed`). Without `pinUvAuthToken`, an approved ceremony
+Built-in UV with `pinUvAuthToken` (`WebAuthnClient.PinUvAuth.cs`, `VerificationState`): read
+getUVRetries (zero skips UV; `INVALID_COMMAND`, `INVALID_SUBCOMMAND` or `UNSUPPORTED_OPTION` means
+unknown and allows one attempt; other statuses map), ask the prompt once, then make one
+getPinUvAuthTokenUsingUvWithPermissions request. Only a decline, zero retries, `UV_INVALID` or
+`UV_BLOCKED` from that request moves to the PIN; moving on after one `UV_INVALID` is SDK policy. Other
+statuses (including `OPERATION_DENIED`, a refusal of the requested permissions before verification,
+CTAP 2.2 §6.5.5.7.3) map to `NotAllowed`. Cancellation, transport errors, `BadResponseException` and
+callback faults propagate. PIN fallback stops before PIN entry when the PIN is unset or refused, or when
+`forcePINChange` is set (`NotAllowed`); the UV failure stays the inner exception in each case. Without `pinUvAuthToken`, an approved ceremony
 sends `uv: true` and has no PIN replay. Each ceremony reads GetInfo once and passes it everywhere; the
 PIN token path uses the internal snapshot overload of `ClientPin.GetPinUvAuthTokenUsingPinAsync`.
 
@@ -295,8 +303,8 @@ Extra permissions require a permission token. See the CTAP module for current-PI
 
 Backstop: if the client's model of the authenticator is wrong and the key answers
 `CTAP2_ERR_PUAT_REQUIRED` (0x36) to an attempt that carried neither a token nor `uv: true`,
-`ShouldRetryWithRequiredUv` escalates to `Required` and retries the ceremony once. An attempt that was
-already verified uses `Required` error mapping, so its PUAT_REQUIRED maps to `NotAllowed`.
+`ShouldRetryWithRequiredUv` escalates to `Required` and retries the ceremony once. An attempt that already
+requested verification (`CeremonyAuth.RequestsVerification`) uses `Required` error mapping, so its PUAT_REQUIRED maps to `NotAllowed`.
 `CeremonyAuth` owns one `VerificationState` per ceremony and escalation never resets it:
 
 | State | Rule |
@@ -306,9 +314,7 @@ already verified uses `Required` error mapping, so its PUAT_REQUIRED maps to `No
 | Caller PIN | Sent at most once; never replaced by a prompt. |
 | Prompt budget | `MaxPromptAttempts` counts every prompt in the ceremony. |
 
-PIN fallback after the UV token request happens only for `UV_INVALID`, `UV_BLOCKED` and
-`OPERATION_DENIED`. getUVRetries counts as unsupported only for `INVALID_COMMAND`,
-`INVALID_SUBCOMMAND` and `UNSUPPORTED_OPTION`. The backend reads the UV token's key agreement itself and
+The backend reads the UV token's key agreement itself and
 maps its CTAP failure, so it cannot be mistaken for a rejected fingerprint.
 
 Exclude-list probe cache: a match is kept across escalation; a miss from an unverified probe is probed

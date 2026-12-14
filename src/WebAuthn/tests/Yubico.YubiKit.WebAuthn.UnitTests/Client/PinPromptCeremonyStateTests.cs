@@ -128,6 +128,64 @@ public class PinPromptCeremonyStateTests
         Assert.Equal([1], prompt.DisposeCounts);
     }
 
+    [Fact]
+    public async Task ApprovalCallbackThrowsCtapException_ReachesCallerUnchanged()
+    {
+        var bio = new BioBackend();
+        var thrown = new CtapException(CtapStatus.UvInvalid);
+        var prompt = new RecordingCredentialPrompt((_, _) => throw thrown, BioBackend.CorrectPin) { Events = bio.Events };
+        await using var client = bio.CreateClient(prompt);
+
+        var actual = await Assert.ThrowsAsync<CtapException>(() =>
+            client.GetAssertionAsync(BioBackend.Authentication(), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Same(thrown, actual);
+        Assert.Equal(["get-info", "uv-retries", "uv-prompt"], bio.Events);
+    }
+
+    [Fact]
+    public async Task SecretCallbackThrowsCtapException_ReachesCallerUnchanged()
+    {
+        var thrown = new CtapException(CtapStatus.PinInvalid);
+        await using var client = CreateClient(new FailingSecretPrompt(() => throw thrown));
+
+        var actual = await Assert.ThrowsAsync<CtapException>(() =>
+            client.GetAssertionAsync(BioBackend.Authentication(), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Same(thrown, actual);
+        Assert.Equal(["get-info", "uv-retries"], _bio.Events);
+    }
+
+    [Fact]
+    public async Task PromptedOwnerMemoryThrowsCtapException_ReachesCallerUnchangedAndReleasesOwner()
+    {
+        var thrown = new CtapException(CtapStatus.PinInvalid);
+        var owner = new FailingMemoryOwner(thrown);
+        await using var client = CreateClient(new FailingSecretPrompt(() => owner));
+
+        var actual = await Assert.ThrowsAsync<CtapException>(() =>
+            client.GetAssertionAsync(BioBackend.Authentication(), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Same(thrown, actual);
+        Assert.Equal(1, owner.DisposeCount);
+        Assert.Equal(["get-info", "uv-retries"], _bio.Events);
+    }
+
+    private sealed class FailingSecretPrompt(Func<IMemoryOwner<byte>?> answer) : ICredentialPrompt
+    {
+        public ValueTask<IMemoryOwner<byte>?> RequestSecretAsync(CredentialPromptContext context, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(answer());
+    }
+
+    private sealed class FailingMemoryOwner(Exception failure) : IMemoryOwner<byte>
+    {
+        public int DisposeCount { get; private set; }
+
+        public Memory<byte> Memory => throw failure;
+
+        public void Dispose() => DisposeCount++;
+    }
+
     private sealed class ThrowingOwnerPrompt(Exception disposeFailure, byte[] pin) : ICredentialPrompt
     {
         private readonly List<ThrowingOwner> _owners = [];

@@ -45,10 +45,10 @@ public sealed partial class WebAuthnClient
         public bool HasCallerPin => callerPin is not null && !_state.HasUsedCallerPin;
 
         /// <summary>
-        /// Whether an attempt under <paramref name="decision"/> already verifies the user: it carries a
-        /// token, or it sends the CTAP "uv" option.
+        /// Whether an attempt under <paramref name="decision"/> requests verification: it carries a token,
+        /// or it sends the CTAP "uv" option. This describes the request, not proof that the user was verified.
         /// </summary>
-        public bool IsVerified(UvDecision decision) => Token is not null || decision.UvOption == true;
+        public bool RequestsVerification(UvDecision decision) => Token is not null || decision.UvOption == true;
 
         /// <summary>Decides how this ceremony verifies the user under <paramref name="preference"/>.</summary>
         public UvDecision Decide(UserVerificationPreference preference, PinUvAuthTokenPermissions permissions) =>
@@ -128,7 +128,7 @@ public sealed partial class WebAuthnClient
         {
             var decision = await AcquireCeremonyTokenAsync(auth, auth.Decide(preference, permissions), cancellationToken)
                 .ConfigureAwait(false);
-            var attemptPreference = auth.IsVerified(decision) ? UserVerificationPreference.Required : preference;
+            var attemptPreference = auth.RequestsVerification(decision) ? UserVerificationPreference.Required : preference;
 
             try
             {
@@ -141,18 +141,16 @@ public sealed partial class WebAuthnClient
         }
     }
 
+    /// <summary>
+    /// Acquires the ceremony's token. Backend CTAP statuses are mapped where each backend call is made,
+    /// so an exception from the application's prompt, including a <see cref="CtapException"/>, reaches
+    /// the caller unchanged.
+    /// </summary>
     private async Task<UvDecision> AcquireCeremonyTokenAsync(CeremonyAuth auth, UvDecision decision, CancellationToken ct)
     {
-        try
-        {
-            if (decision.UseToken)
-                _ = _backend.Protocol;
-            return await auth.AcquireAsync(decision, ct).ConfigureAwait(false);
-        }
-        catch (CtapException ex)
-        {
-            throw MapCtapStatusToWebAuthnError(ex);
-        }
+        if (decision.UseToken)
+            _ = _backend.Protocol;
+        return await auth.AcquireAsync(decision, ct).ConfigureAwait(false);
     }
 
     /// <summary>

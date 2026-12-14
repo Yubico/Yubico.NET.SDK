@@ -61,9 +61,10 @@ internal sealed class BioBackend
         bool pinUvAuthToken = true,
         bool noMcGaPermissionsWithClientPin = false,
         bool? forcePinChange = null,
-        bool makeCredUvNotRqd = false)
+        bool makeCredUvNotRqd = false,
+        bool builtInUv = true)
     {
-        var options = new Dictionary<string, bool> { ["uv"] = true, ["bioEnroll"] = true, ["clientPin"] = clientPin };
+        var options = new Dictionary<string, bool> { ["uv"] = builtInUv, ["bioEnroll"] = builtInUv, ["clientPin"] = clientPin };
         if (pinUvAuthToken) options["pinUvAuthToken"] = true;
         if (noMcGaPermissionsWithClientPin) options["noMcGaPermissionsWithClientPin"] = true;
         if (makeCredUvNotRqd) options["makeCredUvNotRqd"] = true;

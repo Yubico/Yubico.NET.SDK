@@ -88,7 +88,7 @@ public class WebAuthnClientGetAssertionTests
         };
 
         // Act & Assert
-        var ex = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             _client.GetAssertionAsync(options, pinBytes: null, CancellationToken.None));
 
         Assert.Equal(WebAuthnClientErrorCode.Security, ex.Code);
@@ -151,7 +151,7 @@ public class WebAuthnClientGetAssertionTests
         var options = new PublicKeyCredentialRequestOptions { Challenge = new byte[32], RpId = "example.com" };
         if (expected == 0)
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => _client.GetAssertionAsync(options, null, ct));
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.GetAssertionAsync(options, null, ct));
             Assert.Equal(WebAuthnClientErrorCode.Constraint, error.Code);
             Assert.Equal(new byte[32], Assert.IsType<Memory<byte>>(first.LargeBlobKey).ToArray());
             Assert.Equal(new byte[first.AuthenticatorDataRaw.Length], first.AuthenticatorDataRaw.ToArray());
@@ -376,7 +376,7 @@ public class WebAuthnClientGetAssertionTests
             .Returns<GetAssertionResponse>(_ => throw new CtapException(CtapStatus.InvalidCbor));
 
         // Act
-        var ex = await Assert.ThrowsAsync<WebAuthnClientError>(() => _client.GetAssertionAsync(
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.GetAssertionAsync(
             CreateUvRequiredOptions(),
             "123456"u8.ToArray(),
             TestContext.Current.CancellationToken));
@@ -460,7 +460,7 @@ public class WebAuthnClientGetAssertionTests
             Extensions = new AuthenticationExtensionInputs(LargeBlob: new LargeBlobInput { Support = LargeBlobSupport.Preferred })
         };
 
-        var ex = await Assert.ThrowsAsync<WebAuthnClientError>(() => _client.GetAssertionAsync(
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.GetAssertionAsync(
             options, "123456"u8.ToArray(), TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, ex.Code);

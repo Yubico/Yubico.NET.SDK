@@ -30,7 +30,7 @@ public sealed class ManagementScpResetTests
         if (rejectRehandshake)
         {
             var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => session.ResetDeviceAsync(ct));
-            Assert.Equal(unchecked((short)0x6A88), Assert.IsType<ApduException>(failure.InnerException).SW);
+            Assert.Equal(unchecked((short)0x6A88), Assert.IsType<ApduException>(failure.InnerException).StatusWord);
             Assert.False(session.IsInitialized);
             Assert.False(session.IsAuthenticated);
             await Assert.ThrowsAsync<ObjectDisposedException>(() => session.GetDeviceInfoAsync(ct));

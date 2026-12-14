@@ -89,7 +89,7 @@ callback completes matching HSM enrollment and recovery storage before that buff
 
 ### Management Key Verification
 - Failed management key attempts return SW 0x63Cx (x = remaining retries)
-- `ThrowOnManagementKeyFailure()` extracts retry count and throws `HsmAuthRetryException`, an `ApduException`
+- `ThrowOnManagementKeyFailure()` extracts retry count and throws `HsmAuthAuthenticationException`, an `ApduException`
 - Always call with `throwOnError: false` to allow retry extraction
 - Enrollment, DELETE, management-key/password changes and CALCULATE use the retry helper.
   GET_CHALLENGE uses ordinary backend error handling, including when a password is transmitted.
@@ -168,7 +168,7 @@ Located in `tests/Yubico.YubiKit.YubiHsm.UnitTests/`. Pure helpers and recording
 - `Pbkdf2DerivationTests` — Derivation parameters, split shape and repeatability
 - `HsmAuthSessionByteLevelTests` — Headers, selected TLV bytes/order, context and EC key guards, GET PUBLIC KEY parsing, management-key retry response lengths and reset override policy
 - `HsmAuthCommandBytesTests` — Complete command data for every TLV command, clearing of secret-carrying commands, LIST and SELECT-version parsing
-- `HsmAuthRetryExceptionTests` — Typed retry translation for nine operation paths, excluding GET_CHALLENGE
+- `HsmAuthAuthenticationExceptionTests` — Typed retry translation for nine operation paths, excluding GET_CHALLENGE
 - `TouchNotificationTests` — Recording-prompt policy mapping, request/resolution lifecycle, and no-hardware CALCULATE ordering
 
 ### Integration Tests

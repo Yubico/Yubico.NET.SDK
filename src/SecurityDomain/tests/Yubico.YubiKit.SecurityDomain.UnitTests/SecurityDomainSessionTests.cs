@@ -1061,7 +1061,7 @@ public class SecurityDomainSessionTests
             }
         });
 
-        Assert.Equal(unchecked((short)0x6982), error.SW);
+        Assert.Equal(unchecked((short)0x6982), error.StatusWord);
         Assert.Equal([0x84, 0xD8, oldKvn, ec ? (byte)0x13 : (byte)0x81], connection.TransmittedCommands[3][..4]);
         Assert.Equal(newKvn, connection.PutKeyTargetVersion);
     }
@@ -1185,7 +1185,7 @@ public class SecurityDomainSessionTests
         Assert.Collection(failure.InnerExceptions,
             exhausted => Assert.IsType<InvalidOperationException>(exhausted.InnerException),
             unexpected => Assert.Equal(unchecked((short)0x6A86),
-                Assert.IsType<ApduException>(unexpected.InnerException).SW));
+                Assert.IsType<ApduException>(unexpected.InnerException).StatusWord));
         Assert.Contains("skipped", failure.Message);
         Assert.Contains("0x6982", failure.Message);
         Assert.False(session.IsInitialized);

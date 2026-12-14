@@ -48,7 +48,7 @@ public sealed class OathResponseTests
         {
             var failure = await Assert.ThrowsAsync<OathException>(() => session.ValidateAsync(key, TestContext.Current.CancellationToken));
             Assert.Equal(unchecked((short)status), failure.StatusWord);
-            Assert.Equal(unchecked((short)status), Assert.IsAssignableFrom<ApduException>(failure.InnerException).SW);
+            Assert.Equal(unchecked((short)status), Assert.IsAssignableFrom<ApduException>(failure.InnerException).StatusWord);
             Assert.DoesNotContain("password is incorrect", failure.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally

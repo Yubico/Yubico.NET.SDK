@@ -23,7 +23,7 @@ public class ApduExceptionTests
     {
         var exception = new ApduException(SWConstants.SecurityStatusNotSatisfied, "failed");
 
-        Assert.Equal(SWConstants.SecurityStatusNotSatisfied, exception.SW);
+        Assert.Equal(SWConstants.SecurityStatusNotSatisfied, exception.StatusWord);
         Assert.Equal("failed", exception.Message);
         Assert.Null(exception.Cla);
         Assert.Null(exception.Ins);
@@ -39,7 +39,7 @@ public class ApduExceptionTests
     {
         var exception = new ApduException(unchecked((short)sw), "warning");
 
-        Assert.Equal(unchecked((short)sw), exception.SW);
+        Assert.Equal(unchecked((short)sw), exception.StatusWord);
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class ApduExceptionTests
 
         var exception = new ApduException(SWConstants.FileOrApplicationNotFound, "failed", inner);
 
-        Assert.Equal(SWConstants.FileOrApplicationNotFound, exception.SW);
+        Assert.Equal(SWConstants.FileOrApplicationNotFound, exception.StatusWord);
         Assert.Same(inner, exception.InnerException);
     }
 
@@ -79,7 +79,7 @@ public class ApduExceptionTests
 
         var exception = ApduException.FromResponse(response, command, "SELECT failed");
 
-        Assert.Equal(SWConstants.InvalidCommandDataParameter, exception.SW);
+        Assert.Equal(SWConstants.InvalidCommandDataParameter, exception.StatusWord);
         Assert.Equal((byte)0x00, exception.Cla);
         Assert.Equal((byte)0xA4, exception.Ins);
         Assert.Equal((byte)0x04, exception.P1);
@@ -102,7 +102,7 @@ public class ApduExceptionTests
     {
         var exception = ApduException.FromStatusWord(SWConstants.ConditionsNotSatisfied);
 
-        Assert.Equal(SWConstants.ConditionsNotSatisfied, exception.SW);
+        Assert.Equal(SWConstants.ConditionsNotSatisfied, exception.StatusWord);
         Assert.Null(exception.Ins);
     }
 

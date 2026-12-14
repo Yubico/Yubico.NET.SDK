@@ -114,7 +114,7 @@ internal static class CredentialFilter
     {
         // CTAP §6.4 requires a positive count if present. Never send an empty chunk by clamping it.
         int maxCreds = info.MaxCredentialCountInList ?? 1;
-        return maxCreds > 0 ? maxCreds : throw new WebAuthnClientError(WebAuthnClientErrorCode.NotSupported,
+        return maxCreds > 0 ? maxCreds : throw new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
             $"Authenticator reported maxCredentialCountInList = {maxCreds}; CTAP §6.4 requires a value greater than zero, so the credential list cannot be checked.");
     }
 
@@ -206,12 +206,12 @@ internal static class CredentialFilter
         {
             ct.ThrowIfCancellationRequested();
             if (requireUvAndUp && (!response.AuthenticatorData.UserVerified || !response.AuthenticatorData.UserPresent))
-                throw new WebAuthnClientError(WebAuthnClientErrorCode.InvalidState,
+                throw new WebAuthnClientException(WebAuthnClientErrorCode.InvalidState,
                     "The authenticator did not return the requested user verification and presence.");
 
             // CTAP 2.0 §5.2 selects one credential; 2.1–2.3 §6.2.2 omit the count.
             if (response.NumberOfCredentials is > 1 || (requireUvAndUp && response.NumberOfCredentials is 0))
-                throw new WebAuthnClientError(WebAuthnClientErrorCode.InvalidState,
+                throw new WebAuthnClientException(WebAuthnClientErrorCode.InvalidState,
                     "The authenticator reported an invalid assertion count for a nonempty allow list.");
 
             // Only a wire singleton allows omission repair (CTAP 2.0 §5.2).
@@ -222,7 +222,7 @@ internal static class CredentialFilter
             if (!id.IsEmpty && chunk.FirstOrDefault(descriptor => descriptor.Id.Span.SequenceEqual(id.Span)) is { } matched)
                 return matched;
 
-            throw new WebAuthnClientError(WebAuthnClientErrorCode.InvalidState,
+            throw new WebAuthnClientException(WebAuthnClientErrorCode.InvalidState,
                 "The successful assertion did not identify a credential in the submitted list.");
         }
         catch

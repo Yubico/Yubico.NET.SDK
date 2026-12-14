@@ -22,7 +22,7 @@ namespace Yubico.YubiKit.OpenPgp;
 /// <remarks>
 ///     <para>
 ///         Used for selected statuses from VERIFY, CHANGE and Reset-Code recovery. The original
-///         <see cref="ApduException.SW" /> and command header remain available. Unclassified statuses
+///         <see cref="ApduException.StatusWord" /> and command header remain available. Unclassified statuses
 ///         and administrator-authenticated recovery failures propagate as general APDU exceptions.
 ///     </para>
 ///     <para>
@@ -38,7 +38,7 @@ namespace Yubico.YubiKit.OpenPgp;
 ///         failure.
 ///     </para>
 /// </remarks>
-public sealed class OpenPgpInvalidPinException : ApduException
+public sealed class OpenPgpAuthenticationException : ApduException
 {
     /// <summary>
     ///     Gets the available reported retry count, or <c>null</c> when unavailable.
@@ -49,7 +49,7 @@ public sealed class OpenPgpInvalidPinException : ApduException
     public int? RetriesRemaining { get; }
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="OpenPgpInvalidPinException" /> class.
+    ///     Initializes a new instance of the <see cref="OpenPgpAuthenticationException" /> class.
     /// </summary>
     /// <param name="sw">The unsuccessful status word the device returned. Must not be 0x9000.</param>
     /// <param name="retriesRemaining">
@@ -57,7 +57,7 @@ public sealed class OpenPgpInvalidPinException : ApduException
     /// </param>
     /// <param name="message">The message that describes the error.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="sw" /> is 0x9000 (success).</exception>
-    public OpenPgpInvalidPinException(short sw, int? retriesRemaining, string message)
+    public OpenPgpAuthenticationException(short sw, int? retriesRemaining, string message)
         : base(sw, message)
     {
         RetriesRemaining = retriesRemaining;

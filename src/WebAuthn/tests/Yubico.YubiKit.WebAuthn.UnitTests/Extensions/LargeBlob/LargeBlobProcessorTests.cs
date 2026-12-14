@@ -92,7 +92,7 @@ public class LargeBlobProcessorTests
         Task<IReadOnlyList<WebAuthn.Client.Authentication.MatchedCredential>> AssertAsync() => client.GetAssertionAsync(options, "123456"u8.ToArray(), ct);
         if (assertionCount == 2)
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(AssertAsync);
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(AssertAsync);
             Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
             Assert.False(assertion.AuthenticatorDataRaw.Span.ContainsAnyExcept((byte)0));
             Assert.False(assertion.LargeBlobKey.GetValueOrDefault().Span.ContainsAnyExcept((byte)0));
@@ -121,7 +121,7 @@ public class LargeBlobProcessorTests
             .Returns(MockCtap2Responses.CreateMockGetAssertionResponse(largeBlobKey: LargeBlobKey));
         Assert.True(WebAuthnOrigin.TryParse("https://example.com", out var origin));
         await using var client = new WebAuthnClient(_backend, origin, new() { RpIdValidator = (_, rpId) => rpId == "example.com" });
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(new()
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(new()
         {
             Challenge = new byte[32],
             RpId = "example.com",
@@ -258,7 +258,7 @@ public class LargeBlobProcessorTests
     [Trait("Audit", "YESDK-1613")]
     public void Registration_RequiredOnUnsupportingAuthenticator_IsNotSupported()
     {
-        var error = Assert.Throws<WebAuthnClientError>(() => RegistrationExtensionSession.Create(
+        var error = Assert.Throws<WebAuthnClientException>(() => RegistrationExtensionSession.Create(
             new RegistrationExtensionInputs(LargeBlob: new LargeBlobInput { Support = LargeBlobSupport.Required }),
             ExtensionSessionTests.CreateMockOptions(), requireResidentKey: true, Context(largeBlobsSupported: false)));
 
@@ -270,7 +270,7 @@ public class LargeBlobProcessorTests
     [Trait("Audit", "YESDK-1613")]
     public void Registration_ReadOrWrite_IsNotSupported()
     {
-        var error = Assert.Throws<WebAuthnClientError>(() => RegistrationExtensionSession.Create(
+        var error = Assert.Throws<WebAuthnClientException>(() => RegistrationExtensionSession.Create(
             new RegistrationExtensionInputs(LargeBlob: new LargeBlobInput { Read = true }),
             ExtensionSessionTests.CreateMockOptions(), requireResidentKey: true, Context()));
 
@@ -621,7 +621,7 @@ public class LargeBlobProcessorTests
             Write = write ? new byte[] { 1 } : null
         };
 
-        var error = Assert.Throws<WebAuthnClientError>(() => AuthenticationExtensionSession.Create(
+        var error = Assert.Throws<WebAuthnClientException>(() => AuthenticationExtensionSession.Create(
             new AuthenticationExtensionInputs(LargeBlob: input), allowCredentials: null, Context()));
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);

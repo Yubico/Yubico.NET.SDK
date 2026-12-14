@@ -142,7 +142,7 @@ public interface IPivSession : IApplicationSession
     /// </remarks>
     /// <param name="pin">PIN as UTF-8 encoded bytes. The caller owns and must clear this input buffer; the SDK never clears it.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="InvalidPinException">PIN incorrect. Check RetriesRemaining property.</exception>
+    /// <exception cref="PivAuthenticationException">PIN incorrect. Check RetriesRemaining property.</exception>
     Task VerifyPinAsync(ReadOnlyMemory<byte> pin, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -177,7 +177,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="currentPin">Current PIN as UTF-8 encoded bytes. The caller owns and must clear this input buffer; the SDK never clears it.</param>
     /// <param name="newPin">New PIN as UTF-8 encoded bytes. The caller owns and must clear this input buffer; the SDK never clears it.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="InvalidPinException">Old PIN incorrect.</exception>
+    /// <exception cref="PivAuthenticationException">Old PIN incorrect.</exception>
     Task ChangePinAsync(ReadOnlyMemory<byte> currentPin, ReadOnlyMemory<byte> newPin, CancellationToken cancellationToken = default);
 
     /// <summary>Changes the PIN and re-derives a legacy PIN-derived management key, if configured.</summary>
@@ -205,7 +205,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="currentPuk">Current PUK as UTF-8 encoded bytes. The caller owns and must clear this input buffer; the SDK never clears it.</param>
     /// <param name="newPuk">New PUK as UTF-8 encoded bytes. The caller owns and must clear this input buffer; the SDK never clears it.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="InvalidPinException">Old PUK incorrect.</exception>
+    /// <exception cref="PivAuthenticationException">Old PUK incorrect.</exception>
     Task ChangePukAsync(ReadOnlyMemory<byte> currentPuk, ReadOnlyMemory<byte> newPuk, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -216,7 +216,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="puk">PUK as UTF-8 encoded bytes. The caller owns and must clear this input buffer; the SDK never clears it.</param>
     /// <param name="newPin">New PIN as UTF-8 encoded bytes. The caller owns and must clear this input buffer; the SDK never clears it.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="InvalidPinException">PUK incorrect.</exception>
+    /// <exception cref="PivAuthenticationException">PUK incorrect.</exception>
     Task UnblockPinAsync(ReadOnlyMemory<byte> puk, ReadOnlyMemory<byte> newPin, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -713,7 +713,7 @@ public interface IPivSession : IApplicationSession
     /// <param name="pin">PIN as UTF-8 encoded bytes. The caller owns and must clear this input buffer; the SDK never clears it.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The PIN-only mode(s) successfully authenticated. <see cref="PinOnlyMode.None"/> if neither succeeded.</returns>
-    /// <exception cref="InvalidPinException">PIN verification is required and the supplied PIN is incorrect.</exception>
+    /// <exception cref="PivAuthenticationException">PIN verification is required and the supplied PIN is incorrect.</exception>
     /// <exception cref="BadResponseException">
     /// A GET DATA response does not frame PRINTED or ADMIN DATA correctly, or the YubiKey's response while
     /// authenticating a candidate key is malformed or does not prove that it holds that key. Recovery stops there.
@@ -755,7 +755,7 @@ public interface IPivSession : IApplicationSession
     /// </exception>
     /// <exception cref="ArgumentException"><paramref name="pinOnlyMode"/> requests an unsupported mode, or the management-key length does not match <see cref="ManagementKeyType"/>.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="managementKey"/> is required but not supplied.</exception>
-    /// <exception cref="InvalidPinException">The supplied PIN is incorrect.</exception>
+    /// <exception cref="PivAuthenticationException">The supplied PIN is incorrect.</exception>
     /// <exception cref="BadResponseException">
     /// When enabling, the YubiKey's response while authenticating <paramref name="managementKey"/> is malformed or
     /// does not prove that it holds that key, or the GET DATA response for ADMIN DATA has a malformed 53 wrapper.

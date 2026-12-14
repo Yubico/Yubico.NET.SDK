@@ -86,7 +86,7 @@ public class TokenlessUvMessageSizeTests
         await using var session = await Ctap2Session.CreateAsync(connection, cancellationToken: ct);
         await using var client = CreateClient(session);
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(new PublicKeyCredentialCreationOptions
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(new PublicKeyCredentialCreationOptions
         {
             Challenge = new byte[32],
             Rp = new PublicKeyCredentialRpEntity(RpId, "Example"),
@@ -168,7 +168,7 @@ public class TokenlessUvMessageSizeTests
         Assert.NotNull(innerFailure);
         if (innerStatus.HasValue)
         {
-            Assert.Same(innerFailure, Assert.IsType<WebAuthnClientError>(error).InnerException);
+            Assert.Same(innerFailure, Assert.IsType<WebAuthnClientException>(error).InnerException);
             Assert.Single(innerWire);
         }
         else
@@ -316,7 +316,7 @@ public class TokenlessUvMessageSizeTests
             Assert.Empty(await client.GetAssertionAsync(options, cancellationToken: ct));
         else if (expected is not null)
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(options, cancellationToken: ct));
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(options, cancellationToken: ct));
             Assert.Same(expected, error.InnerException);
         }
         else

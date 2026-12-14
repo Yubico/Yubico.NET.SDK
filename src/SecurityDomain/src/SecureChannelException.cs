@@ -69,7 +69,7 @@ public class SecureChannelException : Exception
         {
             if (failure is ApduException apduFailure)
             {
-                StatusWord = apduFailure.SW;
+                StatusWord = apduFailure.StatusWord;
                 break;
             }
         }

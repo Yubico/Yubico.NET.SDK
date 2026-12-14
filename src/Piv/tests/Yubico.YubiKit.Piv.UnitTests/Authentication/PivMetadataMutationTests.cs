@@ -462,7 +462,7 @@ public class PivMetadataMutationTests
         if (verifyFails)
         {
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => session.ChangePinWithMetadataAsync(currentPin, newPin, Ct));
-            Assert.IsType<InvalidPinException>(error.InnerException);
+            Assert.IsType<PivAuthenticationException>(error.InnerException);
             Assert.Contains("verify new PIN", error.Message);
             Assert.Contains("writes: PIN changed", error.Message);
             Assert.Contains("not attempted", error.Message);

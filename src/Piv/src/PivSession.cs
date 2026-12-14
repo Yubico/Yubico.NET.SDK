@@ -343,7 +343,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         {
             return GetConservativeDefaultManagementKeyType(_detectedFirmwareVersion);
         }
-        catch (ApduException ex) when (ex.SW == SWConstants.DataNotFound)
+        catch (ApduException ex) when (ex.StatusWord == SWConstants.DataNotFound)
         {
             return GetConservativeDefaultManagementKeyType(_detectedFirmwareVersion);
         }
@@ -982,7 +982,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
                 requireTouch,
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (ApduException exception) when (exception.SW == SWConstants.SecurityStatusNotSatisfied)
+        catch (ApduException exception) when (exception.StatusWord == SWConstants.SecurityStatusNotSatisfied)
         {
             SetManagementKeyAuthenticationState(false);
             throw;
@@ -1406,7 +1406,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
             return (await PinOnlyMetadata.ReadForRecoveryAsync(_backend, DataObject.PrintedInformation, cancellationToken)
                 .ConfigureAwait(false), false);
         }
-        catch (ApduException ex) when (ex.SW == SWConstants.SecurityStatusNotSatisfied)
+        catch (ApduException ex) when (ex.StatusWord == SWConstants.SecurityStatusNotSatisfied)
         {
             await VerifyPinAsync(pin, cancellationToken).ConfigureAwait(false);
             return (await PinOnlyMetadata.ReadForRecoveryAsync(_backend, DataObject.PrintedInformation, cancellationToken)
@@ -1424,7 +1424,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
             await AuthenticateAsync(candidate, cancellationToken).ConfigureAwait(false);
             return true;
         }
-        catch (ApduException ex) when (ex.SW == SWConstants.SecurityStatusNotSatisfied)
+        catch (ApduException ex) when (ex.StatusWord == SWConstants.SecurityStatusNotSatisfied)
         {
             // A rejected management-key witness/challenge is not a transport or encoding failure.
             return false;

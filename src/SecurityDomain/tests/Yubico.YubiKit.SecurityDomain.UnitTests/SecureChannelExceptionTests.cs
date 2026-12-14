@@ -84,8 +84,8 @@ public class SecureChannelExceptionTests
 
         var inner = Assert.IsType<NotSupportedException>(exception.InnerException);
         var apdu = Assert.IsType<ApduException>(inner.InnerException);
-        Assert.Equal(unchecked((short)0x6E00), apdu.SW);
-        Assert.Equal(apdu.SW, exception.StatusWord);
+        Assert.Equal(unchecked((short)0x6E00), apdu.StatusWord);
+        Assert.Equal(apdu.StatusWord, exception.StatusWord);
         Assert.Equal("Failed to establish a secure channel (SCP) with the Security Domain.", exception.Message);
     }
 
@@ -132,7 +132,7 @@ public class SecureChannelExceptionTests
 
         Assert.Equal(unchecked((short)0x6982), ex.StatusWord);
         var inner = Assert.IsType<ApduException>(ex.InnerException);
-        Assert.Equal(unchecked((short)0x6982), inner.SW);
+        Assert.Equal(unchecked((short)0x6982), inner.StatusWord);
         Assert.Contains("INITIALIZE UPDATE", inner.Message);
     }
 
@@ -262,7 +262,7 @@ public class SecureChannelExceptionTests
 
         Assert.Equal(connection.ReinitRejectionStatusWord, ex.StatusWord);
         var inner = Assert.IsType<ApduException>(ex.InnerException);
-        Assert.Equal(connection.ReinitRejectionStatusWord, inner.SW);
+        Assert.Equal(connection.ReinitRejectionStatusWord, inner.StatusWord);
         Assert.Contains("INITIALIZE UPDATE", inner.Message);
         Assert.False(session.IsInitialized);
         Assert.False(session.IsAuthenticated);

@@ -39,7 +39,7 @@ public class WebAuthnAuditHardwareReproTests
         await using var client = CreateClient(session);
 
         var started = Stopwatch.StartNew();
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(new PublicKeyCredentialCreationOptions
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(new PublicKeyCredentialCreationOptions
         {
             Challenge = RandomNumberGenerator.GetBytes(32),
             Rp = new PublicKeyCredentialRpEntity(TestRpId, "Example"),

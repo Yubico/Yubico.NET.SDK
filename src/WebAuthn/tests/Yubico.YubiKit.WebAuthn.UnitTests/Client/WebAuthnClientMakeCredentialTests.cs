@@ -88,7 +88,7 @@ public class WebAuthnClientMakeCredentialTests
 
         if (enforce && !supported)
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => _client.MakeCredentialAsync(options, cancellationToken: ct));
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.MakeCredentialAsync(options, cancellationToken: ct));
             Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
             await _mockBackend.DidNotReceive().MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>());
         }
@@ -120,7 +120,7 @@ public class WebAuthnClientMakeCredentialTests
 
         if (support == LargeBlobSupport.Required)
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => _client.MakeCredentialAsync(options, cancellationToken: ct));
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.MakeCredentialAsync(options, cancellationToken: ct));
             Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
             await _mockBackend.DidNotReceive().GetCachedInfoAsync(Arg.Any<CancellationToken>());
         }
@@ -193,7 +193,7 @@ public class WebAuthnClientMakeCredentialTests
         };
 
         // Act & Assert
-        var ex = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             _client.MakeCredentialAsync(options, pinBytes: null, CancellationToken.None));
 
         Assert.Equal(WebAuthnClientErrorCode.Security, ex.Code);
@@ -308,7 +308,7 @@ public class WebAuthnClientMakeCredentialTests
             PubKeyCredParams = [new CoseAlgorithm(-7), new CoseAlgorithm(-257), new CoseAlgorithm(-7)]
         };
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(
             () => _client.MakeCredentialAsync(options, pinBytes: null, CancellationToken.None));
 
         Assert.Equal(WebAuthnClientErrorCode.InvalidRequest, error.Code);
@@ -329,7 +329,7 @@ public class WebAuthnClientMakeCredentialTests
             ResidentKey = ResidentKeyPreference.Required
         };
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(
             () => _client.MakeCredentialAsync(options, pinBytes: null, CancellationToken.None));
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
@@ -597,7 +597,7 @@ public class WebAuthnClientMakeCredentialTests
             .Throws(new CtapException(CtapStatus.OperationDenied));
 
         // Act
-        var ex = await Assert.ThrowsAsync<WebAuthnClientError>(() => _client.MakeCredentialAsync(
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.MakeCredentialAsync(
             CreateExcludeListUvRequiredOptions(),
             "123456"u8.ToArray(),
             TestContext.Current.CancellationToken));
@@ -679,7 +679,7 @@ public class WebAuthnClientMakeCredentialTests
             Extensions = new RegistrationExtensionInputs(LargeBlob: new LargeBlobInput { Read = true })
         };
 
-        var ex = await Assert.ThrowsAsync<WebAuthnClientError>(() => _client.MakeCredentialAsync(
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.MakeCredentialAsync(
             options, "123456"u8.ToArray(), TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, ex.Code);
@@ -690,7 +690,7 @@ public class WebAuthnClientMakeCredentialTests
     }
 
     [Fact]
-    public async Task MakeCredential_WhenBackendFails_ThrowsTypedWebAuthnClientError()
+    public async Task MakeCredential_WhenBackendFails_ThrowsTypedWebAuthnClientException()
     {
         // The main makeCredential command's OperationDenied status is mapped to a client error.
         _mockBackend.MakeCredentialAsync(
@@ -706,7 +706,7 @@ public class WebAuthnClientMakeCredentialTests
             PubKeyCredParams = [new CoseAlgorithm(-7)]
         };
 
-        var ex = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             _client.MakeCredentialAsync(options, pinBytes: null, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, ex.Code);
@@ -728,7 +728,7 @@ public class WebAuthnClientMakeCredentialTests
             UserVerification = UserVerificationPreference.Required
         };
 
-        var ex = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             _client.MakeCredentialAsync(options, pinBytes: null, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, ex.Code);

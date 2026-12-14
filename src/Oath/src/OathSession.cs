@@ -208,9 +208,9 @@ public sealed class OathSession : ApplicationSession, IOathSession
         {
             return await _backend.SendAsync(command, cancellationToken: cancellationToken).ConfigureAwait(false);
         }
-        catch (ApduException ex) when (ex.SW == SWConstants.SecurityStatusNotSatisfied)
+        catch (ApduException ex) when (ex.StatusWord == SWConstants.SecurityStatusNotSatisfied)
         {
-            throw new OathException(OathFailureReason.Locked, ex.SW, ex);
+            throw new OathException(OathFailureReason.Locked, ex.StatusWord, ex);
         }
     }
 
@@ -784,12 +784,12 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 }
             }
             catch (ApduException ex) when (
-                ex.SW == SWConstants.ReferenceDataUnusable ||
-                ex.SW == SWConstants.InvalidCommandDataParameter)
+                ex.StatusWord == SWConstants.ReferenceDataUnusable ||
+                ex.StatusWord == SWConstants.InvalidCommandDataParameter)
             {
                 // Preserve the existing rejection category and raw status. These statuses
                 // do not by themselves prove that a user supplied an incorrect password.
-                throw new OathException(OathFailureReason.WrongPassword, ex.SW, ex);
+                throw new OathException(OathFailureReason.WrongPassword, ex.StatusWord, ex);
             }
         }
         finally

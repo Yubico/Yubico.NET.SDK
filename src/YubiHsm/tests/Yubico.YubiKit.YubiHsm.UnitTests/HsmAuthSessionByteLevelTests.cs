@@ -111,7 +111,7 @@ public class HsmAuthSessionByteLevelTests
         var error = await Assert.ThrowsAsync<ApduException>(() => HsmAuthSession.CreateAsync(connection, options,
             () => cached, TestContext.Current.CancellationToken));
 
-        Assert.Equal(0x6A88, (ushort)error.SW);
+        Assert.Equal(0x6A88, (ushort)error.StatusWord);
         Assert.Collection(connection.Recorder.TransmittedCommands,
             select => Assert.Equal(0xA4, select[1]),
             authenticate =>
@@ -459,7 +459,7 @@ public class HsmAuthSessionByteLevelTests
         using var rejected = CredentialPassword.FromUtf8("wrong"u8);
         using var accepted = CredentialPassword.FromUtf8("right"u8);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.CalculateSessionKeysSymmetricAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.CalculateSessionKeysSymmetricAsync(
             "cred", new byte[16], rejected, cancellationToken: token));
 
         Assert.Equal(7, exception.RetriesRemaining);
@@ -591,12 +591,12 @@ public class HsmAuthSessionByteLevelTests
 
         var failure = await Assert.ThrowsAsync<ApduException>(() => session.GetChallengeAsync("cred", password, token));
 
-        Assert.Equal(unchecked((short)0x63C7), failure.SW);
+        Assert.Equal(unchecked((short)0x63C7), failure.StatusWord);
         Assert.Equal(0x04, connection.TransmittedCommands[^1][1]);
     }
 
     [Fact]
-    public async Task DeleteCredentialAsync_WhenManagementKeyRetryFailure_ThrowsHsmAuthRetryException()
+    public async Task DeleteCredentialAsync_WhenManagementKeyRetryFailure_ThrowsHsmAuthAuthenticationException()
     {
         // SW 63C2 is the YubiHSM Auth retry-counter failure response with 2 attempts left.
         var connection = CreateInitializedConnection([0x63, 0xC2]);
@@ -605,12 +605,12 @@ public class HsmAuthSessionByteLevelTests
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 4, 3) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.DeleteCredentialAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.DeleteCredentialAsync(
             Sequence(0x10, 16),
             "cred",
             TestContext.Current.CancellationToken));
 
-        Assert.Equal(unchecked((short)0x63C2), exception.SW);
+        Assert.Equal(unchecked((short)0x63C2), exception.StatusWord);
         Assert.Equal(2, exception.RetriesRemaining);
         Assert.Equal((byte)0x02, exception.Ins.GetValueOrDefault());
         Assert.Contains("2 attempt(s) remaining", exception.Message);
@@ -753,7 +753,7 @@ public class HsmAuthSessionByteLevelTests
 
         var error = await Assert.ThrowsAsync<ApduException>(() => session.ResetAsync(token));
 
-        Assert.Equal(resetConfirmed ? 0x6A82 : 0x6985, (ushort)error.SW);
+        Assert.Equal(resetConfirmed ? 0x6A82 : 0x6985, (ushort)error.StatusWord);
         Assert.Equal(!resetConfirmed, session.IsInitialized);
         if (resetConfirmed)
             await Assert.ThrowsAsync<ObjectDisposedException>(() => session.GetManagementKeyRetriesAsync(token));
@@ -775,7 +775,7 @@ public class HsmAuthSessionByteLevelTests
             await session.ResetAsync(token);
         });
 
-        Assert.Equal(0x6A82, (ushort)error.SW);
+        Assert.Equal(0x6A82, (ushort)error.StatusWord);
         Assert.Equal(1, connection.DisposeCalls);
     }
 

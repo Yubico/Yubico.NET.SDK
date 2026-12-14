@@ -87,11 +87,11 @@ Yubico.YubiKit.Piv.IPivSession.VerifyUvAsync(Yubico.YubiKit.Piv.UserVerification
 Yubico.YubiKit.Piv.IYubiKeyExtensions
 Yubico.YubiKit.Piv.IYubiKeyExtensions.extension(Yubico.YubiKit.Core.Abstractions.IYubiKey!)
 Yubico.YubiKit.Piv.IYubiKeyExtensions.extension(Yubico.YubiKit.Core.Abstractions.IYubiKey!).CreatePivSessionAsync(Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Piv.PivSession!>!
-Yubico.YubiKit.Piv.InvalidPinException
-Yubico.YubiKit.Piv.InvalidPinException.InvalidPinException(int retriesRemaining) -> void
-Yubico.YubiKit.Piv.InvalidPinException.InvalidPinException(int retriesRemaining, string! message) -> void
-Yubico.YubiKit.Piv.InvalidPinException.InvalidPinException(int retriesRemaining, string! message, System.Exception! innerException) -> void
-Yubico.YubiKit.Piv.InvalidPinException.RetriesRemaining.get -> int
+Yubico.YubiKit.Piv.PivAuthenticationException
+Yubico.YubiKit.Piv.PivAuthenticationException.PivAuthenticationException(int retriesRemaining) -> void
+Yubico.YubiKit.Piv.PivAuthenticationException.PivAuthenticationException(int retriesRemaining, string! message) -> void
+Yubico.YubiKit.Piv.PivAuthenticationException.PivAuthenticationException(int retriesRemaining, string! message, System.Exception! innerException) -> void
+Yubico.YubiKit.Piv.PivAuthenticationException.RetriesRemaining.get -> int
 Yubico.YubiKit.Piv.BioMetadata
 Yubico.YubiKit.Piv.BioMetadata.Deconstruct(out bool IsConfigured, out int RetriesRemaining, out bool HasTemporaryPin) -> void
 Yubico.YubiKit.Piv.BioMetadata.Equals(Yubico.YubiKit.Piv.BioMetadata other) -> bool

@@ -19,7 +19,7 @@ namespace Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Every instance carries the status word the device returned in <see cref="SW" />. The status word
+///         Every instance carries the status word the device returned in <see cref="StatusWord" />. The status word
 ///         is never 0x9000 (success); it can be an error, a warning (62xx or 63xx) or a vendor-defined
 ///         status. The constructors and the <see cref="FromResponse" /> and <see cref="FromStatusWord" />
 ///         factories reject 0x9000 with <see cref="ArgumentOutOfRangeException" />.
@@ -46,7 +46,7 @@ public class ApduException : Exception
     public ApduException(short sw, string message) :
         base(message)
     {
-        SW = ValidateStatusWord(sw);
+        StatusWord = ValidateStatusWord(sw);
     }
 
     /// <summary>
@@ -60,7 +60,7 @@ public class ApduException : Exception
     public ApduException(short sw, string message, Exception innerException) :
         base(message, innerException)
     {
-        SW = ValidateStatusWord(sw);
+        StatusWord = ValidateStatusWord(sw);
     }
 
     /// <summary>
@@ -70,7 +70,7 @@ public class ApduException : Exception
     /// <value>
     ///     An industry-defined or vendor-defined status word other than 0x9000.
     /// </value>
-    public short SW { get; }
+    public short StatusWord { get; }
 
     /// <summary>
     ///     Gets or sets the APDU class associated with this exception.

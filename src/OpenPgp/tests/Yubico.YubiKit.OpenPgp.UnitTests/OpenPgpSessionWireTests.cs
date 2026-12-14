@@ -53,7 +53,7 @@ public sealed class OpenPgpSessionWireTests
         if (supported)
         {
             var error = await Assert.ThrowsAsync<ApduException>(() => session.ResetAsync(token));
-            Assert.Equal((short)0x6A88, error.SW);
+            Assert.Equal((short)0x6A88, error.StatusWord);
             Assert.Equal(0xC4, LastCommand(connection)[3]);
         }
         else
@@ -766,7 +766,7 @@ public sealed class OpenPgpSessionWireTests
         var exception = await Assert.ThrowsAsync<ApduException>(() =>
             session.GetCertificateAsync(keyRef, TestContext.Current.CancellationToken));
 
-        Assert.Equal((short)status, exception.SW);
+        Assert.Equal((short)status, exception.StatusWord);
         Assert.Equal((byte)Ins.GetData, exception.Ins);
         AssertCertificateReadCommands(connection, keyRef);
     }
@@ -784,7 +784,7 @@ public sealed class OpenPgpSessionWireTests
         var exception = await Assert.ThrowsAsync<ApduException>(() =>
             session.GetCertificateAsync(KeyRef.Sig, TestContext.Current.CancellationToken));
 
-        Assert.Equal((short)status, exception.SW);
+        Assert.Equal((short)status, exception.StatusWord);
         var command = Assert.Single(connection.TransmittedCommands.Skip(3));
         Assert.Equal((byte)Ins.SelectData, command[1]);
     }
@@ -1667,7 +1667,7 @@ public sealed class OpenPgpSessionWireTests
             OpenPgpSession.ResolveAndCopyDecipherResponseAsync(response, command,
                 () => throw new InvalidOperationException("A rejected command cannot resolve as Completed.")));
 
-        Assert.Equal((short)0x6982, error.SW);
+        Assert.Equal((short)0x6982, error.StatusWord);
         Assert.All(retainedBytes.ToArray(), value => Assert.Equal(0, value));
     }
 
@@ -1713,7 +1713,7 @@ public sealed class OpenPgpSessionWireTests
         ApduException? original = null;
         void Capture(object? sender, FirstChanceExceptionEventArgs args)
         {
-            if (args.Exception is ApduException { SW: 0x6982, Ins: 0x2A, P1: 0x80, P2: 0x86 } decipher)
+            if (args.Exception is ApduException { StatusWord: 0x6982, Ins: 0x2A, P1: 0x80, P2: 0x86 } decipher)
                 Interlocked.CompareExchange(ref original, decipher, null);
         }
 
@@ -1764,7 +1764,7 @@ public sealed class OpenPgpSessionWireTests
             HashAlgorithmName.SHA256,
             TestContext.Current.CancellationToken));
 
-        Assert.Equal(unchecked((short)0x6A80), actual.SW);
+        Assert.Equal(unchecked((short)0x6A80), actual.StatusWord);
         Assert.Single(prompt.Resolved);
     }
 
@@ -1820,7 +1820,7 @@ public sealed class OpenPgpSessionWireTests
 
         var error = await Assert.ThrowsAsync<ApduException>(() => session.VerifyPinAsync("123456"u8.ToArray(), cancellationToken: token));
 
-        Assert.Equal((short)0x6982, error.SW);
+        Assert.Equal((short)0x6982, error.StatusWord);
         Assert.Equal([0, (byte)Ins.GetData, 0, (byte)DataObject.Kdf], Assert.Single(connection.TransmittedCommands.Skip(3))[..4]);
     }
 
@@ -1860,7 +1860,7 @@ public sealed class OpenPgpSessionWireTests
             cancellationToken: TestContext.Current.CancellationToken);
         var kdf = new TrackingKdf(encoded);
         var error = await Assert.ThrowsAsync<ApduException>(() => session.SetKdfAsync(kdf, TestContext.Current.CancellationToken));
-        Assert.Equal((short)0x6985, error.SW);
+        Assert.Equal((short)0x6985, error.StatusWord);
         Assert.Equal([0x81, 0x01, 0x00], CommandData(LastCommand(connection)).ToArray());
         Assert.All(encoded, value => Assert.Equal(0, value));
         await session.DisposeAsync();
@@ -1997,7 +1997,7 @@ public sealed class OpenPgpSessionWireTests
         if (expectHandshake)
         {
             var error = await Assert.ThrowsAsync<ApduException>(Create);
-            Assert.Equal((short)0x6982, error.SW);
+            Assert.Equal((short)0x6982, error.StatusWord);
             Assert.Equal([0xA4, 0x50], recording.TransmittedCommands.Select(command => command[1]).ToArray());
             var initialize = recording.TransmittedCommands[^1];
             Assert.Equal(8, initialize[4]); // Short Lc despite an extended-capable reader.
@@ -2021,7 +2021,7 @@ public sealed class OpenPgpSessionWireTests
         var error = await Assert.ThrowsAsync<ApduException>(() => OpenPgpSession.CreateAsync(connection,
             new SessionCreationOptions { ScpKeyParameters = keys }, token));
 
-        Assert.Equal((short)0x6982, error.SW);
+        Assert.Equal((short)0x6982, error.StatusWord);
         Assert.Equal([0xA4, 0xF1, 0x50], connection.TransmittedCommands.Select(command => command[1]).ToArray());
     }
 
@@ -2045,7 +2045,7 @@ public sealed class OpenPgpSessionWireTests
         if (usePreviewOverride)
         {
             var error = await Assert.ThrowsAsync<ApduException>(Create);
-            Assert.Equal((short)0x6982, error.SW);
+            Assert.Equal((short)0x6982, error.StatusWord);
             Assert.Equal([0xA4, 0xF1, 0x50], recording.TransmittedCommands.Select(command => command[1]).ToArray());
             Assert.Equal(8, recording.TransmittedCommands[^1][4]);
             Assert.Equal(14, recording.TransmittedCommands[^1].Length);
@@ -2082,7 +2082,7 @@ public sealed class OpenPgpSessionWireTests
 
         var error = await Assert.ThrowsAsync<ApduException>(() => session.ResetAsync(token));
 
-        Assert.Equal((short)0x6A80, error.SW);
+        Assert.Equal((short)0x6A80, error.StatusWord);
         Assert.Equal(4 + precedingSuccesses, connection.TransmittedCommands.Count);
         Assert.Equal(instruction, LastCommand(connection)[1]);
     }
@@ -2117,7 +2117,7 @@ public sealed class OpenPgpSessionWireTests
         if (refreshFails)
         {
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => session.ResetAsync(token));
-            Assert.Equal((short)0x6A80, Assert.IsType<ApduException>(error.InnerException).SW);
+            Assert.Equal((short)0x6A80, Assert.IsType<ApduException>(error.InnerException).StatusWord);
             Assert.False(session.IsInitialized);
             await Assert.ThrowsAsync<ObjectDisposedException>(() => session.GetPinStatusAsync(token));
         }

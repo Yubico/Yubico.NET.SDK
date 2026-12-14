@@ -97,7 +97,7 @@ public sealed class OathLifecycleTimeTests(ITestOutputHelper output)
             session = await state.Device.CreateOathSessionAsync(
                 new SessionCreationOptions { ScpKeyParameters = parameters }, timeout.Token);
         }
-        catch (ApduException exception) when (exception.SW == unchecked((short)0x6A88) &&
+        catch (ApduException exception) when (exception.StatusWord == unchecked((short)0x6A88) &&
                                              exception.Cla == 0x80 && exception.Ins == 0x50)
         {
             output.WriteLine("INITIALIZE UPDATE returned 6A88 before RESET; cause unresolved. Reset recovery was not exercised.");

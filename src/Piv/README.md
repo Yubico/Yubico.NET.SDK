@@ -268,7 +268,7 @@ UTF-8 character count can differ from byte count. These SDK checks accept raw by
 their content. The federal revision-4 PIV profile instead requires a 6–8-byte ASCII decimal PIN and an
 eight-byte binary PUK; choose credentials for the profile you actually deploy.
 
-Catch `InvalidPinException` and inspect `RetriesRemaining` before asking for another credential. Let the
+Catch `PivAuthenticationException` and inspect `RetriesRemaining` before asking for another credential. Let the
 application bound retries and obtain fresh user input rather than looping on the same value. A usable PUK
 can unblock the PIN with `UnblockPinAsync(puk, newPin)`; when both are blocked, consider an explicitly
 authorized destructive reset. `GetPinAttemptsAsync` prefers metadata and falls back only when that

@@ -61,7 +61,7 @@ internal sealed class LargeBlobProcessor : IRegistrationExtensionProcessor, IAut
     {
         if (input.Read || input.Write is not null)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotSupported,
                 "largeBlob read and write are authentication inputs (WebAuthn L3 §10.1.5)");
         }
@@ -69,12 +69,12 @@ internal sealed class LargeBlobProcessor : IRegistrationExtensionProcessor, IAut
         bool isSupported = IsSupported(context);
         if (input.Support == LargeBlobSupport.Required && !requireResidentKey)
         {
-            throw new WebAuthnClientError(WebAuthnClientErrorCode.NotSupported,
+            throw new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
                 "Required largeBlob storage needs a discoverable credential.");
         }
         if (input.Support == LargeBlobSupport.Required && !isSupported)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotSupported,
                 "largeBlob support is required but the authenticator does not support large blobs (WebAuthn L3 §10.1.5)");
         }
@@ -93,7 +93,7 @@ internal sealed class LargeBlobProcessor : IRegistrationExtensionProcessor, IAut
     {
         if (input.Support is not null || (input.Read && input.Write is not null))
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotSupported,
                 "largeBlob authentication takes either read or write, never support (WebAuthn L3 §10.1.5)");
         }

@@ -17,7 +17,7 @@ namespace Yubico.YubiKit.Piv;
 /// <summary>
 /// Reports rejected PIN, PUK or biometric verification with a device-provided retry count.
 /// </summary>
-public class InvalidPinException : Exception
+public class PivAuthenticationException : Exception
 {
     /// <summary>
     /// Gets the device-reported attempts remaining before the credential or biometric method is blocked.
@@ -25,33 +25,33 @@ public class InvalidPinException : Exception
     public int RetriesRemaining { get; }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="InvalidPinException"/> class.
+    /// Initializes a new instance of the <see cref="PivAuthenticationException"/> class.
     /// </summary>
     /// <param name="retriesRemaining">Number of retries remaining.</param>
-    public InvalidPinException(int retriesRemaining)
+    public PivAuthenticationException(int retriesRemaining)
         : base(GetMessage(retriesRemaining))
     {
         RetriesRemaining = retriesRemaining;
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="InvalidPinException"/> class.
+    /// Initializes a new instance of the <see cref="PivAuthenticationException"/> class.
     /// </summary>
     /// <param name="retriesRemaining">Number of retries remaining.</param>
     /// <param name="message">Custom error message.</param>
-    public InvalidPinException(int retriesRemaining, string message)
+    public PivAuthenticationException(int retriesRemaining, string message)
         : base(message)
     {
         RetriesRemaining = retriesRemaining;
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="InvalidPinException"/> class.
+    /// Initializes a new instance of the <see cref="PivAuthenticationException"/> class.
     /// </summary>
     /// <param name="retriesRemaining">Number of retries remaining.</param>
     /// <param name="message">Custom error message.</param>
     /// <param name="innerException">Inner exception.</param>
-    public InvalidPinException(int retriesRemaining, string message, Exception innerException)
+    public PivAuthenticationException(int retriesRemaining, string message, Exception innerException)
         : base(message, innerException)
     {
         RetriesRemaining = retriesRemaining;

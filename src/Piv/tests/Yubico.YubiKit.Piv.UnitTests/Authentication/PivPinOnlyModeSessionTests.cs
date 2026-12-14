@@ -70,7 +70,7 @@ public class PivPinOnlyModeSessionTests
         var exception = await Assert.ThrowsAsync<ApduException>(() => session.RecoverPinOnlyModeAsync(
             "123456"u8.ToArray(), TestContext.Current.CancellationToken));
 
-        Assert.True(status == exception.SW);
+        Assert.True(status == exception.StatusWord);
         Assert.Equal(2, connection.AuthenticationAttempts);
         Assert.False(session.IsManagementKeyAuthenticated);
         Assert.Equal([1], connection.WitnessSubmissionAttempts);
@@ -133,7 +133,7 @@ public class PivPinOnlyModeSessionTests
             new byte[24],
             TestContext.Current.CancellationToken));
 
-        Assert.True(exception.SW == 0x6982);
+        Assert.True(exception.StatusWord == 0x6982);
         Assert.False(session.IsManagementKeyAuthenticated);
 
         var operationCommands = connection.TransmittedCommands.Skip(initializationCommandCount).ToList();
@@ -203,7 +203,7 @@ public class PivPinOnlyModeSessionTests
         {
             var exception = await Assert.ThrowsAsync<ApduException>(() => session.AuthenticateAsync(wrongKey, TestContext.Current.CancellationToken));
 
-            Assert.True(exception.SW == 0x6982);
+            Assert.True(exception.StatusWord == 0x6982);
             Assert.False(session.IsManagementKeyAuthenticated);
             Assert.Equal([1], connection.WitnessSubmissionAttempts);
             captured.AssertResponsesCleared();

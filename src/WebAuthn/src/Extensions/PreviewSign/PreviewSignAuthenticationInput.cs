@@ -47,7 +47,7 @@ public sealed record class PreviewSignAuthenticationInput
     /// Initializes a new instance of <see cref="PreviewSignAuthenticationInput"/>.
     /// </summary>
     /// <param name="signByCredential">Dictionary mapping credential IDs to signing parameters.</param>
-    /// <exception cref="WebAuthnClientError">
+    /// <exception cref="WebAuthnClientException">
     /// Thrown when the dictionary is empty, contains a null value, or maps the same credential ID
     /// more than once by byte content (InvalidRequest).
     /// </exception>
@@ -58,7 +58,7 @@ public sealed record class PreviewSignAuthenticationInput
         ArgumentNullException.ThrowIfNull(signByCredential);
         if (signByCredential.Count == 0)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.InvalidRequest,
                 "previewSign authentication requires at least one credential mapping");
         }
@@ -69,7 +69,7 @@ public sealed record class PreviewSignAuthenticationInput
         {
             if (signingParams is null || !copy.TryAdd(id.ToArray(), signingParams))
             {
-                throw new WebAuthnClientError(
+                throw new WebAuthnClientException(
                     WebAuthnClientErrorCode.InvalidRequest,
                     "previewSign authentication requires one non-null mapping per credential ID");
             }

@@ -56,7 +56,7 @@ src/
 ├── Preferences/                  # AttestationPreference, ResidentKeyPreference,
 │                                 # UserVerificationPreference
 ├── WebAuthnAuthenticatorData.cs
-└── WebAuthnClientError.cs        # Error handling
+└── WebAuthnClientException.cs        # Error handling
 ```
 
 ## Logging
@@ -478,7 +478,7 @@ Keep these conditions attached to public guidance when changing extension flow:
   to `NotAllowed` only when the caller token was not cancelled; success can win the race. The timer
   starts after validation/RP callback, is cooperative, and caps only the upper bound at 600,000 ms.
 - Exclusion maps to `InvalidState`; main authentication NoCredentials/InvalidCredential returns no
-  matches. Do not promise universal `WebAuthnClientError` normalization or rollback of side effects.
+  matches. Do not promise universal `WebAuthnClientException` normalization or rollback of side effects.
 
 **Other public boundaries:** Default None attestation removes non-self statements while retaining the
 packed/zero-AAGUID/no-certificate self-attestation exception and leaving the returned AAGUID unchanged.

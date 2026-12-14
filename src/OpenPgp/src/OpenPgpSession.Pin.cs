@@ -293,7 +293,7 @@ public sealed partial class OpenPgpSession
             _ => throw ApduException.FromResponse(response, command, "APDU command failed"),
         };
 
-        throw new OpenPgpInvalidPinException(
+        throw new OpenPgpAuthenticationException(
             response.SW,
             remaining,
             remaining is { } retries

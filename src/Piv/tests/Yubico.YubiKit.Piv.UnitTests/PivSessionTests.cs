@@ -464,7 +464,7 @@ public class PivSessionTests
                 KeyType.Aes128,
                 newKey,
                 cancellationToken: TestContext.Current.CancellationToken));
-            Assert.True(exception.SW == SWConstants.SecurityStatusNotSatisfied);
+            Assert.True(exception.StatusWord == SWConstants.SecurityStatusNotSatisfied);
         }
         finally
         {
@@ -488,7 +488,7 @@ public class PivSessionTests
             var exception = await Assert.ThrowsAsync<ApduException>(() => session.AuthenticateAsync(
                 managementKey,
                 TestContext.Current.CancellationToken));
-            Assert.True(exception.SW == SWConstants.SecurityStatusNotSatisfied);
+            Assert.True(exception.StatusWord == SWConstants.SecurityStatusNotSatisfied);
         }
         finally
         {
@@ -508,7 +508,7 @@ public class PivSessionTests
         await using var session = await PivSession.CreateAsync(connection, cancellationToken: token);
         MarkAuthenticated(session);
 
-        var failure = await Assert.ThrowsAsync<InvalidPinException>(() => session.VerifyPinAsync("123457"u8.ToArray(), token));
+        var failure = await Assert.ThrowsAsync<PivAuthenticationException>(() => session.VerifyPinAsync("123457"u8.ToArray(), token));
         Assert.Equal(2, failure.RetriesRemaining);
         Assert.True(session.IsManagementKeyAuthenticated);
         await session.VerifyPinAsync("123456"u8.ToArray(), token);
@@ -576,7 +576,7 @@ public class PivSessionTests
 
         var error = await Assert.ThrowsAsync<ApduException>(() => session.ResetAsync(token));
 
-        Assert.Equal((short)0x6A82, error.SW);
+        Assert.Equal((short)0x6A82, error.StatusWord);
         Assert.False(session.IsInitialized);
         Assert.False(session.IsAuthenticated);
         Assert.False(session.IsManagementKeyAuthenticated);
@@ -705,7 +705,7 @@ public class PivSessionTests
         var exception = await Assert.ThrowsAsync<ApduException>(() =>
             session.ResetAsync(TestContext.Current.CancellationToken));
 
-        Assert.True(exception.SW == statusWord);
+        Assert.True(exception.StatusWord == statusWord);
         Assert.False(session.IsManagementKeyAuthenticated);
         Assert.Equal(KeyType.Aes192, session.ManagementKeyType);
     }
@@ -747,7 +747,7 @@ public class PivSessionTests
         var exception = await Assert.ThrowsAsync<ApduException>(() =>
             session.ResetAsync(TestContext.Current.CancellationToken));
 
-        Assert.True(exception.SW == 0x6A80);
+        Assert.True(exception.StatusWord == 0x6A80);
         Assert.DoesNotContain(connection.TransmittedCommands, command => command[1] == 0xFB);
     }
 

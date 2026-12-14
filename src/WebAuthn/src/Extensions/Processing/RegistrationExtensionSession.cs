@@ -82,7 +82,7 @@ internal sealed class RegistrationExtensionSession : IDisposable
         if (context.Supports(ExtensionIdentifiers.CredProtect))
             return new CredProtectProcessor(input);
         if (input.EnforceCredentialProtectionPolicy)
-            throw new WebAuthnClientError(WebAuthnClientErrorCode.NotSupported,
+            throw new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
                 "Credential protection is required but the authenticator does not advertise credProtect.");
         return null;
     }
@@ -124,7 +124,7 @@ internal sealed class RegistrationExtensionSession : IDisposable
     /// Derives the client extension outputs, or null when the relying party requested no extensions.
     /// CborContentException, BadResponseException or InvalidOperationException other than
     /// ObjectDisposedException from a processor omits that processor's output. Other errors,
-    /// including explicit previewSign WebAuthnClientError failures, propagate.
+    /// including explicit previewSign WebAuthnClientException failures, propagate.
     /// </summary>
     public async ValueTask<RegistrationExtensionOutputs?> PrepareOutputsAsync(
         MakeCredentialResponse response,

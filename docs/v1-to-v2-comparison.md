@@ -143,7 +143,7 @@ The gaps table above already accounts for these:
 - The cross-applet `IUserPresencePrompt` touch contract, replacing the alpha-only
   PIV and YubiHSM Auth `OnTouchRequired` callbacks and covering FIDO2/WebAuthn,
   OATH, OpenPGP, and YubiOTP as well.
-- YubiHSM Auth's `HsmAuthRetryException` for enrollment, deletion, management-key changes, CALCULATE and
+- YubiHSM Auth's `HsmAuthAuthenticationException` for enrollment, deletion, management-key changes, CALCULATE and
   password changes, plus the `Counter` → `RetriesRemaining` rename. `GetChallengeAsync` uses general APDU
   errors; applications own retry decisions for both paths.
 - YubiHSM Auth password inputs are back to UTF-8 `ReadOnlyMemory<byte>`, as in
@@ -155,7 +155,7 @@ The gaps table above already accounts for these:
 - YubiOTP keyboard-layout-aware static passwords and Yubico-OTP-algorithm
   challenge-response.
 - Dedicated exception types for SecurityDomain (`SecureChannelException`) and
-  OpenPGP (`OpenPgpInvalidPinException`).
+  OpenPGP (`OpenPgpAuthenticationException`).
 
 One caveat: v1's PIN-*derived* management-key mode (as distinct from
 PIN-*protected*) is still deprecated and can't be newly enabled in v2, though

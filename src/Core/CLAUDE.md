@@ -1014,11 +1014,11 @@ try
 {
     var response = await raw.TransmitAndReceiveAsync(command, cancellationToken: ct);
 }
-catch (ApduException ex) when (ex.SW == 0x6982)
+catch (ApduException ex) when (ex.StatusWord == 0x6982)
 {
     // Security status not satisfied - need to authenticate
 }
-catch (ApduException ex) when (ex.SW == 0x6A82)
+catch (ApduException ex) when (ex.StatusWord == 0x6A82)
 {
     // Application/file not found
 }

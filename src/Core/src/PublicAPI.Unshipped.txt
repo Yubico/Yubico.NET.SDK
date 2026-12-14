@@ -566,7 +566,7 @@ Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException.P1.get -> byte?
 Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException.P1.set -> void
 Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException.P2.get -> byte?
 Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException.P2.set -> void
-Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException.SW.get -> short
+Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException.StatusWord.get -> short
 Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduResponse
 Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduResponse.ApduResponse(System.ReadOnlyMemory<byte> data) -> void
 Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduResponse.ApduResponse(byte[]! dataWithoutSW, short sw) -> void

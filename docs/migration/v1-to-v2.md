@@ -309,7 +309,7 @@ These changes affect code written against earlier v2 previews. V1 code that cons
 reads its `SW` needs the first table too, because v1's `Yubico.Core.Iso7816.ApduException` had the same shape
 as the earlier previews. The SDK chooses an exception by the layer that throws it:
 
-- `ApduException` reports an unsuccessful status word from the device, and `SW` always holds that status word.
+- `ApduException` reports an unsuccessful status word from the device, and `StatusWord` always holds that status word.
 - `BadResponseException` (namespace `Yubico.YubiKit.Core`) reports device data that is malformed or fails
   verification. Protocols and applet sessions throw it, with the decoding error as `InnerException` when
   there is one.
@@ -317,20 +317,20 @@ as the earlier previews. The SDK chooses an exception by the layer that throws i
   `Base32`). Encoded key material throws `CryptographicException`.
 - `InvalidOperationException` reports an operation that succeeded where the protocol required another outcome.
 
-Code that uses the removed constructors, sets `SW`, or calls `SW.HasValue`, `SW.Value` or
-`SW.GetValueOrDefault()` fails to compile. `ex.SW == null` and `ex.SW != null` still compile, with warning
-CS0472, and are now always `false` and always `true`. The other changes only change which exception a call
-throws, and the compiler does not report them: search for null checks on `SW`, and for `catch` clauses and
-exception filters that name the old type.
+Replace reads of `ApduException.SW` with `ApduException.StatusWord` and remove null checks. Raw responses
+still expose `ApduResponse.SW`. Review `catch` clauses and exception filters as well: the compiler cannot
+tell you when an operation throws a different exception type.
 
 #### Exception API changes
 
 | Before | Current replacement |
 |---|---|
 | `new ApduException()`, `new ApduException(message)` or `new ApduException(message, innerException)` | `new ApduException(sw, message)` or `new ApduException(sw, message, innerException)`, where `sw` is the unsuccessful status word the device returned. 0x9000 throws `ArgumentOutOfRangeException`. `ApduException.FromResponse` and `FromStatusWord` keep their signatures and reject 0x9000 the same way. To report malformed response data, throw `BadResponseException` instead. |
-| `ApduException.SW` as a settable `short?` | A get-only `short` that the constructor sets and that is never 0x9000. Replace `ex.SW.HasValue`, `ex.SW.Value`, `ex.SW.GetValueOrDefault()` and `ex.SW ?? fallback` with `ex.SW`. `Cla`, `Ins`, `P1` and `P2` remain settable `byte?`. |
-| `new OpenPgpInvalidPinException(retriesRemaining, message)` | `new OpenPgpInvalidPinException(sw, retriesRemaining, message)`. |
-| `new HsmAuthRetryException(retriesRemaining, message)` | `new HsmAuthRetryException(sw, retriesRemaining, message)`. |
+| `ApduException.SW` | `ApduException.StatusWord` is a get-only `short` and never 0x9000. Replace nullable access such as `ex.SW.Value` or `ex.SW ?? fallback` with `ex.StatusWord`. `Cla`, `Ins`, `P1` and `P2` remain settable `byte?`. |
+| `InvalidPinException` (PIV) | `PivAuthenticationException`. Read `RetriesRemaining` for PIN, PUK or biometric verification failures. |
+| `OpenPgpInvalidPinException` | `OpenPgpAuthenticationException(sw, retriesRemaining, message)`. `RetriesRemaining` can be `null` when the count is unavailable. |
+| `HsmAuthRetryException` | `HsmAuthAuthenticationException(sw, retriesRemaining, message)`. `RetriesRemaining` is an `int`. |
+| `WebAuthnClientError` | `WebAuthnClientException`. Its `Code` property still returns `WebAuthnClientErrorCode`. |
 
 #### Exceptions callers catch
 
@@ -374,7 +374,7 @@ exception filters that name the old type.
 
 #### Handle device rejections and malformed data
 
-Catch `ApduException` for a status word the YubiKey returned; `SW` is always set, so code that checked
+Catch `ApduException` for a status word the YubiKey returned; `StatusWord` is always set, so code that checked
 `SW.HasValue` to tell a rejection from malformed data can drop that check. Catch `BadResponseException` for
 device data the SDK cannot use, where v1 code caught `MalformedYubiKeyResponseException`. Around your own
 `TlvReader` or `Base32` calls, catch `FormatException`. This fragment assumes an open `PivSession session`, a
@@ -393,8 +393,8 @@ try
 }
 catch (ApduException ex)
 {
-    // The YubiKey rejected the command; SW is the status word it returned, never 0x9000.
-    Console.WriteLine($"The YubiKey rejected the request with SW 0x{ex.SW:X4}.");
+    // The YubiKey rejected the command; StatusWord is the status word it returned, never 0x9000.
+    Console.WriteLine($"The YubiKey rejected the request with SW 0x{ex.StatusWord:X4}.");
 }
 catch (BadResponseException ex)
 {
@@ -1039,8 +1039,8 @@ Use `Yubico.YubiKit.OpenPgp` for OpenPGP card operations. Review key slots, User
 KDF transitions, persistent card state and any optional secure-channel setup manually. The
 [OpenPGP guide](../../src/OpenPgp/README.md) covers provisioning, recovery, raw crypto formats and resource scopes.
 
-Only recognized VERIFY, CHANGE and Reset-Code statuses produce `OpenPgpInvalidPinException`. Inspect the
-original `SW`, command header and nullable `RetriesRemaining`; other statuses remain general APDU errors.
+Only recognized VERIFY, CHANGE and Reset-Code statuses produce `OpenPgpAuthenticationException`. Inspect the
+original `StatusWord`, command header and nullable `RetriesRemaining`; other statuses remain general APDU errors.
 Both User verification references derive PW1 and query the User counter, not the Reset Code counter.
 An ambiguous rejection is not a reason to retry automatically. See `openpgp-exception` in `v1-to-v2-map.yml`.
 
@@ -1076,9 +1076,9 @@ Your HSM library handles connector sessions, HSM authentication objects and prot
 matching keys on both devices and retain the mapping between the YubiKey label and HSM object ID; see the
 [module enrollment and handshake guide](../../src/YubiHsm/README.md#common-operations).
 
-A dedicated `HsmAuthRetryException.RetriesRemaining` was restored after an initial v2 gap. Enrollment,
-deletion, management-key changes, CALCULATE and password changes translate retry-count statuses to this
-type. `GetChallengeAsync` follows the general `ApduException` path, including with a password; inspect its
+For enrollment, deletion, management-key changes, CALCULATE and password changes, read
+`HsmAuthAuthenticationException.RetriesRemaining` when the device returns a retry-count status.
+`GetChallengeAsync` follows the general `ApduException` path, including with a password; inspect its
 status before deciding on another attempt. Each call makes one attempt, with retry policy owned by your
 application. Migrate v1 touch
 notification, or the removed alpha `HsmAuthSession.OnTouchRequired` callback, to

@@ -192,7 +192,7 @@ public class UvDecisionLogicTests
     {
         var info = InfoWithOptions(clientPin: false, makeCredUvNotRqd: true);
 
-        var error = Assert.Throws<WebAuthnClientError>(() => UvDecisionLogic.Decide(
+        var error = Assert.Throws<WebAuthnClientException>(() => UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
             isPinAvailable: true,
@@ -336,7 +336,7 @@ public class UvDecisionLogicTests
     {
         var info = InfoWithOptions(clientPin: clientPin, uv: uv, makeCredUvNotRqd: true);
 
-        var error = Assert.Throws<WebAuthnClientError>(() => UvDecisionLogic.Decide(
+        var error = Assert.Throws<WebAuthnClientException>(() => UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Required,
             pinAvailable,

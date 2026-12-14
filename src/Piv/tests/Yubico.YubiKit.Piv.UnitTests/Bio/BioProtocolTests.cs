@@ -110,11 +110,11 @@ public class BioProtocolTests
     }
 
     [Fact]
-    public async Task VerifyUvAsync_WrongFingerprint_ThrowsInvalidPinExceptionWithRetriesRemaining()
+    public async Task VerifyUvAsync_WrongFingerprint_ThrowsPivAuthenticationExceptionWithRetriesRemaining()
     {
         var backend = new FixedStatusWordBackend(unchecked((short)0x63C3)); // 3 retries remaining
 
-        var exception = await Assert.ThrowsAsync<InvalidPinException>(() =>
+        var exception = await Assert.ThrowsAsync<PivAuthenticationException>(() =>
             BioProtocol.VerifyUvAsync(
                 backend,
 

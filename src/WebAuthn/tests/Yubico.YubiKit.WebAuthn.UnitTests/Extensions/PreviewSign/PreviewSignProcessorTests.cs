@@ -80,7 +80,7 @@ public class PreviewSignProcessorTests
             [CredentialA.Id.ToArray()] = Params(0xBB)
         };
 
-        var error = Assert.Throws<WebAuthnClientError>(() => new PreviewSignAuthenticationInput(source));
+        var error = Assert.Throws<WebAuthnClientException>(() => new PreviewSignAuthenticationInput(source));
 
         Assert.Equal(WebAuthnClientErrorCode.InvalidRequest, error.Code);
     }
@@ -131,7 +131,7 @@ public class PreviewSignProcessorTests
     [Trait("Audit", "YESDK-1634")]
     public void Authentication_MapSizeDiffersFromAllowList_IsNotSupported()
     {
-        var error = Assert.Throws<WebAuthnClientError>(() => Session(SignBy((CredentialA, 0xAA)), [CredentialA, CredentialB]));
+        var error = Assert.Throws<WebAuthnClientException>(() => Session(SignBy((CredentialA, 0xAA)), [CredentialA, CredentialB]));
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
     }
@@ -143,7 +143,7 @@ public class PreviewSignProcessorTests
     [InlineData(true)]
     public void Authentication_WithoutAllowList_IsNotSupported(bool emptyList)
     {
-        var error = Assert.Throws<WebAuthnClientError>(() => Session(SignBy((CredentialA, 0xAA)), emptyList ? [] : null));
+        var error = Assert.Throws<WebAuthnClientException>(() => Session(SignBy((CredentialA, 0xAA)), emptyList ? [] : null));
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
     }
@@ -155,7 +155,7 @@ public class PreviewSignProcessorTests
     {
         var unlisted = new PublicKeyCredentialDescriptor(new byte[] { 0x09 });
 
-        var error = Assert.Throws<WebAuthnClientError>(() => Session(SignBy((CredentialA, 0xAA), (unlisted, 0xCC)), [CredentialA, CredentialB]));
+        var error = Assert.Throws<WebAuthnClientException>(() => Session(SignBy((CredentialA, 0xAA), (unlisted, 0xCC)), [CredentialA, CredentialB]));
 
         Assert.Equal(WebAuthnClientErrorCode.InvalidRequest, error.Code);
     }

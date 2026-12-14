@@ -370,7 +370,7 @@ internal static class AuthenticationProtocol
     /// </summary>
     /// <param name="pin">The caller-owned PIN as 6-8 UTF-8 encoded bytes.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    /// <exception cref="InvalidPinException">Thrown if PIN verification fails.</exception>
+    /// <exception cref="PivAuthenticationException">Thrown if PIN verification fails.</exception>
     /// <exception cref="ArgumentException">Thrown if PIN is invalid format.</exception>
     /// <remarks>
     /// <para>
@@ -415,13 +415,13 @@ internal static class AuthenticationProtocol
 
             if (SWConstants.ExtractRetryCount(response.SW) is { } retriesRemaining)
             {
-                throw new InvalidPinException(retriesRemaining);
+                throw new PivAuthenticationException(retriesRemaining);
             }
 
             // PIN is blocked
             if (response.SW == SWConstants.AuthenticationMethodBlocked)
             {
-                throw new InvalidPinException(0, "PIN is blocked. Use PUK to unblock.");
+                throw new PivAuthenticationException(0, "PIN is blocked. Use PUK to unblock.");
             }
 
             throw ApduException.FromStatusWord(response.SW, "PIN verification failed");
@@ -475,7 +475,7 @@ internal static class AuthenticationProtocol
     /// <param name="currentPin">The current PIN.</param>
     /// <param name="newPin">The caller-owned new PIN as 6-8 UTF-8 encoded bytes.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    /// <exception cref="InvalidPinException">Thrown if current PIN is incorrect.</exception>
+    /// <exception cref="PivAuthenticationException">Thrown if current PIN is incorrect.</exception>
     /// <exception cref="ArgumentException">Thrown if PIN format is invalid.</exception>
     /// <remarks>
     /// SDK-owned encoded working copies are cleared after use; caller input buffers are never cleared.
@@ -519,13 +519,13 @@ internal static class AuthenticationProtocol
 
             if (SWConstants.ExtractRetryCount(response.SW) is { } retriesRemaining)
             {
-                throw new InvalidPinException(retriesRemaining, "PIN change failed - current PIN incorrect");
+                throw new PivAuthenticationException(retriesRemaining, "PIN change failed - current PIN incorrect");
             }
 
             // PIN is blocked
             if (response.SW == SWConstants.AuthenticationMethodBlocked)
             {
-                throw new InvalidPinException(0, "PIN is blocked. Use PUK to unblock.");
+                throw new PivAuthenticationException(0, "PIN is blocked. Use PUK to unblock.");
             }
 
             throw ApduException.FromStatusWord(response.SW, "PIN change failed");
@@ -614,7 +614,7 @@ internal static class AuthenticationProtocol
                 int retriesRemaining = PinUtilities.GetRetriesFromStatusWord(response.SW);
                 if (retriesRemaining >= 0)
                 {
-                    throw new InvalidPinException(retriesRemaining, "Invalid PUK");
+                    throw new PivAuthenticationException(retriesRemaining, "Invalid PUK");
                 }
                 throw ApduException.FromStatusWord(response.SW, "Failed to change PUK");
             }
@@ -650,13 +650,13 @@ internal static class AuthenticationProtocol
                 // 0x6983 = PUK blocked
                 if (response.SW == SWConstants.AuthenticationMethodBlocked)
                 {
-                    throw new InvalidPinException(0, "PUK is blocked");
+                    throw new PivAuthenticationException(0, "PUK is blocked");
                 }
 
                 int retriesRemaining = PinUtilities.GetRetriesFromStatusWord(response.SW);
                 if (retriesRemaining >= 0)
                 {
-                    throw new InvalidPinException(retriesRemaining, "Invalid PUK");
+                    throw new PivAuthenticationException(retriesRemaining, "Invalid PUK");
                 }
                 throw ApduException.FromStatusWord(response.SW, "Failed to unblock PIN");
             }

@@ -35,7 +35,7 @@ public class MetadataProtocolTests
 
             TestContext.Current.CancellationToken));
 
-        Assert.True(exception.SW == 0x6A80);
+        Assert.True(exception.StatusWord == 0x6A80);
         Assert.Single(connection.TransmittedCommands);
     }
 

@@ -143,7 +143,7 @@ public class HsmAuthAsymmetricTests
 
                     // A nonzero status is the only status-word constraint asserted here; an absent
                     // instruction or another invalid input could also account for the rejection.
-                    Assert.NotEqual((short)0, ex.SW);
+                    Assert.NotEqual((short)0, ex.StatusWord);
                 }
                 finally
                 {

@@ -85,14 +85,14 @@ public class PivAuthenticationTests
 
     [SkippableTheory]
     [WithYubiKey(ConnectionType = ConnectionType.SmartCard)]
-    public async Task VerifyPinAsync_WithWrongPin_ThrowsInvalidPinException(YubiKeyTestState state)
+    public async Task VerifyPinAsync_WithWrongPin_ThrowsPivAuthenticationException(YubiKeyTestState state)
     {
         await using var session = await state.Device.CreatePivSessionAsync();
         await session.ResetAsync();
 
         var wrongPin = "000000"u8.ToArray();
 
-        var ex = await Assert.ThrowsAsync<InvalidPinException>(
+        var ex = await Assert.ThrowsAsync<PivAuthenticationException>(
             () => session.VerifyPinAsync(wrongPin));
 
         Assert.True(ex.RetriesRemaining >= 0);
@@ -125,7 +125,7 @@ public class PivAuthenticationTests
             await session.ChangePinAsync(DefaultPin, newPin);
 
             // Verify old PIN no longer works
-            await Assert.ThrowsAsync<InvalidPinException>(
+            await Assert.ThrowsAsync<PivAuthenticationException>(
                 () => session.VerifyPinAsync(DefaultPin));
 
             // Verify new PIN works

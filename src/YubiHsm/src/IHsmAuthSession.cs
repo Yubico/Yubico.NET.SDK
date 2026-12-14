@@ -68,8 +68,8 @@ public interface IHsmAuthSession : IApplicationSession
     ///     PUT does not check for an existing label before writing. Do not rely on this method to prevent
     ///     an overwrite. If the applet rejects an existing label, the device error propagates.
     /// </remarks>
-    /// <exception cref="HsmAuthRetryException">
-    ///     The management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
+    /// <exception cref="HsmAuthAuthenticationException">
+    ///     The management key is incorrect. <see cref="HsmAuthAuthenticationException.RetriesRemaining" />
     ///     reports the remaining management key attempts.
     /// </exception>
     Task PutCredentialSymmetricAsync(
@@ -103,8 +103,8 @@ public interface IHsmAuthSession : IApplicationSession
     /// </param>
     /// <param name="requireTouch">Whether touch is required to use this credential.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="HsmAuthRetryException">
-    ///     The management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
+    /// <exception cref="HsmAuthAuthenticationException">
+    ///     The management key is incorrect. <see cref="HsmAuthAuthenticationException.RetriesRemaining" />
     ///     reports the remaining management key attempts.
     /// </exception>
     Task PutCredentialDerivedAsync(
@@ -121,8 +121,8 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="managementKey">The borrowed 16-byte management key. The caller must clear it after use.</param>
     /// <param name="label">The label of the credential to delete.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="HsmAuthRetryException">
-    ///     The management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
+    /// <exception cref="HsmAuthAuthenticationException">
+    ///     The management key is incorrect. <see cref="HsmAuthAuthenticationException.RetriesRemaining" />
     ///     reports the remaining management key attempts.
     /// </exception>
     Task DeleteCredentialAsync(
@@ -158,8 +158,8 @@ public interface IHsmAuthSession : IApplicationSession
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="context" /> is not exactly 16 bytes.</exception>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The CALCULATE response has fewer than 48 data bytes.</exception>
-    /// <exception cref="HsmAuthRetryException">
-    ///     The credential password is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
+    /// <exception cref="HsmAuthAuthenticationException">
+    ///     The credential password is incorrect. <see cref="HsmAuthAuthenticationException.RetriesRemaining" />
     ///     reports the remaining credential password attempts.
     /// </exception>
     Task<SessionKeys> CalculateSessionKeysSymmetricAsync(
@@ -190,8 +190,8 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="currentManagementKey">The borrowed current 16-byte management key. The caller must clear it after use.</param>
     /// <param name="newManagementKey">The borrowed new 16-byte management key. The caller must clear it after use.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="HsmAuthRetryException">
-    ///     The current management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
+    /// <exception cref="HsmAuthAuthenticationException">
+    ///     The current management key is incorrect. <see cref="HsmAuthAuthenticationException.RetriesRemaining" />
     ///     reports the remaining management key attempts.
     /// </exception>
     Task PutManagementKeyAsync(
@@ -243,8 +243,8 @@ public interface IHsmAuthSession : IApplicationSession
     /// <exception cref="ArgumentException"><paramref name="publicKey" /> is not a P-256 key.</exception>
     /// <remarks>The session takes the keys from the first 48 response bytes and ignores any suffix.</remarks>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The CALCULATE response has fewer than 48 data bytes.</exception>
-    /// <exception cref="HsmAuthRetryException">
-    ///     The credential password is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
+    /// <exception cref="HsmAuthAuthenticationException">
+    ///     The credential password is incorrect. <see cref="HsmAuthAuthenticationException.RetriesRemaining" />
     ///     reports the remaining credential password attempts.
     /// </exception>
     Task<SessionKeys> CalculateSessionKeysAsymmetricAsync(
@@ -277,7 +277,7 @@ public interface IHsmAuthSession : IApplicationSession
     /// <exception cref="Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException">
     ///     The applet rejects the command. The device status word is retained as returned; this
     ///     operation uses the general exception rather than
-    ///     <see cref="HsmAuthRetryException" />.
+    ///     <see cref="HsmAuthAuthenticationException" />.
     /// </exception>
     Task<ReadOnlyMemory<byte>> GetChallengeAsync(
         string label,
@@ -304,8 +304,8 @@ public interface IHsmAuthSession : IApplicationSession
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="ArgumentException"><paramref name="privateKey" /> is not a P-256 key.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="privateKey" /> has been disposed.</exception>
-    /// <exception cref="HsmAuthRetryException">
-    ///     The management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
+    /// <exception cref="HsmAuthAuthenticationException">
+    ///     The management key is incorrect. <see cref="HsmAuthAuthenticationException.RetriesRemaining" />
     ///     reports the remaining management key attempts.
     /// </exception>
     Task PutCredentialAsymmetricAsync(
@@ -329,8 +329,8 @@ public interface IHsmAuthSession : IApplicationSession
     /// </param>
     /// <param name="requireTouch">Whether touch is required to use this credential.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="HsmAuthRetryException">
-    ///     The management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
+    /// <exception cref="HsmAuthAuthenticationException">
+    ///     The management key is incorrect. <see cref="HsmAuthAuthenticationException.RetriesRemaining" />
     ///     reports the remaining management key attempts.
     /// </exception>
     Task GenerateCredentialAsymmetricAsync(
@@ -372,9 +372,9 @@ public interface IHsmAuthSession : IApplicationSession
     ///     The borrowed new credential password. The caller disposes it after the operation completes.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="HsmAuthRetryException">
+    /// <exception cref="HsmAuthAuthenticationException">
     ///     The current credential password is incorrect.
-    ///     <see cref="HsmAuthRetryException.RetriesRemaining" /> reports the remaining attempts.
+    ///     <see cref="HsmAuthAuthenticationException.RetriesRemaining" /> reports the remaining attempts.
     /// </exception>
     Task ChangeCredentialPasswordAsync(
         string label,
@@ -392,8 +392,8 @@ public interface IHsmAuthSession : IApplicationSession
     ///     The borrowed new credential password. The caller disposes it after the operation completes.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="HsmAuthRetryException">
-    ///     The management key is incorrect. <see cref="HsmAuthRetryException.RetriesRemaining" />
+    /// <exception cref="HsmAuthAuthenticationException">
+    ///     The management key is incorrect. <see cref="HsmAuthAuthenticationException.RetriesRemaining" />
     ///     reports the remaining management key attempts.
     /// </exception>
     Task ChangeCredentialPasswordAdminAsync(

@@ -60,10 +60,10 @@ public sealed partial class WebAuthnClient
     /// <para>
     /// Capability discovery, PIN/UV token acquisition, transport operations, and extension output
     /// processing can propagate lower-level exceptions; not every failure is normalized to
-    /// <see cref="WebAuthnClientError"/>.
+    /// <see cref="WebAuthnClientException"/>.
     /// </para>
     /// </remarks>
-    /// <exception cref="WebAuthnClientError">Request validation or a mapped ceremony failure occurred.</exception>
+    /// <exception cref="WebAuthnClientException">Request validation or a mapped ceremony failure occurred.</exception>
     /// <exception cref="OperationCanceledException">The operation observed caller cancellation.</exception>
     /// <exception cref="BadResponseException">
     /// The authenticator returns a malformed response, including a malformed credential public key.
@@ -83,7 +83,7 @@ public sealed partial class WebAuthnClient
         if (options.ResidentKey == Preferences.ResidentKeyPreference.Discouraged
             && options.Extensions?.LargeBlob?.Support == Extensions.Inputs.LargeBlobSupport.Required)
         {
-            throw new WebAuthnClientError(WebAuthnClientErrorCode.NotSupported,
+            throw new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
                 "Required largeBlob storage needs a discoverable credential.");
         }
 
@@ -125,7 +125,7 @@ public sealed partial class WebAuthnClient
         bool canResidentKey = info.Options.TryGetValue("rk", out var isRkSupported) && isRkSupported;
         bool requireResidentKey = options.ResidentKey switch
         {
-            Preferences.ResidentKeyPreference.Required when !canResidentKey => throw new WebAuthnClientError(
+            Preferences.ResidentKeyPreference.Required when !canResidentKey => throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotSupported,
                 "Resident key required but the authenticator does not support discoverable credentials."),
             Preferences.ResidentKeyPreference.Required => true,
@@ -259,7 +259,7 @@ public sealed partial class WebAuthnClient
         (eligible.Count == 0 || eligible.Count <= CredentialFilter.MaxListCount(info))
         && WebAuthnBackend.FitsMakeCredential(request, info);
 
-    private static WebAuthnClientError OversizeMakeCredential() => new(WebAuthnClientErrorCode.Constraint,
+    private static WebAuthnClientException OversizeMakeCredential() => new(WebAuthnClientErrorCode.Constraint,
         "The makeCredential request exceeds the authenticator's maximum message size.");
 
     private async Task<PublicKeyCredentialDescriptor?> CheckTokenlessUvExclusionsAsync(string rpId,

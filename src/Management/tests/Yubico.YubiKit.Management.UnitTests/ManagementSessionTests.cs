@@ -562,7 +562,7 @@ public class ManagementSessionTests
         if (expectedFrameLength is null)
             await Assert.ThrowsAsync<NotSupportedException>(() => create);
         else
-            Assert.Equal(unchecked((short)0x6A88), (await Assert.ThrowsAsync<ApduException>(() => create)).SW);
+            Assert.Equal(unchecked((short)0x6A88), (await Assert.ThrowsAsync<ApduException>(() => create)).StatusWord);
 
         Assert.Equal(expectedFrameLength, connection.InitializeUpdateFrameLength);
         Assert.Equal(1, connection.Reads);
@@ -588,7 +588,7 @@ public class ManagementSessionTests
         if (expectedFrameLength is null)
             await Assert.ThrowsAsync<NotSupportedException>(() => create);
         else
-            Assert.Equal(unchecked((short)0x6A88), (await Assert.ThrowsAsync<ApduException>(() => create)).SW);
+            Assert.Equal(unchecked((short)0x6A88), (await Assert.ThrowsAsync<ApduException>(() => create)).StatusWord);
 
         Assert.Equal(expectedFrameLength, connection.InitializeUpdateFrameLength);
         Assert.Equal(1, connection.Reads);
@@ -612,7 +612,7 @@ public class ManagementSessionTests
         });
 
         Assert.Contains("reset was confirmed", failure.Message, StringComparison.Ordinal);
-        Assert.Equal(unchecked((short)0x6A82), Assert.IsType<ApduException>(failure.InnerException).SW);
+        Assert.Equal(unchecked((short)0x6A82), Assert.IsType<ApduException>(failure.InnerException).StatusWord);
         Assert.Equal(1, connection.DisposeAttempts);
         Assert.Equal(1, provider.FailedLogs);
     }

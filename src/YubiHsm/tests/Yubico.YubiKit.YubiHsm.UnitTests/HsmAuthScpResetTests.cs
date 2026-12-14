@@ -36,7 +36,7 @@ public sealed class HsmAuthScpResetTests
         if (rejectRefresh)
         {
             var error = await Assert.ThrowsAsync<ApduException>(() => session.ResetAsync(token));
-            Assert.Equal(unchecked((short)0x6A88), error.SW);
+            Assert.Equal(unchecked((short)0x6A88), error.StatusWord);
             Assert.False(session.IsAuthenticated);
             Assert.False(session.IsInitialized);
             await Assert.ThrowsAsync<ObjectDisposedException>(() => session.ListCredentialsAsync(token));

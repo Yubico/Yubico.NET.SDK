@@ -60,7 +60,7 @@ public sealed class ScpEmptyResponseTests
             wrapped.TransmitAndReceiveAsync(new ApduCommand(0, 0xCA, 0, 0),
                 cancellationToken: TestContext.Current.CancellationToken));
 
-        Assert.Equal(unchecked((short)0x6984), failure.SW);
+        Assert.Equal(unchecked((short)0x6984), failure.StatusWord);
     }
 
     /// <summary>The R-MAC session starts after EXTERNAL AUTHENTICATE; its own empty 9000 is unauthenticated by design.</summary>

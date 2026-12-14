@@ -156,8 +156,8 @@ static async Task RecoverWithAdminAsync(
 }
 ```
 
-VERIFY, CHANGE and Reset-Code recovery map only recognized credential statuses to `OpenPgpInvalidPinException`.
-Inspect its `SW` and command header as well as `RetriesRemaining`. SW 6983 reports a blocked credential, 6982
+VERIFY, CHANGE and Reset-Code recovery map only recognized credential statuses to `OpenPgpAuthenticationException`.
+Inspect its `StatusWord` and command header as well as `RetriesRemaining`. SW 6983 reports a blocked credential, 6982
 triggers a status query, and Reset-Code recovery also recognizes 6A80 as blocked. VERIFY with either User PIN
 reference queries the User PIN counter, not the Reset Code counter. A failed status query leaves the count `null`;
 even a known count does not establish that 6982 means a wrong PIN. Diagnose uncertain status before spending

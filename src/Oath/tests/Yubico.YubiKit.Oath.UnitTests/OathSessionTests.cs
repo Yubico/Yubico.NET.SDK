@@ -458,7 +458,7 @@ public class OathSessionTests
             timestamp: 1_704_067_200,
             TestContext.Current.CancellationToken));
 
-        Assert.Equal(unchecked((short)0x6A80), actual.SW);
+        Assert.Equal(unchecked((short)0x6A80), actual.StatusWord);
         Assert.Single(prompt.Resolved);
     }
 

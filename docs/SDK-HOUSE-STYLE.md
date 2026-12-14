@@ -265,6 +265,11 @@ If a public API accepts caller-owned sensitive data, document whether the SDK co
 
 ### Exception contract
 
+Prefer a shared exception when callers handle the failure the same way across applets. For an applet-specific
+exception, use the applet prefix, failure category and `Exception`, as in `PivAuthenticationException`.
+Use `RetriesRemaining` for retry counts and `StatusWord` for APDU status words on exceptions. Keep domain
+codes such as `WebAuthnClientException.Code` so callers can distinguish failures without parsing messages.
+
 Each exception belongs to the layer that throws it. A generic codec does not know where its input came from, so
 it reports `FormatException` instead of blaming the device or the caller.
 

@@ -134,9 +134,9 @@ public interface IOpenPgpSession : IApplicationSession
     ///     If <c>false</c>, verifies for signature operations (P2=0x81). Defaults to <c>false</c>.
     /// </param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
-    /// <exception cref="OpenPgpInvalidPinException">
+    /// <exception cref="OpenPgpAuthenticationException">
     ///     Thrown for recognized credential statuses. Other failures retain their APDU error.
-    ///     <see cref="OpenPgpInvalidPinException.RetriesRemaining" /> reports the available extracted or
+    ///     <see cref="OpenPgpAuthenticationException.RetriesRemaining" /> reports the available extracted or
     ///     queried User PIN count, or <c>null</c> when unavailable. Diagnose the failure before retrying.
     /// </exception>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
@@ -154,9 +154,9 @@ public interface IOpenPgpSession : IApplicationSession
     ///     The borrowed UTF-8 encoded Admin PIN. The caller owns the buffer and must clear it after use.
     /// </param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
-    /// <exception cref="OpenPgpInvalidPinException">
+    /// <exception cref="OpenPgpAuthenticationException">
     ///     Thrown for recognized credential statuses. Other failures retain their APDU error.
-    ///     <see cref="OpenPgpInvalidPinException.RetriesRemaining" /> reports the remaining
+    ///     <see cref="OpenPgpAuthenticationException.RetriesRemaining" /> reports the remaining
     ///     attempts (<c>0</c> if the PIN is now blocked), or <c>null</c> if the count could not
     ///     be determined.
     /// </exception>

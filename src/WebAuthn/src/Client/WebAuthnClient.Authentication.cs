@@ -72,11 +72,11 @@ public sealed partial class WebAuthnClient
     /// <para>
     /// Capability discovery, PIN/UV token acquisition, transport operations, and extension output
     /// processing can propagate lower-level exceptions; not every failure is normalized to
-    /// <see cref="WebAuthnClientError"/>. The timeout signals cooperative cancellation as described by
+    /// <see cref="WebAuthnClientException"/>. The timeout signals cooperative cancellation as described by
     /// <see cref="PublicKeyCredentialRequestOptions.Timeout"/>; it is not a hard completion deadline.
     /// </para>
     /// </remarks>
-    /// <exception cref="WebAuthnClientError">Request validation or a mapped ceremony failure occurred.</exception>
+    /// <exception cref="WebAuthnClientException">Request validation or a mapped ceremony failure occurred.</exception>
     /// <exception cref="OperationCanceledException">The operation observed caller cancellation.</exception>
     /// <exception cref="Core.BadResponseException">The authenticator returns a malformed response.</exception>
     public async Task<IReadOnlyList<MatchedCredential>> GetAssertionAsync(

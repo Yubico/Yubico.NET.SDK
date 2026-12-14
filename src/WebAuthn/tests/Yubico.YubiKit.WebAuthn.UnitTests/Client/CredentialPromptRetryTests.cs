@@ -243,7 +243,7 @@ public class CredentialPromptRetryTests
         await using var client = new WebAuthnClient(
             backend, Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(
                 CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
 
@@ -297,7 +297,7 @@ public class CredentialPromptRetryTests
         await using var client = new WebAuthnClient(
             CreateBackend(), Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
@@ -311,7 +311,7 @@ public class CredentialPromptRetryTests
         await using var client = new WebAuthnClient(
             CreateBackend(CtapStatus.PinBlocked), Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
 
-        await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
 
         Assert.Single(prompt.Contexts);
@@ -324,7 +324,7 @@ public class CredentialPromptRetryTests
         await using var client = new WebAuthnClient(
             CreateBackend(CtapStatus.PinAuthInvalid), Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
 
-        await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
 
         Assert.Single(prompt.Contexts);
@@ -338,7 +338,7 @@ public class CredentialPromptRetryTests
         await using var client = new WebAuthnClient(
             CreateBackend(submittedPins: submitted), Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
@@ -359,7 +359,7 @@ public class CredentialPromptRetryTests
             Origin(),
             new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", MaxPromptAttempts = maxAttempts, CredentialPrompt = prompt });
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(
                 CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
 
@@ -377,7 +377,7 @@ public class CredentialPromptRetryTests
             Origin(),
             new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", MaxPromptAttempts = 3, CredentialPrompt = prompt });
 
-        await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(
                 CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
 
@@ -462,7 +462,7 @@ public class CredentialPromptRetryTests
         await using var client = new WebAuthnClient(
             CreateBackend(), Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
 
-        await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(CreateOptions(), WrongPin, TestContext.Current.CancellationToken));
 
         Assert.Empty(prompt.Contexts);

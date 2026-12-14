@@ -215,7 +215,7 @@ public class HsmAuthCommandBytesTests
         var backend = new CapturingBackend([0x63, 0xC2]);
         SetBackend(session, backend);
 
-        await Assert.ThrowsAsync<HsmAuthRetryException>(() => RunAsync(session, "PutSymmetric"));
+        await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => RunAsync(session, "PutSymmetric"));
 
         Assert.Contains(backend.SentData, value => value != 0);
         Assert.All(backend.Data.ToArray(), value => Assert.Equal(0, value));

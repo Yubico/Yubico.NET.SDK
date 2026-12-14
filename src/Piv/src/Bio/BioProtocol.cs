@@ -158,7 +158,7 @@ internal static class BioProtocol
     private static void EnsureVerified(ApduResponse response)
     {
         if (SWConstants.ExtractRetryCount(response.SW) is { } retries)
-            throw new InvalidPinException(retries, "Biometric verification failed.");
+            throw new PivAuthenticationException(retries, "Biometric verification failed.");
         EnsureAvailable(response);
     }
 }

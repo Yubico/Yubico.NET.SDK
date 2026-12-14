@@ -83,7 +83,7 @@ public abstract class YkCommandBase<TSettings> : AsyncCommand<TSettings>
         {
             return ExitCode.UserCancelled;
         }
-        catch (Exception ex) when (ex is OpenPgpInvalidPinException or HsmAuthRetryException)
+        catch (Exception ex) when (ex is OpenPgpAuthenticationException or HsmAuthAuthenticationException)
         {
             OutputHelpers.WriteError($"Authentication failed: {ex.Message}");
             return ExitCode.AuthenticationFailed;

@@ -175,7 +175,8 @@ mappings:
     evidence:
       - develop:Yubico.YubiKey/src/Yubico/YubiKey/Piv/PivSession.cs
       - yubikit:src/Piv/
-    notes: Security-sensitive operations still require manual behavior review. PIV PIN, PUK, and management-key inputs remain explicit. Migrate v1 TouchNotificationCallback or the removed alpha PivSession.OnTouchRequired property to SessionCreationOptions.UserPresencePrompt; PIV touch notifications are policy-based.
+      - yubikit:src/Piv/src/PivAuthenticationException.cs
+    notes: Security-sensitive operations still require manual behavior review. PIV PIN, PUK, and management-key inputs remain explicit. Read PivAuthenticationException.RetriesRemaining after a rejected PIN, PUK or biometric verification. Migrate v1 TouchNotificationCallback or the removed alpha PivSession.OnTouchRequired property to SessionCreationOptions.UserPresencePrompt; PIV touch notifications are policy-based.
     last_reviewed_commit: 2918ae0774e182a58cbc98c03c27defc5d18bc43
   - id: applet-fido2
     status: assisted
@@ -477,11 +478,11 @@ mappings:
     confidence: high
     migration_kind: behavior
     v1: YubiHsmAuthSession.TryAddCredential / TryDeleteCredential / TryChangeManagementKey / TryGetAes128SessionKeys / TryGetEccP256SessionKeys with out int? retriesRemaining
-    v2: HsmAuthRetryException.RetriesRemaining thrown from the corresponding single-attempt *Async methods
+    v2: HsmAuthAuthenticationException.RetriesRemaining thrown from the corresponding single-attempt *Async methods
     evidence:
-      - yubikit:src/YubiHsm/src/HsmAuthRetryException.cs
+      - yubikit:src/YubiHsm/src/HsmAuthAuthenticationException.cs
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
-    notes: The initial v2 snapshot embedded retry counts in exception messages (historical gap 13). Current enrollment, deletion, management-key changes, both CALCULATE methods and both password-change methods translate retry-count statuses into HsmAuthRetryException.RetriesRemaining. The type derives from ApduException. GetChallengeAsync uses general ApduException errors, including with a password; inspect its status word when applying retry policy. Each SDK call makes one attempt; the application decides whether to prompt and retry.
+    notes: The initial v2 snapshot embedded retry counts in exception messages (historical gap 13). Current enrollment, deletion, management-key changes, both CALCULATE methods and both password-change methods translate retry-count statuses into HsmAuthAuthenticationException.RetriesRemaining. The type derives from ApduException. GetChallengeAsync uses general ApduException errors, including with a password; inspect its status word when applying retry policy. Each SDK call makes one attempt; the application decides whether to prompt and retry.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: yubihsm-touch-notify
     status: assisted
@@ -529,11 +530,11 @@ mappings:
     confidence: high
     migration_kind: behavior
     v1: OpenPGP PIN verification failures (status-word-derived retry reporting, no dedicated exception type)
-    v2: Yubico.YubiKit.OpenPgp.OpenPgpInvalidPinException.RetriesRemaining
+    v2: Yubico.YubiKit.OpenPgp.OpenPgpAuthenticationException.RetriesRemaining
     evidence:
-      - yubikit:src/OpenPgp/src/OpenPgpInvalidPinException.cs
+      - yubikit:src/OpenPgp/src/OpenPgpAuthenticationException.cs
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
-    notes: The initial v2 snapshot had zero dedicated OpenPGP exception types (historical gap 9). Selected VERIFY, CHANGE and Reset-Code responses now produce OpenPgpInvalidPinException (an ApduException), retaining SW and command header. Other statuses and administrator-authenticated recovery failures retain general APDU errors. Both User VERIFY references use PW1 for KDF and retry counts. An unavailable count is null, and an ambiguous 6982 is not a reason to retry automatically. See src/OpenPgp/README.md for the firmware and command-specific mappings.
+    notes: The initial v2 snapshot had zero dedicated OpenPGP exception types (historical gap 9). Selected VERIFY, CHANGE and Reset-Code responses now produce OpenPgpAuthenticationException (an ApduException), retaining StatusWord and command header. Other statuses and administrator-authenticated recovery failures retain general APDU errors. Both User VERIFY references use PW1 for KDF and retry counts. An unavailable count is null, and an ambiguous 6982 is not a reason to retry automatically. See src/OpenPgp/README.md for the firmware and command-specific mappings.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: webauthn-credential-prompt
     status: assisted
@@ -593,8 +594,10 @@ mappings:
       - yubikit:src/WebAuthn/src/Client/WebAuthnClient.cs
       - yubikit:src/WebAuthn/src/Client/WebAuthnClientOptions.cs
       - yubikit:src/WebAuthn/src/IYubiKeyExtensions.cs
+      - yubikit:src/WebAuthn/src/WebAuthnClientException.cs
       - yubikit:src/WebAuthn/CLAUDE.md
     notes: >-
+      For WebAuthnClientException, inspect Code for the WebAuthnClientErrorCode value. Lower-level exceptions can also propagate.
       V2-internal evolution of the alpha-only Yubico.YubiKit.WebAuthn surface, recorded because it changes shapes documented earlier in this guide.
       `refactor(webauthn)!: internalize the backend seam and rename it WebAuthnBackend` (a4091ebf) and `feat(webauthn)!: add WebAuthnClientOptions and forward it from the factory`
       (9920b301) replaced the constructors' positional `enterpriseRpIds`/`prompt` parameters with a single `WebAuthnClientOptions` record;
@@ -794,7 +797,7 @@ mappings:
     confidence: high
     migration_kind: type
     v1: Yubico.Core.Iso7816.ApduException (constructors (), (message), (message, innerException); settable short? SW) / Yubico.YubiKey.MalformedYubiKeyResponseException / Yubico.Core.Buffers.Base32.DecodeText throwing ArgumentException for malformed text
-    v2: Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException (constructors (sw, message), (sw, message, innerException); get-only short SW, never 0x9000) / Yubico.YubiKit.Core.BadResponseException / Yubico.YubiKit.Core.Utilities.Base32.Decode throwing FormatException
+    v2: Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException (constructors (sw, message), (sw, message, innerException); get-only short StatusWord, never 0x9000) / Yubico.YubiKit.Core.BadResponseException / Yubico.YubiKit.Core.Utilities.Base32.Decode throwing FormatException
     evidence:
       - develop:Yubico.Core/src/Yubico/Core/Iso7816/ApduException.cs
       - develop:Yubico.YubiKey/src/Yubico/YubiKey/MalformedYubiKeyResponseException.cs
@@ -803,7 +806,7 @@ mappings:
       - yubikit:src/Core/src/Exceptions.cs
       - yubikit:src/Core/src/Utilities/Base32.cs
       - yubikit:docs/SDK-HOUSE-STYLE.md
-    notes: "Construct ApduException with the unsuccessful status word the device returned; 0x9000 throws ArgumentOutOfRangeException, and FromResponse/FromStatusWord reject it the same way. Replace SW.HasValue, SW.Value, SW.GetValueOrDefault() and SW ?? fallback with SW. Cla, Ins, P1 and P2 remain settable byte?. OpenPgpInvalidPinException and HsmAuthRetryException take the status word as their first constructor argument. Malformed or unverifiable device data, which v1 reported as MalformedYubiKeyResponseException, is BadResponseException; v2 has none of its diagnostic properties, and the decoding error is the InnerException when there is one. Generic codecs throw FormatException (TlvReader, Base32) and encoded key material throws CryptographicException; application sessions translate those to BadResponseException for device data. Exception-type changes are silent at compile time, so review catch clauses and exception filters by hand. See 'Current exception-contract migration' in v1-to-v2.md for the per-module list."
+    notes: "Construct ApduException with the unsuccessful status word the device returned; 0x9000 throws ArgumentOutOfRangeException, and FromResponse/FromStatusWord reject it the same way. Replace SW.HasValue, SW.Value, SW.GetValueOrDefault() and SW ?? fallback with StatusWord. Cla, Ins, P1 and P2 remain settable byte?. OpenPgpAuthenticationException and HsmAuthAuthenticationException take the status word as their first constructor argument. Malformed or unverifiable device data, which v1 reported as MalformedYubiKeyResponseException, is BadResponseException; v2 has none of its diagnostic properties, and the decoding error is the InnerException when there is one. Generic codecs throw FormatException (TlvReader, Base32) and encoded key material throws CryptographicException; application sessions translate those to BadResponseException for device data. Exception-type changes are silent at compile time, so review catch clauses and exception filters by hand. See 'Current exception-contract migration' in v1-to-v2.md for the per-module list."
 manual_review:
   - device discovery call sites
   - low-level transport listener Changed callback signatures

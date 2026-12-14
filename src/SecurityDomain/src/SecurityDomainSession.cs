@@ -460,7 +460,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
                     .ConfigureAwait(false);
                 AppendCaIdentifiers(kloc.Span, caIdentifiers);
             }
-            catch (ApduException e) when (e.SW == SWConstants.DataNotFound) // A kloc might not be present
+            catch (ApduException e) when (e.StatusWord == SWConstants.DataNotFound) // A kloc might not be present
             {
             }
 
@@ -471,7 +471,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
                     .ConfigureAwait(false);
                 AppendCaIdentifiers(klcc.Span, caIdentifiers);
             }
-            catch (ApduException e) when (e.SW == SWConstants.DataNotFound) // A klcc might not be present
+            catch (ApduException e) when (e.StatusWord == SWConstants.DataNotFound) // A klcc might not be present
             {
             }
 

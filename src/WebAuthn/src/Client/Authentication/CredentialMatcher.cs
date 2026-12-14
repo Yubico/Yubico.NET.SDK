@@ -97,7 +97,7 @@ internal sealed class CredentialMatcher
             return descriptor.Id;
 
         ClearUnreturnedAssertion(response);
-        throw new WebAuthnClientError(WebAuthnClientErrorCode.InvalidState,
+        throw new WebAuthnClientException(WebAuthnClientErrorCode.InvalidState,
             "The assertion did not identify a credential matching the request.");
     }
 
@@ -107,7 +107,7 @@ internal sealed class CredentialMatcher
         if (count is > MaxAssertionsPerCeremony)
         {
             ClearUnreturnedAssertion(response);
-            throw new WebAuthnClientError(WebAuthnClientErrorCode.Constraint,
+            throw new WebAuthnClientException(WebAuthnClientErrorCode.Constraint,
                 $"Authenticator reported {count} assertions; the SDK supports at most {MaxAssertionsPerCeremony} per ceremony.");
         }
 
@@ -115,7 +115,7 @@ internal sealed class CredentialMatcher
         if (hasAllowList && count is > 1)
         {
             ClearUnreturnedAssertion(response);
-            throw new WebAuthnClientError(WebAuthnClientErrorCode.InvalidState,
+            throw new WebAuthnClientException(WebAuthnClientErrorCode.InvalidState,
                 "The authenticator reported multiple assertions for a nonempty allow list.");
         }
         return count;

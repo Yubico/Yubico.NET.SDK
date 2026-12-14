@@ -65,7 +65,7 @@ public class SessionConsistencyTests
 
         await Assert.ThrowsAsync<NotSupportedException>(Invoke);
         var exception = await Assert.ThrowsAsync<ApduException>(Invoke);
-        Assert.True(exception.SW == 0x6A80);
+        Assert.True(exception.StatusWord == 0x6A80);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public class SessionConsistencyTests
 
         await Assert.ThrowsAsync<NotSupportedException>(Invoke);
         var exception = await Assert.ThrowsAsync<ApduException>(Invoke);
-        Assert.True(exception.SW == 0x6982);
+        Assert.True(exception.StatusWord == 0x6982);
     }
 
     [Theory]
@@ -351,7 +351,7 @@ public class SessionConsistencyTests
         var error = await Assert.ThrowsAsync<ApduException>(() => session.GenerateKeyAsync(
             Slot.Authentication, keyType, cancellationToken: token));
 
-        Assert.Equal((short)0x6985, error.SW);
+        Assert.Equal((short)0x6985, error.StatusWord);
         var command = Assert.Single(connection.TransmittedCommands.Skip(3));
         Assert.Equal<byte>([0x00, 0x47, 0x00, (byte)Slot.Authentication, 0x05, 0xAC, 0x03, 0x80, 0x01, algorithm], command.Take(10));
     }

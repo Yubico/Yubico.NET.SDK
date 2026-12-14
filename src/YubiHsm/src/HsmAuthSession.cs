@@ -887,7 +887,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 
     /// <summary>
     ///     Checks an APDU response for the 0x63Cx retry failure pattern and throws
-    ///     <see cref="HsmAuthRetryException" /> with retry information if detected.
+    ///     <see cref="HsmAuthAuthenticationException" /> with retry information if detected.
     /// </summary>
     private static void ThrowOnRetryFailure(ApduResponse response, ApduCommand command, string errorContext)
     {
@@ -895,7 +895,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         if (retries is null)
             return;
 
-        throw new HsmAuthRetryException(
+        throw new HsmAuthAuthenticationException(
             response.SW,
             retries.Value,
             $"{errorContext}, {retries} attempt(s) remaining (SW=0x{response.SW:X4})")
@@ -909,14 +909,14 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 
     /// <summary>
     ///     Checks an APDU response for the 0x63Cx management key verification failure pattern.
-    ///     Throws <see cref="HsmAuthRetryException" /> with retry information if detected.
+    ///     Throws <see cref="HsmAuthAuthenticationException" /> with retry information if detected.
     /// </summary>
     private static void ThrowOnManagementKeyFailure(ApduResponse response, ApduCommand command) =>
         ThrowOnRetryFailure(response, command, "Management key verification failed");
 
     /// <summary>
     ///     Checks an APDU response for the 0x63Cx credential password verification failure pattern.
-    ///     Throws <see cref="HsmAuthRetryException" /> with retry information if detected.
+    ///     Throws <see cref="HsmAuthAuthenticationException" /> with retry information if detected.
     /// </summary>
     private static void ThrowOnCredentialPasswordFailure(ApduResponse response, ApduCommand command) =>
         ThrowOnRetryFailure(response, command, "Invalid credential password");

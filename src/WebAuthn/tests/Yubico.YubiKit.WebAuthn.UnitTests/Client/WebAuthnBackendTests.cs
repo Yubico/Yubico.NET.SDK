@@ -126,7 +126,7 @@ public class WebAuthnBackendTests
         await backend.GetCachedInfoAsync(TestContext.Current.CancellationToken);
 
         if (expected == 0)
-            Assert.Equal(WebAuthnClientErrorCode.NotSupported, Assert.Throws<WebAuthnClientError>(() => backend.Protocol).Code);
+            Assert.Equal(WebAuthnClientErrorCode.NotSupported, Assert.Throws<WebAuthnClientException>(() => backend.Protocol).Code);
         else
             Assert.Equal(expected, backend.Protocol.Version);
     }

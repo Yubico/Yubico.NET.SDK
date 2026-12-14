@@ -22,9 +22,9 @@ Yubico.YubiKit.YubiHsm.HsmAuthCredential.Label.get -> string!
 Yubico.YubiKit.YubiHsm.HsmAuthCredential.Label.init -> void
 Yubico.YubiKit.YubiHsm.HsmAuthCredential.RetriesRemaining.get -> int
 Yubico.YubiKit.YubiHsm.HsmAuthCredential.RetriesRemaining.init -> void
-Yubico.YubiKit.YubiHsm.HsmAuthRetryException
-Yubico.YubiKit.YubiHsm.HsmAuthRetryException.HsmAuthRetryException(short sw, int retriesRemaining, string! message) -> void
-Yubico.YubiKit.YubiHsm.HsmAuthRetryException.RetriesRemaining.get -> int
+Yubico.YubiKit.YubiHsm.HsmAuthAuthenticationException
+Yubico.YubiKit.YubiHsm.HsmAuthAuthenticationException.HsmAuthAuthenticationException(short sw, int retriesRemaining, string! message) -> void
+Yubico.YubiKit.YubiHsm.HsmAuthAuthenticationException.RetriesRemaining.get -> int
 Yubico.YubiKit.YubiHsm.HsmAuthSession
 Yubico.YubiKit.YubiHsm.HsmAuthSession.Features
 Yubico.YubiKit.YubiHsm.HsmAuthSession.CalculateSessionKeysAsymmetricAsync(string! label, System.ReadOnlyMemory<byte> context, Yubico.YubiKit.Core.Cryptography.ECPublicKey! publicKey, Yubico.YubiKit.YubiHsm.CredentialPassword! credentialPassword, System.ReadOnlyMemory<byte> cardCryptogram, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.YubiHsm.SessionKeys!>!

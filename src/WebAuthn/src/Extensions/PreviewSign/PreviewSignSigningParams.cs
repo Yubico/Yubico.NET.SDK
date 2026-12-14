@@ -66,7 +66,7 @@ public sealed record class PreviewSignSigningParams
     /// <param name="keyHandle">The key handle for the signing key.</param>
     /// <param name="tbs">The nonempty, algorithm-specific to-be-signed representation.</param>
     /// <param name="additionalArgs">Optional CBOR-encoded COSE_Sign_Args map, passed through without semantic validation.</param>
-    /// <exception cref="WebAuthnClientError">
+    /// <exception cref="WebAuthnClientException">
     /// Thrown when:
     /// - Tbs is empty (InvalidRequest)
     /// </exception>
@@ -77,7 +77,7 @@ public sealed record class PreviewSignSigningParams
     {
         if (tbs.Length == 0)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.InvalidRequest,
                 "previewSign Tbs (to-be-signed data) must not be empty");
         }

@@ -291,7 +291,7 @@ v2 location: `src/YubiHsm/src/**`
 Scope confirmed identical on both branches: YubiHSM Auth *applet* operations only (credential put/delete/list, management-key ops, session-key derivation) — not full HSM connector/object management.
 
 **Current reading of this historical section:** enrollment, deletion, management-key changes, CALCULATE
-and password changes translate retry-count status words to `HsmAuthRetryException`. `GetChallengeAsync`
+and password changes translate retry-count status words to `HsmAuthAuthenticationException`. `GetChallengeAsync`
 uses general `ApduException` errors, including password failures. Retry loops belong to the application.
 Initialization resolves the SELECT applet version or a caller override; `ResetAsync` reselects while
 retaining that policy. The SDK exposes password change behind its 5.8.0 gate. Development-build metadata
@@ -375,7 +375,7 @@ v2 location: `src/Management/src/**`
 
 - **Exception hierarchy**: v1 has 10 dedicated exception types (`ApduException`, `TlvException`, `SCardException`, `PlatformApiException`, `Ctap2DataException`, `Fido2Exception`, `KeyboardConnectionException`, `MalformedYubiKeyResponseException`, `SecureChannelException` ×2). v2 has 8 (`BadResponseException`, `PlatformInteropException`, `SCardException`, `PlatformApiException`, `ApduException`, `CtapException`, `InvalidPinException`, `WebAuthnClientError`). No v2 equivalent for `TlvException`, `KeyboardConnectionException`, or either `SecureChannelException`; `Fido2Exception`/`Ctap2DataException`'s two-level hierarchy collapses into one flat `CtapException`. SecurityDomain, YubiOtp, OpenPgp, Management, YubiHsm, and Oath have **zero** dedicated exception types.
   **Current OpenPGP qualification**: The zero-type statement above describes the historical snapshot.
-  Current `OpenPgpInvalidPinException` exposes nullable retry counts for selected VERIFY, CHANGE and
+  Current `OpenPgpAuthenticationException` exposes nullable retry counts for selected VERIFY, CHANGE and
   Reset-Code failures. Both User VERIFY references use the User counter. Preserve the status and diagnose
   ambiguity before retrying. Other statuses retain general APDU errors. See the [OpenPGP guide](../../src/OpenPgp/README.md).
   **User impact**: Consumers catching specific v1 exception types lose that precision and fall back to broad/generic catching.

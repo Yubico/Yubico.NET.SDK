@@ -195,6 +195,37 @@ public sealed class Ctap2SessionRequestEncodingTests
         Assert.Equal(useToken, keys.Contains(9));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuildGetAssertionRequest_EncodesTokenAndBuiltInUvAsSeparateChoices(bool useToken)
+    {
+        var options = new GetAssertionOptions();
+        if (useToken)
+            options.WithPinUvAuth(new byte[16], 2);
+        else
+            options.WithUserVerification(true);
+
+        var reader = CborPayloadReader(Ctap2SessionRequestEncoding.BuildGetAssertionRequest(
+            "example.com", ClientDataHash(), options));
+
+        int fields = reader.ReadStartMap() ?? throw new InvalidOperationException();
+        var keys = new List<int>();
+        for (int i = 0; i < fields; i++)
+        {
+            int key = reader.ReadInt32();
+            keys.Add(key);
+            if (key == 5)
+                AssertOptionMap(reader, ("uv", true));
+            else
+                reader.SkipValue();
+        }
+        reader.ReadEndMap();
+        Assert.Equal(!useToken, keys.Contains(5));
+        Assert.Equal(useToken, keys.Contains(6));
+        Assert.Equal(useToken, keys.Contains(7));
+    }
+
     private static ReadOnlyMemory<byte> ClientDataHash()
     {
         var hash = new byte[32];

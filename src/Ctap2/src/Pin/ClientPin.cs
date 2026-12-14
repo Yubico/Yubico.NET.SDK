@@ -410,6 +410,34 @@ public sealed class ClientPin : IDisposable
         // Choose the subcommand from GetInfo, not the protocol version. Concrete Ctap2Session
         // queries fresh info; absent/false pinUvAuthToken drops permissions and RP on legacy 0x05.
         var info = await _session.GetInfoAsync(cancellationToken).ConfigureAwait(false);
+        return await GetPinUvAuthTokenUsingPinAsync(info, pin, permissions, rpId, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Requests a PIN/UV auth token using PIN, choosing the subcommand from a GetInfo snapshot the
+    /// caller already holds instead of querying the authenticator again.
+    /// </summary>
+    /// <remarks>
+    /// For callers that read GetInfo once per operation, such as one WebAuthn ceremony. Otherwise
+    /// identical to the public overload.
+    /// </remarks>
+    internal async Task<byte[]> GetPinUvAuthTokenUsingPinAsync(
+        AuthenticatorInfo info,
+        ReadOnlyMemory<byte> pin,
+        PinUvAuthTokenPermissions permissions,
+        string? rpId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        EnsureNotDisposed();
+        ValidateExistingPin(pin.Span, nameof(pin));
+
+        if (permissions == PinUvAuthTokenPermissions.None)
+        {
+            throw new ArgumentException("At least one permission must be specified.", nameof(permissions));
+        }
+
         bool supportsTokenWithPermissions = info.Options.TryGetValue("pinUvAuthToken", out var isSupported) && isSupported;
 
         if (!supportsTokenWithPermissions)

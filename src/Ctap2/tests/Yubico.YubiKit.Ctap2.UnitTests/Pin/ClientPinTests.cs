@@ -700,6 +700,74 @@ public sealed class ClientPinTests : IDisposable
         reader.ReadEndMap();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetPinUvAuthTokenUsingPinAsync_WithInfoSnapshot_SelectsCommandFromSnapshotWithoutGetInfo(bool permissionSupport)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var snapshot = new AuthenticatorInfo
+        {
+            Options = new Dictionary<string, bool> { ["pinUvAuthToken"] = permissionSupport }
+        };
+        ReadOnlyMemory<byte> request = default;
+        _mockSession.SendCborRequestAsync(default, ct).ReturnsForAnyArgs(
+            _ => CreateKeyAgreementResponse(CreateMockCoseKey()),
+            call =>
+            {
+                request = call.ArgAt<ReadOnlyMemory<byte>>(0).ToArray();
+                return CreatePinTokenResponse(new byte[32]);
+            });
+        using var clientPin = CreateClientPin();
+
+        await clientPin.GetPinUvAuthTokenUsingPinAsync(
+            snapshot, "1234"u8.ToArray(), PinUvAuthTokenPermissions.MakeCredential, "example.com", ct);
+
+        await _mockSession.DidNotReceiveWithAnyArgs().GetInfoAsync(ct);
+        var reader = new CborReader(request[1..], CborConformanceMode.Ctap2Canonical);
+        reader.ReadStartMap();
+        reader.ReadInt32();
+        reader.ReadInt32();
+        Assert.Equal(2, reader.ReadInt32());
+        Assert.Equal(permissionSupport ? 0x09 : 0x05, reader.ReadInt32());
+    }
+
+    [Fact]
+    public async Task GetUvRetriesAsync_ProtocolTwo_SendsGetUvRetriesSubcommand()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _fakeProtocol.Version = 2;
+        ReadOnlyMemory<byte> request = default;
+        _mockSession.SendCborRequestAsync(default, ct).ReturnsForAnyArgs(call =>
+        {
+            request = call.ArgAt<ReadOnlyMemory<byte>>(0).ToArray();
+            return CreateUvRetriesResponse(3, false);
+        });
+        using var clientPin = CreateClientPin();
+
+        await clientPin.GetUvRetriesAsync(ct);
+
+        Assert.Equal("06A201020207", Convert.ToHexString(request.Span));
+    }
+
+    [Fact]
+    public async Task GetPinRetriesAsync_ProtocolTwo_SendsGetPinRetriesSubcommand()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _fakeProtocol.Version = 2;
+        ReadOnlyMemory<byte> request = default;
+        _mockSession.SendCborRequestAsync(default, ct).ReturnsForAnyArgs(call =>
+        {
+            request = call.ArgAt<ReadOnlyMemory<byte>>(0).ToArray();
+            return CreatePinRetriesResponse(8, false);
+        });
+        using var clientPin = CreateClientPin();
+
+        await clientPin.GetPinRetriesAsync(ct);
+
+        Assert.Equal("06A201020201", Convert.ToHexString(request.Span));
+    }
+
     [Fact]
     public async Task GetPinUvAuthTokenUsingUvAsync_WithNoPermissions_ThrowsArgumentException()
     {

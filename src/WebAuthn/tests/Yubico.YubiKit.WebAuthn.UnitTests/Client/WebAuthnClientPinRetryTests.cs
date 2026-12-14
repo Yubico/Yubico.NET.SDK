@@ -16,6 +16,7 @@ using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using System.Security.Cryptography;
 using System.Text;
+using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Ctap2;
 using Yubico.YubiKit.Ctap2.Cose;
 using Yubico.YubiKit.Ctap2.Credentials;
@@ -125,5 +126,38 @@ public sealed class WebAuthnClientPinRetryTests
 
         // CRITICAL: Verify GetPinUvTokenAsync was called EXACTLY once (no retry)
         Assert.Equal(1, _tokenCallCount);
+    }
+
+    [Theory(Timeout = 5000)]
+    [InlineData(CtapStatus.PinInvalid, 5)]
+    [InlineData(CtapStatus.PinBlocked, 0)]
+    [InlineData(CtapStatus.PinAuthBlocked, null)]
+    public async Task GetAssertion_CallerPinRejected_ReportsRetriesWithoutUvOrPrompt(CtapStatus status, int? expected)
+    {
+        var prompt = Substitute.For<ICredentialPrompt>();
+        await using var client = new WebAuthnClient(_mockBackend, _origin,
+            new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
+            clientPinSupported: true, uvSupported: true, pinUvAuthToken: true));
+        _mockBackend.GetPinRetriesAsync(Arg.Any<CancellationToken>()).Returns(5);
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin, Arg.Any<PinUvAuthTokenPermissions>(),
+                Arg.Any<string?>(), Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>())
+            .Throws(new CtapException(status));
+        var options = new PublicKeyCredentialRequestOptions
+        {
+            RpId = "example.com",
+            Challenge = RandomNumberGenerator.GetBytes(32),
+            UserVerification = UserVerificationPreference.Required
+        };
+
+        var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
+            client.GetAssertionAsync(options, Encoding.UTF8.GetBytes("123456"), TestContext.Current.CancellationToken));
+
+        Assert.Equal((WebAuthnClientErrorCode.NotAllowed, expected), (ex.Code, ex.RetriesRemaining));
+        Assert.Equal(status, Assert.IsType<CtapException>(ex.InnerException).Status);
+        await _mockBackend.DidNotReceive().GetUvRetriesAsync(Arg.Any<CancellationToken>());
+        await _mockBackend.DidNotReceive().GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Uv,
+            Arg.Any<PinUvAuthTokenPermissions>(), Arg.Any<string?>(), Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
+        Assert.Empty(prompt.ReceivedCalls());
     }
 }

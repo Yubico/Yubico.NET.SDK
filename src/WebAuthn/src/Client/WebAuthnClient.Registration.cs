@@ -141,11 +141,11 @@ public sealed partial class WebAuthnClient
         var uvPreference = Extensions.Processing.Processors.PrfProcessor.RequiresVerifiedCreationEvaluation(options.Extensions?.Prf, context)
             ? Preferences.UserVerificationPreference.Required : options.UserVerification;
 
-        using var auth = new CeremonyAuth(this, info, options.Rp.Id, callerPinBytes);
+        using var auth = new CeremonyAuth(this, info, options.Rp.Id, UserPresenceOperations.Ctap2.MakeCredential, callerPinBytes);
         IReadOnlyList<PublicKeyCredentialDescriptor>? probedExcludeList = null;
 
         var (ctapResponse, extensions) = await RunWithUvEscalationAsync(
-            info, uvPreference, permissions, auth, AttemptAsync, cancellationToken)
+            uvPreference, permissions, auth, AttemptAsync, cancellationToken)
             .ConfigureAwait(false);
 
         // Outputs are prepared outside the escalation scope, while the token is still live.
@@ -210,8 +210,7 @@ public sealed partial class WebAuthnClient
             }
             else if (excludeList is { Count: > 0 })
             {
-                var matched = await ProbeCredentialsAsync(
-                    options.Rp.Id, excludeList, info, auth, decision, PinUvAuthTokenPermissions.MakeCredential, ct)
+                var matched = await ProbeCredentialsAsync(options.Rp.Id, excludeList, info, auth, ct)
                     .ConfigureAwait(false);
                 excludeList = probedExcludeList = matched is null ? [] : [matched];
             }

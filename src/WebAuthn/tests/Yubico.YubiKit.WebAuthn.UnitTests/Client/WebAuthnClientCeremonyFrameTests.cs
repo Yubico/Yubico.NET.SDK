@@ -727,28 +727,51 @@ public class WebAuthnClientCeremonyFrameTests
         await _backend.DidNotReceive().MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>());
     }
 
-    /// <summary>Checks combined probe permissions followed by a new MakeCredential-only token request.</summary>
-    /// <remarks>Earlier commentary attributes re-minting to used-token behavior on firmware 5.8.0.
-    /// This fake-backend test does not measure or qualify that firmware behavior.</remarks>
-    [Fact]
-    public async Task MakeCredential_AfterExcludeListProbe_RemintsTokenWithMakeCredentialOnly()
+    /// <summary>
+    /// One MakeCredential|GetAssertion token serves the exclude-list probe and the creation. The probe
+    /// signs the zero hash; the creation signs a fresh pinUvAuthParam over the real client data hash.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MakeCredential_AfterExcludeListProbe_ReusesTokenWithFreshAuthParam(bool isExcluded)
     {
+        var excluded = new PublicKeyCredentialDescriptor(new byte[] { 1 });
+        using var protocol = new PinUvAuthProtocolV2();
         var permissions = new List<PinUvAuthTokenPermissions>();
         _backend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin, Arg.Do<PinUvAuthTokenPermissions>(permissions.Add), RpId,
                 Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>())
-            .Returns(_ => new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), (byte[])TokenBytes.Clone()));
+            .Returns(_ => new PinUvAuthTokenSession(protocol, (byte[])TokenBytes.Clone()));
+        byte[]? probeParam = null;
         _backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
-            .Throws(new CtapException(CtapStatus.NoCredentials));
+            .Returns(call =>
+            {
+                probeParam = call.Arg<BackendGetAssertionRequest>().PinUvAuthParam?.ToArray();
+                return isExcluded
+                    ? MockCtap2Responses.CreateMockGetAssertionResponse(credentialId: excluded.Id.ToArray())
+                    : throw new CtapException(CtapStatus.NoCredentials);
+            });
+        byte[]? createParam = null;
+        byte[]? clientDataHash = null;
+        IReadOnlyList<PublicKeyCredentialDescriptor>? sentExcludeList = null;
         _backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
-            .Returns(MockCtap2Responses.CreateMockMakeCredentialResponse());
+            .Returns(call =>
+            {
+                var request = call.Arg<BackendMakeCredentialRequest>();
+                createParam = request.PinUvAuthParam?.ToArray();
+                clientDataHash = request.ClientDataHash.ToArray();
+                sentExcludeList = request.ExcludeList;
+                return MockCtap2Responses.CreateMockMakeCredentialResponse();
+            });
 
         await _client.MakeCredentialAsync(
-            Registration(UserVerificationPreference.Required) with { ExcludeCredentials = [new PublicKeyCredentialDescriptor(new byte[] { 1 })] },
+            Registration(UserVerificationPreference.Required) with { ExcludeCredentials = [excluded] },
             Pin, TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            [PinUvAuthTokenPermissions.MakeCredential | PinUvAuthTokenPermissions.GetAssertion, PinUvAuthTokenPermissions.MakeCredential],
-            permissions);
+        Assert.Equal([PinUvAuthTokenPermissions.MakeCredential | PinUvAuthTokenPermissions.GetAssertion], permissions);
+        Assert.Equal(protocol.Authenticate(TokenBytes, new byte[32]), probeParam);
+        Assert.Equal(protocol.Authenticate(TokenBytes, clientDataHash), createParam);
+        Assert.Equal(isExcluded ? 1 : 0, sentExcludeList!.Count);
     }
 
     [Theory]

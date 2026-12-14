@@ -128,11 +128,11 @@ public sealed partial class WebAuthnClient
         var context = new ExtensionContext(info, null, _backend);
         var permissions = PinUvAuthTokenPermissions.GetAssertion
             | AuthenticationExtensionSession.Create(options.Extensions, options.AllowCredentials, context).Permissions;
-        using var auth = new CeremonyAuth(this, info, options.RpId, callerPinBytes);
+        using var auth = new CeremonyAuth(this, info, options.RpId, Core.Credentials.UserPresenceOperations.Ctap2.GetAssertion, callerPinBytes);
         PublicKeyCredentialDescriptor? selected = null;
 
         var (matches, extensions) = await RunWithUvEscalationAsync(
-            info, options.UserVerification, permissions, auth, AttemptAsync, cancellationToken)
+            options.UserVerification, permissions, auth, AttemptAsync, cancellationToken)
             .ConfigureAwait(false);
 
         // Build every response now, outside the escalation scope and while the token is live (extension
@@ -166,7 +166,7 @@ public sealed partial class WebAuthnClient
             IReadOnlyList<PublicKeyCredentialDescriptor>? allowList = null;
             if (options.AllowCredentials is { Count: > 0 } candidates)
             {
-                selected ??= await ProbeCredentialsAsync(options.RpId, candidates, info, auth, decision, remintPermissions: null, ct)
+                selected ??= await ProbeCredentialsAsync(options.RpId, candidates, info, auth, ct)
                     .ConfigureAwait(false);
                 if (selected is null && decision.UvOption is true && auth.Token is null)
                 {
@@ -180,9 +180,8 @@ public sealed partial class WebAuthnClient
                     // retry with the supplied PIN if every eligible candidate would evaluate PRF.
                     ct.ThrowIfCancellationRequested();
                     preference = UserVerificationPreference.Required;
-                    decision = UvDecisionLogic.Decide(info, preference, auth.IsPinAvailable, permissions);
-                    await AcquireCeremonyTokenAsync(auth, decision, ct).ConfigureAwait(false);
-                    selected = await ProbeCredentialsAsync(options.RpId, candidates, info, auth, decision, remintPermissions: null, ct)
+                    decision = await AcquireCeremonyTokenAsync(auth, auth.Decide(preference, permissions), ct).ConfigureAwait(false);
+                    selected = await ProbeCredentialsAsync(options.RpId, candidates, info, auth, ct)
                         .ConfigureAwait(false);
                 }
                 allowList = [selected ?? new PublicKeyCredentialDescriptor(DummyCredentialId, candidates[0].Type)];
@@ -194,8 +193,7 @@ public sealed partial class WebAuthnClient
                 preference = UserVerificationPreference.Required;
                 if (!decision.UseToken && !decision.UseUv)
                 {
-                    decision = UvDecisionLogic.Decide(info, preference, auth.IsPinAvailable, permissions);
-                    await AcquireCeremonyTokenAsync(auth, decision, ct).ConfigureAwait(false);
+                    decision = await AcquireCeremonyTokenAsync(auth, auth.Decide(preference, permissions), ct).ConfigureAwait(false);
                 }
             }
 

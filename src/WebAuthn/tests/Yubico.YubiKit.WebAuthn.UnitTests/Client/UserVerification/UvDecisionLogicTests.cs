@@ -82,7 +82,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -107,7 +108,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -126,7 +128,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             GetAssertionPermissions);
 
         Assert.False(decision.UseToken);
@@ -143,7 +146,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -160,7 +164,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -178,7 +183,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             LargeBlobWritePermissions);
 
         Assert.True(decision.UseToken);
@@ -195,7 +201,8 @@ public class UvDecisionLogicTests
         var error = Assert.Throws<WebAuthnClientException>(() => UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             LargeBlobWritePermissions));
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
@@ -213,7 +220,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -235,7 +243,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Preferred,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -252,7 +261,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Preferred,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -273,7 +283,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Preferred,
-            isPinAvailable: false,
+            hasCallerPin: false,
+            hasPrompt: false,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -290,7 +301,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Preferred,
-            isPinAvailable: false,
+            hasCallerPin: false,
+            hasPrompt: false,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -314,7 +326,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Required,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -324,25 +337,29 @@ public class UvDecisionLogicTests
 
     /// <summary>
     /// Required is the one preference that fails rather than degrading, because the relying party
-    /// asked for a guarantee the authenticator cannot give.
+    /// asked for a guarantee the authenticator cannot give. A PIN that is set but cannot be obtained
+    /// reports PinRequired so the caller can retry with a PIN.
     /// </summary>
     [Theory]
-    [InlineData(false, false, true)]  // no PIN configured at all
-    [InlineData(false, true, false)]  // PIN set but unobtainable
-    public void Decide_RequiredWithNoUsableMethod_ThrowsNotAllowed(
+    [InlineData(false, false, true, WebAuthnClientErrorCode.NotAllowed)]   // no PIN configured at all
+    [InlineData(false, true, false, WebAuthnClientErrorCode.PinRequired)]  // PIN set but unobtainable
+    public void Decide_RequiredWithNoUsableMethod_Throws(
         bool uv,
         bool clientPin,
-        bool pinAvailable)
+        bool hasPrompt,
+        WebAuthnClientErrorCode expected)
     {
         var info = InfoWithOptions(clientPin: clientPin, uv: uv, makeCredUvNotRqd: true);
 
         var error = Assert.Throws<WebAuthnClientException>(() => UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Required,
-            pinAvailable,
+            hasCallerPin: false,
+            hasPrompt,
             MakeCredentialPermissions));
 
-        Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
+        Assert.Equal(expected, error.Code);
+        Assert.Null(error.RetriesRemaining);
     }
 
     /// <summary>
@@ -356,7 +373,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Required,
-            isPinAvailable: false,
+            hasCallerPin: false,
+            hasPrompt: false,
             MakeCredentialPermissions);
 
         Assert.True(decision.UseToken);
@@ -384,7 +402,8 @@ public class UvDecisionLogicTests
         var decision = UvDecisionLogic.Decide(
             info,
             UserVerificationPreference.Discouraged,
-            isPinAvailable: false,
+            hasCallerPin: false,
+            hasPrompt: false,
             MakeCredentialPermissions);
 
         Assert.False(decision.UseToken);
@@ -396,6 +415,112 @@ public class UvDecisionLogicTests
         Assert.Throws<ArgumentNullException>(() => UvDecisionLogic.Decide(
             info: null!,
             UserVerificationPreference.Preferred,
-            isPinAvailable: true,
+            hasCallerPin: false,
+            hasPrompt: true,
             MakeCredentialPermissions));
+
+    // ---------------------------------------------------------------------------------------
+    // Built-in verification first
+    // ---------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// With a PIN set and a fingerprint enrolled, the ceremony tries built-in verification first
+    /// whenever the caller did not pass a PIN, even though a prompt could supply one.
+    /// </summary>
+    [Theory]
+    [InlineData(UserVerificationPreference.Required)]
+    [InlineData(UserVerificationPreference.Preferred)]
+    public void Decide_BuiltInUvWithPermissionTokensAndPrompt_PrefersBuiltInUv(UserVerificationPreference preference)
+    {
+        var info = InfoWithOptions(clientPin: true, uv: true, bioEnroll: true, makeCredUvNotRqd: true, pinUvAuthToken: true);
+
+        var decision = UvDecisionLogic.Decide(info, preference, hasCallerPin: false, hasPrompt: true, GetAssertionPermissions);
+
+        Assert.Equal((true, true, null, PinUvAuthMethod.Uv),
+            (decision.UseToken, decision.UseUv, decision.UvOption, decision.Method));
+    }
+
+    /// <summary>A PIN the caller passed is used directly and skips built-in verification.</summary>
+    [Fact]
+    public void Decide_BuiltInUvWithCallerPin_UsesPin()
+    {
+        var info = InfoWithOptions(clientPin: true, uv: true, makeCredUvNotRqd: true, pinUvAuthToken: true);
+
+        var decision = UvDecisionLogic.Decide(
+            info, UserVerificationPreference.Required, hasCallerPin: true, hasPrompt: true, GetAssertionPermissions);
+
+        Assert.Equal((true, false, PinUvAuthMethod.Pin), (decision.UseToken, decision.UseUv, decision.Method));
+    }
+
+    /// <summary>Without permission tokens, built-in verification rides on the command's uv option.</summary>
+    [Fact]
+    public void Decide_BuiltInUvWithoutPermissionTokens_SendsUvOptionWithoutToken()
+    {
+        var info = InfoWithOptions(clientPin: true, uv: true, makeCredUvNotRqd: true);
+
+        var decision = UvDecisionLogic.Decide(
+            info, UserVerificationPreference.Required, hasCallerPin: false, hasPrompt: true, GetAssertionPermissions);
+
+        Assert.Equal((false, true, (bool?)true, (PinUvAuthMethod?)null),
+            (decision.UseToken, decision.UseUv, decision.UvOption, decision.Method));
+    }
+
+    /// <summary>
+    /// An authenticator that refuses makeCredential/getAssertion permissions on a PIN token
+    /// (noMcGaPermissionsWithClientPin) ignores the caller's PIN and uses built-in verification.
+    /// </summary>
+    [Fact]
+    public void Decide_NoMcGaPermissionsWithClientPinAndCallerPin_UsesBuiltInUv()
+    {
+        var info = new AuthenticatorInfo
+        {
+            Options = new Dictionary<string, bool>
+            {
+                ["clientPin"] = true, ["uv"] = true, ["pinUvAuthToken"] = true, ["noMcGaPermissionsWithClientPin"] = true
+            }
+        };
+
+        var decision = UvDecisionLogic.Decide(
+            info, UserVerificationPreference.Required, hasCallerPin: true, hasPrompt: true, GetAssertionPermissions);
+
+        Assert.Equal(PinUvAuthMethod.Uv, decision.Method);
+        Assert.False(UvDecisionLogic.CanUsePin(info, GetAssertionPermissions));
+    }
+
+    [Fact]
+    public void Decide_NoMcGaPermissionsWithClientPinWithoutBuiltInUv_ThrowsNotSupported()
+    {
+        var info = new AuthenticatorInfo
+        {
+            Options = new Dictionary<string, bool>
+            {
+                ["clientPin"] = true, ["pinUvAuthToken"] = true, ["noMcGaPermissionsWithClientPin"] = true
+            }
+        };
+
+        var error = Assert.Throws<WebAuthnClientException>(() => UvDecisionLogic.Decide(
+            info, UserVerificationPreference.Required, hasCallerPin: true, hasPrompt: true, GetAssertionPermissions));
+
+        Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
+    }
+
+    [Theory]
+    [InlineData(true, false, null, true)]
+    [InlineData(false, false, null, false)]
+    [InlineData(true, true, null, false)]
+    [InlineData(true, false, true, false)]
+    public void CanUsePin_RequiresConfiguredPermittedPinWithoutForcedChange(
+        bool clientPin, bool noMcGa, bool? forcePinChange, bool expected)
+    {
+        var info = new AuthenticatorInfo
+        {
+            Options = new Dictionary<string, bool>
+            {
+                ["clientPin"] = clientPin, ["noMcGaPermissionsWithClientPin"] = noMcGa
+            },
+            ForcePinChange = forcePinChange
+        };
+
+        Assert.Equal(expected, UvDecisionLogic.CanUsePin(info, MakeCredentialPermissions));
+    }
 }

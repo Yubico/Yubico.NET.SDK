@@ -505,7 +505,7 @@ public class WebAuthnClientMakeCredentialTests
     }
 
     [Fact]
-    public async Task MakeCredential_PuatRequired_WithExcludeList_ProbesOnceAndRemintsOnlyAfterTheProbe()
+    public async Task MakeCredential_PuatRequired_WithExcludeList_ProbesOnceAndReusesEachAttemptsToken()
     {
         // Arrange
         var tokenPermissions = new List<PinUvAuthTokenPermissions>();
@@ -549,12 +549,11 @@ public class WebAuthnClientMakeCredentialTests
         // Act
         await _client.MakeCredentialAsync(options, Encoding.UTF8.GetBytes("123456"), CancellationToken.None);
 
-        // Assert: the pre-flight runs once per ceremony (its answer does not change with UV); the first
-        // attempt mints MC|GA for the probe then re-mints MC-only, the escalated attempt mints MC|GA
-        // again under required UV and reuses the probe result.
+        // Assert: the pre-flight runs once per ceremony (its answer does not change with UV); each
+        // attempt mints one MC|GA token that serves both the probe and the creation, and the escalated
+        // attempt reuses the probe result.
         Assert.Equal(
             [PinUvAuthTokenPermissions.MakeCredential | PinUvAuthTokenPermissions.GetAssertion,
-             PinUvAuthTokenPermissions.MakeCredential,
              PinUvAuthTokenPermissions.MakeCredential | PinUvAuthTokenPermissions.GetAssertion],
             tokenPermissions);
         await _mockBackend.Received(1).GetAssertionAsync(
@@ -580,7 +579,7 @@ public class WebAuthnClientMakeCredentialTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        AssertEveryIssuedTokenZeroed(issued, expectedCount: 2);
+        AssertEveryIssuedTokenZeroed(issued, expectedCount: 1);
     }
 
     [Fact]
@@ -602,14 +601,14 @@ public class WebAuthnClientMakeCredentialTests
 
         // Assert
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, ex.Code);
-        AssertEveryIssuedTokenZeroed(issued, expectedCount: 2);
+        AssertEveryIssuedTokenZeroed(issued, expectedCount: 1);
     }
 
     [Fact]
     public async Task MakeCredential_WithExcludeList_PuatRequiredRetry_ZeroesEveryIssuedTokenBuffer()
     {
-        // The first attempt acquires and re-mints a token; escalation acquires a third token and
-        // reuses the cached probe result. All three owned buffers must be cleared.
+        // The first attempt acquires one token for the probe and creation; escalation acquires a second
+        // token and reuses the cached probe result. Both owned buffers must be cleared.
         var issued = ArrangePinTokenAcquisition();
         ArrangePreflightMiss();
         var callCount = 0;
@@ -631,7 +630,7 @@ public class WebAuthnClientMakeCredentialTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        AssertEveryIssuedTokenZeroed(issued, expectedCount: 3);
+        AssertEveryIssuedTokenZeroed(issued, expectedCount: 2);
     }
 
     /// <summary>
@@ -710,7 +709,7 @@ public class WebAuthnClientMakeCredentialTests
     }
 
     [Fact]
-    public async Task MakeCredential_WhenPinNeededAndNoPromptConfigured_ThrowsNotAllowed()
+    public async Task MakeCredential_WhenPinNeededAndNoPromptConfigured_ThrowsPinRequired()
     {
         _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
@@ -728,7 +727,8 @@ public class WebAuthnClientMakeCredentialTests
         var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             _client.MakeCredentialAsync(options, pinBytes: null, TestContext.Current.CancellationToken));
 
-        Assert.Equal(WebAuthnClientErrorCode.NotAllowed, ex.Code);
+        Assert.Equal(WebAuthnClientErrorCode.PinRequired, ex.Code);
+        Assert.Null(ex.RetriesRemaining);
         await _mockBackend.DidNotReceive().MakeCredentialAsync(
             Arg.Any<BackendMakeCredentialRequest>(),
             Arg.Any<CancellationToken>());

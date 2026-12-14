@@ -186,6 +186,75 @@ public sealed class OathResponseTests
     }
 
     [Theory]
+    [InlineData(0x22, OathType.Totp, OathHashAlgorithm.Sha256)]
+    [InlineData(0x11, OathType.Hotp, OathHashAlgorithm.Sha1)]
+    [InlineData(0x23, OathType.Totp, OathHashAlgorithm.Sha512)]
+    [InlineData(0x4F, (OathType)0x40, (OathHashAlgorithm)0x0F)] // Unknown values are preserved, not rejected.
+    public async Task ListCredentialsAsync_TypeAlgorithmByte_FillsTypeAndHashAlgorithm(
+        byte typeByte, OathType expectedType, OathHashAlgorithm expectedAlgorithm)
+    {
+        var backend = new ResponseBackend(_ => Response([0x72, 2, typeByte, 0x61, 0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        var credential = Assert.Single(await session.ListCredentialsAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(expectedType, credential.OathType);
+        Assert.Equal(expectedAlgorithm, credential.HashAlgorithm);
+        Assert.Null(credential.Digits);
+    }
+
+    [Fact]
+    public async Task CalculateAllAsync_TruncatedResponse_FillsDigitsWithoutHashAlgorithm()
+    {
+        var backend = new ResponseBackend(_ => Response([0x71, 1, 0x61, 0x76, 5, 8, 0, 0, 0, 0x2A, 0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        var result = Assert.Single(await session.CalculateAllAsync(30, TestContext.Current.CancellationToken));
+
+        Assert.Equal(8, result.Key.Digits);
+        Assert.Null(result.Key.HashAlgorithm);
+    }
+
+    [Theory]
+    [InlineData(0x77, new byte[] { 6 }, 6)]
+    [InlineData(0x7C, new byte[] { 8 }, 8)]
+    [InlineData(0x77, new byte[] { }, null)]
+    [InlineData(0x7C, new byte[] { 5 }, null)]
+    [InlineData(0x7C, new byte[] { 9 }, null)]
+    [InlineData(0x77, new byte[] { 6, 0 }, null)]
+    public async Task CalculateAllAsync_NoCodeMarker_FillsDigitsOnlyFromSingleValidByte(
+        byte tag, byte[] value, int? expectedDigits)
+    {
+        var backend = new ResponseBackend(_ => Response([0x71, 1, 0x61, tag, (byte)value.Length, .. value, 0x90, 0]));
+        await using var session = await CreateAsync(backend);
+
+        var result = Assert.Single(await session.CalculateAllAsync(30, TestContext.Current.CancellationToken));
+
+        Assert.Equal(expectedDigits, result.Key.Digits);
+        Assert.Null(result.Key.HashAlgorithm);
+    }
+
+    [Fact]
+    public async Task RenameCredentialAsync_PreservesHashAlgorithmAndDigits()
+    {
+        var backend = new ResponseBackend(command => command.Ins == OathConstants.InsList
+            ? Response([0x72, 4, 0x22, .. "old"u8, 0x90, 0])
+            : Response([0x90, 0]));
+        await using var session = await CreateAsync(backend);
+        var listed = Assert.Single(await session.ListCredentialsAsync(TestContext.Current.CancellationToken));
+        var credential = new Credential(session.DeviceId, listed.Id, null, "old", OathType.Totp, 30, null)
+        {
+            HashAlgorithm = listed.HashAlgorithm,
+            Digits = 7
+        };
+
+        var renamed = await session.RenameCredentialAsync(credential, null, "new", TestContext.Current.CancellationToken);
+
+        Assert.Equal(OathHashAlgorithm.Sha256, renamed.HashAlgorithm);
+        Assert.Equal(7, renamed.Digits);
+    }
+
+    [Theory]
     [InlineData(new byte[] { 0x72, 0 })]
     [InlineData(new byte[] { 0x72, 1, 0x21 })]
     public async Task ListCredentialsAsync_MissingRequiredEntryData_ThrowsBadResponse(byte[] data)

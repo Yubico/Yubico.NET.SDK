@@ -122,3 +122,5 @@ static Yubico.YubiKit.Oath.IYubiKeyExtensions.ListOathCredentialsAsync(this Yubi
 static Yubico.YubiKit.Oath.OathSession.CreateAsync(Yubico.YubiKit.Core.Transports.SmartCard.ISmartCardConnection! connection, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Oath.OathSession!>!
 static Yubico.YubiKit.Oath.OathSession.Features.RenameCredential.get -> Yubico.YubiKit.Core.Devices.Feature
 static Yubico.YubiKit.Oath.OathSession.Features.Scp03.get -> Yubico.YubiKit.Core.Devices.Feature
+Yubico.YubiKit.Oath.Credential.Digits.get -> int?
+Yubico.YubiKit.Oath.Credential.HashAlgorithm.get -> Yubico.YubiKit.Oath.OathHashAlgorithm?

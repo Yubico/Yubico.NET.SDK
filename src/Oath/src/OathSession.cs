@@ -257,7 +257,10 @@ public sealed class OathSession : ApplicationSession, IOathSession
                     name,
                     oathType,
                     period,
-                    isTouchRequired: null));
+                    isTouchRequired: null)
+                {
+                    HashAlgorithm = (OathHashAlgorithm)(typeByte & OathConstants.MaskAlgorithm)
+                });
             }
         }
         catch (FormatException ex)
@@ -375,7 +378,11 @@ public sealed class OathSession : ApplicationSession, IOathSession
             newName,
             credential.OathType,
             credential.Period,
-            credential.IsTouchRequired);
+            credential.IsTouchRequired)
+        {
+            HashAlgorithm = credential.HashAlgorithm,
+            Digits = credential.Digits
+        };
     }
 
     /// <inheritdoc />
@@ -432,8 +439,8 @@ public sealed class OathSession : ApplicationSession, IOathSession
         if (!TryFindFirstValue(data, OathConstants.TagResponse, out ReadOnlySpan<byte> value))
             throw new BadResponseException("No TAG_RESPONSE in CALCULATE response.");
 
-        // YKOATH full response: [digits][HMAC]. The credential does not
-        // carry an algorithm, so validate structure, not a fixed digest size.
+        // YKOATH full response: [digits][HMAC]. Credential.HashAlgorithm may be absent or a value the SDK
+        // does not name, so validate structure, not a fixed digest size.
         if (value.Length < 2)
             throw new BadResponseException("CALCULATE response requires a digit header and HMAC payload.");
 
@@ -680,7 +687,10 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 continue;
 
             bool isTouchRequired = resultElement.Tag == OathConstants.TagTouch;
-            var credential = new Credential(DeviceId, credentialId, issuer, name, oathType, period, isTouchRequired);
+            var credential = new Credential(DeviceId, credentialId, issuer, name, oathType, period, isTouchRequired)
+            {
+                Digits = parsedCode?.Digits ?? GetMarkerDigits(resultElement)
+            };
 
             // A custom period needs a follow-up CALCULATE. Check its window now, so that no follow-up is
             // sent when any entry's window does not fit in Int64.
@@ -692,6 +702,13 @@ public sealed class OathSession : ApplicationSession, IOathSession
 
         return entries;
     }
+
+    /// <summary>An HOTP or touch marker may carry one digit-count byte; anything else reports no digits.</summary>
+    private static int? GetMarkerDigits(TlvElement element) =>
+        element.Tag is OathConstants.TagHotp or OathConstants.TagTouch
+            && element.Value is [var digits and >= 6 and <= 8]
+            ? digits
+            : null;
 
     /// <inheritdoc />
     public async Task ResetAsync(CancellationToken cancellationToken = default)

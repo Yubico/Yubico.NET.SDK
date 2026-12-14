@@ -444,6 +444,20 @@ mappings:
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
     notes: IOathSession.IsPasswordProtected describes whether a password is configured independently of the session's IsLocked state.
     last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
+  - id: oath-credential-algorithm-digits
+    status: assisted
+    confidence: high
+    migration_kind: member
+    v1: Credential.Algorithm / Credential.Digits
+    v2: Credential.HashAlgorithm / Credential.Digits
+    evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Oath/Credential.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Oath/Commands/ListResponse.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Oath/Commands/CalculateAllCredentialsResponse.cs
+      - yubikit:src/Oath/src/Credential.cs
+      - yubikit:src/Oath/src/OathSession.cs
+    notes: Both properties are read-only and nullable. `ListCredentialsAsync` fills `HashAlgorithm` from the low nibble of the type/algorithm byte and keeps a value the SDK does not name as its numeric value. `CalculateAllAsync` fills `Digits` from each truncated response and from an HOTP or touch-required marker only when it carries one digit count from 6 through 8. To add a credential with a given algorithm or digit count, set them on `CredentialData`.
+    last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: oath-authenticate-and-retry
     status: manual
     confidence: medium

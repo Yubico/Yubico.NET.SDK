@@ -823,6 +823,10 @@ V2 provides `AuthenticateAndRetryAsync` and typed `OathException`/`OathFailureRe
 
 Touch-required credential calculations notify `SessionCreationOptions.UserPresencePrompt` from policy evidence.
 
+v1 `Credential.Algorithm` and `Credential.Digits` map to `Credential.HashAlgorithm` and `Credential.Digits`. In v2
+they are read-only and `null` when the response does not report them: `ListCredentialsAsync` fills only the hash
+algorithm, and `CalculateAllAsync` fills only digits. See `oath-credential-algorithm-digits` in `v1-to-v2-map.yml`.
+
 ### YubiOTP
 
 Use `Yubico.YubiKit.YubiOtp` for Yubico OTP configuration and slot operations. Review slot numbering, configuration flags, and write/update behavior manually.

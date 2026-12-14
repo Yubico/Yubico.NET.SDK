@@ -233,6 +233,7 @@ RP policy or perform a ceremony. Client-side WebAuthn transformations belong in 
 | credBlob | `.WithCredBlob(blobData)` / `.WithGetCredBlob()` | Store at creation / retrieve at assertion | Advertised extension and maxCredBlobLength |
 | largeBlobKey | `.WithLargeBlobKey()` | Key in response envelope; `LargeBlobStorage` reads/writes shared array | Extension plus largeBlobs option and discoverable credential |
 | minPinLength | `.WithMinPinLength()` | Reports existing code-point minimum during creation, only to authorized RP IDs | Extension plus configured disclosure RP list |
+| thirdPartyPayment | `.WithThirdPartyPayment()` | Marks a credential for third-party payment at creation; `TryGetThirdPartyPayment` reads the assertion Boolean | Advertised extension; the builder does not check |
 | previewSign | `.WithPreviewSign(...)` | Generated-key signing in experimental vendor draft | Advertised previewSign and algorithm support |
 
 `previewSign` follows the experimental [Yubico sign-extension draft v4](https://yubicolabs.github.io/webauthn-sign-extension/4/#sctn-sign-extension)

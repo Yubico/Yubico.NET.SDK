@@ -90,6 +90,15 @@ public static class ExtensionIdentifiers
     /// </remarks>
     public const string MinPinLength = "minPinLength";
 
+    /// <summary>
+    /// The thirdPartyPayment extension identifier (CTAP 2.2 §12.9).
+    /// </summary>
+    /// <remarks>
+    /// Marks a credential at creation as usable for third-party payment, and reports that mark as a
+    /// Boolean in assertion output.
+    /// </remarks>
+    public const string ThirdPartyPayment = "thirdPartyPayment";
+
 
     /// <summary>
     /// The experimental previewSign identifier (Yubico Labs version 4 Editor's Draft, 26 August 2025).

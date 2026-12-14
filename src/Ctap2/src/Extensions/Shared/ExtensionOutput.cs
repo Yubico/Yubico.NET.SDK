@@ -180,6 +180,24 @@ public sealed class ExtensionOutput
         return true;
     }
 
+    /// <summary>Reads the getAssertion thirdPartyPayment result (CTAP 2.2 §12.9).</summary>
+    /// <param name="isEnabled">Whether the credential is marked for third-party payment, when the Boolean result is present.</param>
+    /// <remarks>CTAP defines no makeCredential output for this extension.</remarks>
+    /// <returns>True if the result was present as a Boolean.</returns>
+    public bool TryGetThirdPartyPayment(out bool isEnabled)
+    {
+        isEnabled = false;
+        if (!_extensions.TryGetValue(ExtensionIdentifiers.ThirdPartyPayment, out var data))
+            return false;
+
+        var reader = new CborReader(data, CborConformanceMode.Strict);
+        if (reader.PeekState() != CborReaderState.Boolean)
+            return false;
+
+        isEnabled = reader.ReadBoolean();
+        return true;
+    }
+
     /// <summary>
     /// Reads the legacy largeBlob registration support boolean.
     /// </summary>

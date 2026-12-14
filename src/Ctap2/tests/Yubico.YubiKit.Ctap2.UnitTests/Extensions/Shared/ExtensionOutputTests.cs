@@ -184,6 +184,28 @@ public class ExtensionOutputTests
     }
 
     [Theory]
+    [InlineData("F5", true, true)]
+    [InlineData("F4", true, false)]
+    [InlineData("01", false, false)]
+    public void TryGetThirdPartyPayment_ReadsOnlyBoolean(string valueHex, bool expectedFound, bool expectedEnabled)
+    {
+        byte[] encoded = [0xA1, 0x71, .. "thirdPartyPayment"u8, .. Convert.FromHexString(valueHex)];
+        var output = ExtensionOutput.Decode(encoded);
+
+        Assert.Equal(expectedFound, output.TryGetThirdPartyPayment(out bool isEnabled));
+        Assert.Equal(expectedEnabled, isEnabled);
+    }
+
+    [Fact]
+    public void TryGetThirdPartyPayment_Absent_ReturnsFalse()
+    {
+        var output = ExtensionOutput.Decode(new byte[] { 0xA0 });
+
+        Assert.False(output.TryGetThirdPartyPayment(out bool isEnabled));
+        Assert.False(isEnabled);
+    }
+
+    [Theory]
     [InlineData("C1F93C00")] // Tagged half-precision float.
     [InlineData("1BFFFFFFFFFFFFFFFF")]
     [InlineData("A16178F7")] // Nested simple value.

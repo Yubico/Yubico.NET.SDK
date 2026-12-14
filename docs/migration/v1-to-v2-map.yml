@@ -654,6 +654,20 @@ mappings:
       - yubikit:src/WebAuthn/README.md
     notes: The application owns RP validity, including domain/URI syntax, AND the complete caller/RP binding policy. Both ceremonies present wire-valid RP text unchanged to the synchronous callback before device I/O; false and non-cancellation exceptions map to Security and callback cancellation propagates. Only null/empty RP IDs and invalid UTF-16 that cannot be encoded faithfully as UTF-8 map to InvalidRequest before callback invocation. The SDK adds no domain/URI parser, IDNA conversion, PSL check, or browser syntax/binding policy. Passing the callback is an application decision, not a blanket browser-conformance claim. WebAuthnOrigin accepts HTTPS or HTTP localhost / *.localhost only; arbitrary native origins are not representable. See the module README for exact-RP, origin/RP allowlist, and application-service examples and independent RP-server checks.
     last_reviewed_commit: c68d8279aad361cc7be0a3dd1f08f46bda579511
+  - id: ctap2-third-party-payment
+    status: assisted
+    confidence: high
+    migration_kind: member
+    v1: MakeCredentialParameters.AddThirdPartyPaymentExtension / GetAssertionParameters.RequestThirdPartyPayment / AuthenticatorData.GetThirdPartyPaymentExtension
+    v2: ExtensionBuilder.WithThirdPartyPayment() / ExtensionOutput.TryGetThirdPartyPayment(out bool)
+    evidence:
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/MakeCredentialParameters.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/GetAssertionParameters.cs
+      - develop:Yubico.YubiKey/src/Yubico/YubiKey/Fido2/AuthenticatorData.cs
+      - yubikit:src/Ctap2/src/Extensions/Shared/ExtensionBuilder.cs
+      - yubikit:src/Ctap2/src/Extensions/Shared/ExtensionOutput.cs
+    notes: One builder method serves both makeCredential and getAssertion. The builder does not check support; check that AuthenticatorInfo.Extensions contains ExtensionIdentifiers.ThirdPartyPayment. TryGetThirdPartyPayment returns false when the result is absent or not a Boolean. CTAP 2.2 §12.9 defines no makeCredential output.
+    last_reviewed_commit: e042280ed7ec03a0250745ff3ff272680e5570b9
   - id: fido2-forward-compat-raw-data
     status: assisted
     confidence: high

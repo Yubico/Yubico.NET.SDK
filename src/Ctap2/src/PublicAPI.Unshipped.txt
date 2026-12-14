@@ -932,3 +932,6 @@ Yubico.YubiKit.Ctap2.LargeBlobs.ILargeBlobStorage.WriteLargeBlobArrayAsync(Yubic
 Yubico.YubiKit.Ctap2.LargeBlobs.ILargeBlobStorage.GetBlobAsync(System.ReadOnlyMemory<byte> largeBlobKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<byte[]?>!
 Yubico.YubiKit.Ctap2.LargeBlobs.ILargeBlobStorage.SetBlobAsync(System.ReadOnlyMemory<byte> largeBlobKey, System.ReadOnlyMemory<byte> data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.Ctap2.LargeBlobs.ILargeBlobStorage.DeleteBlobAsync(System.ReadOnlyMemory<byte> largeBlobKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Yubico.YubiKit.Ctap2.Extensions.ExtensionBuilder.WithThirdPartyPayment() -> Yubico.YubiKit.Ctap2.Extensions.ExtensionBuilder!
+Yubico.YubiKit.Ctap2.Extensions.ExtensionOutput.TryGetThirdPartyPayment(out bool isEnabled) -> bool
+const Yubico.YubiKit.Ctap2.Extensions.ExtensionIdentifiers.ThirdPartyPayment = "thirdPartyPayment" -> string!

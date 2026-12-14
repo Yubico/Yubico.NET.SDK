@@ -53,6 +53,7 @@ public sealed class ExtensionBuilder
     private HmacSecretInput? _hmacSecret;
     private HmacSecretInput? _hmacSecretMc;
     private bool _requestMinPinLength;
+    private bool _requestThirdPartyPayment;
     private bool _requestLargeBlobKey;
     private bool _requestHmacSecret;
 #pragma warning disable YKEXP001 // Only WithPreviewSign can populate these fields.
@@ -297,6 +298,23 @@ public sealed class ExtensionBuilder
         return this;
     }
 
+    /// <summary>
+    /// Adds the thirdPartyPayment extension (CTAP 2.2 §12.9) as <c>"thirdPartyPayment": true</c>.
+    /// </summary>
+    /// <remarks>
+    /// During makeCredential this marks the credential as usable for third-party payment; during
+    /// getAssertion it asks whether the credential is so marked. Calling it more than once has no
+    /// further effect. The builder does not check support: confirm that
+    /// <see cref="AuthenticatorInfo.Extensions"/> contains <see cref="ExtensionIdentifiers.ThirdPartyPayment"/>.
+    /// Read the assertion result with <see cref="ExtensionOutput.TryGetThirdPartyPayment(out bool)"/>.
+    /// </remarks>
+    /// <returns>This builder for chaining.</returns>
+    public ExtensionBuilder WithThirdPartyPayment()
+    {
+        _requestThirdPartyPayment = true;
+        return this;
+    }
+
 
 
     /// <summary>
@@ -425,6 +443,12 @@ public sealed class ExtensionBuilder
             writer.WriteBoolean(true);
         }
 
+        if (_requestThirdPartyPayment)
+        {
+            writer.WriteTextString(ExtensionIdentifiers.ThirdPartyPayment);
+            writer.WriteBoolean(true);
+        }
+
 #pragma warning disable YKEXP001 // Encode only an explicit previewSign opt-in.
         if (_previewSignRegistration is not null)
         {
@@ -451,6 +475,7 @@ public sealed class ExtensionBuilder
                _requestHmacSecret ||
                _hmacSecretMc is not null ||
                _requestMinPinLength ||
+               _requestThirdPartyPayment ||
                _previewSignRegistration is not null ||
                _previewSignAuthentication is not null;
     }
@@ -464,6 +489,7 @@ public sealed class ExtensionBuilder
         if (_hmacSecret is not null || _requestHmacSecret) count++;
         if (_hmacSecretMc is not null) count++;
         if (_requestMinPinLength) count++;
+        if (_requestThirdPartyPayment) count++;
         if (_previewSignRegistration is not null || _previewSignAuthentication is not null) count++;
         return count;
     }

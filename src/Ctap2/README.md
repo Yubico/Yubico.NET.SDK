@@ -244,6 +244,11 @@ current `alwaysUv` value differs. After an uncertain outcome, call it again with
 minimum PIN policy is separate from the `minPinLength` extension, which only discloses the current code-point
 minimum to authorized RPs during creation.
 
+`ExtensionBuilder.WithThirdPartyPayment()` sends `"thirdPartyPayment": true` (CTAP 2.2 §12.9). At creation it marks
+the credential for third-party payment; at assertion, `ExtensionOutput.TryGetThirdPartyPayment` reads whether the
+credential is marked. The builder does not check support; confirm that `AuthenticatorInfo.Extensions` contains
+`ExtensionIdentifiers.ThirdPartyPayment` first.
+
 `FingerprintBioEnrollment` sends the standard CTAP 2.1 command by default. For an authenticator that advertises
 only `userVerificationMgmtPreview` (CTAP 2.1 pre-release), pass `usePreviewCommand: true` to send the preview
 command; the helper does not check that the authenticator accepts it.

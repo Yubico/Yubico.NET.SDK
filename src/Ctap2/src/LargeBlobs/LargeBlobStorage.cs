@@ -132,8 +132,7 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
         ArgumentNullException.ThrowIfNull(info);
         _protocol = protocol;
         _pinUvAuthToken = protocol is null ? default : pinUvAuthToken;
-        _maxFragmentLength = (info.MaxMsgSize ?? DefaultMaxMsgSize) - FragmentOverhead;
-        _maxSerializedLargeBlobArray = info.MaxSerializedLargeBlobArray;
+        ApplyLimits(info);
         _hasInfoSnapshot = true;
     }
 
@@ -154,6 +153,11 @@ public sealed class LargeBlobStorage : ILargeBlobStorage
     private async Task LoadLimitsAsync(CancellationToken cancellationToken)
     {
         var info = await _session.GetInfoAsync(cancellationToken).ConfigureAwait(false);
+        ApplyLimits(info);
+    }
+
+    private void ApplyLimits(AuthenticatorInfo? info)
+    {
         _maxFragmentLength = (info?.MaxMsgSize ?? DefaultMaxMsgSize) - FragmentOverhead;
         _maxSerializedLargeBlobArray = info?.MaxSerializedLargeBlobArray;
     }

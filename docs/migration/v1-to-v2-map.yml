@@ -558,6 +558,18 @@ mappings:
       - yubikit:docs/plans/yubikit-gaps-remediation/ISA.md
     notes: Selected VERIFY, CHANGE and Reset-Code responses produce OpenPgpAuthenticationException (an ApduException), retaining StatusWord and command header. Other statuses and administrator-authenticated recovery failures retain general APDU errors. Both User VERIFY references use PW1 for KDF and retry counts. An unavailable count is null, and an ambiguous 6982 is not a reason to retry automatically. See src/OpenPgp/README.md for the firmware and command-specific mappings.
     last_reviewed_commit: c68d8279aad361cc7be0a3dd1f08f46bda579511
+  - id: openpgp-digest-signing
+    status: manual
+    confidence: high
+    migration_kind: member
+    v1: No v1 equivalent (v1 had no OpenPGP package)
+    v2: IOpenPgpSession.SignDigestAsync and IOpenPgpSession.AuthenticateDigestAsync
+    evidence:
+      - yubikit:src/OpenPgp/src/IOpenPgpSession.cs
+      - yubikit:src/OpenPgp/src/OpenPgpSession.Crypto.cs
+      - yubikit:src/OpenPgp/README.md
+    notes: New v2 capability. Both methods take a precomputed SHA-1, SHA-256, SHA-384 or SHA-512 digest for RSA or ECDSA keys, with the same PIN modes, touch notifications and result formats as SignAsync and AuthenticateAsync. RSA receives PKCS#1 v1.5 DigestInfo; ECDSA receives the complete digest without truncation or padding. Ed25519, ECDH and unmodeled keys throw NotSupportedException; use SignAsync or AuthenticateAsync for Ed25519. A digest whose length differs from the hash size throws ArgumentException before any touch notification or command.
+    last_reviewed_commit: c86ede6de3f36bc8141fa3b2e47335be2d8be309
   - id: webauthn-credential-prompt
     status: assisted
     confidence: medium

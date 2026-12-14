@@ -324,8 +324,11 @@ again when the escalated attempt has a token (credProtect level 3 hides credenti
 and the makeCredential sign with the same makeCredential|getAssertion token. Commit dc2ed141d saw
 `PinAuthInvalid` on makeCredential after a probe with the same token; commit 91254cca6 confirmed reuse
 across assertions works. The behavior is kept until the attended
-`WebAuthnBioUserVerificationTests.MakeCredential_ExcludeListProbeThenCreate_ReusesOneFingerprintToken`
-run on a 5.8 YubiKey Bio settles it. Do not add a unit test that fails on reuse.
+attended runs of `WebAuthnBioUserVerificationTests.MakeCredential_ExcludeListProbeThenCreate_ReusesOneFingerprintToken`
+(fingerprint token), `MakeCredential_ExcludeListProbeThenCreateWithPin_ReusesOnePinToken` (the historical
+PIN scenario) and `MakeCredential_ExcludeListWithMatchingCredential_ReportsCredentialExcluded` on a 5.8
+YubiKey Bio settle it. They skip unless the key has permission tokens, a supported PIN/UV protocol and room
+for 64-byte credential IDs, and they write the firmware version to the test output. Do not add a unit test that fails on reuse.
 
 Both ceremonies union extension permissions before the decision; largeBlob writes contribute
 `LargeBlobWrite`. The SDK requires a permission-scoped token for those writes, even though CTAP permits an

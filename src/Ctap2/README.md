@@ -241,8 +241,9 @@ not a hash recalculated from possibly truncated RP display text. Deletion has no
 associated-blob cleanup; updating names keeps the existing user handle and does not update the RP account.
 `AuthenticatorConfig` requires advertised subcommand support and appropriate authorization.
 `SetAlwaysUvAsync` sets the state you ask for: it reads GetInfo and sends the toggle command only when the
-current `alwaysUv` value differs. After an uncertain outcome, call it again with the same value. Setting minimum PIN policy is separate from the `minPinLength` extension,
-which only discloses the current code-point minimum to authorized RPs during creation.
+current `alwaysUv` value differs. After an uncertain outcome, call it again with the same value. Setting
+minimum PIN policy is separate from the `minPinLength` extension, which only discloses the current code-point
+minimum to authorized RPs during creation.
 
 `FingerprintBioEnrollment` sends the standard CTAP 2.1 command by default. For an authenticator that advertises
 only `userVerificationMgmtPreview` (CTAP 2.1 pre-release), pass `usePreviewCommand: true` to send the preview

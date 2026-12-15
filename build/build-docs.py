@@ -10,7 +10,8 @@ High-level build steps:
 4. Generate V1 and V2 API metadata separately in their respective build environments,
    writing YAML directly into the documentation folders.
 5. Check that the expected API metadata exists and render it with the handwritten
-   pages into one website at docs/_site/.
+   pages into one website at docs/_site/. On macOS, clear hidden flags on generated
+   public assets so DocFX's preview server can serve them.
 6. Record the source commits and DocFX version in build-info.json (created before
    rendering so it is included in the site), and save logs in .docbuild/logs/.
 
@@ -90,6 +91,15 @@ def sdk_environment(executable):
     return binary, env
 
 
+def prepare_preview_assets(site):
+    # On macOS, template copies can preserve hidden flags from the local tool
+    # installation. DocFX's server returns 404 for those files. Change only the
+    # generated assets; leave source templates and non-macOS builds untouched.
+    public = site / 'public'
+    if sys.platform == 'darwin' and public.is_dir():
+        run(['chflags', '-R', 'nohidden', public])
+
+
 def generate(args):
     WORK.mkdir(exist_ok=True)
     logs = WORK / 'logs'
@@ -162,6 +172,7 @@ def generate(args):
             'v2Ref': branch_name(v2), 'docfxVersion': DOCFX_VERSION}
     (WORK / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')
     docfx_run('build', ROOT / 'docfx.json', ROOT, v1_env, 'site.log')
+    prepare_preview_assets(site)
     for folder in ['core-api', 'yubikey-api', 'v2-api']:
         if not (site / folder / 'index.html').is_file():
             raise RuntimeError(f'Missing API landing page: {folder}')

@@ -92,6 +92,24 @@ Once inside either checkout, you can check its active branch with:
 git branch --show-current
 ```
 
+### Tips
+
+If you are exclusively working on documentation updates in the V1 checkout, but you want to build the docs using the latest
+version of your V2 checkout branch without having to change directories, run the following command to pull the latest
+changes from the remote branch into the local V2 checkout:
+
+```shell
+git -C .docbuild/yubikit pull --ff-only
+```
+
+The `-C .docbuild/yubikit` option runs Git in the V2 checkout. The `--ff-only`
+option updates the V2 checkout branch without creating a merge commit; if local and remote changes
+have diverged, Git stops instead.
+
+If you are using a V2 checkout from a folder other than `.docbuild/yubikit`, replace `.docbuild/yubikit` with its
+path. If you are previewing a V2 feature branch, keep that branch checked out;
+you do not need to switch back to `yubikit` or pull before each build.
+
 ## Building the docs locally
 
 Once you have installed the necessary software and prepared your V1 and V2 checkouts, run the
@@ -113,23 +131,7 @@ python3 build/build-docs.py
 ```
 
 > [!NOTE]
-> `.docbuild/yubikit` is the helper's default source location, so this option does not need `--v2-source`. 
-
-Note that this will build the docs using the current state of the v1 user's manual files and v1 source code comments on your local branch plus the v2 source code comments from your v2 checkout. To pull the latest changes from the remote `yubikit` branch into the local V2
-checkout, run this before building while that checkout is on `yubikit`:
-
-```shell
-git -C .docbuild/yubikit pull --ff-only
-```
-
-The `-C .docbuild/yubikit` option runs Git in the V2 checkout. The `--ff-only`
-option updates it without creating a merge commit; if local and remote changes
-have diverged, Git stops instead. The next local documentation build will then use the updated
-V2 source. This step is important because the helper does not pull updates automatically: a local build uses the supplied checkout as-is.
-
-If you use an existing checkout elsewhere, replace `.docbuild/yubikit` with its
-path. If you are previewing a V2 feature branch, keep that branch checked out;
-you do not need to switch back to `yubikit` or pull before each build.
+> `.docbuild/yubikit` is the helper's default source location, so this option does not need `--v2-source`.
 
 Both `build-docs-preview.yml` and the documentation job in `build.yml` automatically check out
 the latest `yubikit` commit when their V2 checkout step runs.
@@ -280,6 +282,21 @@ production adds the existing `/yesdk/` prefix.
 source files for changes. Leave the server running, rebuild in another terminal,
 then refresh your browser. The helper deletes and recreates `docs/_site/`, so pages
 may be temporarily unavailable while a build is running.
+
+### Missing styling on macOS
+
+On macOS, DocFX can copy hidden-file flags from installed templates to generated
+assets. Its preview server returns 404 for hidden files, which can leave pages
+without styling or JavaScript. The helper clears these flags in `docs/_site/public`
+after rendering. This changes only filesystem flags, not file contents, and is
+skipped on Windows and Linux.
+
+If you build directly with DocFX and encounter this issue, run the following from
+the repository root, then refresh the preview:
+
+```shell
+chflags -R nohidden docs/_site/public
+```
 
 ### Stop the preview server
 

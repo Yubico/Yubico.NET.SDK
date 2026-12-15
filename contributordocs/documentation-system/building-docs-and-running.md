@@ -14,7 +14,7 @@ limitations under the License. -->
 
 # Building the combined V1 and V2 documentation
 
-The existing site contains the V1 manual and API references, plus the V2 YubiKit API
+The .NET YubiKey SDK documentation site contains the V1 manual and API references, plus the V2 YubiKit API
 reference. Paths relative to the site root are:
 
 - V1 user's manual: `users-manual/`
@@ -22,8 +22,16 @@ reference. Paths relative to the site root are:
 - V1 Core API reference: `core-api/`
 - V2 YubiKit API reference: `v2-api/`
 
-The published site adds the `/yesdk/` prefix to these paths, for example
+The published site adds the `/yesdk/` prefix to these paths. For example,
 `/yesdk/yubikey-api/`.
+
+When we build the documentation, DocFX generates API metadata from the source code and its XML documentation comments. It then combines that metadata with our Markdown documentation (including the user’s manual and landing pages) and templates to produce the HTML website.
+
+Adding the V2 API reference has made the build more complex because the two SDK versions currently live on separate branches. V1 source and the shared documentation are maintained on develop and main, while V2 source is maintained on yubikit. The build generates metadata from separate V1 and V2 checkouts, then renders both API references and the Markdown content into one site.
+
+To support this process, we’ve created a helper script for local documentation builds. The documentation preview workflow also runs this helper for qualifying pull requests, and the main build workflow uses it to generate the documentation for publishing.
+
+Local builds require separate V1 and V2 checkouts. You can reuse existing checkouts or create a separate V2 checkout specifically for documentation builds. The helper uses their current contents, including feature-branch changes and uncommitted edits; it does not update the checkouts automatically.
 
 ## Prerequisites
 
@@ -31,45 +39,81 @@ Install Python 3.9 or newer, Git, and both .NET SDKs specified by the V1 and V2
 `global.json` files (currently .NET 9 and .NET 10). The build helper installs
 DocFX 2.81.0 into `.docbuild/tools`; a global DocFX install is unnecessary.
 
-### Choose a V2 checkout
+If you haven't already, clone the .NET YubiKey SDK repository from the develop or main branch.
 
-If you already have a V2 checkout for development, reuse it. You do not need another
-clone. Run the helper from your V1 repository root and point it to that checkout:
+### Preparing your V1 and V2 checkouts
 
-```shell
-python3 build/build-docs.py --v2-source /path/to/existing-v2-checkout
-```
+A Git checkout is a local working copy of a repository’s files at a particular branch or commit, where you can view, edit, and build the code.
+When you cloned the .NET YubiKey SDK repository from the develop or main branch, you created a V1 checkout. Creating a V2 checkout means
+creating a separate local copy of the repo from the yubikit branch in a separate folder.
 
-The combined documentation build needs both V1 and V2 source available at the same
-time. The V1 checkout must contain the combined documentation configuration and
-`build/build-docs.py`; the V2 checkout can be in any folder.
+The helper runs from your V1 checkout, where it reads the V1 source code, shared documentation, and build configuration. It also reads the V2 source code from your separate V2 checkout to build one documentation site covering both versions. Your V1 branch must therefore include build/build-docs.py and the accompanying documentation configuration. If your V1 branch is missing these files, merge the latest changes from develop into your V1 branch.
 
-If you do not already have a V2 checkout, create one from the V1 repository root:
+If you already have a V2 checkout for development, you can reuse it; you do not need another
+clone. When you run the build helper, you will simply pass it the filepath of your existing V2 checkout, which can be in any folder.
+
+If you do not already have a V2 checkout, create one from the V1 repository root (using the HTTPS method):
 
 ```shell
 git clone --depth 1 --branch yubikit https://github.com/Yubico/Yubico.NET.SDK.git .docbuild/yubikit
 ```
 
-`.docbuild/yubikit` is the helper's default source location, so this option does not
-need `--v2-source`. This nested checkout is a convenience for the combined docs
-build, not a required layout for contributing to V2.
+> [!NOTE]
+> If you would prefer to clone via SSH (requires an SSH key configured for GitHub), use the following instead:
+>
+> ```shell
+> git clone --depth 1 --branch yubikit git@github.com:Yubico/Yubico.NET.SDK.git .docbuild/yubikit
+> ```
+
+This nested checkout is a convenience for the combined docs build, not a required layout for contributing to V2.
+
+## Editing documentation in your V1 and V2 checkouts
+
+If you wish to edit the V1 API documentation or the user's manual (including all landing pages), you must work from a branch 
+within your V1 checkout. To edit the V2 API documentation (XML code comments only), you must work from a branch within your V2 checkout.
+When building the docs locally later on, the helper will use whichever branches are currently active in your V1 and V2 
+checkouts, including any uncommitted changes.
+
+In practice, if you are working on a V2 checkout branch, you must switch to a V1 checkout branch prior to running the build
+helper, as the build files only exist in the V1 checkout.
+
+Switching from one checkout to the other is a process of *changing folders* (remember, each checkout is a separate clone of the repo).
+
+| Checkout destination                  | Command                   |
+|---------------------------------------|---------------------------|
+| V1 checkout, from anywhere            | `cd /path/to/v1-checkout` |
+| Default V2 checkout, from the V1 root | `cd .docbuild/yubikit`    |
+| V1 root, from the default V2 root     | `cd ../..`                |
+| Custom V2 checkout, from anywhere     | `cd /path/to/v2-checkout` |
+
+Once inside either checkout, you can check its active branch with:
+
+```shell
+git branch --show-current
+```
 
 ## Building the docs locally
 
-Once you have installed the necessary software and chosen a V2 checkout, run the
-helper from the V1 repository root. For an existing checkout elsewhere:
+Once you have installed the necessary software and prepared your V1 and V2 checkouts, run the
+helper from the V1 repository root to build the docs locally.
+
+> [!NOTE]
+> On Windows, use `python` instead of `python3` when running the commands below.
+
+If you already had an existing V2 checkout, pass the V2 checkout filepath to the helper:
 
 ```shell
 python3 build/build-docs.py --v2-source /path/to/existing-v2-checkout
 ```
 
-For the default `.docbuild/yubikit` checkout:
+Otherwise, for the default `.docbuild/yubikit` checkout, run:
 
 ```shell
 python3 build/build-docs.py
 ```
 
-On Windows, use `python` instead of `python3`.
+> [!NOTE]
+> `.docbuild/yubikit` is the helper's default source location, so this option does not need `--v2-source`. 
 
 Note that this will build the docs using the current state of the v1 user's manual files and v1 source code comments on your local branch plus the v2 source code comments from your v2 checkout. To pull the latest changes from the remote `yubikit` branch into the local V2
 checkout, run this before building while that checkout is on `yubikit`:

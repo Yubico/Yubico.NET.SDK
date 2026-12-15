@@ -35,11 +35,18 @@ Local builds require separate V1 and V2 checkouts. You can reuse existing checko
 
 ## Prerequisites
 
-Install Python 3.9 or newer, Git, and both .NET SDKs specified by the V1 and V2
-`global.json` files (currently .NET 9 and .NET 10). The build helper installs
-DocFX 2.81.0 into `.docbuild/tools`; a global DocFX install is unnecessary.
+Install Python 3.9 or newer and Git. If you haven't already, clone the .NET YubiKey SDK repository from 
+the develop or main branch.
 
-If you haven't already, clone the .NET YubiKey SDK repository from the develop or main branch.
+Next, install the .NET SDK versions specified in the V1 and V2 `global.json` files (currently .NET 9 and .NET 10, respectively). 
+Both SDK versions can be installed side by side in the standard location. The `dotnet` executable selects the appropriate SDK 
+version based on each checkout’s `global.json` file. Run `dotnet --list-sdks` to check which SDK versions are available.
+
+> [!NOTE]
+> If you have separate installations—for example, .NET 9 is installed normally but .NET 10 is in a different folder— you will be 
+> able to pass the path to the .NET 10 installation’s dotnet executable when running the build helper.
+
+The build helper installs DocFX 2.81.0 into `.docbuild/tools`; a global DocFX install is unnecessary.
 
 ### Preparing your V1 and V2 checkouts
 
@@ -69,12 +76,12 @@ This nested checkout is a convenience for the combined docs build, not a require
 
 ## Editing documentation in your V1 and V2 checkouts
 
-If you wish to edit the V1 API documentation or the user's manual (including all landing pages), you must work from a branch 
-within your V1 checkout. To edit the V2 API documentation (XML code comments only), you must work from a branch within your V2 checkout.
+If you wish to edit the V1 API documentation or the user's manual (including all landing pages), you must work from a V1 feature branch 
+within your V1 checkout. To edit the V2 API documentation (XML code comments only), you must work from a V2 feature branch within your V2 checkout.
 When building the docs locally later on, the helper will use whichever branches are currently active in your V1 and V2 
 checkouts, including any uncommitted changes.
 
-In practice, if you are working on a V2 checkout branch, you must switch to a V1 checkout branch prior to running the build
+In practice, if you are working on a V2 checkout branch, you must switch to the root of a V1 checkout branch prior to running the build
 helper, as the build files only exist in the V1 checkout.
 
 Switching from one checkout to the other is a process of *changing folders* (remember, each checkout is a separate clone of the repo).
@@ -106,9 +113,8 @@ The `-C .docbuild/yubikit` option runs Git in the V2 checkout. The `--ff-only`
 option updates the V2 checkout branch without creating a merge commit; if local and remote changes
 have diverged, Git stops instead.
 
-If you are using a V2 checkout from a folder other than `.docbuild/yubikit`, replace `.docbuild/yubikit` with its
-path. If you are previewing a V2 feature branch, keep that branch checked out;
-you do not need to switch back to `yubikit` or pull before each build.
+If you are using a V2 checkout from a folder other than `.docbuild/yubikit`, replace `.docbuild/yubikit` in the command with its
+path.
 
 ## Building the docs locally
 
@@ -133,8 +139,11 @@ python3 build/build-docs.py
 > [!NOTE]
 > `.docbuild/yubikit` is the helper's default source location, so this option does not need `--v2-source`.
 
-Both `build-docs-preview.yml` and the documentation job in `build.yml` automatically check out
-the latest `yubikit` commit when their V2 checkout step runs.
+By default, the helper uses the dotnet executable on your PATH for both V1 and V2. That installation must include the SDK versions specified in each checkout’s `global.json`.
+
+If the required SDKs are in separate installations, use `--dotnet /path/to/dotnet` to select the executable for V1 and `--v2-dotnet /path/to/dotnet` to select a different executable for V2 when running the helper.
+
+If you specify `--dotnet` but omit `--v2-dotnet`, the helper uses the executable specified by `--dotnet` for both V1 and V2, with each checkout’s `global.json` selecting its SDK version.
 
 For a checkout or SDK installed elsewhere, run the following to build the docs locally:
 
@@ -150,6 +159,9 @@ V1 restores all project target frameworks using the normal project lockfile;
 DocFX selects `netstandard2.0` when generating API metadata. There is no separate
 documentation lockfile. As with a normal SDK restore, changes to dependencies,
 target frameworks, or the restore environment may update the project lockfile.
+
+Both `build-docs-preview.yml` and the documentation job in `build.yml` automatically check out
+the latest `yubikit` commit when their V2 checkout step runs.
 
 ## Edit and preview V2 API documentation
 

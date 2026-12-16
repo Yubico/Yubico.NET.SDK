@@ -37,17 +37,22 @@ internal sealed class SmartCardBackend : IYubiOtpBackend
 
     private readonly ISmartCardProtocol _protocol;
     private readonly FirmwareVersion _firmwareVersion;
+    private readonly ReadOnlyMemory<byte>? _fixedStatus;
     private byte _lastProgSeq;
 
+    // fixedStatus replaces the device's write status on firmware whose status is unreliable; the
+    // programming sequence is not validated while it is set.
     public SmartCardBackend(
         ISmartCardProtocol protocol,
         FirmwareVersion firmwareVersion,
-        byte initialProgSeq)
+        byte initialProgSeq,
+        ReadOnlyMemory<byte>? fixedStatus = null)
     {
         ArgumentNullException.ThrowIfNull(protocol);
         _protocol = protocol;
         _firmwareVersion = firmwareVersion;
         _lastProgSeq = initialProgSeq;
+        _fixedStatus = fixedStatus;
     }
 
     public static async ValueTask<YubiOtpInitialization> ReadInitialStateAsync(
@@ -113,6 +118,11 @@ internal sealed class SmartCardBackend : IYubiOtpBackend
 
         var response = await _protocol.TransmitAndReceiveAsync(apdu, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
+
+        if (_fixedStatus is { } fixedStatus)
+        {
+            return fixedStatus;
+        }
 
         var statusBytes = response.Data;
 

@@ -15,6 +15,7 @@
 using Microsoft.Extensions.Logging;
 using System.Security.Cryptography;
 using System.Text;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Core.Devices;
@@ -83,6 +84,8 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
     private const int ScanMapSize = 45;
     private static readonly FirmwareVersion AccessCodeUpdateRestrictedFrom = new(4, 3, 2);
     private static readonly FirmwareVersion AccessCodeUpdateRestrictedUntil = new(4, 3, 6);
+    private static readonly FirmwareVersion FixedNfcStatusFrom = new(5, 0, 0);
+    private static readonly FirmwareVersion FixedNfcStatusUntil = new(5, 2, 5);
 
     /// <summary>
     /// NFC Forum URI prefix table (36 entries). Index 0 means no prefix compression.
@@ -219,7 +222,17 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
                 cancellationToken)
             .ConfigureAwait(false);
 
-        _backend = CreateBackend(effectiveProtocol, FirmwareVersion, GetProgSeq());
+        var detectedVersion = cachedVersion ?? initialization.FirmwareVersion;
+        ReadOnlyMemory<byte>? fixedStatus = null;
+        if (effectiveProtocol is ISmartCardProtocol &&
+            Connection is ISmartCardConnection { Transport: Transport.Nfc } &&
+            detectedVersion >= FixedNfcStatusFrom && detectedVersion < FixedNfcStatusUntil)
+        {
+            _status = CreateFixedNfcStatus(_status.Span);
+            fixedStatus = _status;
+        }
+
+        _backend = CreateBackend(effectiveProtocol, FirmwareVersion, GetProgSeq(), fixedStatus);
 
         _logger.LogDebug("YubiOTP session initialized with protocol {ProtocolType}", effectiveProtocol.GetType().Name);
     }
@@ -721,6 +734,11 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
         }
     }
 
+    // Firmware 5.0.0-5.2.4 cannot report reliable slot state over NFC. Report both slots as configured
+    // and keep that status after writes, as yubikit-android and yubikit-swift do.
+    private static byte[] CreateFixedNfcStatus(ReadOnlySpan<byte> status) =>
+        [status[0], status[1], status[2], status[3], 0x03, 0x00];
+
     private byte GetProgSeq()
     {
         if (_status.Length >= YubiOtpConstants.StatusBytesLength)
@@ -754,13 +772,15 @@ public sealed class YubiOtpSession : ApplicationSession, IYubiOtpSession
     private static IYubiOtpBackend CreateBackend(
         IProtocol protocol,
         FirmwareVersion firmwareVersion,
-        byte initialProgSeq) =>
+        byte initialProgSeq,
+        ReadOnlyMemory<byte>? fixedStatus = null) =>
         protocol switch
         {
             ISmartCardProtocol smartCard => new SmartCardBackend(
                 smartCard,
                 firmwareVersion,
-                initialProgSeq),
+                initialProgSeq,
+                fixedStatus),
             IOtpHidProtocol otpHid => new HidBackend(otpHid),
             _ => throw new NotSupportedException(
                 $"Protocol type {protocol.GetType().Name} is not supported by YubiOtpSession. " +

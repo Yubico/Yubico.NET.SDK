@@ -4,8 +4,7 @@ The OATH application stores TOTP (RFC 6238) and HOTP (RFC 4226) credentials on t
 on the device. This package adds, renames, lists, deletes, and calculates those credentials and manages the optional
 password protecting them. The programmable OTP slots belong to [Yubico.YubiKit.YubiOtp](../YubiOtp/README.md) instead.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -29,7 +28,6 @@ password protecting them. The programmable OTP slots belong to [Yubico.YubiKit.Y
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.Oath --prerelease
 ```
 

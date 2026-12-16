@@ -1,4 +1,4 @@
-# Yubico .NET SDK v2
+# YubiKit for .NET 2.0
 
 A .NET SDK for YubiKey hardware security devices, for applications that need to talk to a YubiKey
 directly: enterprise tooling, provisioning, custom authenticators, and services that verify or manage
@@ -7,11 +7,11 @@ keys. One package per YubiKey application, all on a shared core.
 This is v2, developed on the `yubikit` branch (and `yubikit-*` branches). v1 lives on `develop` and `main`; see the
 [migration guide](docs/migration/v1-to-v2.md) if you are coming from it.
 
-> ## Alpha - not for production
+> ## Beta - not for production
 >
-> The v2 SDK is a pre-release alpha. It is subject to change and has **not yet completed Yubico's formal
-> security audit**. No security guarantees are made until that audit is complete. Packages are unsigned,
-> and package names and namespaces may change. Provided for evaluation only.
+> Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
+> the stable release. YubiKit for .NET has **not yet completed Yubico's formal security audit**.
+> Yubico makes no security guarantees until the audit is complete.
 
 ## Requirements
 
@@ -21,18 +21,15 @@ This is v2, developed on the `yubikit` branch (and `yubikit-*` branches). v1 liv
 
 ## Installation
 
-Alpha packages come from a public, anonymous feed rather than nuget.org. Add the feed once, then install
-the package for the YubiKey application you need. `Yubico.YubiKit.Core` and the native shims resolve
-transitively, so keep nuget.org enabled.
+Install the beta from nuget.org. Choose a package from the table below. NuGet installs
+`Yubico.YubiKit.Core` and the native shims as dependencies.
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.Piv --prerelease
 ```
 
-Substitute the package from the table below. The [feed website](https://yubico.github.io/Yubico.NET.SDK/)
-lists what is currently published, and the [release notes](scripts/alpha/RELEASE_NOTES.md) track changes between
-alpha builds.
+If you used the [development feed](scripts/alpha/RELEASE_NOTES.md), remove the `yubikit-alpha` source
+from your NuGet configuration and update all `Yubico.YubiKit.*` references to the same beta version.
 
 ## Getting started
 

@@ -4,8 +4,7 @@ This package exposes CTAP2 operations and selected CTAP 2.1/2.3 features on Yubi
 capabilities, create and assert credentials, manage the PIN, and drive the credential, biometric, large-blob,
 and config sub-systems. `Yubico.YubiKit.WebAuthn` builds the WebAuthn client API on top of it.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -31,7 +30,6 @@ it fails on an authenticator that advertises only `credentialMgmtPreview` (CTAP 
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.Ctap2 --prerelease
 ```
 

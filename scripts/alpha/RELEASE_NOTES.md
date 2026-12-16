@@ -1,4 +1,7 @@
-# Yubico .NET SDK v2 — Alpha
+# YubiKit for .NET 2.0 development builds
+
+Use this feed to test development builds. For beta releases, install the same package names
+from nuget.org and use the same beta version for all modules.
 
 > ## ⚠️ ALPHA — NOT FOR PRODUCTION
 >
@@ -17,13 +20,12 @@ Add the alpha feed (keep nuget.org enabled so transitive dependencies such as
 
 ```bash
 dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
-dotnet add package Yubico.YubiKit.Core --prerelease
+dotnet add package Yubico.YubiKit.Core --version <alpha-version>
 ```
 
-The feed publishes a new alpha version on every push to `yubikit`, so
-`--prerelease` always resolves the latest build. See the
-[feed website](https://yubico.github.io/Yubico.NET.SDK/) for the current
-package list and versions.
+Replace `<alpha-version>` with the exact version on the
+[feed website](https://yubico.github.io/Yubico.NET.SDK/). Using `--prerelease` can select a beta
+from nuget.org instead.
 
 ## Packages (10)
 
@@ -32,8 +34,7 @@ package list and versions.
 
 ## Updates
 
-The feed is static and public; new alpha versions published to it are picked up
-automatically by `dotnet restore`. No need to re-run the installer.
+To update, repeat the install command with the new alpha version for each module.
 
 ## Troubleshooting
 

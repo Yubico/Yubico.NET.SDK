@@ -13,16 +13,15 @@ conveniences, not ready for production or production cryptographic guidance.
 The authenticator retains its FIDO application identity and FIDO2 PIN. CTAPHID is the shared USB
 transport; this package supplies CTAP2 operations, not a replacement identity for the transport.
 
-> ## Alpha - not for production
+> ## Beta - not for production
 >
-> This is a pre-release alpha. It is subject to change and has **not yet completed Yubico's formal
-> security audit**. No security guarantees are made until that audit is complete. Packages are
-> unsigned, and package names and namespaces may change. Provided for evaluation only.
+> Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
+> the stable release. YubiKit for .NET has **not yet completed Yubico's formal security audit**.
+> Yubico makes no security guarantees until the audit is complete.
 
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.Ctap2 --prerelease
 ```
 
@@ -32,4 +31,4 @@ dotnet add package Yubico.YubiKit.Ctap2 --prerelease
 
 - [CTAP2 module documentation](https://github.com/Yubico/Yubico.NET.SDK/blob/yubikit/src/Ctap2/README.md): requirements, getting started, common operations, constraints, and security notes.
 - [WebAuthn module documentation](https://github.com/Yubico/Yubico.NET.SDK/blob/yubikit/src/WebAuthn/README.md): the higher-level client built on this package.
-- [Yubico.NET.SDK on GitHub](https://github.com/Yubico/Yubico.NET.SDK/tree/yubikit): all modules, building from source, and release notes.
+- [YubiKit for .NET on GitHub](https://github.com/Yubico/Yubico.NET.SDK/tree/yubikit): all modules, building from source, and release notes.

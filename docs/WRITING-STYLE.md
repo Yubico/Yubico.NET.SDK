@@ -74,7 +74,7 @@ Each kind of content has one home. Other places link to it, or summarize it whil
 | Platform setup (PC/SC, udev) | `docs/linux-setup.md`, following [Usage guides](#usage-guides) | Repeated in READMEs |
 | Differences from v1 | The documents in [Migration from v1](#migration-from-v1) | READMEs, XML documentation, usage guides |
 | Changes between alpha or preview builds | Commits and PRs | Every active doc |
-| Release status (alpha, pre-release), which describes the current state | The status note in each README and the alpha banner in each package page | |
+| Release status | The root README and the release banner on each package page | |
 | Internal mechanics, invariants, known limitations, and protocol gotchas | The module `CLAUDE.md`, or a code comment; see [Code comments](#code-comments) | READMEs, XML documentation on public members |
 | Behavior on firmware below 5.0 (its feature gates, NEO or YubiKey 4 specifics) | The module `CLAUDE.md`, or a code comment where the code still handles it | READMEs, package pages, usage guides, API reference |
 | Maintainer and test guidance, including "maintainer verification" sections | The module `CLAUDE.md` or `src/<Module>/tests/README.md` | Module READMEs, package pages, `docs/usage/` |
@@ -165,18 +165,16 @@ or evidence that belongs in another location?
 ## Package page
 
 The package page is the short page shown on the NuGet package, read by a developer browsing NuGet who wants to
-know whether this is the right package and how to install it. `Directory.Build.props` packs
-`src/<Module>/PACKAGE_README.md` at the package root as `README.md`, byte for byte, so MSBuild properties in it
-would appear as literal text. The root `PACKAGE_README.md` is packed for any project that has no page of its
-own and follows the same rules; so does `scripts/alpha/RELEASE_NOTES.md`, the page published with the alpha
-feed.
+know whether this is the right package and how to install it. The beta workflow pins the install command
+and repository links in `src/<Module>/PACKAGE_README.md` to the release version before packing it as
+`README.md`. The development feed has separate instructions in `scripts/alpha/RELEASE_NOTES.md`.
 
 Follow [`src/Oath/PACKAGE_README.md`](../src/Oath/PACKAGE_README.md):
 
 1. The package name as the title.
 2. One paragraph: what the package does, and which package to use for adjacent tasks.
-3. The shared alpha banner, verbatim.
-4. **Installation:** the feed command and `dotnet add package <PackageId> --prerelease`, with a line on
+3. The shared beta banner, verbatim.
+4. **Installation:** `dotnet add package <PackageId> --prerelease`, with a line on
    transitive dependencies where useful.
 5. **Documentation:** links to the module README and the repository.
 

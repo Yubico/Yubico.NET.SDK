@@ -54,7 +54,12 @@ The state file is the single source of truth for resume. Update it before any op
 
 ## Watching a release run
 
-Used by phases 2 and 4. After `gh workflow run`, capture the run ID (`gh run list --workflow=<file> --limit 1 --json databaseId -q '.[0].databaseId'`), store it in state, and poll in the background every 30s. Scribe rounds can be approved within a minute, so a slower poll misses them:
+For phases 2 and 4, record the workflow, branch, commit and request time before dispatch. Use the
+run link returned by GitHub. Never select the latest run across branches. If the response was lost,
+find manual runs of the same workflow, branch and commit since the saved request time. Confirm the
+run link with the operator if uncertain. On resume, reconnect to the saved or recovered run instead
+of dispatching again. If no run can be identified, stop and reconcile with the operator. Save the run
+ID and watch it in the background every 30s:
 
 ```bash
 while true; do

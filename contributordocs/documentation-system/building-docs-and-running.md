@@ -145,110 +145,45 @@ If the required SDKs are in separate installations, use `--dotnet /path/to/dotne
 
 If you specify `--dotnet` but omit `--v2-dotnet`, the helper uses the executable specified by `--dotnet` for both V1 and V2, with each checkout’s `global.json` selecting its SDK version.
 
-For a checkout or SDK installed elsewhere, run the following to build the docs locally:
+## Preview locally
+
+After a successful build, run this from the repository root:
 
 ```shell
-python3 build/build-docs.py --v2-source /path/to/yubikit --v2-dotnet /path/to/dotnet
+.docbuild/tools/docfx serve docs/_site --hostname localhost --port 8080 --open-browser
 ```
 
-V2 restores using its own `nuget.config`. If the selected source requires private
-Yubico packages, configure the corresponding feed credentials locally; never put
-tokens in a tracked file. CI uses its existing package-read token.
+Open http://localhost:8080/ to view the documentation site home page. This serves the generated site locally.
 
-V1 restores all project target frameworks using the normal project lockfile;
-DocFX selects `netstandard2.0` when generating API metadata. There is no separate
-documentation lockfile. As with a normal SDK restore, changes to dependencies,
-target frameworks, or the restore environment may update the project lockfile.
+`docfx serve` serves existing output; it does not build the documentation or watch
+source files for changes. To view new local documentation changes, leave the server running, rebuild in another terminal, and
+then refresh your browser. The helper deletes and recreates `docs/_site/`, so pages
+may be temporarily unavailable while a build is running.
 
-Both `build-docs-preview.yml` and the documentation job in `build.yml` automatically check out
-the latest `yubikit` commit when their V2 checkout step runs.
+### Stop the preview server
 
-## Edit and preview V2 API documentation
+Press **Ctrl+C** in the terminal running the server when you finish previewing, or
+before starting another preview on the same port. Closing the browser tab does not
+stop the server.
 
-The V1 repository and your V2 source folder are separate Git checkouts. Each has its
-own active branch. Changing branches in one does not change the other.
+You do not normally need to stop the server before rebuilding. If you want to run
+two previews at once, give the second server a different port, such as `--port 8081`,
+and open `http://localhost:8081/`.
 
-1. Enter your V2 checkout, switch to `yubikit`, pull
-   its latest changes, and create a branch for your edits:
+### Missing styling on macOS
 
-   ```shell
-   cd /path/to/existing-v2-checkout
-   git switch yubikit
-   git pull --ff-only
-   git switch -c docs/update-v2-api
-   ```
+On macOS, DocFX can copy hidden-file flags from installed templates to generated
+assets. Its preview server returns 404 for hidden files, which can leave pages
+without styling or JavaScript. The helper clears these flags in `docs/_site/public`
+after rendering. This changes only filesystem flags, not file contents, and is
+skipped on Windows and Linux.
 
-   Replace `docs/update-v2-api` with your chosen branch name. If you created the
-   default nested checkout instead, use `cd .docbuild/yubikit` from the V1 root.
-   If you already have a V2 feature branch for this work, use it instead of
-   creating another branch.
+If you build directly with DocFX on macOS and encounter this issue, run the following from
+the repository root, then refresh the preview:
 
-2. Edit the XML documentation comments in the V2 source files under `src/`.
-   Do not edit the generated API YAML or HTML. Changes to the handwritten V2
-   landing page belong in `docs/v2-api/index.md` in the V1 checkout instead.
-
-3. Return to the V1 repository root:
-
-   ```shell
-   cd /path/to/v1-checkout
-   ```
-
-   From the default nested checkout, `cd ../..` also returns to the V1 root.
-   Keep your current V1 branch if it contains the combined documentation build
-   configuration and helper. Otherwise, switch to a V1 branch that does. For
-   example, once those changes are merged into `develop`:
-
-   ```shell
-   git switch develop
-   ```
-
-   You can use another V1 branch containing those changes instead. Returning to
-   the V1 folder or switching its branch leaves the V2 checkout on your new branch.
-
-4. Build from the V1 repository root:
-
-   ```shell
-   python3 build/build-docs.py --v2-source /path/to/existing-v2-checkout
-   ```
-
-   The helper reads the current contents of the selected V2 checkout, including
-   your feature branch and uncommitted edits. No branch argument is needed.
-   Even for a folder named `yubikit`, the name does not force the helper to use
-   the `yubikit` branch. Keep any
-   `--v2-dotnet /path/to/dotnet` option required by your local SDK installation.
-
-   If you use the default `.docbuild/yubikit` checkout, omit `--v2-source`:
-
-   ```shell
-   python3 build/build-docs.py
-   ```
-
-5. Follow [Preview locally](#preview-locally) to view the result. Commit V2 source
-   edits from the V2 checkout and submit them in a PR targeting `yubikit`.
-
-These steps preview your V2 branch locally. The CI workflows described above still
-check out the remote `yubikit` branch, so their combined previews will not include
-your V2 feature-branch edits until those edits are merged into `yubikit`.
-
-## Generation and configuration
-
-- `docfx.json` defines V1 metadata and the combined site.
-- `docfx.v2.json` explicitly selects the ten V2 SDK library projects. Update this
-  list and the V2 landing page when adding a module. CLI and test projects are excluded.
-- `build/build-docs.py` restores the projects, generates each version's metadata
-  from its own working directory/SDK, then renders one site with warnings as errors.
-- Metadata is generated directly into `docs/core-api/`, `docs/yubikey-api/`, and
-  `docs/v2-api/`. Before generation, the helper removes generated `*.yml` files in
-  those folders and clears `docs/_site/` to remove obsolete pages. Authored Markdown
-  is preserved. Both versions' metadata must pass validation before rendering the site.
-  If generation fails, rerun the helper successfully before using the output.
-- Logs are in `.docbuild/logs/`. `docs/_site/build-info.json` records the two source
-  commit IDs and DocFX version. Uncommitted local changes are included in a local build.
-
-Do not run the bare `docfx docfx.json` command for a fresh combined build: it generates
-only V1 metadata. Use the helper to ensure both versions are present. After a successful
-build, `.docbuild/tools/docfx build docfx.json` can render prose-only changes without
-regenerating APIs.
+```shell
+chflags -R nohidden docs/_site/public
+```
 
 ## Troubleshooting logs
 
@@ -270,62 +205,15 @@ or sharing with someone investigating the failure.
 working directory, standard output, error output, and exit code when the command
 finishes. Output still appears in the terminal, and a failed command stops the build.
 
-In GitHub Actions, download **Documentation log** from a full build or
-**Documentation preview logs** from a PR preview run's **Artifacts** section.
-Only stages that were reached can produce logs; an early setup failure may leave
-no log files, in which case use the Actions console output.
-
 Previous `*.log` files are cleared at the start of each helper run. Copy any logs
 you want to keep before rebuilding. These local files are ignored by Git.
 
-## Preview locally
-
-After a successful build, run this from the repository root:
-
-```shell
-.docbuild/tools/docfx serve docs/_site --hostname localhost --port 8080 --open-browser
-```
-
-Open [the V2 API reference](http://localhost:8080/v2-api/index.html), or
-[the site home page](http://localhost:8080/). This serves the generated site locally;
-production adds the existing `/yesdk/` prefix.
-
-`docfx serve` serves existing output; it does not build the documentation or watch
-source files for changes. Leave the server running, rebuild in another terminal,
-then refresh your browser. The helper deletes and recreates `docs/_site/`, so pages
-may be temporarily unavailable while a build is running.
-
-### Missing styling on macOS
-
-On macOS, DocFX can copy hidden-file flags from installed templates to generated
-assets. Its preview server returns 404 for hidden files, which can leave pages
-without styling or JavaScript. The helper clears these flags in `docs/_site/public`
-after rendering. This changes only filesystem flags, not file contents, and is
-skipped on Windows and Linux.
-
-If you build directly with DocFX and encounter this issue, run the following from
-the repository root, then refresh the preview:
-
-```shell
-chflags -R nohidden docs/_site/public
-```
-
-### Stop the preview server
-
-Press **Ctrl+C** in the terminal running the server when you finish previewing, or
-before starting another preview on the same port. Closing the browser tab does not
-stop the server. This also applies when switching from a Python preview server to
-DocFX: stop the Python server first if both would use port 8080.
-
-You do not normally need to stop the server before rebuilding. If you want to run
-two previews at once, give the second server a different port, such as `--port 8081`,
-and open `http://localhost:8081/`.
-
 ## CI and publishing
 
-The main build uploads the combined site as the existing `Documentation` artifact.
-Documentation-only pull requests get a separate preview build. Both workflows keep
-logs on failure, and neither publishes an incomplete combined site. The existing
-upload and deployment controls still determine when the site goes live.
+The documentation job in `build.yml` builds the combined V1 and V2 site and uploads it as the Documentation artifact. Deployment is handled separately; uploading the artifact does not publish the website (which is handled by `deploy-docs.yml`).
 
-Generated source checkouts, tools, metadata, and HTML must not be committed.
+`build-docs-preview.yml` generates a downloadable Documentation preview artifact for PRs targeting main, develop**, or release** when they change files covered by the workflow’s path filters. It does not currently generate previews for PRs targeting yubikit.
+
+Both build workflows retain available diagnostic logs when a build fails and upload the site artifact only after a successful build. In GitHub Actions, open the run’s **Summary** page and find the **Artifacts** section. Download **Documentation log** from a full build or **Documentation preview logs** from a PR preview build. Logs are available only for stages that ran. If an early setup failure prevents log files from being created, check the failed step’s console output in GitHub Actions.
+
+Both build workflows check out the latest yubikit commit when their V2 checkout step runs. Consequently, CI previews include V2 changes only after they have been merged into yubikit; use a local build to preview unmerged V2 changes.

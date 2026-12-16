@@ -19,21 +19,31 @@ commands. On resume start at **Resume**, not **Prepare**.
 4. Use `~/Releases/<version>/.state.json` for publication and `~/Releases/dry-run-<version>/.state.json`
    for rehearsal. Save scope `v2`, version, mode, commit, package list, worktree and phase before
    dispatch. Never overwrite an unfinished run. Recheck the remote commit. If it moved, stop and
-   reconfirm the selection. Use `release=false` unless publication was explicitly approved.
+   reconfirm the selection. Set `commit` to the selected full hash. Use `release=false` unless
+   publication was explicitly approved. Record the dispatch time before sending the request.
 
 ## Dispatch once
 
 ```bash
 gh api --method POST repos/Yubico/Yubico.NET.SDK/actions/workflows/build.yml/dispatches \
-  -f ref=yubikit -f "inputs[version]=$version" -F "inputs[release]=$release" -F return_run_details=true
+  -f ref=yubikit -f "inputs[version]=$version" -f "inputs[expected_commit]=$commit" \
+  -F "inputs[release]=$release" -F return_run_details=true
 ```
 
 Immediately save `workflow_run_id` and `html_url` to the state and give the operator the link.
+Check the run's `headSha` against the saved commit immediately and before each approval request.
+On mismatch stop and warn the operator. The workflow independently rejects a different commit.
 If the response is uncertain, recover the run as below. Never repeat the dispatch to obtain a run number.
+Only after a definite rejection and no matching run since the request, mark the state `dispatch-failed`.
+Keep it for diagnosis. A new preparation may replace that state once the operator confirms a fresh
+attempt. A timeout or missing response alone is not a rejection.
 
 ## Resume
 
-Read the saved state. If it is missing, incomplete or on another computer, look up manual `build.yml`
+Read both state files for the version. Honor an explicit mode, otherwise prefer the only unfinished
+run. If both are unfinished, ask for the run link. A completed rehearsal never proves publication.
+For `dispatch-failed`, explain how to start a new preparation and stop. If state is missing,
+incomplete or on another computer, look up manual `build.yml`
 runs on `yubikit` by exact title `YubiKit <version> (release)` or `YubiKit <version> (dry run)`.
 If both modes or multiple runs match, ask for the run link. Check the repository, workflow path,
 event, branch, title and commit against the selection. Recover the manifest from the run commit.

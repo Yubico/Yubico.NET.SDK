@@ -149,7 +149,8 @@ The consumer check uses a fresh package cache, the staged packages and nuget.org
 or publishes. The list of shipping assemblies lives in `.github/scribe/sdk-assemblies.yaml`.
 
 In `build.yml`, manually dispatch with `release` unchecked for the same unsigned rehearsal. Only select
-`release` on `yubikit` to request both Scribe rounds and the `nuget-org` deployment. If publication
+`release` on `yubikit` to request both Scribe rounds and the `nuget-org` deployment. Supply the full
+approved commit in `expected_commit` for publication. The workflow stops if the branch moved. If publication
 stops partway through, rerun the failed publish job in the original run to reuse the signed artifacts.
 
 - **New target:** call `TargetRegistry.Define(name, description, …)` in the matching `*Targets.cs` file. The description appears in `--help` and `--list-targets`.

@@ -21,8 +21,8 @@ Stop on a conflicting version, an unsupported mode or a stable v2 request. Never
 
 Use a dedicated local clone of `Yubico/Yubico.NET.SDK` on `develop` for v1 so its branch switches and
 merge-back cannot move another session's checkout. Record the clone location with the release state and
-reuse it on resume. Read the clone's `CLAUDE.md` and [v1 workflow](https://github.com/Yubico/Yubico.NET.SDK/blob/develop/.claude/skills/Release/Workflows/DropRelease.md)
-directly, including its template. Pass through the selected scope and resume version. For the previous
+reuse it on resume. In that clone, read `CLAUDE.md` and open the Release skill's local
+`Workflows/DropRelease.md` and template. Pass through the selected scope and resume version. For the previous
 stable SDK version consider only exact `1.x.y` tags. The SDK releases from `main`, never `yubikit`.
 
 ## Verification

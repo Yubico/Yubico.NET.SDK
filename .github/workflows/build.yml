@@ -8,6 +8,10 @@ on:
         description: 'Beta version (2.0.0-beta.N)'
         type: string
         required: true
+      expected_commit:
+        description: 'Full commit selected by the operator (required for publication)'
+        type: string
+        required: false
       release:
         description: 'Submit both Scribe rounds and request nuget.org deployment approval'
         type: boolean
@@ -170,6 +174,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Check the selected commit
+        if: inputs.release || inputs.expected_commit != ''
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          if [[ "$EXPECTED_COMMIT" != "$GITHUB_SHA" || "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
+            echo '::error::Select the full commit at the branch tip and confirm it before retrying.'
+            exit 1
+          fi
       - name: Validate the release manifest
         id: manifest
         run: |

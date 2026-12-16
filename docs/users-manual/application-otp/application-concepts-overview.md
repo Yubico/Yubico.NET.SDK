@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # OTP application concepts
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The goal of this section is to cover the critical properties of the OTP application that apply to most or all of
 the [configurations](xref:OtpConfigConcepts). These properties include the following:
 

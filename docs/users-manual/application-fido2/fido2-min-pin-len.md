@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # The minimum PIN length
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 This article discusses two topics: increasing the minimum PIN length and returning the
 minimum PIN length to a relying party.
 

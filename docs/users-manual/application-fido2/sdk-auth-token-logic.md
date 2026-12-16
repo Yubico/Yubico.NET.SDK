@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # The SDK's "automatic" AuthToken logic
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Before reading this document, make sure you understand AuthTokens. See
 [this User's Manual article on AuthTokens](xref:Fido2AuthTokens), permissions, PIN/UV, and
 AuthParams for a detailed discussion.

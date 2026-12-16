@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Public key handling
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The Yubico .NET SDK provides type-safe public key classes implementing `IPublicKey` for working with keys generated on or imported to YubiKeys.
 
 ## Supported key types

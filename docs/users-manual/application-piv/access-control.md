@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # PIV access control
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 There are some PIV commands or operations that require management key authentication or
 PIN verification to execute. Furthermore, the auth/verification will be valid only during
 a session. Which commands and operations require which access control element? How does

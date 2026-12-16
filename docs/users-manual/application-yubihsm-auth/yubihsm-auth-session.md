@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # YubiHSM Auth session APIs
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The high level YubiHSM Auth session APIs provide a simpler way to work with the YubiHSM Auth application on the YubiKey.
 The YubiHSM Auth session API is a layer built on the lower level command API. Session APIs help perform YubiHSM Auth
 scenarios in a shorter amount of development time and without getting involved with each command's details.

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Building a basic authenticator
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The most popular use case for the OATH applications is to utilize it by building a time-based OTP authenticator app.
 Below are some basic steps in order to implement one.
 

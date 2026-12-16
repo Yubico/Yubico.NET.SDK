@@ -19,6 +19,8 @@ limitations under the License. -->
 
 # ECDSA signatures
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 A common misconception is that DSA and ECDSA, when generating the actual signature, will
 perform an encryption operation. However, that is not the case. The DSA or ECDSA signing
 operation will mathematically "combine" the digest of the data to sign with the private

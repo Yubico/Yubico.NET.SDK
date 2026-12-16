@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # OTP application how-to guides
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The articles in this section provide examples on how to accomplish common operations with the OTP application and
 include additional discussions on how/when to call various methods from the
 respective [Yubico.YubiKey.Otp.Operations classes](xref:Yubico.YubiKey.Otp.Operations). The topics covered include:

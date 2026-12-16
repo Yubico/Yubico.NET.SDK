@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Keeping track of PIV slot contents
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 For details about [PIV slots, see the User's Manual entry](slots.md).
 
 Upon manufacture, the only PIV slots that contain anything are

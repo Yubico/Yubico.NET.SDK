@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Configure slot
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Commits a configuration to one of two programmable slots. Slot 1 corresponds to the "short press"
 of the YubiKey button, and Slot 2 the "long press".
 

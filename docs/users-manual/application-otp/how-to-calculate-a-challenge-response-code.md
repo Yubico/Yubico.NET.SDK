@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to send a challenge to a YubiKey and receive a response code
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Once a YubiKey's [slot](xref:OtpSlots) has
 been [programmed with a challenge-response credential](xref:OtpProgramChallengeResponse), you can send
 a [challenge](xref:OtpChallengeResponse) to that key and receive its response via

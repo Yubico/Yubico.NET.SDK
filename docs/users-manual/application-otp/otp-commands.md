@@ -19,6 +19,8 @@ limitations under the License. -->
 
 # OTP commands and APDUs
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 For each possible OTP command, there will be a class that knows how to build the command
 [APDU](xref:UsersManualApdu) and parse the data in the response APDU. Each class will know what information
 is needed from the caller for that command.

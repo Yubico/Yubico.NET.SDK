@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # The PIV PIN, PUK, and management key
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Per the standard, there are three keys/secret values in PIV (Personal Identity
 Verification):
 

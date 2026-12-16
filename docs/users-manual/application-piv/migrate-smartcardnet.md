@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Migrating from SmartCard.NET to the SDK
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 You might be using a product called the Yubico SmartCard.NET API, a C# library containing
 classes an application developer can call to get YubiKey functionality.
 

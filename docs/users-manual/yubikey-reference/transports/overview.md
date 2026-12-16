@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Physical interfaces
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 Physical interfaces are the ways that a computer, phone, or other device can connect
 with the YubiKey in order to communicate with it.
 

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 Authenticator Configuration
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The CTAP 2.1 standard, in section 6.11, defines "authenticatorConfig" operations:
 
 * Enable enterprise attestation

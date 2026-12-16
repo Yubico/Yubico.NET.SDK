@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Maintaining compatibility
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 This article describes the various decisions that the SDK makes in order to maintain application and source
 compatibility across our versions.
 

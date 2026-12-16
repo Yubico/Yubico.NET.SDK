@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Read NDEF payload (NFC only)
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Accessing NDEF requires selecting the NDEF application over NFC. Though conceptually still part of the OTP
 application, NDEF has its own application ID and is processed separately.
 

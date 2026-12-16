@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # YubiHSM Auth overview
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 YubiHSM Auth is a YubiKey CCID application that stores the long-lived [credentials](xref:YubiHsmAuthCredential) used to
 establish secure sessions with a YubiHSM 2. The secure session protocol is based on Secure Channel Protocol 3 (SCP03).
 YubiHSM Auth is supported by YubiKey firmware version 5.4.3.

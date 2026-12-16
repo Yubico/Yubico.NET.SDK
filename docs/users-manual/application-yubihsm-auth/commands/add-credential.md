@@ -15,6 +15,8 @@ limitations under the License. -->
 
 # Add credential
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 Store long-lived keys in the YubiHSM Auth application by creating a new [credential](xref:YubiHsmAuthCredential).
 
 ## Available

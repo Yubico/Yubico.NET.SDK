@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How FIDO2 works
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 At its foundation, FIDO2 is very similar to U2F. However, there are differences. For
 example:
 

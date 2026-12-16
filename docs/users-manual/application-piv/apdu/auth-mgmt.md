@@ -14,6 +14,8 @@ limitations under the License. -->
 
 ## Authenticate: management key<br/>single authentication
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 ### Command APDU Info (First Call)
 
 | CLA | INS | P1 | P2 | Lc |    Data     |    Le    |

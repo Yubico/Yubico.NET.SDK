@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO U2F Reset
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 It is possible to reset the U2F application on version 4 FIPS series YubiKeys. A reset
 will replace the U2F key along with the attestation key and its cert. It will also remove
 the PIN requirement, if there is one. In other words, it will reset the U2F application to

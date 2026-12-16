@@ -19,6 +19,8 @@ limitations under the License. -->
 
 # Secure Channel Protocol (SCP)
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Commands sent to the YubiKey, or responses from the YubiKey, may contain sensitive data that should not leak to or be tampered with by other applications on the host machine. While the operating system provides some protection through memory space isolation and permissioned access, YubiKeys support additional layers of protection through Secure Channel Protocols (SCP).
 
 These protocols, defined by <a href="https://globalplatform.org/">GlobalPlatform</a>, provide confidentiality and integrity of communication between the host and YubiKey. 

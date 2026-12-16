@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # OATH overview
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The YubiKey supports the Initiative for Open Authentication (OATH) standards for generating one-time password (OTP)
 codes. Using this application, a YubiKey can be configured with multiple OTP credentials in a manner similar to that
 found in software authenticators. Unlike a software only solution, the credentials are stored in the YubiKey itself and

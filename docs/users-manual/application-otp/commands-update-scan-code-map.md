@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Update scan-code map
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Updates the scan-codes (or keyboard presses) that the YubiKey will use when typing out one-time passwords.
 
 ## Available

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 Reset
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The FIDO2 application can be reset on all YubiKeys that support FIDO2. A reset will
 remove any credentials present and set the application to the "no PIN" state.
 

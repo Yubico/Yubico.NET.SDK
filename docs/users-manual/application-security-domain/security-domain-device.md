@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Security Domain device information
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The Security Domain provides access to various device information and configuration data. This document covers device information retrieval and generic data operations. For protocol details, see the [Secure Channel Protocol (SCP)](xref:UsersManualScp) documentation.
 
 ## Card recognition data

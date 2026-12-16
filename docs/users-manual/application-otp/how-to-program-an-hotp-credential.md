@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to program a slot with an OATH HOTP credential
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 To configure a [slot](xref:OtpSlots) with an [OATH HOTP credential](xref:OtpHotp), you will use
 a [ConfigureHotp](xref:Yubico.YubiKey.Otp.Operations.ConfigureHotp) instance. It is instantiated by calling the factory
 method of the same

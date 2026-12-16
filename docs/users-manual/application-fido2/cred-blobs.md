@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 credential blobs ("credBlob" extension)
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 When you get the [AuthenticatorInfo](xref:Yubico.YubiKey.Fido2.AuthenticatorInfo), you can
 check the extensions to see if "credBlob" is supported.
 

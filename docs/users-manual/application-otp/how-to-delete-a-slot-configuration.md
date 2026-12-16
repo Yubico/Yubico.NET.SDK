@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to delete a slot's configuration
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Deleting a [slot's](xref:OtpSlots) configuration removes all credentials, associated counters (if any), slot settings,
 etc. To delete a slot's configuration, you must use one of two methods:
 

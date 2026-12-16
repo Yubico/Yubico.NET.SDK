@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Providing alternate cryptographic implementations
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 During the course of operations, the SDK will need to perform cryptographic operations
 such as random number generation, HMAC, AES, Triple-DES, or more. When that happens, the
 SDK will use the default cryptography in the .NET environment, unless you provide an

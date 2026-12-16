@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Delegates (callbacks) in the SDK
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 There are a number of places in the SDK where the developer must supply a `delegate`,
 the C# version of a `callback`. This page discusses what they are, and how to write your
 own.

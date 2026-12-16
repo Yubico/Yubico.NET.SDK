@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 Blobs
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 In computer science, a "blob" is a "Binary Large OBject". It is generally used to describe
 data stored in a database, and is often multimedia files (sound, video, etc.).
 

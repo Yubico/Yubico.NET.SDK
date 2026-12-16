@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to program a slot with a Yubico OTP credential
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 To program a [slot](xref:OtpSlots) with a [Yubico OTP](xref:OtpYubicoOtp) credential, you will use
 a [ConfigureYubicoOtp](xref:Yubico.YubiKey.Otp.Operations.ConfigureYubicoOtp) instance. It is instantiated by calling
 the factory method of the same name on your [OtpSession](xref:Yubico.YubiKey.Otp.OtpSession) instance.

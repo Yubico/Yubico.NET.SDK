@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # PIV overview
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Personal Identity Verification (PIV) is defined in FIPS 201. It is a US government
 standard defining various authentication and cryptographic operations using a smart card.
 It defines a set of functions and specifies behavior of a smart card. To be a

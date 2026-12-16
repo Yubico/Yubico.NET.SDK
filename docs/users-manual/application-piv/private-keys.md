@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Private key handling
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The Yubico .NET SDK supports importing and exporting private keys in standard formats using type-safe factory methods. All private key classes implement `IPrivateKey` and provide secure memory handling.
 
 ## Supported key types

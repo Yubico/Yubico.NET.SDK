@@ -14,6 +14,8 @@ limitations under the License. -->
 
 # .NET YubiKey SDK: User's Manual
 
+[!INCLUDE [V1 SDK notice](../includes/v1-sdk-notice.md)]
+
 This manual gives general information about the SDK and how to use it. After reading about
 a topic, you can get programming details from the [API Documentation](../yubikey-api/index.md)
 section.

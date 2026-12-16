@@ -14,6 +14,8 @@ limitations under the License. -->
 
 ## Set device info
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 ### Full command APDU info
 
 | CLA | INS | P1 | P2 |      Lc       |         Data          |    Le    |

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to update slot settings
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Some [slot](xref:OtpSlots) settings can be updated via [UpdateSlot](xref:Yubico.YubiKey.Otp.Operations.UpdateSlot)
 without completely reconfiguring an OTP application slot. These settings involve behaviors not related to encryption or
 other sensitive information.

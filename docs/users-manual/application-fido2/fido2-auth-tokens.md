@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How authentication is achieved: AuthTokens, permissions, PIN/UV, and AuthParams
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Usually a PIN "unlocks" an application, but with FIDO2, the PIN is used to verify that the
 caller is allowed to perform a requested command. That is, with FIDO2, the PIN is used to
 authenticate a command.

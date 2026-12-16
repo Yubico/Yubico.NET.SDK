@@ -14,6 +14,8 @@ limitations under the License. -->
 
 ## Reset retry (recover the PIN)
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 Available for all YubiKeys with the PIV application except for YubiKey Bio Multi-protocol Edition (MPE) keys, which [do not have a PUK](xref:UsersManualBioMpe). 
 
 ### Command APDU Info

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 touch and fingerprint notification
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 When the YubiKey is attempting to perform "User Verification" (UV), the end user must
 verify their fingerprint on the YubiKey's fingerprint reader (this applies to the YubiKey
 Bio series only).

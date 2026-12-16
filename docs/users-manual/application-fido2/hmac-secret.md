@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 hmac-secret and hmac-secret-mc extensions
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The SDK and YubiKey (depending on firmware version) support the hmac-secret and hmac-secret-mc extensions, which enable the creation of a symmetric secret value scoped to a credential. This secret, which can be used for encryption and decryption, supports the use of WedAuthn's [Pseudo-Random Function (PRF)](https://developers.yubico.com/WebAuthn/Concepts/PRF_Extension/index.html) with YubiKeys.
 
 When requested, the YubiKey generates the hmac secret by performing HMAC with SHA-256 using

@@ -14,6 +14,8 @@ limitations under the License. -->
 
 ## Verify FIPS mode
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 ### Inner command APDU info
 
 | CLA | INS | P1 | P2 |    Lc    |   Data   |    Le    |

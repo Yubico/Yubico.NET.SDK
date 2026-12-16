@@ -19,6 +19,8 @@ limitations under the License. -->
 
 # URI string format
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 ```txt
 otpauth://TYPE/LABEL?PARAMETERS
 ```

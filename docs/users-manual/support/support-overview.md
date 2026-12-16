@@ -19,6 +19,8 @@ limitations under the License. -->
 
 # Supporting routines overview
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 There are some classes in the SDK that are not directly related to the YubiKey. Each of
 these classes performs some sort of support operation.
 

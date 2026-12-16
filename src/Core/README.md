@@ -6,8 +6,7 @@ implements Secure Channel Protocol (SCP03 and SCP11), and supplies the shared de
 cryptography, and TLV types. It has no application of its own; install an application module and Core
 comes with it.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Session feature queries
 
@@ -50,7 +49,6 @@ an end-to-end erasure guarantee.
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.Core --prerelease
 ```
 

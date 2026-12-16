@@ -6,8 +6,7 @@ package inspects, generates, imports, rotates, and deletes those keys, manages S
 allowlists, and attempts a destructive Security Domain reset. Other modules consume the keys through
 `SessionCreationOptions.ScpKeyParameters`.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -45,7 +44,6 @@ YubiKey profile remain separate qualification requirements.
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.SecurityDomain --prerelease
 ```
 

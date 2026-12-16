@@ -4,8 +4,7 @@ The YubiOTP application owns the two programmable slots on a YubiKey. This packa
 OTP, static password, OATH-HOTP, or HMAC-SHA1 challenge-response configuration, reads slot state, runs
 challenge-response, and sets the NFC NDEF record. Stored TOTP and HOTP credentials belong to [Oath](../Oath/README.md).
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -32,7 +31,6 @@ numeric protocol version. Required initialization still fails on transport error
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.YubiOtp --prerelease
 ```
 

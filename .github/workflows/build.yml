@@ -1,13 +1,29 @@
 name: Build and Test (2.0)
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('YubiKit {0} ({1})', inputs.version, inputs.release && 'release' || 'dry run') || github.event.pull_request.title || github.event.head_commit.message }}
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Beta version (2.0.0-beta.N)'
+        type: string
+        required: true
+      release:
+        description: 'Submit both Scribe rounds and request nuget.org deployment approval'
+        type: boolean
+        default: false
   push:
     branches: [ yubikit*, yubikit/** ]
   pull_request:
     branches: [ yubikit*, yubikit/** ]
 
+concurrency:
+  group: ${{ inputs.release && 'yubikit-beta-release' || format('yubikit-build-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   build-and-test:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -132,3 +148,204 @@ jobs:
             artifacts/ci-failure/probes/yubikit-pcsc-*-probe.log
           if-no-files-found: warn
           retention-days: 7
+
+  beta:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      packages: read
+    concurrency:
+      group: ${{ inputs.release && 'scribe-signing' || format('dry-run-{0}', github.run_id) }}
+      cancel-in-progress: false
+    outputs:
+      packages: ${{ steps.manifest.outputs.packages }}
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate the release manifest
+        id: manifest
+        run: |
+          python3 -B scripts/beta/test_beta.py
+          python3 scripts/beta/beta.py list "$VERSION" > "$RUNNER_TEMP/packages"
+          count=$(wc -l < "$RUNNER_TEMP/packages")
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "packages=$((2 * count))" >> "$GITHUB_OUTPUT"
+      - name: Check release branch, tag and package versions
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mapfile -t packages < "$RUNNER_TEMP/packages"
+          bash .github/scripts/release-preflight.sh "$VERSION" "$VERSION" yubikit "${packages[@]}"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: './global.json'
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pcscd libpcsclite-dev libudev-dev
+          sudo mkdir -p /run/pcscd
+          sudo pcscd --foreground &
+          timeout 10 bash -c 'until [ -S /run/pcscd/pcscd.comm ]; do sleep 0.2; done'
+          sudo chmod 666 /run/pcscd/pcscd.comm
+      - run: dotnet toolchain.cs -- docs-qa
+      - name: Build and test at the beta version
+        env:
+          YubiKitBetaVersion: ${{ inputs.version }}
+        run: |
+          dotnet toolchain.cs -- build --clean
+          dotnet toolchain.cs test
+      - name: Record the assemblies selected for signing
+        if: inputs.release
+        run: |
+          python3 scripts/beta/beta.py paths "$VERSION" > "$RUNNER_TEMP/assemblies"
+          xargs sha256sum < "$RUNNER_TEMP/assemblies" > "$RUNNER_TEMP/unsigned.sha256"
+      - name: Sign assemblies
+        if: inputs.release && github.ref == 'refs/heads/yubikit'
+        uses: ./.github/actions/scribe-sign
+        with:
+          config: .github/scribe/sdk-assemblies.yaml
+          directory: .
+          round: sdk-assemblies
+          timeout: 5h
+          expected-count: ${{ steps.manifest.outputs.count }}
+          scribe-sa: ${{ secrets.SCRIBE_SA }}
+          github-token: ${{ github.token }}
+      - name: Require every selected assembly to have changed before packing
+        if: inputs.release
+        run: |
+          while read -r original path; do
+            current=$(sha256sum "$path")
+            if [[ "${current%% *}" == "$original" ]]; then
+              echo "::error::Scribe did not replace $path"
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/unsigned.sha256"
+      - name: Pack existing binaries and test consumer installs
+        run: |
+          python3 scripts/beta/beta.py pack "$VERSION"
+          python3 -B scripts/beta/consume.py "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: beta-packages
+          path: artifacts/packages/
+          if-no-files-found: error
+
+  sign-packages:
+    needs: beta
+    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/yubikit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    concurrency:
+      group: scribe-signing
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: beta-packages
+          path: scribe-input
+      - uses: ./.github/actions/scribe-sign
+        with:
+          config: .github/scribe/sdk-packages.yaml
+          directory: scribe-input
+          round: sdk-packages
+          expected-count: ${{ needs.beta.outputs.packages }}
+          scribe-sa: ${{ secrets.SCRIBE_SA }}
+          github-token: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-beta
+          path: scribe-input/
+          if-no-files-found: error
+
+  verify-signed-packages:
+    needs: [beta, sign-packages]
+    runs-on: windows-2022
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: './global.json'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-beta
+          path: signed
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: beta-packages
+          path: unsigned
+      - name: Verify package and assembly signatures
+        shell: pwsh
+        env:
+          CERTIFICATE_FINGERPRINT: ${{ vars.CODESIGN_CERT_SHA256 }}
+          COUNT: ${{ needs.beta.outputs.packages }}
+        run: >
+          ./.github/scripts/verify-signed-packages.ps1 -SignedPath signed -UnsignedPath unsigned
+          -CertificateFingerprint $env:CERTIFICATE_FINGERPRINT -ExpectedCount $env:COUNT
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: |
+            signed/*.nupkg
+            signed/*.snupkg
+
+  publish-nuget:
+    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/yubikit'
+    needs: verify-signed-packages
+    runs-on: ubuntu-latest
+    environment: nuget-org
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-beta
+          path: release
+      - name: Pin release notes to this beta
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          sed -e "s|/tree/yubikit|/tree/$VERSION|g" -e "s|--prerelease|--version $VERSION|g" \
+            PACKAGE_README.md > "$RUNNER_TEMP/release-notes.md"
+      - uses: ./.github/actions/publish-nuget-release
+        with:
+          tag: ${{ inputs.version }}
+          title: YubiKit for .NET ${{ inputs.version }}
+          notes-file: ${{ runner.temp }}/release-notes.md
+          packages-directory: release
+          latest: 'false'
+          prerelease: 'true'
+          nuget-user: ${{ vars.NUGET_USER }}
+          github-token: ${{ github.token }}

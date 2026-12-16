@@ -210,14 +210,12 @@ static class DocsTargets
 
     static List<string> ValidatePackageReadmes(ToolchainContext ctx, string[] packableProjectPaths)
     {
-        // The canonical alpha banner. Every package readme must carry this block verbatim so a single
-        // edit here is the only thing needed to find every copy when the SDK exits alpha.
-        const string alphaBanner = """
-            > ## Alpha - not for production
+        const string betaBanner = """
+            > ## Beta - not for production
             >
-            > This is a pre-release alpha. It is subject to change and has **not yet completed Yubico's formal
-            > security audit**. No security guarantees are made until that audit is complete. Packages are
-            > unsigned, and package names and namespaces may change. Provided for evaluation only.
+            > Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
+            > the stable release. YubiKit for .NET has **not yet completed Yubico's formal security audit**.
+            > Yubico makes no security guarantees until the audit is complete.
             """;
 
         var failures = new List<string>();
@@ -236,7 +234,7 @@ static class DocsTargets
 
             if (!File.Exists(readmePath))
             {
-                failures.Add($"{relativePath}: missing package readme for {packageId}; see the per-package readme block in Directory.Build.props");
+                failures.Add($"{relativePath}: missing package readme for {packageId}; see the package page section in docs/WRITING-STYLE.md");
                 continue;
             }
 
@@ -246,8 +244,8 @@ static class DocsTargets
             if (!text.Contains(installCommand, StringComparison.Ordinal))
                 failures.Add($"{relativePath}: install command must read '{installCommand}'");
 
-            if (!text.Contains(alphaBanner, StringComparison.Ordinal))
-                failures.Add($"{relativePath}: alpha banner is missing or altered; it must match ValidatePackageReadmes in scripts/toolchain/DocsTargets.cs verbatim");
+            if (!text.Contains(betaBanner, StringComparison.Ordinal) || text.Contains("yubikit-alpha", StringComparison.Ordinal))
+                failures.Add($"{relativePath}: use the beta banner from ValidatePackageReadmes and install from nuget.org");
 
             ValidatePackageReadmeLinks(relativePath, text, docsBranch, failures);
 
@@ -256,20 +254,20 @@ static class DocsTargets
             ValidateNoInternalProvenance(ctx, relativePath, readmePath, text.Split('\n'), failures);
         }
 
-        // The root readme is packed by any packable project that has no module readme of its own
-        // (see the per-package readme block in Directory.Build.props), so its links reach nuget.org too.
+        // The GitHub release also links to the package documentation.
         var rootReadmePath = Path.Combine(ctx.RepoRoot, "PACKAGE_README.md");
         if (File.Exists(rootReadmePath))
         {
             var rootText = File.ReadAllText(rootReadmePath).Replace("\r\n", "\n", StringComparison.Ordinal);
+            if (!rootText.Contains(betaBanner, StringComparison.Ordinal))
+                failures.Add("PACKAGE_README.md: use the same beta banner as the module pages");
             ValidatePackageReadmeLinks("PACKAGE_README.md", rootText, docsBranch, failures);
         }
 
         return failures;
     }
 
-    // The v2 branch name, read from the single place that owns it. PackageProjectUrl is derived from
-    // this property in MSBuild; the package readmes cannot be, because they are packed verbatim.
+    // Validate source links against the branch before packing replaces it with the beta tag.
     static string ReadDocsBranch(ToolchainContext ctx, string anyPackableProjectPath)
     {
         // Ask MSBuild for the evaluated value rather than regexing Directory.Build.props. Pack uses the
@@ -280,6 +278,7 @@ static class DocsTargets
         [
             "msbuild", Path.Combine(ctx.RepoRoot, anyPackableProjectPath),
             "-getProperty:YubiKitDocsBranch",
+            "-property:YubiKitBetaVersion=",
             "-getProperty:PackageProjectUrl",
             "-nologo"
         ]);

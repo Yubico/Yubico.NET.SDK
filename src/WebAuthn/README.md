@@ -11,8 +11,7 @@ WebAuthn owns client ceremonies and origin parsing; `Yubico.YubiKit.Ctap2` owns 
 authenticator operations. FIDO2 remains the authenticator application identity, and FIDO HID remains
 the transport name.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -33,7 +32,6 @@ the transport name.
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.WebAuthn --prerelease
 ```
 

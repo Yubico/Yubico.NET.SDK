@@ -6,8 +6,7 @@ configuration: enabled applications per transport, timeouts, device flags, NFC r
 configuration lock code. Other modules talk to one application; this one controls which supported applications
 are enabled on each transport. Configuration cannot add applications the hardware does not support.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -41,7 +40,6 @@ NFC restriction needs NFC-capable hardware with firmware 5.7 or later.
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.Management --prerelease
 ```
 

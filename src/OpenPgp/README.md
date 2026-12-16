@@ -4,7 +4,7 @@ Use this package to provision OpenPGP card keys, sign messages, perform raw deci
 store certificates, and administer PINs and touch policy on a YubiKey. The host application handles OpenPGP
 packet/file processing, key fingerprints and certificate trust decisions. OpenPGP and PIV have separate credentials.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for its evaluation status.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements and installation
 
@@ -12,7 +12,6 @@ Use .NET 10, a YubiKey with firmware 5.0 or later, and SmartCard transport over 
 PC/SC and udev rules; see [Linux setup](../../docs/linux-setup.md). This applet has no HID interface.
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.OpenPgp --prerelease
 ```
 

@@ -5,8 +5,7 @@ the long-lived HSM authentication keys live on a YubiKey instead of on the host.
 credentials and derives the S-ENC, S-MAC, and S-RMAC keys for an HSM session. Your application uses an HSM
 library to provision the HSM, complete authentication, and exchange protected commands through its connector.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -41,7 +40,6 @@ protected by a 16-byte credential password. Keep these three secret roles separa
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.YubiHsm --prerelease
 ```
 

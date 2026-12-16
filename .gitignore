@@ -52,6 +52,7 @@ mono_crash.*
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
+!/.claude/skills/Release/
 [Rr]eleases/
 x64/
 x86/

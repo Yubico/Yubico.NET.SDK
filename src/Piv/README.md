@@ -4,8 +4,7 @@ The PIV application (NIST SP 800-73) turns a YubiKey into a smart card holding p
 in numbered slots. This package covers PIN, PUK, and management-key authentication, key and certificate management,
 signing, decryption, ECDH key agreement, and attestation, on top of `Yubico.YubiKit.Core` and no other module.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -32,7 +31,6 @@ at creation and reset. Major-zero versions use the SDK's optimistic development 
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.Piv --prerelease
 ```
 

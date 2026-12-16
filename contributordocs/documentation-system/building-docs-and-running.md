@@ -44,7 +44,7 @@ version based on each checkout’s `global.json` file. Run `dotnet --list-sdks` 
 
 > [!NOTE]
 > If you have separate installations—for example, .NET 9 is installed normally but .NET 10 is in a different folder— you will be 
-> able to pass the path to the .NET 10 installation’s dotnet executable when running the build helper.
+> able to pass the paths to the different dotnet executable installations when running the build helper.
 
 The build helper installs DocFX 2.81.0 into `.docbuild/tools`; a global DocFX install is unnecessary.
 

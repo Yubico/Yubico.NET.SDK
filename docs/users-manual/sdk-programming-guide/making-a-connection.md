@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Making a connection
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Before your application can call on the YubiKey to perform operations, it must connect to
 the appropriate device.
 

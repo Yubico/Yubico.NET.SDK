@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to program a slot with a challenge-response credential
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 To program a [slot](xref:OtpSlots) with a [challenge-response](xref:OtpChallengeResponse) credential, you must use
 a [ConfigureChallengeResponse](xref:Yubico.YubiKey.Otp.Operations.ConfigureChallengeResponse) instance. It is
 instantiated by calling the factory method of the same name on your [OtpSession](xref:Yubico.YubiKey.Otp.OtpSession)

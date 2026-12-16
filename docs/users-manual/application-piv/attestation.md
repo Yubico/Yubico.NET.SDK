@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # PIV attestation statements
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Attestation was added as a feature in version 4.3 of the YubiKey, so will not be available
 on earlier models.
 

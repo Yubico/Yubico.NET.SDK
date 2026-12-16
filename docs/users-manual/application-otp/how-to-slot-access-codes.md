@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to set, modify, remove, and use slot access codes
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The YubiKey's OTP application [slots](xref:OtpSlots) can be protected by a six-byte access code. Once a slot is
 configured with an access code, that slot cannot be reconfigured in any way unless the correct access code is provided
 during the reconfiguration operation.

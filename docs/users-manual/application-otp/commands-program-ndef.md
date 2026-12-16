@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Program NDEF
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Sets the static payload for the NFC data exchange (NDEF) used by NFC enabled keys.
 
 ## Available

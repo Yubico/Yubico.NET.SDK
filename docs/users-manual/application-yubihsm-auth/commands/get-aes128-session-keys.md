@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Get AES-128 session keys
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 Get the SCP03 session keys from an AES-128 credential.
 
 ## Available

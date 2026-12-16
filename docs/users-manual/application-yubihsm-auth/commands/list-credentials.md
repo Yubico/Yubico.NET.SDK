@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # List credentials
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 Get the public properties of all credentials present in the YubiHSM Auth application along with the number of retries
 remaining for each.
 

@@ -19,6 +19,8 @@ limitations under the License. -->
 
 # TLV
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 A "tag-length-value" (TLV) construction is a byte array that has a tag indicating what the
 data is, a length specifying its length (in bytes/octets), and the value itself.
 

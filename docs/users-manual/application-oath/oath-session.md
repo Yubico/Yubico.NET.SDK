@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # OATH session APIs
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The high level OATH session APIs provide a simpler way to work with the OATH application on the YubiKey. The OATH
 session API is a layer built on the lower level command API. Session APIs will help perform OATH scenarios in a shorter
 amount of development time and without getting involved with each command's details.

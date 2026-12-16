@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # OATH-HOTP
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 OATH HOTPs (Initiative for Open Authentication HMAC-based one-time passwords) are 6 or 8 digit unique passcodes that are
 used as the second factor during two-factor authentication.
 

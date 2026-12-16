@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Elliptic Curve Diffie-Hellman key agreement
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 If a slot contains an ECC key (<c>PivAlgorithm.EccP256</c>, <c>PivAlgorithm.EccP384</c>),
 there are two operations it can perform: signing (ECDSA) and key agreement (EC
 Diffie-Hellman, or ECDH).

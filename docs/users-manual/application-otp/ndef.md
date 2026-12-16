@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # NDEF overview
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 NDEF, or NFC Data Exchange Format, is the communication protocol used by NFC (Near-Field Communication) devices.
 NFC-compatible YubiKeys contain an integrated NFC antenna, which allows them to wirelessly communicate with NFC readers
 via the NDEF protocol when both devices are within a few centimeters of each other.

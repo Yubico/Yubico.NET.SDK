@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # PIN complexity policy
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 PIN complexity is an optional feature available on YubiKeys with firmware version 5.7 or later. If PIN complexity is enabled, the YubiKey will block the usage of non-trivial PINs, such as `11111111`, `password`, or `12345678`. 
 
 YubiKeys can also be programmed during the pre-registration process to refuse other specific values. For more information on PIN complexity and the full PIN blocklist, see the <a href="https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-firmware-5.7.html#pin-complexity">YubiKey Technical Manual</a>.

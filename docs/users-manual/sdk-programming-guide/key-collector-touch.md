@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # The KeyCollector's touch notification
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Normally, the KeyCollector is used to collect PINs, keys, or other secret values.
 However, it is also used to notify the caller that an operation requires touch or a
 fingerprint in order to complete.

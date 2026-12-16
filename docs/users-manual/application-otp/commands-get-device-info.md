@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Get device information
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Reads configuration and metadata information about the YubiKey. Similar commands exist in other
 applications. The Command APDU may be different, however the data in the Response APDU will be
 of identical format.

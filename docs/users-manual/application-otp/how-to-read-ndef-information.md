@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to read NDEF information
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 In [How to configure NDEF to use a slot to generate an OTP](xref:OtpConfigureNDEF), we discussed how to
 configure [NDEF](xref:OtpNdef) functionality with OTP application [slots](xref:OtpSlots). Reading NDEF information from
 the YubiKey requires more thought.

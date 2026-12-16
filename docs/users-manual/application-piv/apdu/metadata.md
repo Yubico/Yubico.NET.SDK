@@ -18,6 +18,8 @@ limitations under the License. -->
 
 ## Get metadata
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 ### Command APDU Info
 
 | CLA | INS | P1 |      P2       |    Lc    |   Data   |    Le    |

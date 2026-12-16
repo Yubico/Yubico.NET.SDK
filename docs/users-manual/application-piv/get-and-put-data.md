@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # PIV GET and PUT DATA
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 There is a PIV command called [GET DATA](commands.md#get-data). It is a general
 purpose command that takes in a "tag" indicating what data to get, and returns a byte
 array to be parsed by the caller. In this way there is one command for many different data

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # The `KeyCollector` and alternatives
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 > [!NOTE]
 > The sample code contains sample key collectors. One sample key collector can be found at
 > `Yubico.YubiKey/examples/PivSampleCode/KeyCollector`. It collects PINs and keys from the

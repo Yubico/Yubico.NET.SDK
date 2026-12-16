@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Running .NET SDK applications on Linux
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Some special steps may be required to run applications that depend on the .NET
 SDK on Linux.
 

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Overview of the SDK
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The YubiKey SDK for Desktop is a collection of libraries, samples, and documentation that target
 the .NET ecosystem. It supports the macOS and Windows operating systems and is capable of speaking
 to USB and NFC based YubiKeys. Use the NuGet package manager to install the SDK into your project.

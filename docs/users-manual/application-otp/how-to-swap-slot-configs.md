@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to swap slot configurations
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Because swapping [slot](xref:OtpSlots) settings requires zero configuration, this operation is not designed as a Fluent
 Builder operation. It’s as simple as calling the [SwapSlots](xref:Yubico.YubiKey.Otp.OtpSession.SwapSlots) method:
 

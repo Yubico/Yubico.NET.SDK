@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Maximum certificate sizes
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 It is possible to store up to 24 private key/certificate pairs in the PIV slots for YubiKeys with firmware version 4.x and higher. However, there are limits to the size of each certificate and the total space available for all certificates. Once the total certificate storage space has been filled, you cannot load additional certificates onto the YubiKey.
 
 Keys, however, are stored in a separate, fixed memory layout. It is always possible to store 24 *keys* in a YubiKey's PIV application, as they are not subject to the certificate storage limits.

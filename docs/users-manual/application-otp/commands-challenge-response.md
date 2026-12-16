@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Challenge-response
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Perform a challenge-response style operation using either YubicoOTP or HMAC-SHA1 against a configured
 YubiKey slot.
 

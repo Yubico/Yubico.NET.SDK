@@ -14,6 +14,8 @@ limitations under the License. -->
 
 # How to install the SDK
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Installing the .NET YubiKey SDK can be done using the NuGet package manager.
 
 ## Supported versions of .NET

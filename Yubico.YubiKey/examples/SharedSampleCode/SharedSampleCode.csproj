@@ -29,6 +29,7 @@ limitations under the License. -->
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
     <PackageReference Include="System.Formats.Asn1" Version="10.0.16" />
+    <PackageReference Include="System.Formats.Cbor" Version="11.0.1" />
     <ProjectReference Include="..\..\src\Yubico.YubiKey.csproj" />
   </ItemGroup>
   

@@ -88,6 +88,7 @@ public abstract class KeyboardSlotConfiguration : SlotConfiguration
     /// <summary>
     /// Enables reduced activation delay when applicable; not a slot-2-only setting.
     /// </summary>
+    /// <remarks>This flag has no effect on firmware 3.0 and later, where fast triggering is always in effect.</remarks>
     public KeyboardSlotConfiguration FastTrigger(bool enable = true)
     {
         SetExtFlag(ExtendedFlag.FastTrigger, enable);

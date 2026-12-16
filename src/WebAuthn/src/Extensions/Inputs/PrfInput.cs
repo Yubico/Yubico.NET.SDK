@@ -30,12 +30,12 @@ namespace Yubico.YubiKit.WebAuthn.Extensions.Inputs;
 /// See: https://www.w3.org/TR/2026/REC-webauthn-3-20260825/#prf-extension
 /// </para>
 /// <para>
-/// WebAuthn requires the verified hmac-secret PRF, overriding the user-verification preference when
-/// necessary. The current client does not enforce that requirement. Request
-/// <c>UserVerification = Required</c> for PRF evaluation; otherwise the same credential and input can
-/// produce different results when actual user verification changes. CTAP defines separate verified
-/// and unverified PRFs (CTAP 2.1 §12.5; CTAP 2.2–2.3 §12.7). This workaround does not establish general
-/// conformance to WebAuthn's PRF requirement.
+/// WebAuthn requires the verified hmac-secret PRF. When the authenticator supports PRF evaluation for
+/// the ceremony (evaluation at creation, or an assertion with inputs for the selected credential), the
+/// client treats user verification as <c>Required</c>, whatever <c>UserVerification</c> says, and returns
+/// PRF results only when the authenticator data reports that the user was verified. Enabling PRF at
+/// creation without evaluation leaves the user-verification preference unchanged. CTAP defines separate
+/// verified and unverified PRFs (CTAP 2.1 §12.5; CTAP 2.2–2.3 §12.7).
 /// </para>
 /// <para>
 /// Input memory remains caller-owned. Keep its contents unchanged until the ceremony completes,

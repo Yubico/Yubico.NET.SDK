@@ -24,9 +24,9 @@ and config sub-systems. `Yubico.YubiKit.WebAuthn` builds the WebAuthn client API
 
 These thresholds are SDK metadata, not a device-support or standards-conformance matrix. Check the actual
 `GetInfoAsync` versions, extensions and options, configured state, transport and required authorization.
-Fingerprint enrollment also needs sensor hardware. Early credential-management support can be a prototype;
-`CredentialManagement` sends the standard command only. The hmac-secret-mc threshold does not establish its
-earliest support on every family; request it only when advertised.
+Fingerprint enrollment also needs sensor hardware. `CredentialManagement` sends only the standard command, so
+it fails on an authenticator that advertises only `credentialMgmtPreview` (CTAP 2.1 pre-release) and not
+`credMgmt`. Request the hmac-secret-mc extension only when the authenticator advertises it.
 
 ## Installation
 
@@ -239,13 +239,15 @@ through awaited calls, then clear the caller-owned token. Credential-management 
 must not be interleaved with other device operations. Route credentials using the returned `RpIdHash`,
 not a hash recalculated from possibly truncated RP display text. Deletion has no undo or automatic
 associated-blob cleanup; updating names keeps the existing user handle and does not update the RP account.
-`AuthenticatorConfig` requires advertised subcommand support and appropriate authorization; `alwaysUv`
-is a toggle, not an idempotent desired-state setter. Re-read GetInfo to reconcile state after an uncertain
-outcome before another toggle. Setting minimum PIN policy is separate from the `minPinLength` extension,
-which only discloses the current code-point minimum to authorized RPs during creation.
+`AuthenticatorConfig` requires advertised subcommand support and appropriate authorization.
+`SetAlwaysUvAsync` sets the state you ask for: it reads GetInfo and sends the toggle command only when the
+current `alwaysUv` value differs. After an uncertain outcome, call it again with the same value. Setting
+minimum PIN policy is separate from the `minPinLength` extension, which only discloses the current code-point
+minimum to authorized RPs during creation.
 
-`FingerprintBioEnrollment` uses the CTAP 2.1 standard request format by default. This is not a device
-interoperability qualification. The opt-in prototype command retains its prior wire profile.
+`FingerprintBioEnrollment` sends the standard CTAP 2.1 command by default. For an authenticator that advertises
+only `userVerificationMgmtPreview` (CTAP 2.1 pre-release), pass `usePreviewCommand: true` to send the preview
+command; the helper does not check that the authenticator accepts it.
 Keep the begin template ID independently for continuation. A decoded remaining count of zero is not
 verified enrollment completion; cancellation of a .NET token is not `EnrollCancelAsync`.
 

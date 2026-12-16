@@ -105,7 +105,11 @@ public sealed class OathSession : ApplicationSession, IOathSession
     ///     creating the next session on that connection.
     ///     SCP parameters are borrowed through the session lifetime so RESET can re-establish SCP.
     ///     Keep them alive and unchanged until the session is disposed.
+    ///     SCP requires the firmware in <see cref="Features.Scp03" /> (5.6.3).
     /// </remarks>
+    /// <exception cref="NotSupportedException">
+    ///     <see cref="SessionCreationOptions.ScpKeyParameters" /> is set and the firmware is below 5.6.3.
+    /// </exception>
     /// <exception cref="BadResponseException">
     ///     SELECT lacks required version or nonempty device-ID metadata, the version is not three bytes,
     ///     or a present authentication challenge is empty.

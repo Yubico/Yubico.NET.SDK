@@ -67,7 +67,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         /// <summary>Metadata retrieval support.</summary>
         public static Feature Metadata { get; } = new("Metadata", 5, 3, 0);
 
-        /// <summary>AES management key support.</summary>
+        /// <summary>AES management key support. Requires firmware 5.4; the first released 5.4 firmware is 5.4.2.</summary>
         public static Feature AesKey { get; } = new("AES Management Key", 5, 4, 0);
 
         /// <summary>Key move and delete operations support.</summary>

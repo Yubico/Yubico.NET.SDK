@@ -32,8 +32,9 @@ namespace Yubico.YubiKit.Ctap2.BioEnrollment;
 /// does not negotiate command/protocol support, obtain tokens or check their permissions/expiry.
 /// </para>
 /// <para>
-/// The standard path uses the CTAP 2.1 Section 6.7 request format. The opt-in prototype
-/// path retains its previous request format; the SDK does not establish prototype interoperability.
+/// The standard path uses the CTAP 2.1 Section 6.7 request format. With <c>usePreviewCommand</c>, the
+/// helper sends the preview command defined for CTAP 2.1 pre-release authenticators, and does not check
+/// that the authenticator accepts it.
 /// </para>
 /// <para>
 /// Capture requires the user to place or swipe a finger on the sensor; inventory, rename,

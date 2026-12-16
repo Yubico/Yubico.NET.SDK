@@ -113,6 +113,7 @@ public abstract class SlotConfiguration : IDisposable
     /// <summary>
     /// Enables or disables serial number visibility via button press.
     /// </summary>
+    /// <remarks>This flag has no effect on firmware 3.0 and later.</remarks>
     public SlotConfiguration SerialBtnVisible(bool enable = true)
     {
         SetExtFlag(ExtendedFlag.SerialBtnVisible, enable);

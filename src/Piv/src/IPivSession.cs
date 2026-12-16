@@ -79,22 +79,29 @@ public interface IPivSession : IApplicationSession
     /// </summary>
     /// <remarks>
     /// <para>
+    /// After a reset the PIN is <c>123456</c>, the PUK is <c>12345678</c>, the management key is the
+    /// factory default, and the PIN and PUK retry limits are back to 3.
+    /// </para>
+    /// <para>
     /// The SDK blocks the PIN and PUK, then resets normal key slots, certificates, objects and
     /// credentials. The F9 attestation key and certificate survive normal PIV reset. Management
     /// authentication is unnecessary. Failure or cancellation before RESET can leave retries consumed.
-    /// Configured biometrics are detected before consuming retries. Use the product's device-reset procedure instead.
+    /// On a YubiKey with enrolled fingerprints, the SDK detects them before using any retries and throws
+    /// <see cref="InvalidOperationException"/>; reset the whole YubiKey with
+    /// <c>ManagementSession.ResetDeviceAsync</c> in <c>Yubico.YubiKit.Management</c> instead.
     /// </para>
     /// <para>
     /// A successful reset clears management-key authentication and refreshes
     /// <see cref="ManagementKeyType"/> from post-reset metadata. If metadata is unavailable, the
-    /// session uses detected firmware (not a compatibility override): AES-192 for 5.7+ and development
-    /// versions, or Triple-DES for older released versions. Unexpected metadata errors propagate,
+    /// session uses detected firmware (not a compatibility override): AES-192 for firmware 5.7 and later, or
+    /// Triple-DES for earlier firmware. Unexpected metadata errors propagate,
     /// including after the physical reset has succeeded. Inspect fresh device state before retrying.
     /// The same session reselects PIV and, if originally configured, reestablishes SCP using the same
     /// caller-owned parameters. Keep them alive through reset. Failure to restore selection or SCP ends the session.
     /// </para>
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="InvalidOperationException">Fingerprints are enrolled on the YubiKey.</exception>
     /// <exception cref="ApduException">The device rejects reset.</exception>
     /// <exception cref="InvalidOperationException">
     /// Biometrics are configured, or the YubiKey accepted the empty PIN or PUK used to block it. The SDK does not send RESET.
@@ -233,6 +240,9 @@ public interface IPivSession : IApplicationSession
     ///         both credentials at their defaults; inspect state and complete the remaining changes
     ///         before deployment.
     ///     </para>
+    ///     <para>
+    ///         <see cref="ResetAsync" /> sets both retry limits back to 3, so set them again after a reset.
+    ///     </para>
     /// </remarks>
     /// <param name="pinAttempts">PIN retry limit (1-255).</param>
     /// <param name="pukAttempts">PUK retry limit (1-255).</param>
@@ -247,7 +257,12 @@ public interface IPivSession : IApplicationSession
     /// Authenticate with the active management key and verify the PIN on this card session before calling.
     /// Legacy PIN-derived management keys (including mixed mode) are refused before mutation. The retry command
     /// restores PIN <c>123456</c> and PUK <c>12345678</c> even if the limits are unchanged. Set real credentials
-    /// separately. No PRINTED update, credential restoration, or PUK reblocking is performed.
+    /// separately. This method leaves PRINTED unchanged and does not restore other credentials; the PUK stays
+    /// unblocked at its default. To block the PUK again in PIN-protected mode, call
+    /// <see cref="SetPinOnlyModeAsync"/> with <see cref="PinOnlyMode.PinProtected"/>, the current PIN and the
+    /// active management key on the same authenticated session. That call stores the key in PRINTED again,
+    /// blocks the PUK and marks it blocked in ADMIN DATA, and keeps the new retry limits. Keep the mode on
+    /// rather than disabling and re-enabling it, because disabling sets the public default management key.
     /// The retry command and ADMIN DATA write are separate; an ADMIN DATA failure does not undo the credential reset.
     /// </remarks>
     /// <exception cref="NotSupportedException">A legacy derivation salt is present.</exception>
@@ -432,7 +447,7 @@ public interface IPivSession : IApplicationSession
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is the high-level decrypt API, modelled after the Python yubikey-manager SDK.
+    /// This is the high-level decrypt API.
     /// It performs the raw RSA private key operation via the YubiKey, then strips the
     /// specified padding scheme to return the original plaintext.
     /// </para>
@@ -676,7 +691,8 @@ public interface IPivSession : IApplicationSession
     /// the contents of the ADMIN DATA object.
     /// </summary>
     /// <remarks>
-    /// This inspects ADMIN DATA while leaving authentication unchanged. If ADMIN DATA
+    /// This reads only ADMIN DATA, so it needs no PIN or management-key authentication, and it leaves
+    /// authentication unchanged. If ADMIN DATA
     /// is present but not encoded as expected (for example, overwritten by another application),
     /// both <see cref="PinOnlyMode.PinProtectedUnavailable"/> and
     /// <see cref="PinOnlyMode.PinDerivedUnavailable"/> are set.
@@ -744,7 +760,11 @@ public interface IPivSession : IApplicationSession
     /// The caller owns and clears <paramref name="managementKey"/> and the PIN buffer after use.</para>
     /// </remarks>
     /// <param name="pinOnlyMode"><see cref="PinOnlyMode.None"/> to disable, or <see cref="PinOnlyMode.PinProtected"/> to enable.</param>
-    /// <param name="pin">PIN as UTF-8 encoded bytes. The caller owns and must clear this input buffer; the SDK never clears it.</param>
+    /// <param name="pin">
+    /// PIN as UTF-8 encoded bytes, used when enabling PIN-protected mode. Ignored when
+    /// <paramref name="pinOnlyMode"/> is <see cref="PinOnlyMode.None"/>; pass <c>default</c>. The caller owns
+    /// and must clear this input buffer; the SDK never clears it.
+    /// </param>
     /// <param name="managementKey">
     /// The active management key to authenticate and protect. Required when enabling PIN-protected mode;
     /// its length must match <see cref="ManagementKeyType"/>. Ignored when disabling.

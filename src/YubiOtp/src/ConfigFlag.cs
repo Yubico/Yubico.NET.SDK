@@ -19,8 +19,10 @@ namespace Yubico.YubiKit.YubiOtp;
 /// </summary>
 /// <remarks>
 /// Names sharing a bit are mode-specific aliases, not independent options. For example, 0x02 selects
-/// ticket ordering, short static output, or eight-digit HOTP depending on mode; 0x04/0x08 mean keyboard
-/// pacing or HMAC short-challenge/challenge touch. Use the mode-specific configuration builders.
+/// ticket ordering, short static output, or eight-digit HOTP depending on mode. <see cref="PacingChar10"/>
+/// and <see cref="HmacLt64"/> share 0x04, and <see cref="PacingChar20"/> and <see cref="ChalBtnTrig"/> share
+/// 0x08: on a keyboard slot they select pacing, on an HMAC-SHA1 challenge-response slot they select
+/// short-challenge mode and touch. Use the mode-specific configuration builders.
 /// Legacy flags are retained for their firmware-specific uses, not guaranteed on every newer key.
 /// </remarks>
 [Flags]
@@ -49,9 +51,14 @@ public enum ConfigFlag : byte
 }
 
 /// <summary>
-/// Defines keyboard pacing bits transmitted by update operations. Their HMAC/challenge aliases do not
-/// make short-challenge or touch policy updateable; replace the configuration to change those policies.
+/// Defines the configuration bits an update sends: <see cref="ConfigFlag.PacingChar10"/> and
+/// <see cref="ConfigFlag.PacingChar20"/>, which have the same values as <see cref="ConfigFlag.HmacLt64"/>
+/// and <see cref="ConfigFlag.ChalBtnTrig"/>.
 /// </summary>
+/// <remarks>
+/// An update leaves an HMAC-SHA1 challenge-response slot's short-challenge and touch settings unchanged,
+/// whatever these bits hold. To change those settings, write a new configuration to the slot.
+/// </remarks>
 public static class ConfigFlagMasks
 {
     public const ConfigFlag UpdateMask =

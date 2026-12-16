@@ -182,8 +182,7 @@ public interface IOpenPgpSession : IApplicationSession
     /// </summary>
     /// <remarks>
     ///     The card checks the current PIN; prior verification is unnecessary. The session derives both
-    ///     inputs with its current KDF. This is a persistent credential change; a rejected command propagates
-    ///     an APDU exception rather than the retry-aware VERIFY exception.
+    ///     inputs with its current KDF. This is a persistent credential change.
     /// </remarks>
     /// <param name="currentPin">
     ///     The borrowed UTF-8 encoded current User PIN. The caller owns the buffer and must clear it after use.
@@ -195,6 +194,11 @@ public interface IOpenPgpSession : IApplicationSession
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
     ///     The card's KDF configuration (DO F9) is malformed. The session sends no credential to the card.
     /// </exception>
+    /// <exception cref="OpenPgpAuthenticationException">
+    ///     The card rejected the current User PIN. <see cref="OpenPgpAuthenticationException.RetriesRemaining" />
+    ///     holds the attempts left, when available.
+    /// </exception>
+    /// <exception cref="ApduException">The card rejected the command with another status.</exception>
     Task ChangePinAsync(
         ReadOnlyMemory<byte> currentPin,
         ReadOnlyMemory<byte> newPin,
@@ -205,7 +209,7 @@ public interface IOpenPgpSession : IApplicationSession
     /// </summary>
     /// <remarks>
     ///     The card checks the current PIN; prior verification is unnecessary. The session derives both
-    ///     inputs with its current KDF. Rejection propagates an APDU exception. Retain a recovery plan before
+    ///     inputs with its current KDF. Retain a recovery plan before
     ///     changing administrator credentials; a blocked Admin PIN requires application reset for recovery.
     /// </remarks>
     /// <param name="currentPin">
@@ -218,6 +222,11 @@ public interface IOpenPgpSession : IApplicationSession
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
     ///     The card's KDF configuration (DO F9) is malformed. The session sends no credential to the card.
     /// </exception>
+    /// <exception cref="OpenPgpAuthenticationException">
+    ///     The card rejected the current Admin PIN. <see cref="OpenPgpAuthenticationException.RetriesRemaining" />
+    ///     holds the attempts left, when available.
+    /// </exception>
+    /// <exception cref="ApduException">The card rejected the command with another status.</exception>
     Task ChangeAdminAsync(
         ReadOnlyMemory<byte> currentPin,
         ReadOnlyMemory<byte> newPin,
@@ -246,7 +255,7 @@ public interface IOpenPgpSession : IApplicationSession
     /// <remarks>
     ///     Recovers a blocked User PIN and restores its retry counter. The card checks the Reset Code;
     ///     failed attempts can block that recovery route. The session derives each credential using its
-    ///     own KDF salt. Rejection propagates an APDU exception; inspect status before another attempt.
+    ///     own KDF salt. Inspect the Reset Code retry counter before another attempt.
     /// </remarks>
     /// <param name="resetCode">
     ///     The borrowed UTF-8 encoded Reset Code. The caller owns the buffer and must clear it after use.
@@ -258,6 +267,11 @@ public interface IOpenPgpSession : IApplicationSession
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
     ///     The card's KDF configuration (DO F9) is malformed. The session sends no credential to the card.
     /// </exception>
+    /// <exception cref="OpenPgpAuthenticationException">
+    ///     The card rejected the Reset Code. <see cref="OpenPgpAuthenticationException.RetriesRemaining" />
+    ///     holds the attempts left, when available.
+    /// </exception>
+    /// <exception cref="ApduException">The card rejected the command with another status.</exception>
     Task ResetPinUsingResetCodeAsync(
         ReadOnlyMemory<byte> resetCode,
         ReadOnlyMemory<byte> newPin,

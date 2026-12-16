@@ -32,11 +32,11 @@ public enum KdfHashAlgorithm : byte
 ///     Dispatches parsing to <see cref="KdfNone" /> or <see cref="KdfIterSaltedS2k" />.
 /// </summary>
 /// <remarks>
-///     Standalone instances are caller-owned and disposable. A session retains the same object supplied
-///     to SetKdfAsync or returned by GetKdfAsync and disposes its current cache during teardown. Keep that
-///     object undisposed while the session uses it; retain outer cleanup scopes for replaced/reset objects.
-///     KdfIterSaltedS2k disposal clears its backing arrays but does not prevent subsequent Process calls.
-///     Disposing an aliased object early can therefore change derivation rather than produce a disposed-object error.
+///     The caller owns and disposes every instance, including the object passed to SetKdfAsync and the
+///     one returned by GetKdfAsync. The session keeps no reference to either: SetKdfAsync encodes and
+///     writes the configuration, and credential operations read their own copy from the card.
+///     KdfIterSaltedS2k disposal clears its backing arrays but does not prevent subsequent Process calls,
+///     so dispose an instance only when you have finished using it.
 /// </remarks>
 public abstract class Kdf : IDisposable
 {

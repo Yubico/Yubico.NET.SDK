@@ -46,7 +46,11 @@ public static class IYubiKeyExtensions
         ///     that factory borrows the connection and leaves its disposal to you.
         ///     If SCP is configured, keep the caller-owned key parameters alive and unchanged through
         ///     session disposal so <see cref="IOathSession.ResetAsync" /> can re-establish the channel.
+        ///     SCP requires the firmware in <see cref="OathSession.Features.Scp03" /> (5.6.3).
         /// </remarks>
+        /// <exception cref="NotSupportedException">
+        ///     <see cref="SessionCreationOptions.ScpKeyParameters" /> is set and the firmware is below 5.6.3.
+        /// </exception>
         public async Task<OathSession> CreateOathSessionAsync(
             SessionCreationOptions? options = null,
             CancellationToken cancellationToken = default)

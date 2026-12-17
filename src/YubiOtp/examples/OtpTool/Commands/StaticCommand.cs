@@ -13,9 +13,11 @@
 // limitations under the License.
 
 using Spectre.Console;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text;
+using Yubico.YubiKit.Cli.Commands.Otp;
 using Yubico.YubiKit.Core.Transports.Hid.Keyboard;
+using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.YubiOtp.Examples.OtpTool.Commands;
 
@@ -23,15 +25,10 @@ namespace Yubico.YubiKit.YubiOtp.Examples.OtpTool.Commands;
 /// Programs a static password on a slot (ykman otp static SLOT).
 /// </summary>
 /// <remarks>
-/// The layout-aware configuration translates text to HID scan codes. It cannot erase its immutable
-/// source string; raw translated mutable scan codes
-/// permit source-buffer cleanup. Generated passwords are intentionally displayed only in human mode.
+/// The selected layout translates text to HID scan codes. Generated passwords are displayed only in human mode.
 /// </remarks>
 public static class StaticCommand
 {
-    // Layout-friendly characters still need translation; UTF-8/ASCII values are not HID scan codes.
-    private const string ModHexChars = "cbdefghijklnrtuv";
-
     public static async Task<int> RunAsync(CliOptions options, CancellationToken ct)
     {
         var slot = options.Slot
@@ -43,26 +40,10 @@ public static class StaticCommand
             throw new ArgumentException($"Unsupported keyboard layout: {layoutName}.");
         }
 
-        string password;
-
-        if (options.GenerateHmacKey)
-        {
-            int length = options.Length ?? 38;
-            password = GenerateStaticPassword(length);
-
-            if (!options.UseJson)
-            {
-                OutputHelper.WriteKeyValue("Generated password", password);
-            }
-        }
-        else
-        {
-            password = options.Password
-                              ?? throw new ArgumentException(
-                                  "--password or --generate is required for static command.");
-        }
-
-        using var config = new StaticPasswordSlotConfiguration(password, layout);
+        using var config = options.GenerateHmacKey
+            ? CreateGeneratedConfiguration(options.Length ?? OtpHelpers.MaxStaticPasswordLength, layout, options.UseJson)
+            : new StaticPasswordSlotConfiguration(options.Password ?? throw new ArgumentException(
+                "--password or --generate is required for static command."), layout);
         byte[] accessCode = OutputHelper.ParseHex(options.AccessCode, "access-code") ?? [];
 
         try
@@ -105,19 +86,51 @@ public static class StaticCommand
         }
     }
 
-    private static string GenerateStaticPassword(int length)
+    private static StaticPasswordSlotConfiguration CreateGeneratedConfiguration(int length, KeyboardLayout layout, bool useJson)
     {
-        Span<byte> randomBytes = stackalloc byte[length];
-        RandomNumberGenerator.Fill(randomBytes);
-
-        var sb = new StringBuilder(length);
-        foreach (byte b in randomBytes)
+        Span<char> password = stackalloc char[OtpHelpers.MaxStaticPasswordLength];
+        Span<byte> scanCodes = stackalloc byte[OtpHelpers.MaxStaticPasswordLength];
+        try
         {
-            sb.Append(ModHexChars[b % ModHexChars.Length]);
-        }
+            GenerateStaticPassword(password[..length]);
+            var translator = HidCodeTranslator.GetInstance(layout);
+            for (int i = 0; i < length; i++)
+            {
+                scanCodes[i] = translator[password[i]];
+            }
 
-        CryptographicOperations.ZeroMemory(randomBytes);
-        return sb.ToString();
+            if (!useJson)
+            {
+                Console.Write("  Generated password: ");
+                Console.Out.WriteLine(password[..length]);
+            }
+
+            return new StaticPasswordSlotConfiguration(scanCodes[..length]);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(password));
+            CryptographicOperations.ZeroMemory(scanCodes);
+        }
+    }
+
+    public static void GenerateStaticPassword(Span<char> password)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(password.Length, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(password.Length, OtpHelpers.MaxStaticPasswordLength);
+        Span<byte> random = stackalloc byte[(password.Length + 1) / 2];
+        Span<char> encoded = stackalloc char[ModHex.GetEncodedLength(random.Length)];
+        try
+        {
+            RandomNumberGenerator.Fill(random);
+            ModHex.Encode(random, encoded);
+            encoded[..password.Length].CopyTo(password);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(random);
+            CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(encoded));
+        }
     }
 
     private static string FormatSlot(Slot slot) =>

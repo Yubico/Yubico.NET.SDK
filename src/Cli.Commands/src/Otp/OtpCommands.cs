@@ -67,9 +67,17 @@ public sealed class OtpHotpSettings : OtpSlotSettings
     [Description("20-byte HMAC key (hex).")]
     public string? Key { get; set; }
 
+    [CommandOption("--key-base32 <BASE32>")]
+    [Description("20-byte HOTP key in Base32 instead of --key or --generate.")]
+    public string? KeyBase32 { get; init; }
+
     [CommandOption("--generate")]
-    [Description("Generate a random HMAC key.")]
+    [Description("Generate a random HMAC key and display it in hex.")]
     public bool GenerateKey { get; init; }
+
+    [CommandOption("--show-base32")]
+    [Description("With --generate, also display the HOTP key in Base32.")]
+    public bool ShowBase32 { get; init; }
 
     [CommandOption("--digits <DIGITS>")]
     [Description("OTP digit count: 6 or 8 (default: 6).")]
@@ -78,6 +86,11 @@ public sealed class OtpHotpSettings : OtpSlotSettings
     [CommandOption("--imf <VALUE>")]
     [Description("Initial moving factor.")]
     public int? Imf { get; set; }
+
+    public override ValidationResult Validate() =>
+        OtpHelpers.GetHotpKeyError(Key, KeyBase32, GenerateKey, ShowBase32) is string error
+            ? ValidationResult.Error(error)
+            : ValidationResult.Success();
 }
 
 public sealed class OtpStaticSettings : OtpSlotSettings
@@ -108,8 +121,12 @@ public sealed class OtpStaticSettings : OtpSlotSettings
 public sealed class OtpYubiOtpSettings : OtpSlotSettings
 {
     [CommandOption("--public-id <HEX>")]
-    [Description("Public ID (hex, up to 16 bytes).")]
+    [Description("Public ID (hex, 1-16 bytes).")]
     public string? PublicId { get; set; }
+
+    [CommandOption("--public-id-modhex <MODHEX>")]
+    [Description("Public ID (ModHex, 1-16 bytes) instead of --public-id or --serial-public-id.")]
+    public string? PublicIdModHex { get; init; }
 
     [CommandOption("--serial-public-id")]
     [Description("Use device serial number as public ID prefix.")]
@@ -130,6 +147,11 @@ public sealed class OtpYubiOtpSettings : OtpSlotSettings
     [CommandOption("--generate-key")]
     [Description("Generate random AES key.")]
     public bool GenerateKey { get; init; }
+
+    public override ValidationResult Validate() =>
+        OtpHelpers.GetPublicIdError(PublicId, PublicIdModHex, UseSerialPublicId) is string error
+            ? ValidationResult.Error(error)
+            : ValidationResult.Success();
 }
 
 public sealed class OtpCalculateSettings : OtpSlotSettings
@@ -163,7 +185,7 @@ public sealed class OtpSettingsSettings : OtpSlotSettings
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-public static class OtpHelpers
+public static partial class OtpHelpers
 {
     public static Slot ParseSlot(int slot) =>
         slot switch
@@ -452,16 +474,12 @@ public sealed class OtpHotpCommand : YkCommandBase<OtpHotpSettings>
         CommandContext context, OtpHotpSettings settings, YkDeviceContext deviceContext)
     {
         var slot = OtpHelpers.ParseSlot(settings.Slot);
-        byte[] hmacKey = settings.GenerateKey ? RandomNumberGenerator.GetBytes(20) : OtpHelpers.RequireHex(settings.Key, "key");
-        byte[] accessCode = [];
+        byte[] accessCode = OtpHelpers.ParseHex(settings.AccessCode, "access-code") ?? [];
 
         try
         {
-            accessCode = OtpHelpers.ParseHex(settings.AccessCode, "access-code") ?? [];
-            if (settings.GenerateKey)
-            {
-                OutputHelpers.WriteHex("Generated HMAC key", hmacKey);
-            }
+            using var config = OtpHelpers.CreateHotpConfiguration(settings.Key, settings.KeyBase32,
+                settings.GenerateKey, settings.ShowBase32, settings.Imf ?? 0, Console.Out);
 
             if (!settings.Force)
             {
@@ -476,8 +494,6 @@ public sealed class OtpHotpCommand : YkCommandBase<OtpHotpSettings>
             await using var session = await deviceContext.Device.CreateYubiOtpSessionAsync(
                 deviceContext.SessionOptions);
 
-            using var config = new HotpSlotConfiguration(hmacKey, settings.Imf ?? 0);
-
             if (settings.Digits == 8)
             {
                 config.Use8Digits();
@@ -490,7 +506,6 @@ public sealed class OtpHotpCommand : YkCommandBase<OtpHotpSettings>
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(hmacKey);
             CryptographicOperations.ZeroMemory(accessCode);
         }
     }
@@ -578,24 +593,13 @@ public sealed class OtpYubiOtpCommand : YkCommandBase<OtpYubiOtpSettings>
         CommandContext context, OtpYubiOtpSettings settings, YkDeviceContext deviceContext)
     {
         var slot = OtpHelpers.ParseSlot(settings.Slot);
-        byte[]? publicId = null;
+        byte[]? publicId = OtpHelpers.ParsePublicId(settings.PublicId, settings.PublicIdModHex, settings.UseSerialPublicId);
         byte[]? privateId = null;
         byte[]? aesKey = null;
         byte[] accessCode = OtpHelpers.ParseHex(settings.AccessCode, "access-code") ?? [];
 
         try
         {
-            // Public ID
-            if (!settings.UseSerialPublicId)
-            {
-                publicId = OtpHelpers.ParseHex(settings.PublicId, "public-id");
-                if (publicId is null)
-                {
-                    OutputHelpers.WriteError("--public-id or --serial-public-id is required.");
-                    return ExitCode.GenericError;
-                }
-            }
-
             // Private ID
             if (settings.GeneratePrivateId)
             {
@@ -641,20 +645,14 @@ public sealed class OtpYubiOtpCommand : YkCommandBase<OtpYubiOtpSettings>
             await using var session = await deviceContext.Device.CreateYubiOtpSessionAsync(
                 deviceContext.SessionOptions);
 
-            // Resolve serial-based public ID
-            if (settings.UseSerialPublicId)
-            {
-                int serial = await session.GetSerialNumberAsync();
-                publicId = OtpHelpers.EncodeSerialAsPublicId(serial);
-                OutputHelpers.WriteHex("Serial-based public ID", publicId);
-            }
-
-            using var config = new YubiOtpSlotConfiguration(publicId!, privateId, aesKey);
+            publicId ??= OtpHelpers.EncodeSerialAsPublicId(await session.GetSerialNumberAsync());
+            using var config = new YubiOtpSlotConfiguration(publicId, privateId, aesKey);
 
             await session.PutConfigurationAsync(slot, config, currentAccessCode: accessCode);
 
             OutputHelpers.WriteSuccess(
                 $"Slot {OtpHelpers.FormatSlot(slot)} programmed with Yubico OTP.");
+            OtpHelpers.WritePublicId(publicId);
             return ExitCode.Success;
         }
         finally

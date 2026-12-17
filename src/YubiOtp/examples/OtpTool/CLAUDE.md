@@ -28,7 +28,8 @@ dotnet toolchain.cs -- build
 dotnet run --project src/YubiOtp/examples/OtpTool/OtpTool.csproj -- info
 ```
 
-The tool has no tests of its own.
+`OtpEncodingTests` in Cli.Commands covers the shared provisioning options and OtpTool's password generator.
+Run `dotnet toolchain.cs -- test --project Cli.Commands --filter "FullyQualifiedName~OtpEncodingTests"`.
 
 ## Where the code lives
 
@@ -44,4 +45,4 @@ The tool has no tests of its own.
 
 To add a command, add its options to `CliOptions`, its help text to `PrintHelp` and `PrintCommandHelp`, a class
 in `Commands/`, its case in `Program.cs`, and a row in this tool's README. If it changes the YubiKey, also add
-it to the list in `CliOptions.Parse` that requires `--force` with `--json`.
+it to the list in `CliOptions.Validate` that requires `--force` with `--json`.

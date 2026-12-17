@@ -15,6 +15,7 @@
 using Spectre.Console;
 using System.Security.Cryptography;
 using Yubico.YubiKit.Cli.Commands.Otp;
+using Yubico.YubiKit.Core.Utilities;
 
 namespace Yubico.YubiKit.YubiOtp.Examples.OtpTool.Commands;
 
@@ -22,7 +23,7 @@ namespace Yubico.YubiKit.YubiOtp.Examples.OtpTool.Commands;
 /// Programs Yubico OTP on a slot (ykman otp yubiotp SLOT).
 /// </summary>
 /// <remarks>
-/// Public-ID hex is decoded to raw bytes; the key emits modhex characters. Generated key/private-ID
+/// The key emits the public ID as ModHex. Generated key/private-ID
 /// output in human mode is intentional provisioning output, not safe logging, and differs from JSON.
 /// A supplied current code is retained unless removal is explicitly requested.
 /// Parsed secret strings are immutable. The command's finally
@@ -30,7 +31,6 @@ namespace Yubico.YubiKit.YubiOtp.Examples.OtpTool.Commands;
 /// </remarks>
 public static class YubiOtpCommand
 {
-    private const int PublicIdMaxLength = 16;
     private const int PrivateIdLength = 6;
     private const int AesKeyLength = 16;
 
@@ -39,7 +39,7 @@ public static class YubiOtpCommand
         var slot = options.Slot
                    ?? throw new ArgumentException("SLOT argument is required. Usage: OtpTool yubiotp <1|2>");
 
-        byte[]? publicId = null;
+        byte[]? publicId = OtpHelpers.ParsePublicId(options.PublicId, options.PublicIdModHex, options.UseSerialPublicId);
         byte[]? privateId = null;
         byte[]? aesKey = null;
         byte[] accessCode = OutputHelper.ParseHex(options.AccessCode, "access-code") ?? [];
@@ -47,27 +47,6 @@ public static class YubiOtpCommand
         try
         {
             OutputHelper.ValidateAccessCode(accessCode);
-            // Public ID
-            if (options.UseSerialPublicId)
-            {
-                // Will be resolved after session creation using device serial
-                publicId = null; // Sentinel: resolve later
-            }
-            else
-            {
-                publicId = OutputHelper.ParseHex(options.PublicId, "public-id");
-
-                if (publicId is null)
-                {
-                    throw new ArgumentException(
-                        "--public-id or --serial-public-id is required for yubiotp command.");
-                }
-
-                if (publicId.Length > PublicIdMaxLength)
-                {
-                    throw new ArgumentException($"--public-id must be at most {PublicIdMaxLength} bytes.");
-                }
-            }
 
             // Private ID
             if (options.GeneratePrivateId)
@@ -118,38 +97,13 @@ public static class YubiOtpCommand
 
             await using var session = await DeviceHelper.CreateSessionAsync(ct);
 
-            // Resolve serial-based public ID now that we have a session
-            if (options.UseSerialPublicId)
-            {
-                int serial = await session.GetSerialNumberAsync(ct);
-                publicId = OtpHelpers.EncodeSerialAsPublicId(serial);
-
-                if (!options.UseJson)
-                {
-                    OutputHelper.WriteHex("Serial-based public ID", publicId);
-                }
-            }
-
-            using var config = new YubiOtpSlotConfiguration(publicId!, privateId, aesKey);
+            publicId ??= OtpHelpers.EncodeSerialAsPublicId(await session.GetSerialNumberAsync(ct));
+            using var config = new YubiOtpSlotConfiguration(publicId, privateId, aesKey);
 
             await session.PutConfigurationAsync(slot, config, options.DeleteAccessCode ? default : accessCode,
                 accessCode, ct);
 
-            if (options.UseJson)
-            {
-                OutputHelper.WriteJson(new
-                {
-                    status = "ok",
-                    slot = FormatSlot(slot),
-                    type = "yubiotp",
-                    publicId = Convert.ToHexString(publicId!)
-                });
-            }
-            else
-            {
-                OutputHelper.WriteSuccess($"Slot {FormatSlot(slot)} programmed with Yubico OTP.");
-            }
-
+            WriteSuccess(slot, publicId, options.UseJson);
             return 0;
         }
         finally
@@ -157,6 +111,26 @@ public static class YubiOtpCommand
             if (aesKey is not null) CryptographicOperations.ZeroMemory(aesKey);
             if (privateId is not null) CryptographicOperations.ZeroMemory(privateId);
             CryptographicOperations.ZeroMemory(accessCode);
+        }
+    }
+
+    public static void WriteSuccess(Slot slot, ReadOnlySpan<byte> publicId, bool useJson)
+    {
+        if (useJson)
+        {
+            OutputHelper.WriteJson(new
+            {
+                status = "ok",
+                slot = FormatSlot(slot),
+                type = "yubiotp",
+                publicId = Convert.ToHexString(publicId),
+                publicIdModHex = ModHex.Encode(publicId)
+            });
+        }
+        else
+        {
+            OutputHelper.WriteSuccess($"Slot {FormatSlot(slot)} programmed with Yubico OTP.");
+            OtpHelpers.WritePublicId(publicId);
         }
     }
 

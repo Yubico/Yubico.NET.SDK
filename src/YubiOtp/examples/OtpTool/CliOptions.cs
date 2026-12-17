@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using Yubico.YubiKit.Cli.Commands.Otp;
+
 namespace Yubico.YubiKit.YubiOtp.Examples.OtpTool;
 
 /// <summary>
@@ -68,6 +70,9 @@ public sealed record CliOptions
 
     // -- hotp options --
 
+    public string? KeyBase32 { get; init; }
+    public bool ShowBase32 { get; init; }
+
     /// <summary>
     /// Number of HOTP digits: 6 or 8 (--digits 6|8).
     /// </summary>
@@ -116,6 +121,7 @@ public sealed record CliOptions
     /// Hex-encoded public ID for Yubico OTP (--public-id HEX).
     /// </summary>
     public string? PublicId { get; init; }
+    public string? PublicIdModHex { get; init; }
 
     /// <summary>
     /// Hex-encoded private ID for Yubico OTP (--private-id HEX).
@@ -182,6 +188,8 @@ public sealed record CliOptions
         bool generateHmacKey = false;
         bool requireTouch = false;
         string? key = null;
+        string? keyBase32 = null;
+        bool showBase32 = false;
         int? digits = null;
         int? imf = null;
         string? password = null;
@@ -191,6 +199,7 @@ public sealed record CliOptions
         bool generatePrivateId = false;
         bool generateKey = false;
         string? publicId = null;
+        string? publicIdModHex = null;
         string? privateId = null;
         string? challenge = null;
         string? prefix = null;
@@ -259,6 +268,14 @@ public sealed record CliOptions
                     key = ConsumeValue(args, ref i, "key");
                     break;
 
+                case "--key-base32" when command == "hotp":
+                    keyBase32 = ConsumeValue(args, ref i, "key-base32");
+                    break;
+
+                case "--show-base32" when command == "hotp":
+                    showBase32 = true;
+                    break;
+
                 case "--digits":
                     string digitsStr = ConsumeValue(args, ref i, "digits");
                     if (!int.TryParse(digitsStr, out int d) || d is not (6 or 8))
@@ -313,6 +330,10 @@ public sealed record CliOptions
                     publicId = ConsumeValue(args, ref i, "public-id");
                     break;
 
+                case "--public-id-modhex" when command == "yubiotp":
+                    publicIdModHex = ConsumeValue(args, ref i, "public-id-modhex");
+                    break;
+
                 case "--private-id":
                     privateId = ConsumeValue(args, ref i, "private-id");
                     break;
@@ -344,26 +365,11 @@ public sealed record CliOptions
                     return null;
 
                 default:
-                    throw new ArgumentException($"Unknown option: {arg}");
+                    throw new ArgumentException("Unknown option. Run the command with --help to list its options.");
             }
         }
 
-        if (command == "swap" && accessCode is not null)
-        {
-            throw new ArgumentException("swap does not accept --access-code.");
-        }
-
-        if (deleteAccessCode && (accessCode is null || command is not ("chalresp" or "hotp" or "static" or "yubiotp" or "settings")))
-        {
-            throw new ArgumentException("--delete-access-code requires --access-code and a programming or settings command.");
-        }
-
-        if (useJson && !force && command is "swap" or "delete" or "chalresp" or "hotp" or "static" or "yubiotp" or "ndef" or "settings")
-        {
-            throw new ArgumentException("JSON writes require explicit --force.");
-        }
-
-        return new CliOptions
+        var options = new CliOptions
         {
             Command = command,
             Slot = slot,
@@ -374,6 +380,8 @@ public sealed record CliOptions
             GenerateHmacKey = generateHmacKey,
             RequireTouch = requireTouch,
             Key = key,
+            KeyBase32 = keyBase32,
+            ShowBase32 = showBase32,
             Digits = digits,
             Imf = imf,
             Password = password,
@@ -383,6 +391,7 @@ public sealed record CliOptions
             GeneratePrivateId = generatePrivateId,
             GenerateKey = generateKey,
             PublicId = publicId,
+            PublicIdModHex = publicIdModHex,
             PrivateId = privateId,
             Challenge = challenge,
             Prefix = prefix,
@@ -390,6 +399,35 @@ public sealed record CliOptions
             Pacing = pacing,
             SkipEnter = skipEnter
         };
+        options.Validate();
+        return options;
+    }
+
+    private void Validate()
+    {
+        if (Command == "swap" && AccessCode is not null)
+        {
+            throw new ArgumentException("swap does not accept --access-code.");
+        }
+
+        bool canDeleteCode = Command is "chalresp" or "hotp" or "static" or "yubiotp" or "settings";
+        if (DeleteAccessCode && (AccessCode is null || !canDeleteCode))
+        {
+            throw new ArgumentException("--delete-access-code requires --access-code and a programming or settings command.");
+        }
+
+        if (UseJson && !Force && (canDeleteCode || Command is "swap" or "delete" or "ndef"))
+        {
+            throw new ArgumentException("JSON writes require explicit --force.");
+        }
+
+        string? error = Command switch
+        {
+            "hotp" => OtpHelpers.GetHotpKeyError(Key, KeyBase32, GenerateHmacKey, ShowBase32),
+            "yubiotp" => OtpHelpers.GetPublicIdError(PublicId, PublicIdModHex, UseSerialPublicId),
+            _ => null
+        };
+        if (error is not null) { throw new ArgumentException(error); }
     }
 
     /// <summary>
@@ -428,6 +466,7 @@ public sealed record CliOptions
               OtpTool chalresp 2 --generate --require-touch
               OtpTool chalresp 2 --key 0102...1314 --require-touch
               OtpTool hotp 1 --key 0102...1314 --digits 8
+              OtpTool hotp 1 --generate --show-base32
               OtpTool static 2 --generate --length 16
               OtpTool yubiotp 1 --generate-key --generate-private-id --serial-public-id
               OtpTool calculate 2 48656C6C6F
@@ -482,7 +521,9 @@ public sealed record CliOptions
 
                 OPTIONS:
                   --key HEX                 20-byte HMAC key (hex)
-                  --generate                Generate random key
+                  --key-base32 BASE32       20-byte HOTP key instead of --key or --generate
+                  --generate                Generate a random key and display it in hex unless using --json
+                  --show-base32             With --generate, also display Base32 unless using --json
                   --digits 6|8              OTP digit count (default: 6)
                   --imf VALUE               Initial moving factor: 0–1048560 in steps of 16 (default: 0)
                   --access-code HEX         Current access code
@@ -495,7 +536,7 @@ public sealed record CliOptions
 
                 OPTIONS:
                   --password TEXT            Password text
-                  --generate                Generate random password
+                  --generate                Generate a lowercase ModHex password
                   --length N                Length of generated password (1-38)
                   --keyboard-layout LAYOUT  Keyboard layout (default: ModHex)
                   --access-code HEX         Current access code
@@ -507,7 +548,8 @@ public sealed record CliOptions
                 USAGE: OtpTool yubiotp SLOT [options]
 
                 OPTIONS:
-                  --public-id HEX           Public ID (hex, up to 16 bytes)
+                  --public-id HEX           Public ID (hex, 1-16 bytes)
+                  --public-id-modhex MODHEX Public ID (ModHex, 1-16 bytes) instead of hex or serial
                   --serial-public-id        Use device serial as public ID
                   --private-id HEX          Private ID (hex, 6 bytes)
                   --generate-private-id     Generate random private ID

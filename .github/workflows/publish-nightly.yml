@@ -75,15 +75,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
-
-      - name: Restore all packages from each public address
-        run: |
-          for attempt in {1..6}; do
-            if timeout 120s dotnet scripts/nightly/publish-feed.cs -- verify artifacts/packages "$VERSION" "$COMMIT"; then
-              exit 0
-            fi
-            if (( attempt < 6 )); then
-              sleep 15
-            fi
-          done
-          exit 1

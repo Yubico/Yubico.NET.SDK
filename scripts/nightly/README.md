@@ -12,7 +12,7 @@ dotnet tool restore
 dotnet scripts/nightly/feed-tests.cs
 ```
 
-Run the publisher from the repository root. Both `prepare` and `verify` read
+Run the publisher from the repository root. The `prepare` command reads
 `artifacts/release/manifest.json` for package IDs and the target framework. The
 version and commit must match the build. The fixtures supply their own manifest.
 
@@ -26,9 +26,8 @@ version of each retained package it downloads. Fix missing or inconsistent live
 files before retrying. A failed staging step leaves the live site unchanged.
 
 The publisher rejects a staged site over 900 MiB rather than removing extra
-builds to make it fit. After deployment, the workflow restores the new build's
-packages for its target framework from each public address, using separate
-empty caches, and compares them byte for byte with the attested packages.
+builds to make it fit. The workflow attests the new packages and deploys the
+staged site to GitHub Pages.
 
 Review the `/alpha/` browser redirect and `/alpha/index.json` package-source
 alias six calendar months after the first nightly deployment. The migration run

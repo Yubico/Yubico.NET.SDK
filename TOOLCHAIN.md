@@ -20,7 +20,7 @@ dotnet toolchain.cs -- pack --include-docs
 ```
 
 Use `--clean` with `build` to rule out stale incremental diagnostics. `clean` removes artifacts
-but preserves toolchain logs. Pack writes to `artifacts/packages/`. For local consumer testing,
+but preserves toolchain logs. Pack writes to `artifacts/packages/`.
 `dotnet toolchain.cs -- publish` packs and copies packages to a local feed, registering
 `artifacts/nuget-feed/` as a NuGet source by default.
 
@@ -81,7 +81,7 @@ migration checks.
 
 Set `YubiKitVersionPrefix` in `Directory.Packages.props` to start a new version line. `global.json`
 selects the build tools. `TargetFramework` in `Directory.Build.props` selects the target for the
-shipping libraries and consumer tests. Run `dotnet toolchain.cs -- release-inventory` to inspect
+shipping libraries. Run `dotnet toolchain.cs -- release-inventory` to inspect
 the evaluated packages and framework in `artifacts/release/manifest.json`.
 
 - **Unmerged builds:** retrieve `yubikit-dev-packages-RUN_ID-ATTEMPT` from the build run's artifacts.
@@ -115,8 +115,7 @@ dotnet toolchain.cs -- beta-prepare --package-version "$version"
 `beta-prepare` checks the [Scribe assembly list](.github/scribe/sdk-assemblies.yaml) against the
 shipping projects and writes `manifest.json` and `release-notes.md` under `artifacts/release/`.
 `beta-test` checks the release tooling. The workflow uses `beta-pack` to package signed assemblies
-without rebuilding and `beta-consume` to test staged packages. After publication, run
-`dotnet toolchain.cs -- beta-consume-public --package-version "$version"` at the release commit.
+without rebuilding and to check the package contents against the selected build.
 
 The `beta-release` operation requires the approved `yubikit` commit in `expected_commit`, both Scribe rounds (assemblies,
 then packages), Windows verification, and `nuget-org` deployment approval. If publication stops partway

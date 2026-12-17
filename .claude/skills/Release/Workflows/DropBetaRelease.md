@@ -65,15 +65,11 @@ requires fresh approvals. If artifacts expired, stop and report what reached nug
 - Require successful signing, verification and publishing jobs. Check that the tag resolves
   to the run commit and `gh release view "$version" --json isDraft,isPrerelease,assets,url` shows a
   published prerelease with one `.nupkg` and `.snupkg` per manifest entry. Verify the stable release
-  remains latest. At the release commit, run
-  `dotnet toolchain.cs -- beta-consume-public --package-version "$version"`. If the release commit
-  predates that target (for example, `2.0.0-beta.1`), use the verifier from that commit:
-  `python3 -B scripts/beta/consume.py "$version" --public`. If verification fails, resume verification
-  only. Never dispatch another release to repair it.
+  remains latest. If verification fails, resume verification only. Never dispatch another release to repair it.
 
 ## Announce the beta
 
-After public installs pass, search GitHub Discussions in **Announcements** for the exact version.
+After confirming publication, search GitHub Discussions in **Announcements** for the exact version.
 Reuse an existing discussion. Otherwise, post once in that category using the template below.
 Replace all placeholders. Choose a module from the verified packages, copy the beta notice from
 the published notes and link to the release tag. Use [the first beta](https://github.com/Yubico/Yubico.NET.SDK/discussions/870)

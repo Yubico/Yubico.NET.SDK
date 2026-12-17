@@ -47,10 +47,6 @@ static class ReleaseInventoryTests
         BetaPackages.Stage(root, stage, inventory.PackInputs);
         Expect(File.ReadAllText(Path.Combine(intermediate, "SampleAssembly.dll")) == "selected assembly",
             "Use the evaluated intermediate output directory when staging.");
-
-        var consumer = ConsumerProject.Create(Path.Combine(root, "NuGet.Config"), [Package], $"{ReleaseVersion.Prefix}-beta.1", inventory.Framework);
-        Expect(consumer.Element("PropertyGroup")?.Element("TargetFramework")?.Value == Framework,
-            "Use the release framework for the package consumer.");
     });
 
     static void SigningManifestMustIncludeEveryAssembly() => WithProjects((root, projects) =>

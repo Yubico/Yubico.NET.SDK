@@ -319,11 +319,9 @@ internal static partial class Feed
     private static async Task<string> ReadRequiredAsync(HttpClient client, string path, CancellationToken token) =>
         await ReadOptionalAsync(client, path, token) ?? throw new InvalidDataException($"Pages returned 404 for {path}.");
 
-    private static async Task DotnetAsync(string[] arguments, CancellationToken token, string? workingDirectory = null)
+    private static async Task DotnetAsync(string[] arguments, CancellationToken token)
     {
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
-        if (workingDirectory is not null)
-            start.WorkingDirectory = workingDirectory;
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start dotnet.");

@@ -29,8 +29,6 @@
 #:include scripts/toolchain/ReleaseTargets.cs
 #:include scripts/toolchain/BetaManifest.cs
 #:include scripts/toolchain/BetaPackages.cs
-#:include scripts/toolchain/BetaConsumer.cs
-#:include scripts/toolchain/ConsumerProject.cs
 #:include scripts/toolchain/BetaTests.cs
 #:include scripts/toolchain/BetaTargets.cs
 

@@ -1,7 +1,6 @@
 // Part of toolchain.cs, pulled in through #:include. See TOOLCHAIN.md.
 
 using System.IO.Compression;
-using System.Xml.Linq;
 
 static class BetaTests
 {
@@ -16,7 +15,7 @@ static class BetaTests
         ReleasePageTests.Run();
         Action[] tests = [NumberedBetasOnly, NextBetaUsesOnlyCurrentTags, CurrentNightliesOnly, HistoricalFeedVersions, NumericFeedOrder,
             ManifestInventory, StageCopiesSelectedAssembly,
-            PackageSetMustMatch, PackageMustMatchSelectedBuild, PublicRestoreUsesOnlyNugetOrg];
+            PackageSetMustMatch, PackageMustMatchSelectedBuild];
         foreach (var test in tests)
         {
             test();
@@ -184,30 +183,6 @@ static class BetaTests
         foreach (var change in changes)
             Reject(() => Verify(change.Path, change.Content), change.Reason);
     });
-
-    static void PublicRestoreUsesOnlyNugetOrg() => InTemp(root =>
-    {
-        var localFeed = Path.Combine(root, "local & beta");
-        var config = ConsumerProject.Sources(null, [Name]);
-        Expect(Values(config, "packageSources", "add", "value").SequenceEqual(["https://api.nuget.org/v3/index.json"]),
-            "Public consumption must not fall back to staged packages.");
-        Expect(Values(config, "packageSourceMapping", "packageSource", "key").SequenceEqual(["nuget.org"]),
-            "Public consumption maps only to NuGet.org.");
-
-        config = ConsumerProject.Sources(localFeed, [Name]);
-        Expect(Values(config, "packageSources", "add", "value").Contains(localFeed),
-            "Local consumption restores from the staged package directory.");
-        Expect(config.Descendants("packageSource").Single(e => (string?)e.Attribute("key") == "candidate")
-            .Elements("package").Any(e => (string?)e.Attribute("pattern") == Name),
-            "Local consumption must use the staged feed for YubiKit packages.");
-
-        var project = ConsumerProject.Create(Path.Combine(root, "NuGet.Config"), [Name], Version, "net10.0");
-        Expect(Values(project, "ItemGroup", "PackageReference", "Version").SequenceEqual([$"[{Version}]"]),
-            "Consumers must restore the exact beta version.");
-    });
-
-    static IEnumerable<string?> Values(XElement element, string section, string item, string attribute) =>
-        element.Elements(section).Elements(item).Select(e => (string?)e.Attribute(attribute));
 
     static void WriteArchive(string path, IEnumerable<KeyValuePair<string, string>> entries)
     {

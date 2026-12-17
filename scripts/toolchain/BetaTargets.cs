@@ -9,8 +9,6 @@ static class BetaTargets
     {
         var stageDir = Path.Combine(ctx.ArtifactsDir, "beta");
         TargetRegistry.Define("beta-pack", "Pack and check the staged beta binaries without rebuilding", () => Pack(ctx, stageDir));
-        TargetRegistry.Define("beta-consume", "Restore and load the staged beta packages", () => BetaConsumer.Run(ctx, usePublicFeed: false));
-        TargetRegistry.Define("beta-consume-public", "Restore and load the beta packages from NuGet.org", () => BetaConsumer.Run(ctx, usePublicFeed: true));
         TargetRegistry.Define("beta-test", "Test beta release checks without packing or publishing", BetaTests.Run);
     }
 
@@ -19,7 +17,7 @@ static class BetaTargets
         var version = BetaManifest.RequireVersion(ctx.PackageVersion);
         var inventory = ctx.Inventory;
         BetaPackages.Stage(ctx.RepoRoot, stageDir, inventory.PackInputs);
-        RunDotnet(ctx.RepoRoot, "YubiKitBetaVersion", version, "toolchain.cs", "--", "pack-existing", "--include-docs");
+        PackExisting(ctx.RepoRoot, version);
         BetaPackages.CheckSet(ctx.PackagesDir, inventory.Assemblies.Keys, version);
 
         var commit = Exec.RunOrFail("git", "rev-parse HEAD", Exec.Display.ErrorsOnly, workingDirectory: ctx.RepoRoot).Output.Trim();
@@ -31,14 +29,13 @@ static class BetaTargets
         }
     }
 
-    internal static void RunDotnet(string directory, string variable, string value, params string[] arguments)
+    static void PackExisting(string directory, string version)
     {
-        var command = $"dotnet {string.Join(' ', arguments)}";
+        const string arguments = "toolchain.cs -- pack-existing --include-docs";
+        const string command = "dotnet " + arguments;
         PrintRun(command);
-        var start = new ProcessStartInfo("dotnet") { WorkingDirectory = directory, UseShellExecute = false };
-        start.Environment[variable] = value;
-        foreach (var argument in arguments)
-            start.ArgumentList.Add(argument);
+        var start = new ProcessStartInfo("dotnet", arguments) { WorkingDirectory = directory, UseShellExecute = false };
+        start.Environment["YubiKitBetaVersion"] = version;
 
         using var process = Process.Start(start) ?? throw new ToolchainException($"Could not start {command}.");
         process.WaitForExit();

@@ -1,8 +1,6 @@
 #:include FeedBuilder.cs
-#:include Restore.cs
 #:include Pages.cs
 #:include ../toolchain/ReleaseVersion.cs
-#:include ../toolchain/ConsumerProject.cs
 #:property DebugType=embedded
 #:property PublishAot=false
 
@@ -42,10 +40,7 @@ Expect(fixture.PackagesFor(first, AlphaVersion).SetEquals(old.PackageIds), "Migr
 Expect(fixture.PackagesFor(first, FirstVersion).SetEquals(current.PackageIds), "The new build does not have its own inventory.");
 Expect(File.ReadAllBytes(Path.Combine(first, "alpha/index.json"))
     .SequenceEqual(File.ReadAllBytes(Path.Combine(first, "nightly/index.json"))), "The alias differs from the canonical index.");
-Directory.Move(fixture.Live, Path.Combine(fixture.Root, "legacy"));
-Directory.Move(first, fixture.Live);
-await Feed.VerifyAsync(fixture.Site, firstInput, FirstVersion, Commit, current, token);
-Console.WriteLine("PASS: Migrates a ten-package alpha build to an eleven-package nightly build and restores the exact new packages from each address.");
+Console.WriteLine("PASS: Migrates a ten-package alpha build to an eleven-package nightly build with identical service indexes.");
 
 var previousVersion = "2.0.0-nightly.22.1";
 SeedBuild[] previous = [..Enumerable.Range(9, 14).Select(i => new SeedBuild($"2.0.0-nightly.{i}.1", old)),

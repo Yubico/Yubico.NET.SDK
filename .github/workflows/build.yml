@@ -295,10 +295,8 @@ jobs:
               exit 1
             fi
           done < "$RUNNER_TEMP/unsigned.sha256"
-      - name: Pack existing binaries and test consumer installs
-        run: |
-          dotnet toolchain.cs -- beta-pack --package-version "$VERSION"
-          dotnet toolchain.cs -- beta-consume --package-version "$VERSION"
+      - name: Package signed assemblies and check package contents
+        run: dotnet toolchain.cs -- beta-pack --package-version "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: beta-packages

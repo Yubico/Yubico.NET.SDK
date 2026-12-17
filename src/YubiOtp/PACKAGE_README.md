@@ -4,17 +4,20 @@ YubiOTP support for YubiKey devices: program the two slots with Yubico OTP, stat
 or HMAC-SHA1 challenge-response, run challenge-response, and set the NFC NDEF record. Stored TOTP and
 HOTP credentials are a different application; use `Yubico.YubiKit.Oath` for those.
 
+<!-- release-notice:start -->
 > ## Beta - not for production
 >
 > Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
-> the stable release. YubiKit for .NET has **not yet completed Yubico's formal security audit**.
-> Yubico makes no security guarantees until the audit is complete.
+> the stable release.
+<!-- release-notice:end -->
 
 ## Installation
 
+<!-- install-command:start -->
 ```bash
 dotnet add package Yubico.YubiKit.YubiOtp --prerelease
 ```
+<!-- install-command:end -->
 
 `Yubico.YubiKit.Core` is installed transitively.
 

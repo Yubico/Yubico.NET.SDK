@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 PUBLISH = ROOT / "artifacts/linux-hid-verification"
@@ -51,7 +50,7 @@ def source_manifest():
 
 def consumed_projects():
     # Complete current graph: host -> Core/Ctap2/Management, Ctap2/Management -> Core.
-    # These are single-target net10.0 projects with no per-reference property overrides.
+    # These are single-target projects with no per-reference property overrides.
     return (PROJECT, *(f"src/{name}/src/Yubico.YubiKit.{name}.csproj" for name in ("Core", "Ctap2", "Management")))
 
 
@@ -59,6 +58,7 @@ def package_inputs():
     # Restore occurs before begin. Hash resolved closure, package contents (including build targets,
     # native archives and managed compiler dependencies), not only the NativeShims version label.
     packages = {}
+    versions = set()
     projects = [ROOT / project for project in consumed_projects()]
     closure, asset_hashes = {}, {}
     for kind in ("jit", "aot"):
@@ -66,6 +66,8 @@ def package_inputs():
         for project in projects:
             path = ROOT / BUILD / kind / "obj" / project.stem / "project.assets.json"
             assets = json.loads(path.read_text())
+            if project != ROOT / PROJECT:
+                versions.add(assets["project"]["version"])
             name = str(project.relative_to(ROOT))
             closure[kind][name] = sorted(assets["libraries"])
             asset_hashes[kind][name] = sha(path)
@@ -80,8 +82,9 @@ def package_inputs():
                 if identity in packages and packages[identity] != files:
                     raise ValueError(f"inconsistent resolved package contents: {identity}")
                 packages[identity] = files
-    pins = ET.parse(ROOT / "Directory.Packages.props").getroot()
-    return {"sdkPackageVersion": pins.findtext(".//YubiKitVersion"), "resolvedClosure": closure,
+    if len(versions) != 1:
+        raise ValueError(f"Expected one restored library version, found {sorted(versions)}")
+    return {"sdkPackageVersion": versions.pop(), "resolvedClosure": closure,
             "projectAssets": asset_hashes, "packageFiles": packages}
 
 
@@ -107,7 +110,7 @@ def effective_build_inputs():
                     "-p:MSBuildProvideImportedProjects=true", "-getItem:MSBuildImportedProject", f"-getProperty:{properties}"]
             # Match this graph's SDK ProjectReference routing, confirmed with PrepareProjectReferences:
             # UndefineProperties removes TargetFramework/RuntimeIdentifier/SelfContained for libraries.
-            # Their net10.0 default is used; Configuration/PublishAot/ArtifactsPath remain inherited
+            # Their default framework is used; Configuration/PublishAot/ArtifactsPath remain inherited
             # from the matching pre-publish restore. Do not evaluate libraries as linux-x64 apps.
             if project == PROJECT:
                 args.extend(["-p:RuntimeIdentifier=linux-x64", "-p:SelfContained=true"])

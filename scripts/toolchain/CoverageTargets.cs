@@ -118,10 +118,8 @@ static class CoverageTargets
         // These binaries exist only to be executed once for coverage and are never shipped or
         // attested, so real paths here cost nothing. The packages published by the `pack` target
         // build separately and keep deterministic paths.
-        Dotnet.Run($"build {projectPath} -c {Conventions.Configuration} -p:DeterministicSourcePaths=false", $"coverage-build-{ProjectDiscovery.ShortName(projectPath)}");
-
-        var projectDir = Path.GetDirectoryName(Path.Combine(ctx.RepoRoot, projectPath))!;
-        var outputDir = Path.Combine(projectDir, "bin", Conventions.Configuration, Conventions.TestTargetFramework);
+        var outputDir = Path.Combine(ctx.ArtifactsDir, "coverage-bin", projectName);
+        Dotnet.Run($"build {projectPath} -c {Conventions.Configuration} -p:DeterministicSourcePaths=false --output \"{outputDir}\"", $"coverage-build-{ProjectDiscovery.ShortName(projectPath)}");
         // Windows appends .exe to the apphost; Linux and macOS do not.
         var testExecutable = Path.Combine(outputDir, projectName);
         if (!File.Exists(testExecutable) && File.Exists(testExecutable + ".exe"))

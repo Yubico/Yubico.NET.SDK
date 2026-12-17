@@ -1,0 +1,28 @@
+# Maintain the nightly package feed
+
+The build workflow calls `publish-nightly.yml` after checks pass on `yubikit`.
+Use the build workflow for a manual run. Keep the Pages source set to GitHub
+Actions and the `github-pages` environment restricted to `yubikit`.
+
+Run the publisher from the repository root. The `prepare` command reads
+`artifacts/release/manifest.json` for package IDs and the target framework. The
+version and commit must match the build.
+
+The publisher stages a replacement site with the new build and the newest 13
+complete builds on Pages. Each build keeps the package IDs it shipped, even
+if a module is renamed or removed. The first run uses the legacy alpha index
+and requires all alpha versions to list the same packages. After migration,
+`/nightly/builds.json` records the inventory for each retained version. The
+publisher checks it against the live package index and checks the identity and
+version of each retained package it downloads. Fix missing or inconsistent live
+files before retrying. A failed staging step leaves the live site unchanged.
+
+The publisher rejects a staged site over 900 MiB rather than removing extra
+builds to make it fit. The workflow attests the new packages and deploys the
+staged site to GitHub Pages.
+
+Review the `/alpha/` browser redirect and `/alpha/index.json` package-source
+alias six calendar months after the first nightly deployment. The migration run
+records its date in `/nightly/alias-started-on.txt`, and the redirect page shows
+the review date. Confirm whether consumers still use the alias before removing
+it. The workflow does not remove it automatically.

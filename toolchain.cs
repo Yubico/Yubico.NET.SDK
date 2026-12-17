@@ -21,6 +21,13 @@
 #:include scripts/toolchain/BenchmarkTargets.cs
 #:include scripts/toolchain/DocsTargets.cs
 #:include scripts/toolchain/PackageTargets.cs
+#:include scripts/toolchain/ReleaseVersion.cs
+#:include scripts/toolchain/ReleaseInventory.cs
+#:include scripts/toolchain/ReleasePages.cs
+#:include scripts/toolchain/ReleaseTargets.cs
+#:include scripts/toolchain/BetaManifest.cs
+#:include scripts/toolchain/BetaPackages.cs
+#:include scripts/toolchain/BetaTests.cs
 
 /*
  * Yubico.YubiKit Toolchain Script
@@ -59,7 +66,7 @@ BenchmarkTargets.Register(ctx);
 DocsTargets.Register(ctx);
 TargetRegistry.Describe("docs-list-active", "Print the exact active documentation set used by docs-qa (only as the sole argument)");
 PackageTargets.Register(ctx);
-TargetRegistry.Define("default", "Run tests and publish to the local feed (adds a NuGet source; run only when named)", ["test", "publish"]);
+ReleaseTargets.Register(ctx);
 
 TargetRegistry.Describe("last", "Reprint the RESULT block of the newest saved run, without running anything (only as the sole argument)");
 
@@ -76,8 +83,6 @@ var bullseyeArgs = parsedArgs.ForBullseye();
 var requestedTargets = bullseyeArgs.Where(a => !a.StartsWith('-')).ToArray();
 var listing = bullseyeArgs.Any(Usage.ListingOptions.Contains);
 
-// Bare `dotnet toolchain.cs` used to run `default` (test + publish, which edits nuget.config). Asking
-// for a target explicitly keeps an exploratory run free of side effects.
 if (requestedTargets.Length == 0 && !listing)
 {
     PrintUsage();
@@ -87,7 +92,8 @@ if (requestedTargets.Length == 0 && !listing)
 var recordedArgs = (string[])args.Clone();
 for (var i = 0; i + 1 < args.Length; i++)
 {
-    if (string.Equals(args[i], Options.NugetApiKey.Name, StringComparison.OrdinalIgnoreCase))
+    // Older callers can still pass the retired option before usage validation runs.
+    if (string.Equals(args[i], "--nuget-api-key", StringComparison.OrdinalIgnoreCase))
         recordedArgs[i + 1] = "[redacted]";
 }
 RunLog.Start(ctx.RepoRoot, recordedArgs, requestedTargets, parsedArgs.Has(Options.Verbose));

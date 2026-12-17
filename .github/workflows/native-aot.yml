@@ -29,13 +29,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-      packages: read
     env:
       DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
       DOTNET_NOLOGO: 1
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
-      # Never pass private-feed access to code from fork pull requests.
-      NuGetPackageSourceCredentials_Yubico_GH: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && format('Username={0};Password={1}', github.actor, secrets.GITHUB_TOKEN) || '' }}
     steps:
       - name: Check out source
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
@@ -43,7 +40,7 @@ jobs:
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: './global.json'
 
       - name: Install Linux native dependencies
         if: runner.os == 'Linux'
@@ -59,21 +56,25 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nuget-
 
-      - name: Publish Native AOT verification host (${{ matrix.rid }})
+      - name: Discover the expected module count
+        run: dotnet toolchain.cs -- release-inventory
+
+      - name: Compile the native host (${{ matrix.rid }})
         run: >
           dotnet publish verification/NativeAotVerification/Yubico.YubiKit.NativeAotVerification.csproj
-          -c Release -r ${{ matrix.rid }} --self-contained -p:PublishAot=true
+          -c Release -r ${{ matrix.rid }} --self-contained -p:PublishAot=true -o artifacts/native-host
 
       - name: Run published Native AOT binary (Core discovery entry point)
         timeout-minutes: 5
         shell: bash
-        working-directory: verification/NativeAotVerification/bin/Release/net10.0/${{ matrix.rid }}/publish
+        working-directory: artifacts/native-host
         run: |
           BIN="./Yubico.YubiKit.NativeAotVerification${{ runner.os == 'Windows' && '.exe' || '' }}"
           chmod +x "$BIN"
           output="$("$BIN" | tr -d '\r')"
           printf '%s\n' "$output"
-          test "$(printf '%s\n' "$output" | grep -c '^  Linked module entry type: ')" -eq 10
+          expected=$(jq -er .assemblyCount ../release/manifest.json | tr -d '\r')
+          test "$(printf '%s\n' "$output" | grep -c '^  Linked module entry type: ')" -eq "$expected"
           printf '%s\n' "$output" | grep -Fx 'Found 0 YubiKey(s).'
 
       - name: Publish Linux native HID contract host (no hardware)

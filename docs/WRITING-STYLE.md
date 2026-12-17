@@ -114,7 +114,7 @@ This table routes each place that holds prose to the section that governs it.
 | `//` comments and XML documentation on non-public members | [Code comments](#code-comments) |
 | Exception messages and log calls | [Exception and log messages](#exception-and-log-messages) |
 | `src/<Module>/README.md` for a package, and the root `README.md` | [Package README](#package-readme) |
-| `src/<Module>/PACKAGE_README.md`, the root `PACKAGE_README.md`, and `scripts/alpha/RELEASE_NOTES.md` | [Package page](#package-page) |
+| `src/<Module>/PACKAGE_README.md` and the root `PACKAGE_README.md` | [Package page](#package-page) |
 | `docs/usage/` and `docs/linux-setup.md` | [Usage guides](#usage-guides) |
 | `docs/architecture/` and design notes beside the code, such as `src/Core/src/Devices/README.md` | [Architecture docs](#architecture-docs) |
 | `docs/migration/`, `docs/v1-to-v2-comparison.md`, and `docs/v2-highlights.md` | [Migration from v1](#migration-from-v1) |
@@ -167,15 +167,17 @@ or evidence that belongs in another location?
 The package page is the short page shown on the NuGet package, read by a developer browsing NuGet who wants to
 know whether this is the right package and how to install it. The beta workflow pins the install command
 and repository links in `src/<Module>/PACKAGE_README.md` to the release version before packing it as
-`README.md`. The development feed has separate instructions in `scripts/alpha/RELEASE_NOTES.md`.
+`README.md`. See the [nightly installation instructions](../README.md#nightly-development-builds)
+for unsigned development packages.
 
 Follow [`src/Oath/PACKAGE_README.md`](../src/Oath/PACKAGE_README.md):
 
 1. The package name as the title.
 2. One paragraph: what the package does, and which package to use for adjacent tasks.
-3. The shared beta banner, verbatim.
+3. The shared beta notice. Edit the `release-notice` block in the root `PACKAGE_README.md` and run
+   `dotnet toolchain.cs -- sync-package-pages` to refresh the marked blocks on every module page.
 4. **Installation:** `dotnet add package <PackageId> --prerelease`, with a line on
-   transitive dependencies where useful.
+   transitive dependencies where useful. Keep explanatory text outside the `install-command` markers.
 5. **Documentation:** links to the module README and the repository.
 
 Requirements, code, and constraints live in the module README, which the page links to, so the two never

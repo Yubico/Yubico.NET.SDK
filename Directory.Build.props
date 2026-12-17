@@ -41,8 +41,9 @@
         <Copyright>Copyright © Yubico $([System.DateTime]::Now.Year)</Copyright>
         <!-- Source pages link to the v2 branch. A beta points to its own release tag. -->
         <YubiKitDocsBranch>yubikit</YubiKitDocsBranch>
-        <PackageProjectUrl>https://github.com/Yubico/Yubico.NET.SDK/tree/$(YubiKitDocsBranch)</PackageProjectUrl>
         <RepositoryUrl>https://github.com/Yubico/Yubico.NET.SDK</RepositoryUrl>
+        <YubiKitPagesUrl>https://yubico.github.io/Yubico.NET.SDK/</YubiKitPagesUrl>
+        <PackageProjectUrl>$(RepositoryUrl)/tree/$(YubiKitDocsBranch)</PackageProjectUrl>
         <RepositoryType>git</RepositoryType>
         <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
         <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
@@ -61,12 +62,12 @@
         <PackageOutputPath>$(MSBuildThisFileDirectory)artifacts</PackageOutputPath>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
 
-        <PackageReleaseNotes>ALPHA - NOT FOR PRODUCTION. Pre-release, unsigned, subject to change, and not yet security-audited by Yubico. No security guarantees. Package names/namespaces may change. Evaluation / hackathon use only.</PackageReleaseNotes>
+        <PackageReleaseNotes>Unsigned development build for evaluation only. Not for production. Public interfaces may change.</PackageReleaseNotes>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(YubiKitBetaVersion)' != ''">
         <PackageProjectUrl>$(RepositoryUrl)/tree/$(YubiKitBetaVersion)</PackageProjectUrl>
-        <PackageReleaseNotes>Beta for evaluation only. Not for production. Public interfaces may change. Yubico's formal security audit is incomplete.</PackageReleaseNotes>
+        <PackageReleaseNotes>Beta for evaluation only. Not for production. Public interfaces may change.</PackageReleaseNotes>
     </PropertyGroup>
     <PropertyGroup Condition="'$(IsTestProject)' != 'true'">
         <ModulePackageReadme>$(MSBuildThisFileDirectory)artifacts/package-pages/$(MSBuildProjectName).md</ModulePackageReadme>

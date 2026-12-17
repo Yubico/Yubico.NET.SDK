@@ -159,11 +159,7 @@ and YubiHSM Auth through `SessionCreationOptions.UserPresencePrompt`.
 [The v1 to v2 comparison](v1-to-v2-comparison.md) has the full inventory of
 v1 capabilities and their current v2 equivalents and gaps.
 
-## Where things stand today
+## Try the beta
 
-V2 is available now as `2.0.0-alpha.*` from a public, anonymous, unsigned
-NuGet feed. It hasn't completed Yubico's formal security audit yet, and it's
-marked not for production use until it does.
-
-Try it, build against it, and tell us what breaks — that feedback is exactly
-what the alpha is for. Just don't ship it to production yet.
+Install the [signed beta packages](../README.md#installation) from nuget.org for evaluation
+and feedback only. Public interfaces and behavior may change before the stable release.

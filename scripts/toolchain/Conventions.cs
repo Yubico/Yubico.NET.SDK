@@ -7,17 +7,12 @@ static class Conventions
     public const string SolutionFile = "Yubico.YubiKit.sln";
     public const string Configuration = "Release";
 
-    // Matches <TargetFramework> in Directory.Build.props; used to locate MTP test executables.
-    public const string TestTargetFramework = "net10.0";
-
-    public const string DefaultNugetFeedName = "Yubico.YubiKit-LocalNuGet";
     public const string CoverletRunsettings = "coverlet.runsettings.xml";
     public const string MtpRunnerOptIn = "<UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>";
 
     public static string ArtifactsDir(string repoRoot) => Path.Combine(repoRoot, "artifacts");
     public static string PackagesDir(string repoRoot) => Path.Combine(ArtifactsDir(repoRoot), "packages");
     public static string CoverageDir(string repoRoot) => Path.Combine(ArtifactsDir(repoRoot), "coverage");
-    public static string DefaultNugetFeedPath(string repoRoot) => Path.Combine(ArtifactsDir(repoRoot), "nuget-feed");
 }
 
 /// <summary>Test trait names and the --filter expressions built from them.</summary>

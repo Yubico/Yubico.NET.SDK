@@ -13,6 +13,9 @@ namespace Yubico.YubiKit.Cli.Commands.Otp;
 public static partial class OtpHelpers
 {
     private const int HotpKeyLength = 20;
+    public const string HotpSourceError = "Choose exactly one HOTP key source: --key HEX, --key-base32 BASE32 or --generate.";
+    public const string HotpDisplayError = "Use --show-base32 with --generate only.";
+    public const string PublicIdError = "Choose exactly one public ID: --public-id HEX or --public-id-modhex MODHEX (1-16 bytes), or --serial-public-id.";
 
     public static string? GetPublicIdError(string? hex, string? modHex, bool useSerial) =>
         (hex, modHex, useSerial) switch
@@ -20,7 +23,7 @@ public static partial class OtpHelpers
             (null, null, true) => null,
             ({ Length: >= 2 and <= 32 }, null, false) => null,
             (null, { Length: >= 2 and <= 32 }, false) => null,
-            _ => "Choose exactly one public ID: --public-id HEX or --public-id-modhex MODHEX (1-16 bytes), or --serial-public-id."
+            _ => PublicIdError
         };
 
     /// <summary>Returns the public ID bytes, or null to read the serial number when the session opens.</summary>
@@ -48,9 +51,8 @@ public static partial class OtpHelpers
         (hex, base32, generate) switch
         {
             (null, null, true) => null,
-            _ when showBase32 => "Use --show-base32 with --generate only.",
-            (not null, null, false) or (null, not null, false) => null,
-            _ => "Choose exactly one HOTP key source: --key HEX, --key-base32 BASE32 or --generate."
+            (not null, null, false) or (null, not null, false) => showBase32 ? HotpDisplayError : null,
+            _ => HotpSourceError
         };
 
     /// <summary>Creates a caller-owned configuration. Pass a null writer to suppress generated key output.</summary>

@@ -45,6 +45,8 @@ dotnet run --project src/Cli/YkTool/Yubico.YubiKit.Cli.YkTool.csproj -- --help
    `GlobalSettings`.
 2. Register it in `Program.cs` under its application branch with `AddCommand<T>("name")` and a
    `WithDescription` line; that text is the `--help` output.
+3. For secret options or positional secrets, update `MayContainSecrets` and `YkParserTests`. The default
+   parser diagnostics can print the entire invocation before the command runs.
 
 `--version` prints the string passed to `SetApplicationVersion` in `Program.cs`; it is not read from the
 build version.

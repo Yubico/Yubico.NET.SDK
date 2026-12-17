@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Yubico.YubiKit.Cli.Commands.csproj" />
+    <ProjectReference Include="../../../Cli/YkTool/Yubico.YubiKit.Cli.YkTool.csproj" />
     <ProjectReference Include="../../../Ctap2/examples/FidoTool/FidoTool.csproj" />
     <ProjectReference Include="../../../YubiOtp/examples/OtpTool/OtpTool.csproj" />
   </ItemGroup>

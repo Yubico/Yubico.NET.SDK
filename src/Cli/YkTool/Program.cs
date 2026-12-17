@@ -19,6 +19,24 @@ app.Configure(config =>
     config.SetApplicationVersion("2.0.0-alpha.2");
     config.SetInterceptor(new YkCommandInterceptor());
 
+    // Parser diagnostics can include the whole command line before settings validation runs.
+    if (MayContainSecrets(args))
+    {
+        config.SetExceptionHandler(static (error, _) =>
+        {
+            // Only fixed validation messages are safe to display. Even conversion errors can contain values.
+            string message = error.Message switch
+            {
+                OtpHelpers.HotpSourceError => OtpHelpers.HotpSourceError,
+                OtpHelpers.HotpDisplayError => OtpHelpers.HotpDisplayError,
+                OtpHelpers.PublicIdError => OtpHelpers.PublicIdError,
+                _ => "Invalid arguments. Run the command with --help to check its syntax."
+            };
+            Console.Error.WriteLine($"Error: {message}");
+            return ExitCode.GenericError;
+        });
+    }
+
     // ── Management ───────────────────────────────────────────────────────────
     config.AddBranch("management", management =>
     {
@@ -334,3 +352,33 @@ app.Configure(config =>
 });
 
 return app.Run(args);
+
+static bool MayContainSecrets(string[] arguments)
+{
+    // Match positional inputs even when the command's casing or option order prevents parsing.
+    bool Has(string token) => arguments.Contains(token, StringComparer.OrdinalIgnoreCase);
+    return (Has("accounts") && (Has("add") || Has("uri")))
+        || (Has("otp") && (Has("hotp") || Has("calculate")))
+        || arguments.Any(IsSecretOption);
+}
+
+static bool IsSecretOption(string argument)
+{
+    if (!argument.StartsWith('-')) { return false; }
+    if (argument is ['-', 'p' or 'P' or 'n' or 'N', ..]) { return true; }
+
+    int separator = argument.AsSpan().IndexOfAny('=', ':');
+    ReadOnlySpan<char> name = separator < 0 ? argument : argument.AsSpan(0, separator);
+    ReadOnlySpan<string> secretOptions =
+    [
+        "--key", "--key-base32", "--private-id", "--access-code", "--password", "--new-password",
+        "--pin", "--new-pin", "--admin-pin", "--new-admin-pin", "--puk", "--new-puk", "--reset-code",
+        "--management-key", "--new-management-key", "--credential-password", "--derivation-password"
+    ];
+    foreach (string option in secretOptions)
+    {
+        if (name.Equals(option, StringComparison.OrdinalIgnoreCase)) { return true; }
+    }
+
+    return false;
+}

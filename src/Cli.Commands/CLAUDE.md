@@ -25,7 +25,7 @@ dotnet toolchain.cs -- build
 dotnet toolchain.cs -- test --project Cli.Commands
 ```
 
-The unit test project also references FidoTool and OtpTool. Keep OtpTool and `yk` provisioning options
+The unit test project also references FidoTool, OtpTool and `yk`. Keep OtpTool and `yk` provisioning options
 consistent through `OtpHelpers` and `OtpEncodingTests`.
 
 ## Where the code lives

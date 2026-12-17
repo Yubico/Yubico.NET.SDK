@@ -533,7 +533,8 @@ The problem with capability changes is **blast radius across the suite**, not de
 It reboots only when requested. The rule is restore what you changed, not prohibit configuration tests:
 
 1. Save every field the test changes, including lock state when testing lock behavior. Do not copy all
-   `DeviceInfo` fields blindly: read/write types differ, notably the challenge-response timeout bytes.
+   `DeviceInfo` fields blindly: read and write policies differ. Read-side challenge-response timeout metadata
+   preserves the reported byte; a write request only accepts 0–60 seconds.
 2. Preserve a usable recovery transport and document the suite-wide effects of disabling an application.
 3. Attempt restoration in `finally`, including after a failed assertion, and read back restored persisted
    settings when possible. A `finally` guarantees an attempt, not successful hardware recovery.
@@ -623,9 +624,8 @@ await state.WithManagementAsync(async (mgmt, info) =>
 fields can have default values. It is not a mutable session cache. Compare the fields relevant to the
 test rather than assuming two snapshots must match every field during reconfiguration.
 
-Content equality does not imply deep storage independence: the current memory-backed timeout value can
-alias across record/result/list copies. Keep its ownership limitation separate from scalar snapshot replacement.
-The following example compares only serial numbers:
+The challenge-response timeout is a nullable byte, independent of input TLV storage. The following example
+compares only serial numbers:
 
 ```csharp
 var info1 = await mgmt.GetDeviceInfoAsync();
@@ -773,9 +773,10 @@ SCP formatting/response paths, not a Management-specific
 wire policy. Local encoding cleanup does not clear all downstream copies.
 
 Await the entire public workflow before disposal; per-page guard drain leaves parsing and later pages
-outside that boundary. Windows HID's current compatibility calls are synchronous, and direct connection
-disposal during native I/O can release registration before native-reference drain. Correct scope order
-avoids that concurrent use; managed disposal alone is not proof of physical release or recovery.
+outside that boundary. Built-in Windows typed HID uses overlapped FIDO report I/O and a worker for
+blocking OTP feature calls. An active OTP call must return, and native success can win cancellation.
+Direct report facades block their caller; custom adapters can also block before returning a task.
+Keep scope order and observe the actual native-release outcome before attempting recovery.
 
 Management does not forward `SessionCreationOptions.UserPresencePrompt` to its base constructor. The
 service is unused here: this module does not retain, invoke or dispose it. Do not copy the general

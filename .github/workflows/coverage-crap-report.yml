@@ -166,6 +166,9 @@ jobs:
           cp -r artifacts/coverage/. "$RUNNER_TEMP/head-coverage/"
           cp artifacts/crap/head.json "$RUNNER_TEMP/head.json"
           cp crap.cs toolchain.cs coverlet.runsettings.xml "$RUNNER_TEMP/tooling/"
+          # toolchain.cs package references need matching central versions; a base can predate them.
+          # The base then restores with the head's versions, which is part of holding the tooling constant.
+          cp Directory.Packages.props "$RUNNER_TEMP/tooling/Directory.Packages.props"
           cp .config/dotnet-tools.json "$RUNNER_TEMP/tooling/dotnet-tools.json"
           # crap.cs pulls its shared code in with #:include, so it travels with it.
           cp -r scripts/code-metrics "$RUNNER_TEMP/tooling/code-metrics"
@@ -180,7 +183,7 @@ jobs:
           # The base is measured with the head's tooling (see above), so the tooling is part
           # of what the cached result depends on. Keying on the base commit alone would reuse
           # a measurement taken with older tooling.
-          key: crap-base-${{ github.event.pull_request.base.sha }}-${{ hashFiles('crap.cs', 'scripts/code-metrics/**', 'toolchain.cs', 'scripts/toolchain/**', 'coverlet.runsettings.xml', '.config/dotnet-tools.json') }}
+          key: crap-base-${{ github.event.pull_request.base.sha }}-${{ hashFiles('crap.cs', 'scripts/code-metrics/**', 'toolchain.cs', 'Directory.Packages.props', 'scripts/toolchain/**', 'coverlet.runsettings.xml', '.config/dotnet-tools.json') }}
 
       - name: Measure base coverage and CRAP
         if: steps.base-cache.outputs.cache-hit != 'true'
@@ -194,6 +197,7 @@ jobs:
           # Measure the base SOURCE with the head's TOOLING - see the preserve step above.
           cp "$RUNNER_TEMP/tooling/crap.cs" crap.cs
           cp "$RUNNER_TEMP/tooling/toolchain.cs" toolchain.cs
+          cp "$RUNNER_TEMP/tooling/Directory.Packages.props" Directory.Packages.props
           cp "$RUNNER_TEMP/tooling/coverlet.runsettings.xml" coverlet.runsettings.xml
           cp "$RUNNER_TEMP/tooling/dotnet-tools.json" .config/dotnet-tools.json
           rm -rf scripts/code-metrics
@@ -210,7 +214,7 @@ jobs:
           # Discard the tooling overlay so the return checkout has a clean tree. The base may
           # predate scripts/code-metrics or scripts/toolchain, in which case the overlay is untracked there and
           # would block the checkout back to head unless removed.
-          git checkout -- crap.cs toolchain.cs coverlet.runsettings.xml .config/dotnet-tools.json
+          git checkout -- crap.cs toolchain.cs coverlet.runsettings.xml .config/dotnet-tools.json Directory.Packages.props
           git checkout -- scripts/code-metrics 2>/dev/null || true
           git clean -fdq -- scripts/code-metrics
           git checkout -- scripts/toolchain 2>/dev/null || true

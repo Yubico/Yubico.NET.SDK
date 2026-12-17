@@ -393,30 +393,6 @@ An explicit `preferredConnection` is a single-candidate request and does not fal
 4. **Do not pin from unfiltered state**: Its `ConnectionType` can be a multi-flag set that is invalid as a preference.
 5. **Avoid DeviceId parsing**: Use `ConnectionType` filters instead of inferring interfaces from identifier strings.
 
-### Migration from Old Patterns
-
-**Old (fragile):**
-```csharp
-var devices = await YubiKeyManager.FindAllAsync(ConnectionType.Hid);
-var fidoDevice = devices.FirstOrDefault(d => 
-    d.DeviceId.Contains(":0001") || d.DeviceId.Contains(":F1D0"));
-```
-
-**New (declarative and transport-specific):**
-```csharp
-[SkippableTheory]
-[WithYubiKey(ConnectionType = ConnectionType.HidFido)]
-public async Task ManagementOverFido_Works(YubiKeyTestState state)
-{
-    await state.WithManagementAsync(async (mgmt, _) =>
-    {
-        Assert.Equal(ConnectionType.HidFido, mgmt.ConnectionType);
-        var info = await mgmt.GetDeviceInfoAsync();
-        Assert.Equal(state.SerialNumber, info.SerialNumber);
-    }, preferredConnection: state.ConnectionType);
-}
-```
-
 ---
 
 ## Test Traits and Categories

@@ -155,6 +155,9 @@ YubiKit uses the following log categories (class names):
 | `Yubico.YubiKit.Piv.PivSession` | PIV application commands |
 | `Yubico.YubiKit.Ctap2.Ctap2Session` | CTAP2 authenticator commands |
 
+PC/SC uses the `Yubico.YubiKit.Core.Transports.SmartCard.PcscConnection` log category; its
+`ObjectDisposedException` may identify the object as `UsbSmartCardConnection`.
+
 ## Log Levels
 
 | Level | Use |

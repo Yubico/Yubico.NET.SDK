@@ -97,17 +97,6 @@ internal interface IMacOSHidReportApi
 
     /// <summary>
     ///     Registers, or with zero <paramref name="callback" /> and <paramref name="context" /> clears, the
-    ///     input report callback.
-    /// </summary>
-    /// <remarks>
-    ///     This dormant registration seam requires a buffer pinned for the entire native registration and
-    ///     callback drain, plus a rooted context. A call-scoped array pin is insufficient. Active FIDO input
-    ///     instead uses the native bridge's persistent buffer and separate callback-state root.
-    /// </remarks>
-    void RegisterInputReportCallback(nint device, byte[] buffer, int bufferLength, nint callback, nint context);
-
-    /// <summary>
-    ///     Registers, or with zero <paramref name="callback" /> and <paramref name="context" /> clears, the
     ///     device removal callback.
     /// </summary>
     void RegisterRemovalCallback(nint device, nint callback, nint context);

@@ -136,7 +136,7 @@ internal sealed class WindowsFidoHidNativeOwner
     }
 
     /// <summary>Returns the actual operation TCS task; successful payload storage escapes independently.</summary>
-    internal Task<ReadOnlyMemory<byte>> ReceiveAsync(bool isTyped, CancellationToken cancellationToken)
+    internal Task<byte[]> ReceiveAsync(bool isTyped, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (isTyped && Metadata.InputReportByteLength != 65)
@@ -144,7 +144,7 @@ internal sealed class WindowsFidoHidNativeOwner
         return Admit(WindowsHidReportDirection.Input, default, isTyped, cancellationToken);
     }
 
-    private Task<ReadOnlyMemory<byte>> Admit(WindowsHidReportDirection direction, ReadOnlyMemory<byte> payload,
+    private Task<byte[]> Admit(WindowsHidReportDirection direction, ReadOnlyMemory<byte> payload,
         bool isTyped, CancellationToken cancellationToken)
     {
         lock (_sync)
@@ -294,7 +294,7 @@ internal sealed class WindowsFidoHidNativeOwner
         request.Registration.Dispose();
         Exception? error = null;
         bool wasCancelled = request.IsPreDispatch && request.CancellationToken.IsCancellationRequested;
-        ReadOnlyMemory<byte> payload = default;
+        byte[] payload = [];
         if (!request.IsPreDispatch)
         {
             uint nativeError = request.SubmissionError != 0 ? request.SubmissionError : completion.GetValueOrDefault().ErrorCode;
@@ -402,7 +402,7 @@ internal sealed class WindowsFidoHidNativeOwner
         internal WindowsHidOverlappedOperation Operation { get; } = operation;
         internal CancellationToken CancellationToken { get; } = cancellationToken;
         internal bool IsTyped { get; } = isTyped;
-        internal TaskCompletionSource<ReadOnlyMemory<byte>> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<byte[]> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal CancellationTokenRegistration Registration;
         internal WindowsHidCompletion? NativeCompletion;
         internal bool IsCancellationRequested, WasDispatchStarted, WasSubmitReturned, WasCancelIssued, IsPreDispatch, WasRetirementStarted;

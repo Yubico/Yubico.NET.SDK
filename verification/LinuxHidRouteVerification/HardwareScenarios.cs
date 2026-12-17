@@ -78,7 +78,7 @@ internal static class HardwareScenarios
         IFidoHidConnection pending = await selected.ConnectAsync<IFidoHidConnection>();
         try
         {
-            Task<ReadOnlyMemory<byte>> reading = pending.ReceiveAsync();
+            Task<byte[]> reading = pending.ReceiveAsync();
             evidence.Check(!reading.IsCompleted, "physical-raw-receive-pending-before-dispose");
             await evidence.MeasureAsync("physical-pending-read-dispose", () => pending.DisposeAsync().AsTask());
             evidence.Check(reading.IsCompleted, "physical-raw-receive-terminal-before-dispose-return");

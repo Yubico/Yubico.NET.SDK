@@ -22,9 +22,8 @@ namespace Yubico.YubiKit.Core.Devices;
 /// <remarks>
 ///     Supported applications describe device capability; enabled applications describe configuration on each
 ///     transport. These values describe an observation, not current presence or operation success. Decoding
-///     supplies defaults for absent optional fields, so false, zero, and empty values can also mean unreported.
-///     <see cref="ChallengeResponseTimeout"/> keeps the memory it was given; copying this struct shares that memory.
-///     Decoded values hold their own copy of the timeout byte.
+///     supplies defaults for absent optional fields, so false, zero, or null can mean unreported, depending
+///     on the field.
 /// </remarks>
 public readonly record struct DeviceInfo
 {
@@ -94,13 +93,9 @@ public readonly record struct DeviceInfo
     /// <summary>The CCID inactivity timeout in seconds, decoded from two big-endian bytes; zero when absent.</summary>
     /// <remarks>The timeout is meaningful with <see cref="DeviceFlags.TouchEject"/> enabled.</remarks>
     public required ushort AutoEjectTimeout { get; init; }
-    /// <summary>The OTP challenge-response timeout as one byte containing seconds, or empty memory when absent.</summary>
-    /// <remarks>
-    ///     Decoding copies the byte from the response. Memory set by the caller is shared, not copied; keep it
-    ///     unchanged while using this value. The hardware default of 15 seconds
-    ///     is distinct from the decoder's empty-memory default for an omitted field.
-    /// </remarks>
-    public required ReadOnlyMemory<byte> ChallengeResponseTimeout { get; init; }
+    /// <summary>The reported OTP challenge-response timeout in seconds, or null when absent.</summary>
+    /// <remarks>Preserve a reported zero and handle null as unreported.</remarks>
+    public required byte? ChallengeResponseTimeout { get; init; }
     /// <summary>The reported device-wide configuration flags, or <see cref="DeviceFlags.None"/> when absent.</summary>
     public required DeviceFlags DeviceFlags { get; init; }
     /// <summary>The firmware version the SDK uses to check which features the key supports.</summary>
@@ -129,13 +124,8 @@ public readonly record struct DeviceInfo
         ? FirmwareVersion.ToString()
         : VersionQualifier.ToString();
 
-    /// <summary>Compares every field by value, including the bytes of <see cref="ChallengeResponseTimeout"/>.</summary>
+    /// <summary>Compares every field by value, including the reported timeout and its absence.</summary>
     /// <remarks>
-    ///     The compiler-generated record equality compares <see cref="ReadOnlyMemory{T}"/> by storage identity, so equal
-    ///     timeout bytes from separate response buffers would compare unequal. Discovery relies on this comparison
-    ///     to publish <see cref="DeviceUpdated"/> only when metadata actually changed.
-    ///     Equality and hashing read the current timeout bytes; keep their backing storage unchanged while
-    ///     comparing values or using a value as a hash-collection key.
     ///     Values that compare equal give the same calculated product name in
     ///     <see cref="Yubico.YubiKit.Core.Abstractions.IYubiKey.Name"/>.
     /// </remarks>
@@ -159,7 +149,7 @@ public readonly record struct DeviceInfo
         string.Equals(Name, other.Name, StringComparison.Ordinal) &&
         IsNfcRestricted == other.IsNfcRestricted &&
         AutoEjectTimeout == other.AutoEjectTimeout &&
-        ChallengeResponseTimeout.Span.SequenceEqual(other.ChallengeResponseTimeout.Span) &&
+        ChallengeResponseTimeout == other.ChallengeResponseTimeout &&
         DeviceFlags == other.DeviceFlags &&
         Equals(FirmwareVersion, other.FirmwareVersion) &&
         Equals(NamingBaseFirmwareVersion ?? FirmwareVersion, other.NamingBaseFirmwareVersion ?? other.FirmwareVersion) &&
@@ -167,7 +157,7 @@ public readonly record struct DeviceInfo
         Equals(FpsVersion, other.FpsVersion) &&
         Equals(StmVersion, other.StmVersion);
 
-    /// <summary>Hashes every field, including the current contents of <see cref="ChallengeResponseTimeout"/>.</summary>
+    /// <summary>Hashes every field, including <see cref="ChallengeResponseTimeout"/>.</summary>
     public override int GetHashCode()
     {
         var hash = new HashCode();
@@ -190,7 +180,7 @@ public readonly record struct DeviceInfo
         hash.Add(Name, StringComparer.Ordinal);
         hash.Add(IsNfcRestricted);
         hash.Add(AutoEjectTimeout);
-        hash.AddBytes(ChallengeResponseTimeout.Span);
+        hash.Add(ChallengeResponseTimeout);
         hash.Add(DeviceFlags);
         hash.Add(FirmwareVersion);
         hash.Add(NamingBaseFirmwareVersion ?? FirmwareVersion);
@@ -202,10 +192,14 @@ public readonly record struct DeviceInfo
 
     /// <summary>Decodes the device-information fields of every page, ignoring unknown tags.</summary>
     /// <remarks>
-    ///     Absent optional fields use false, zero, null, or empty-memory defaults. A supplied firmware version takes precedence
+    ///     Absent optional fields use false, zero, or null defaults. A supplied firmware version takes precedence
     ///     over tag 0x05, but a present firmware field must still have a valid encoding.
     ///     A qualifier whose type differs from <see cref="VersionQualifierType.Final"/> supplies the effective
-    ///     firmware version, including an unnamed qualifier type.
+    ///     firmware version, including an unnamed qualifier type. An omitted challenge-response timeout is null.
+    ///     Ordinary capability masks are unsigned big-endian integers. Leading zero bytes are accepted and
+    ///     unnamed bits are preserved up to 32 bits; values outside this SDK range are rejected.
+    ///     Unknown tags are ignored, even when repeated. Within the version qualifier, the last occurrence of a
+    ///     repeated child wins.
     ///     The result copies every value it keeps; <paramref name="data"/> can be cleared or reused after this method returns.
     /// </remarks>
     /// <param name="data">
@@ -264,10 +258,10 @@ public readonly record struct DeviceInfo
         var autoEjectTimeout = TryReadFixedField(reader, TAG_AUTO_EJECT_TIMEOUT, 2, out var autoEjectBytes)
             ? BinaryPrimitives.ReadUInt16BigEndian(autoEjectBytes)
             : (ushort)0;
-        ReadOnlyMemory<byte> challengeResponseTimeout =
+        byte? challengeResponseTimeout =
             TryReadFixedField(reader, TAG_CHALLENGE_RESPONSE_TIMEOUT, 1, out var timeoutBytes)
-                ? timeoutBytes.ToArray()
-                : default;
+                ? timeoutBytes[0]
+                : null;
         var deviceFlags = (DeviceFlags)ReadByte(reader, TAG_DEVICE_FLAGS);
 
         var fpsVersion = ReadComponentVersion(reader, TAG_FPS_VERSION);
@@ -336,10 +330,11 @@ public readonly record struct DeviceInfo
     {
         if (!reader.TryGetValue(tag, out var value))
             return DeviceCapabilities.None;
-        // Accept nonempty fields here; CapabilityMapper.FromApp determines which bytes are interpreted.
         if (value.IsEmpty)
             throw new BadResponseException($"Invalid device info tag 0x{tag:X2} length 0; expected a capability value.");
-        return CapabilityMapper.FromApp(value);
+        if (!CapabilityMapper.TryFromApp(value, out var capabilities))
+            throw new BadResponseException($"Device info tag 0x{tag:X2} exceeds the SDK's 32-bit capability range.");
+        return capabilities;
     }
 
     private static DeviceCapabilities ReadFipsCapabilities(in TlvReader reader, int tag)
@@ -464,12 +459,21 @@ internal static class CapabilityMapper
         return capabilities;
     }
 
-    public static DeviceCapabilities FromApp(ReadOnlySpan<byte> appData)
+    public static bool TryFromApp(ReadOnlySpan<byte> appData, out DeviceCapabilities capabilities)
     {
-        if (appData.IsEmpty) return DeviceCapabilities.None;
+        uint mask = 0;
+        foreach (byte b in appData)
+        {
+            if (mask > (uint.MaxValue >> 8))
+            {
+                capabilities = DeviceCapabilities.None;
+                return false;
+            }
 
-        return appData.Length == 1
-            ? (DeviceCapabilities)appData[0]
-            : (DeviceCapabilities)BinaryPrimitives.ReadUInt16BigEndian(appData);
+            mask = (mask << 8) | b;
+        }
+
+        capabilities = (DeviceCapabilities)mask;
+        return true;
     }
 }

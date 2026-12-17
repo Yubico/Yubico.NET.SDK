@@ -130,7 +130,7 @@ public class DeviceInfoTests
         Assert.Equal(DeviceCapabilities.Fido2, info.FipsCapabilities);
         Assert.Equal(DeviceCapabilities.Piv, info.FipsApproved);
         Assert.Equal(30, info.AutoEjectTimeout);
-        Assert.Equal(new byte[] { 0x0F }, info.ChallengeResponseTimeout.ToArray());
+        Assert.Equal((byte)0x0F, info.ChallengeResponseTimeout);
         Assert.Equal(DeviceFlags.RemoteWakeup, info.DeviceFlags);
         Assert.Equal(new FirmwareVersion(5, 7, 2), info.FirmwareVersion);
         Assert.Equal(VersionQualifierType.Final, info.VersionQualifier.Type);
@@ -225,15 +225,13 @@ public class DeviceInfoTests
 
         data.AsSpan().Clear();
 
-        Assert.Equal(new byte[] { 0x0F }, info.ChallengeResponseTimeout.ToArray());
+        Assert.Equal((byte)0x0F, info.ChallengeResponseTimeout);
         Assert.Equal(new FirmwareVersion(5, 7, 2), info.FirmwareVersion);
     }
 
     [Fact]
     public void Equals_SnapshotsDecodedFromSeparateBuffers_CompareByContent()
     {
-        // Each decode copies ChallengeResponseTimeout into its own array. Monitoring publishes
-        // DeviceUpdated on inequality, so storage-based memory equality would treat equal fresh bytes as a change.
         var firstData = RequiredFields();
         var secondData = RequiredFields();
         var first = DeviceInfo.Decode(firstData, defaultVersion: null);
@@ -243,8 +241,117 @@ public class DeviceInfoTests
         Assert.True(first == second);
         Assert.Equal(first.GetHashCode(), second.GetHashCode());
 
-        var differentTimeout = first with { ChallengeResponseTimeout = new byte[] { 0x10 } };
+        var differentTimeout = first with { ChallengeResponseTimeout = 0x10 };
         Assert.NotEqual(first, differentTimeout);
+    }
+
+    [Fact]
+    public void Decode_TimeoutDistinguishesAbsenceFromReportedByteExtremes()
+    {
+        var firmware = new FirmwareVersion(5, 7, 2);
+
+        var absent = DeviceInfo.Decode([], firmware);
+        var reportedZero = DeviceInfo.Decode(DeviceInfoFixtures.Encode((0x07, [0x00])), firmware);
+        var reportedMaximum = DeviceInfo.Decode(DeviceInfoFixtures.Encode((0x07, [0xFF])), firmware);
+
+        Assert.Null(absent.ChallengeResponseTimeout);
+        Assert.Equal((byte)0, reportedZero.ChallengeResponseTimeout);
+        Assert.Equal(byte.MaxValue, reportedMaximum.ChallengeResponseTimeout);
+        Assert.NotEqual(absent, reportedZero);
+        Assert.Equal(reportedMaximum, absent with { ChallengeResponseTimeout = byte.MaxValue });
+    }
+
+    [Fact]
+    public void Decode_OrdinaryMasks_PreserveTheFullUnsignedValue()
+    {
+        var data = DeviceInfoFixtures.Encode(
+            (0x01, [0x00, 0x00, 0x10]),
+            (0x03, [0x01, 0x00, 0x01]),
+            (0x0D, [0x80, 0x00, 0x00, 0x20]),
+            (0x0E, [0xFF, 0xFF, 0xFF, 0xFF]),
+            (0x18, [0x00, 0x00, 0x00, 0x80, 0x00]));
+
+        var info = DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 2));
+
+        Assert.Equal(DeviceCapabilities.Piv, info.UsbSupported);
+        Assert.Equal(0x10001u, (uint)info.UsbEnabled);
+        Assert.True(info.UsbEnabled.HasFlag(DeviceCapabilities.Otp));
+        Assert.False(info.UsbEnabled.HasFlag(DeviceCapabilities.HsmAuth));
+        Assert.Equal(0x80000020u, (uint)info.NfcSupported);
+        Assert.True(info.NfcSupported.HasFlag(DeviceCapabilities.Oath));
+        Assert.Equal("2147483680", info.NfcSupported.ToString());
+        Assert.Equal(uint.MaxValue, (uint)info.NfcEnabled);
+        Assert.Equal(0x8000u, (uint)info.ResetBlocked);
+    }
+
+    [Fact]
+    public void Decode_OrdinaryMaskExceedsSdkRange_ReportsItsTag()
+    {
+        var data = DeviceInfoFixtures.Encode((0x18, [0x01, 0x00, 0x00, 0x00, 0x01]));
+
+        var error = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 2)));
+
+        Assert.Contains("tag 0x18", error.Message);
+        Assert.Contains("32-bit", error.Message);
+    }
+
+    [Fact]
+    public void Decode_RepeatedUnknownTagsDoNotChangeKnownMetadata()
+    {
+        var firmware = new FirmwareVersion(5, 7, 2);
+        var expected = DeviceInfo.Decode(DeviceInfoFixtures.Encode((0x07, [0x0F])), firmware);
+
+        var result = DeviceInfo.Decode(
+            DeviceInfoFixtures.Encode((0x7E, [0xAA]), (0x07, [0x0F]), (0x7E, [0xBB])), firmware);
+
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData(0x0F, 0x0F, false)]
+    [InlineData(0x0F, 0x10, false)]
+    [InlineData(0x0F, 0x10, true)]
+    public void Decode_RepeatedKnownTagIsRejectedRegardlessOfValues(int first, int second, bool malformedFirst)
+    {
+        byte[] firstValue = malformedFirst ? [0, (byte)first] : [(byte)first];
+        var firmware = new FirmwareVersion(5, 7, 2);
+
+        var error = Assert.Throws<BadResponseException>(() =>
+            DeviceInfo.Decode(DeviceInfoFixtures.Encode((0x07, firstValue), (0x07, [(byte)second])), firmware));
+        Assert.Contains("tag 0x07 more than once", error.Message);
+        if (malformedFirst)
+            Assert.Throws<BadResponseException>(() =>
+                DeviceInfo.Decode(DeviceInfoFixtures.Encode((0x07, [(byte)second]), (0x07, firstValue)), firmware));
+    }
+
+    [Theory]
+    [InlineData(0x01)]
+    [InlineData(0x02)]
+    [InlineData(0x03)]
+    [InlineData(0x04)]
+    [InlineData(0x05)]
+    [InlineData(0x06)]
+    [InlineData(0x07)]
+    [InlineData(0x08)]
+    [InlineData(0x0A)]
+    [InlineData(0x0D)]
+    [InlineData(0x0E)]
+    [InlineData(0x13)]
+    [InlineData(0x14)]
+    [InlineData(0x15)]
+    [InlineData(0x16)]
+    [InlineData(0x17)]
+    [InlineData(0x18)]
+    [InlineData(0x19)]
+    [InlineData(0x1B)]
+    [InlineData(0x20)]
+    [InlineData(0x21)]
+    public void Decode_EveryKnownTagRepeated_IsRejected(int tag)
+    {
+        var data = DeviceInfoFixtures.Encode((tag, [0x01]), (tag, [0x01]));
+
+        var error = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 2)));
+        Assert.Contains($"tag 0x{tag:X2} more than once", error.Message);
     }
 
     [Fact]

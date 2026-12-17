@@ -137,7 +137,7 @@ grep -Eo '\b[A-Za-z_][A-Za-z0-9_]{2,}\b' "$output_dir/diff.patch" \
 grep -Ff "$tmp_symbols" docs/migration/v1-to-v2-map.yml 2>/dev/null \
   | head -n 200 > "$output_dir/existing-map-hits.txt" || true
 
-grep -Ff "$tmp_symbols" docs/migration/v1-to-v2.md docs/migration/v1-to-v2-changelog.md 2>/dev/null \
+grep -Ff "$tmp_symbols" docs/migration/v1-to-v2.md 2>/dev/null \
   | head -n 200 > "$output_dir/docs-coverage-hits.txt" || true
 
 : > "$output_dir/v1-symbol-candidates.txt"
@@ -202,7 +202,7 @@ cat > "$output_dir/context-summary.md" <<EOF
 - namespace-changes.txt: Yubico namespace import/declaration changes.
 - session-patterns.txt: session, device, connection, and transport related diff lines.
 - existing-map-hits.txt: current migration map lines matching diff-derived symbols.
-- docs-coverage-hits.txt: current migration guide/changelog lines matching diff-derived symbols.
+- docs-coverage-hits.txt: current migration guide lines matching diff-derived symbols.
 - v1-symbol-candidates.txt: bounded v1 baseline grep matches for symbols found in the diff.
 - migration-state.txt: workflow mode, refs, range, HEAD, and migration state content.
 

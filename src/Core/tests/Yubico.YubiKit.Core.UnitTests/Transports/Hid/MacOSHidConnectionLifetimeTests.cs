@@ -88,14 +88,6 @@ public class MacOSHidConnectionLifetimeTests
 
         public int GetIntProperty(nint device, string propertyName) => 64;
 
-        public void RegisterInputReportCallback(
-            nint device,
-            byte[] buffer,
-            int bufferLength,
-            nint callback,
-            nint context)
-        { }
-
         public void RegisterRemovalCallback(nint device, nint callback, nint context)
         { }
     }

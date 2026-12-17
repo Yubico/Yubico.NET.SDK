@@ -182,6 +182,9 @@ internal static class Scp11X963Kdf
         var reader = new TlvReader(ePkSdEckaTlv.Span);
         var ePkSdEckaEncodedPoint = reader.ReadValue(0x5F49);
         reader.ThrowIfNotEmpty();
+        if (ePkSdEckaEncodedPoint.Length != 65 || ePkSdEckaEncodedPoint[0] != 0x04)
+            throw new BadResponseException("The SCP11 card response must contain a 65-byte uncompressed P-256 point.");
+
         var ePkSdEcka = new ECParameters
         {
             Curve = ECCurve.NamedCurves.nistP256,

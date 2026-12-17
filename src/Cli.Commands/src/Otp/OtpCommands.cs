@@ -96,7 +96,7 @@ public sealed class OtpStaticSettings : OtpSlotSettings
 
     [CommandOption("--keyboard-layout <LAYOUT>")]
     [Description("Keyboard layout used to translate the password to scan codes: " +
-                 "ModHex, en_US, en_UK, de_DE, fr_FR, it_IT, es_US, sv_SE (default: ModHex, which types the same on any host).")]
+                 "ModHex, en_US, en_UK, de_DE, fr_FR, it_IT, es_US, sv_SE (default: ModHex, compatible with many keyboard layouts).")]
     public string? KeyboardLayout { get; set; }
 
     public override ValidationResult Validate() =>

@@ -247,13 +247,13 @@ static async Task<int> DiscoverAsync(int? serial)
         {
             if (pendingConnection.GetType().Name != "MacOSFidoHidConnection")
                 throw new InvalidOperationException("Pending receive did not use the production macOS native owner");
-            var invoked = new TaskCompletionSource<Task<ReadOnlyMemory<byte>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var invoked = new TaskCompletionSource<Task<byte[]>>(TaskCreationOptions.RunContinuationsAsynchronously);
             _ = Task.Run(() =>
             {
                 try { invoked.TrySetResult(pendingConnection.ReceiveAsync()); }
                 catch (Exception ex) { invoked.TrySetException(ex); }
             });
-            Task<ReadOnlyMemory<byte>> receiving = await invoked.Task;
+            Task<byte[]> receiving = await invoked.Task;
             if (receiving.IsCompleted)
                 throw new InvalidOperationException("Raw receive completed before disposal; no pending-read lifetime evidence");
             Console.WriteLine("pendingRawReceive invocation barrier reached; receive pending=True; no packet sent");

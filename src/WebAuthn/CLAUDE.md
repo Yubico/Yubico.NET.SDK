@@ -169,8 +169,7 @@ The device factory takes two independent configuration carriers, and mixing them
 required `clientOptions` (`WebAuthnClientOptions`) is forwarded to the created `WebAuthnClient`, while optional
 `sessionOptions` (`SessionCreationOptions`) is forwarded unchanged to `CreateCtap2SessionAsync`.
 The origin and client options are required; `RpIdValidator` is required within the client options,
-while `CredentialPrompt` remains optional. The earlier standalone public-suffix checker and overload ending
-in `scpKeyParams`, `configuration`, and `cancellationToken` were removed during the coordinated 2.0 breaking window.
+while `CredentialPrompt` is optional.
 
 Use the client one ceremony at a time; fully await the entire ceremony before starting the next one
 or disposing the client. Concurrent use is unsupported. Core drains individual exchanges,
@@ -195,9 +194,8 @@ reachability check or session transport-selection policy. The public client/fake
 tests in `Client/RegistrationTransportTests.cs` cover cached-info reuse, all known and future names,
 missing metadata, ordinal deduplication, and snapshot independence.
 
-Migration: replace `WebAuthnTransport.Unknown(value)` with `WebAuthnTransport.FromValue(value)` for both
-known and unknown strings; constants and exact string equality are unchanged. Replace response null
-checks/initializers with empty-list handling. Descriptor input optional semantics are unchanged.
+Use `WebAuthnTransport.FromValue(value)` for known and unknown strings; transport values use exact string
+equality. Handle absent registration transport metadata as an empty list. Descriptor input hints are optional.
 
 Reference precedent: [Android cached-info forwarding](https://github.com/Yubico/yubikit-android/blob/76b89d35142d9a4937b6b72e5c840e057a280620/fido/src/main/java/com/yubico/yubikit/fido/client/Ctap2Client.java#L240-L244).
 The [WebAuthn response contract](https://www.w3.org/TR/2026/REC-webauthn-3-20260825/#dom-authenticatorattestationresponse-gettransports)
@@ -314,12 +312,7 @@ callback does not establish browser conformance. Exact-RP and origin/RP allowlis
 when their trusted entries are validated; an application-service validator must validate both RP syntax
 and caller/RP binding under the applicable specification. CTAP message/credential limits remain in CTAP2.
 
-**YESDK-1623 / audit 15 migration:** `PublicSuffixChecker`, `EnterpriseRpIds`, and
-`WebAuthnOrigin.IsRpIdValid` are removed. Applications must provide RP validity and their complete binding policy
-through `WebAuthnClientOptions.RpIdValidator`, including browser public-suffix/related-origin rules
-if applicable. Carry existing PIN prompt/attempt settings forward; do not just invert the old checker.
-Callbacks from an earlier development build that checked only authorization must also own RP syntax
-validity; the SDK's former independent syntax gate was removed.
+Applications supply any required browser public-suffix and related-origin rules in `RpIdValidator`.
 Exact-RP, origin/RP allowlist, and existing application-service examples are in [README.md](README.md#rp-authorization-belongs-to-the-application).
 
 WebAuthn L3 [RP ID](https://www.w3.org/TR/webauthn-3/#rp-id) permits other native binding models but

@@ -323,7 +323,7 @@ again when the escalated attempt has a token (credProtect level 3 hides credenti
 **Registration token reuse is pending hardware qualification on firmware 5.8.** The exclude-list probe
 and the makeCredential sign with the same makeCredential|getAssertion token. Commit dc2ed141d saw
 `PinAuthInvalid` on makeCredential after a probe with the same token; commit 91254cca6 confirmed reuse
-across assertions works. The behavior is kept until the attended
+across assertions works. The behavior is kept until the
 attended runs of `WebAuthnBioUserVerificationTests.MakeCredential_ExcludeListProbeThenCreate_ReusesOneFingerprintToken`
 (fingerprint token), `MakeCredential_ExcludeListProbeThenCreateWithPin_ReusesOnePinToken` (the historical
 PIN scenario) and `MakeCredential_ExcludeListWithMatchingCredential_ReportsCredentialExcluded` on a 5.8

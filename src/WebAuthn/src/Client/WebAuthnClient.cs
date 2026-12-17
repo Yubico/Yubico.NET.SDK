@@ -51,10 +51,10 @@ namespace Yubico.YubiKit.WebAuthn.Client;
 /// authenticator configuration changes made after it was created.
 /// </para>
 /// <para>
-/// When user verification is wanted, the client uses PIN bytes passed by the caller if the authenticator
-/// accepts a PIN for the operation. Otherwise it uses the authenticator's built-in user verification,
-/// such as a fingerprint, when that is configured, and asks the credential prompt for a PIN only when it
-/// is not.
+/// When the ceremony calls for user verification, the client uses a caller-supplied PIN if the authenticator
+/// can use it for this operation. Otherwise the client prefers built-in verification, such as a fingerprint,
+/// over prompting for a PIN. See <see cref="WebAuthnClientOptions.CredentialPrompt"/> for when the client
+/// can offer a PIN instead.
 /// </para>
 /// <para>
 /// The relying party server must verify returned responses, including the challenge, operation type,

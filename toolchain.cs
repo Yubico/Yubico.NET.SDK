@@ -1,6 +1,8 @@
 #!/usr/bin/env dotnet run
 
 #:package Bullseye
+#:package Markdig
+#:package YamlDotNet
 #:property PublishAot=false
 
 #:include scripts/toolchain/Conventions.cs
@@ -96,7 +98,14 @@ if (requestedTargets.Length == 0 && !listing)
     return 0;
 }
 
-RunLog.Start(ctx.RepoRoot, args, requestedTargets, parsedArgs.Has(Options.Verbose));
+var recordedArgs = (string[])args.Clone();
+for (var i = 0; i + 1 < args.Length; i++)
+{
+    // Older callers can still pass the retired option before usage validation runs.
+    if (string.Equals(args[i], "--nuget-api-key", StringComparison.OrdinalIgnoreCase))
+        recordedArgs[i + 1] = "[redacted]";
+}
+RunLog.Start(ctx.RepoRoot, recordedArgs, requestedTargets, parsedArgs.Has(Options.Verbose));
 
 var usageError = Usage.Validate(args, [.. TargetRegistry.All.Select(t => t.Name)]);
 if (usageError is not null)

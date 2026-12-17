@@ -58,7 +58,7 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 **Memory Management:**
 - ✅ Sync + ≤512 bytes → `Span<byte>` with `stackalloc`
 - ✅ Sync + >512 bytes → `ArrayPool<byte>.Shared.Rent()`
-- ✅ Async → `Memory<byte>` or `IMemoryOwner<byte>`
+- ✅ Async → `Memory<byte>` or `IMemoryOwner<byte>`; only the two typed HID `ReceiveAsync` contracts and their direct implementation/forwarding paths use `Task<byte[]>` (see [HID receive ownership](docs/MEMORY-MANAGEMENT.md#typed-hid-receive-ownership))
 - ❌ NEVER use `.ToArray()` unless data must escape scope
 - ❌ NEVER forget to return `ArrayPool` buffers (use try/finally)
 
@@ -111,7 +111,7 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 - ✅ Keep methods simple: cyclomatic complexity ≤ 10 and cognitive complexity ≤ 20, checked by `dotnet toolchain.cs -- complexity` (see Pre-Commit Checklist). Prefer the repo's existing conventions over clever code.
 - ❌ NEVER use `#region` (split large classes instead)
 - ❌ NEVER use exceptions for control flow
-- ✅ Pick exception types by layer, per the contract in `docs/SDK-HOUSE-STYLE.md` § Error And Status Style
+- ✅ Follow the [exception contract](docs/SDK-HOUSE-STYLE.md#exception-contract) when defining, naming, throwing, catching or translating exceptions. Keep exception names and diagnostic properties consistent across applets.
 
 **Legacy Code Reference (Java/C# Implementations):**
 - ✅ ALWAYS do forensic byte-level analysis before implementing
@@ -177,7 +177,7 @@ Valid device response data that the SDK does not yet model must not block users.
 - **APDU pipeline** — `ChainedResponseReceiver` wraps `ApduTransmitter` or `ChainedApduTransmitter`, using `ApduFormatterShort`/`ApduFormatterExtended`. Keep complete-command ceilings, short data-chunk sizes, response ownership and recovery/profile limits distinct; see Core's guide.
 - **Application sessions** — `ApplicationSession` base; the non-generic `ManagementSession` accepts supported SmartCard, FIDO HID or OTP HID connections through its `IConnection` factory parameter.
 - **User interaction** — `ICredentialPrompt` acquires secret bytes where adopted; `IUserPresencePrompt`, supplied through `SessionCreationOptions.UserPresencePrompt`, is the cross-applet touch-notification contract. Sessions retain but do not own the prompt. See [User interaction](docs/usage/user-interaction.md).
-- **Device discovery entry point** — static `YubiKeyManager`; Core no longer requires a DI registration.
+- **Device discovery entry point** — use static `YubiKeyManager` without DI registration.
 
 ### Type Selection: readonly struct vs struct vs class
 

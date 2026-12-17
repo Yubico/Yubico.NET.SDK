@@ -142,13 +142,16 @@ internal class ScpProcessor(
                 // encryption. The decrypted temporary and the response's cloned owner are separate copies.
                 if (unmacdData.Length > 0)
                 {
+                    byte[]? plaintext = null;
                     try
                     {
-                        return new ApduResponse(State.Decrypt(unmacdData), response.SW);
+                        plaintext = State.Decrypt(unmacdData);
+                        return new ApduResponse(plaintext, response.SW);
                     }
                     finally
                     {
                         CryptographicOperations.ZeroMemory(unmacdData);
+                        CryptographicOperations.ZeroMemory(plaintext.AsSpan());
                     }
                 }
 

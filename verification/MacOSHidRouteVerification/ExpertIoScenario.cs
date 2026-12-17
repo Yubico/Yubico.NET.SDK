@@ -87,13 +87,13 @@ internal static class ExpertIoScenario
             return Task.CompletedTask;
         }
 
-        public Task<ReadOnlyMemory<byte>> ReceiveAsync(CancellationToken cancellationToken = default)
+        public Task<byte[]> ReceiveAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             byte[] report = io.GetReport();
             if (report.Length != PacketSize)
                 throw new InvalidOperationException($"Expected 64-byte FIDO packet, got {report.Length}");
-            return Task.FromResult<ReadOnlyMemory<byte>>(report);
+            return Task.FromResult<byte[]>([.. report]);
         }
 
         // The caller owns the IHidConnection, and disposes it after the borrowed raw session.

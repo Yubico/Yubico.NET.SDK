@@ -72,7 +72,8 @@ public static class SdkPlatformInfo
         {
             if (OperatingSystem == SdkPlatform.Windows)
             {
-                return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole
+                using var identity = WindowsIdentity.GetCurrent();
+                return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole
                     .Administrator);
             }
 

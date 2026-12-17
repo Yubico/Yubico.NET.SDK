@@ -250,6 +250,11 @@ static class TestTargets
             }
         }
 
+        var repeatedKinds = positiveArgs.Where((_, i) => i % 2 == 0).GroupBy(k => k).Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
+        if (repeatedKinds.Length > 0)
+            Console.Error.WriteLine(
+                $"warning: --filter '&' repeats {string.Join(", ", repeatedKinds)}; xUnit v3 selects tests matching ANY of those patterns, not all of them.");
+
         return (string.Join(" ", mtpArgs), hasPositiveFilters, [.. positiveArgs]);
     }
 

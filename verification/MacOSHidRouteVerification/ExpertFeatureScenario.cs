@@ -74,13 +74,13 @@ internal static class ExpertFeatureScenario
             return Task.CompletedTask;
         }
 
-        public Task<ReadOnlyMemory<byte>> ReceiveAsync(CancellationToken cancellationToken = default)
+        public Task<byte[]> ReceiveAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             byte[] report = native.GetReport();
             if (report.Length != FeatureReportSize)
                 throw new InvalidOperationException($"Expected 8-byte OTP report, got {report.Length}");
-            return Task.FromResult<ReadOnlyMemory<byte>>(report);
+            return Task.FromResult<byte[]>([.. report]);
         }
 
         public void Dispose() { }

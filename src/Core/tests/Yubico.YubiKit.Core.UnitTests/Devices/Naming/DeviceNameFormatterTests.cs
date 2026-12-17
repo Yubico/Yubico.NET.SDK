@@ -22,6 +22,22 @@ public class DeviceNameFormatterTests
 {
     private const int F = DeviceInfoFixtures.FidoOnly;
 
+    [Theory]
+    [InlineData("00001206")]
+    [InlineData("1206")]
+    public void Format_WhenBioUsbCapabilitiesHaveLeadingZeros_PreservesFidoEdition(string usbMask)
+    {
+        var data = DeviceInfoFixtures.Encode(
+            (0x01, Convert.FromHexString(usbMask)),
+            (0x02, [0, 0, 0, 123]),
+            (0x04, [(byte)FormFactor.UsbCBiometricKeychain]),
+            (0x05, [5, 7, 0]));
+
+        var info = DeviceInfo.Decode(data, null);
+
+        Assert.Equal("YubiKey C Bio - FIDO Edition", DeviceNameFormatter.Format(info));
+    }
+
     public static TheoryData<byte[], byte[]?, int, string, string> RoutingCases => new()
     {
         // Tag 0x05, qualifier version, qualifier type (0 alpha, 1 beta, 2 final), era, naming version.

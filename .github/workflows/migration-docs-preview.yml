@@ -28,7 +28,7 @@ jobs:
         run: |
           bash ./scripts/migration/build-migration-context.sh \
             --mode preview \
-            --v1-baseline origin/develop \
+            --v1-baseline 731225e0f1747f9d54e621409e24017d14503ba5 \
             --v2-branch origin/yubikit \
             --base-range origin/yubikit...HEAD \
             --output-dir .migration-context

@@ -43,6 +43,18 @@ public class DeviceInfoFieldLengthTests
         Assert.IsType<FormatException>(ex.InnerException);
     }
 
+    [Fact]
+    public void Decode_RepeatedUnknownFieldsDoNotHideDuplicateName()
+    {
+        var data = DeviceInfoFixtures.Encode(
+            (0x7E, [1]), (0x1B, "Key"u8.ToArray()), (0x7E, [1]), (0x1B, "Other"u8.ToArray()));
+
+        var exception = Assert.Throws<BadResponseException>(() =>
+            DeviceInfo.Decode(data, new FirmwareVersion(6, 0, 0)));
+
+        Assert.Contains("0x1B", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(0x01, FormFactor.UsbAKeychain, false, false)]
     [InlineData(0x81, FormFactor.UsbAKeychain, true, false)]
@@ -199,7 +211,7 @@ public class DeviceInfoFieldLengthTests
         Assert.Null(info.FpsVersion);
         Assert.Null(info.StmVersion);
         Assert.Equal(0, info.AutoEjectTimeout);
-        Assert.True(info.ChallengeResponseTimeout.IsEmpty);
+        Assert.Null(info.ChallengeResponseTimeout);
         Assert.Equal((DeviceFlags)0, info.DeviceFlags);
     }
 

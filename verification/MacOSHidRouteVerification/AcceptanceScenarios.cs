@@ -222,7 +222,7 @@ internal static class AcceptanceScenarios
             if (connection.GetType().Name != "MacOSFidoHidConnection")
                 throw new InvalidOperationException("Selected FIDO route is not built-in macOS");
             // No command was sent on this fresh connection; this is a pending native input wait.
-            Task<ReadOnlyMemory<byte>> reading = connection.ReceiveAsync();
+            Task<byte[]> reading = connection.ReceiveAsync();
             if (reading.IsCompleted)
                 throw new InvalidOperationException("Raw receive completed before removal checkpoint");
             Console.WriteLine($"READY_UNPLUG serial={serial} utc={DateTimeOffset.UtcNow:O}");

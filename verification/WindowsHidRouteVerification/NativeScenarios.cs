@@ -33,7 +33,7 @@ internal static class NativeScenarios
         using var api = new ObservedReportApi();
         if (holdReturn) api.ReturnSubmit.Reset();
         WindowsFidoHidConnection connection = await pipe.OpenAsync(api);
-        Task<ReadOnlyMemory<byte>> read = connection.ReceiveAsync();
+        Task<byte[]> read = connection.ReceiveAsync();
         api.PublicOperation = read;
         await api.Submitted.Task;
         evidence.Check("accepted-with-empty-peer", api.SubmissionError == 0 && !api.CallbackArrived.Task.IsCompleted && !read.IsCompleted);
@@ -79,7 +79,7 @@ internal static class NativeScenarios
         api.DeliverCallback.Reset();
         WindowsFidoHidConnection connection = await pipe.OpenAsync(api);
         using var cancellation = new CancellationTokenSource();
-        Task<ReadOnlyMemory<byte>> read = connection.ReceiveAsync(cancellation.Token);
+        Task<byte[]> read = connection.ReceiveAsync(cancellation.Token);
         api.PublicOperation = read;
         await api.Submitted.Task;
         cancellation.Cancel();
@@ -106,7 +106,7 @@ internal static class NativeScenarios
         api.ReturnSubmit.Reset();
         WindowsFidoHidConnection connection = await pipe.OpenAsync(api);
         using var cancellation = new CancellationTokenSource();
-        Task<ReadOnlyMemory<byte>> read = connection.ReceiveAsync(cancellation.Token);
+        Task<byte[]> read = connection.ReceiveAsync(cancellation.Token);
         api.PublicOperation = read;
         await api.Submitted.Task;
         cancellation.Cancel();
@@ -176,7 +176,7 @@ internal static class NativeScenarios
         {
             using var api = new ObservedReportApi();
             WindowsFidoHidConnection connection = await pipe.OpenAsync(api);
-            Task<ReadOnlyMemory<byte>> read = connection.ReceiveAsync();
+            Task<byte[]> read = connection.ReceiveAsync();
             api.PublicOperation = read;
             await api.Submitted.Task;
             await pipe.Peer.WriteAsync(NativePipeFixture.Report(0x17));

@@ -95,7 +95,6 @@ public class MacOSOtpRecoveryTests
         public void ReleaseCFObject(nint device) { }
         public nint CreateRunLoopMode(string name) => 1;
         public int GetIntProperty(nint device, string name) => 8;
-        public void RegisterInputReportCallback(nint device, byte[] buffer, int length, nint callback, nint context) { }
         public void RegisterRemovalCallback(nint device, nint callback, nint context) { }
 
         public int GetFeatureReport(nint device, byte[] buffer, ref long length)

@@ -36,6 +36,7 @@ Use `dotnet toolchain.cs -- last` to reprint the newest result without rerunning
 runs are saved under `artifacts/toolchain/runs/`, with `run.log`, per-step logs, `result.txt`, and
 `result.json`. The first output line names the log even if the run is interrupted. Avoid running two
 builds in one checkout, and keep credentials out of command arguments, which the logs record.
+The logs redact the value after the retired `--nuget-api-key` option. Review logs before sharing them.
 
 ## Project discovery
 
@@ -64,6 +65,8 @@ Boolean meaning across runners. See [testing guidelines](docs/TESTING.md) for ru
 Run `dotnet toolchain.cs -- docs-qa` before submitting active documentation or agent guidance.
 It checks fences, local links, stale patterns, provenance in package-facing text and shipping
 code comments, package readme URLs, and skill metadata and references. It does not compile snippets.
+It checks `docs/migration/v1-to-v2-map.yml` for unique lowercase kebab-case IDs and validates
+`map:` references in inline code in the migration guide and prompts. It skips code blocks for that check.
 Historical and planning directories are excluded from the active documentation scan.
 
 Edit the beta notice in the root `PACKAGE_README.md`, then run `dotnet toolchain.cs -- sync-package-pages`.

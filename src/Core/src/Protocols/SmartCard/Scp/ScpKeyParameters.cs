@@ -15,13 +15,13 @@
 namespace Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 
 /// <summary>
-///     Base disposable record for SCP key parameters used during channel setup.
+///     Base disposable class for SCP key parameters used during channel setup.
 /// </summary>
 /// <remarks>
-///     Sessions borrow parameters; the caller owns their disposal. Concrete records retain contained key
-///     and certificate owners, and with-clones share those references rather than creating independent owners.
+///     Sessions borrow parameters; the caller owns their disposal. Concrete parameter types retain contained key
+///     and certificate owners.
 /// </remarks>
-public abstract record ScpKeyParameters : IDisposable
+public abstract class ScpKeyParameters : IDisposable
 {
     /// <summary>
     ///     Gets the identifier of the SCP key to target on the YubiKey.

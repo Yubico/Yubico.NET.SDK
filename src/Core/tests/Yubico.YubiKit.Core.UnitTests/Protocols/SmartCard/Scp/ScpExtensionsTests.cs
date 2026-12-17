@@ -43,6 +43,19 @@ public class PcscProtocolScpInitializationTests
     private readonly NullLogger<PcscProtocol> _logger = NullLogger<PcscProtocol>.Instance;
 
     [Fact]
+    public async Task InitializeScpAsync_Scp03WithoutDek_RejectsBeforeSending()
+    {
+        using var protocol = new PcscProtocol(_fakeConnection, default, _logger);
+        protocol.Configure(new FirmwareVersion(5, 3, 0));
+        using var parameters = new Scp03KeyParameters(KeyReference.Default, new StaticKeys(new byte[16], new byte[16]));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            protocol.InitializeScpAsync(parameters, TestContext.Current.CancellationToken));
+
+        Assert.Empty(_fakeConnection.TransmittedCommands);
+    }
+
+    [Fact]
     public async Task InitializeScpAsync_Scp03_FirmwareBelow530_ThrowsNotSupportedException()
     {
         // Arrange

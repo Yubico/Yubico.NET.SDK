@@ -26,6 +26,13 @@ namespace Yubico.YubiKit.Core.UnitTests.Transports.Hid;
 [Trait("Category", "RuntimeResilience")]
 public class LinuxUdevHidEventSourceTests
 {
+    [Fact]
+    public void UdevImport_TargetsRuntimeLibrary() =>
+        Assert.Equal("libudev.so.1", typeof(UdevNativeMethods).GetMethod(nameof(UdevNativeMethods.udev_monitor_get_fd),
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)?
+            .GetCustomAttributes(typeof(System.Runtime.InteropServices.LibraryImportAttribute), false)
+            .Cast<System.Runtime.InteropServices.LibraryImportAttribute>().Single().LibraryName);
+
     [Theory]
     [InlineData(int.MinValue, false)]
     [InlineData(-1, false)]

@@ -23,8 +23,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// </summary>
 /// <remarks>
 /// Returns caller-owned, unencrypted PKCS#8 version-0 encodings; clear them after use. Inputs remain
-/// borrowed. Explicit INTEGER and nested encoding temporaries have local clearing owners. AsnWriter
-/// storage is separate: Encode copies it, and these paths do not Reset the writers to clear that storage.
+/// borrowed. The encoder clears its INTEGER and nested encoding temporaries and resets its writers.
 /// </remarks>
 internal static class AsnPrivateKeyEncoder
 {
@@ -87,45 +86,52 @@ internal static class AsnPrivateKeyEncoder
         }
 
         var rsaKeyWriter = new AsnWriter(AsnEncodingRules.DER);
-
-        _ = rsaKeyWriter.PushSequence();
-
-        rsaKeyWriter.WriteInteger(0);
-
-        // The RSAParameters arrays remain caller-owned. WriteInteger creates owned INTEGER content
-        // octets for every field and clears them after AsnWriter has consumed them.
-        WriteInteger(rsaKeyWriter, parameters.Modulus, integerContentCreated);
-        WriteInteger(rsaKeyWriter, parameters.Exponent, integerContentCreated);
-        WriteInteger(rsaKeyWriter, parameters.D, integerContentCreated);
-        WriteInteger(rsaKeyWriter, parameters.P, integerContentCreated);
-        WriteInteger(rsaKeyWriter, parameters.Q, integerContentCreated);
-        WriteInteger(rsaKeyWriter, parameters.DP, integerContentCreated);
-        WriteInteger(rsaKeyWriter, parameters.DQ, integerContentCreated);
-        WriteInteger(rsaKeyWriter, parameters.InverseQ, integerContentCreated);
-
-        rsaKeyWriter.PopSequence();
-
-        var rsaKeyData = rsaKeyWriter.Encode();
-        using var rsaKeyDataHandle = new DisposableBufferHandle(rsaKeyData);
-        rsaKeyEncoded?.Invoke(rsaKeyData);
-
-        // Start PrivateKeyInfo SEQUENCE
         var writer = new AsnWriter(AsnEncodingRules.DER);
-        _ = writer.PushSequence();
+        try
+        {
+            _ = rsaKeyWriter.PushSequence();
 
-        // Version
-        writer.WriteInteger(0);
+            rsaKeyWriter.WriteInteger(0);
 
-        _ = writer.PushSequence();
-        writer.WriteObjectIdentifier(Oids.Rsa);
-        writer.WriteNull();
-        writer.PopSequence();
+            // The RSAParameters arrays remain caller-owned. WriteInteger creates owned INTEGER content
+            // octets for every field and clears them after AsnWriter has consumed them.
+            WriteInteger(rsaKeyWriter, parameters.Modulus, integerContentCreated);
+            WriteInteger(rsaKeyWriter, parameters.Exponent, integerContentCreated);
+            WriteInteger(rsaKeyWriter, parameters.D, integerContentCreated);
+            WriteInteger(rsaKeyWriter, parameters.P, integerContentCreated);
+            WriteInteger(rsaKeyWriter, parameters.Q, integerContentCreated);
+            WriteInteger(rsaKeyWriter, parameters.DP, integerContentCreated);
+            WriteInteger(rsaKeyWriter, parameters.DQ, integerContentCreated);
+            WriteInteger(rsaKeyWriter, parameters.InverseQ, integerContentCreated);
 
-        writer.WriteOctetString(rsaKeyDataHandle.Data.Span);
+            rsaKeyWriter.PopSequence();
 
-        writer.PopSequence();
+            var rsaKeyData = rsaKeyWriter.Encode();
+            using var rsaKeyDataHandle = new DisposableBufferHandle(rsaKeyData);
+            rsaKeyEncoded?.Invoke(rsaKeyData);
 
-        return writer.Encode();
+            // Start PrivateKeyInfo SEQUENCE
+            _ = writer.PushSequence();
+
+            // Version
+            writer.WriteInteger(0);
+
+            _ = writer.PushSequence();
+            writer.WriteObjectIdentifier(Oids.Rsa);
+            writer.WriteNull();
+            writer.PopSequence();
+
+            writer.WriteOctetString(rsaKeyDataHandle.Data.Span);
+
+            writer.PopSequence();
+
+            return writer.Encode();
+        }
+        finally
+        {
+            rsaKeyWriter.Reset();
+            writer.Reset();
+        }
     }
 
     private static void WriteInteger(
@@ -209,52 +215,59 @@ internal static class AsnPrivateKeyEncoder
         }
 
         var ecKeyWriter = new AsnWriter(AsnEncodingRules.DER);
-
-        // Start ECPrivateKey SEQUENCE (RFC 5915)
-        _ = ecKeyWriter.PushSequence();
-
-        // Version (1)
-        ecKeyWriter.WriteInteger(1);
-
-        // Private key
-        ecKeyWriter.WriteOctetString(privateKey.Span);
-
-        // The inner [0] parameters are omitted; the outer AlgorithmIdentifier carries the curve OID.
-        // Although the ASN.1 field is OPTIONAL, RFC 5915 §3 requires conforming implementations to
-        // include it. This encoding therefore differs from that requirement.
-
-        // [1] Public key (optional). RFC 5915 uses EXPLICIT tags, so this is a constructed [1]
-        // wrapper around a universal BIT STRING. The primitive legacy form differs from that schema;
-        // the encoder tests cover the explicit wrapper and selected BCL import scenarios.
-        if (publicPoint.HasValue)
-        {
-            var publicKeyTag = new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true);
-            _ = ecKeyWriter.PushSequence(publicKeyTag);
-            ecKeyWriter.WriteBitString(publicPoint.Value.Span);
-            ecKeyWriter.PopSequence(publicKeyTag);
-        }
-
-        ecKeyWriter.PopSequence();
-        using var ecPrivateKeyHandle = new DisposableBufferHandle(ecKeyWriter.Encode());
-
-        // PKCS#8 PrivateKeyInfo structure
         var writer = new AsnWriter(AsnEncodingRules.DER);
-        _ = writer.PushSequence();
+        try
+        {
+            // Start ECPrivateKey SEQUENCE (RFC 5915)
+            _ = ecKeyWriter.PushSequence();
 
-        // Version (0)
-        writer.WriteInteger(0);
+            // Version (1)
+            ecKeyWriter.WriteInteger(1);
 
-        // Algorithm Identifier SEQUENCE
-        _ = writer.PushSequence();
-        writer.WriteObjectIdentifier(Oids.EcPublicKey);
-        writer.WriteObjectIdentifier(curveOid);
-        writer.PopSequence();
+            // Private key
+            ecKeyWriter.WriteOctetString(privateKey.Span);
 
-        // PrivateKey as OCTET STRING
-        writer.WriteOctetString(ecPrivateKeyHandle.Data.Span);
-        writer.PopSequence();
+            // The inner [0] parameters are omitted; the outer AlgorithmIdentifier carries the curve OID.
+            // Although the ASN.1 field is OPTIONAL, RFC 5915 §3 requires conforming implementations to
+            // include it. This encoding therefore differs from that requirement.
 
-        return writer.Encode();
+            // [1] Public key (optional). RFC 5915 uses EXPLICIT tags, so this is a constructed [1]
+            // wrapper around a universal BIT STRING. The primitive legacy form differs from that schema;
+            // the encoder tests cover the explicit wrapper and selected BCL import scenarios.
+            if (publicPoint.HasValue)
+            {
+                var publicKeyTag = new Asn1Tag(TagClass.ContextSpecific, 1, isConstructed: true);
+                _ = ecKeyWriter.PushSequence(publicKeyTag);
+                ecKeyWriter.WriteBitString(publicPoint.Value.Span);
+                ecKeyWriter.PopSequence(publicKeyTag);
+            }
+
+            ecKeyWriter.PopSequence();
+            using var ecPrivateKeyHandle = new DisposableBufferHandle(ecKeyWriter.Encode());
+
+            // PKCS#8 PrivateKeyInfo structure
+            _ = writer.PushSequence();
+
+            // Version (0)
+            writer.WriteInteger(0);
+
+            // Algorithm Identifier SEQUENCE
+            _ = writer.PushSequence();
+            writer.WriteObjectIdentifier(Oids.EcPublicKey);
+            writer.WriteObjectIdentifier(curveOid);
+            writer.PopSequence();
+
+            // PrivateKey as OCTET STRING
+            writer.WriteOctetString(ecPrivateKeyHandle.Data.Span);
+            writer.PopSequence();
+
+            return writer.Encode();
+        }
+        finally
+        {
+            ecKeyWriter.Reset();
+            writer.Reset();
+        }
     }
 
     private static byte[] EncodeCurve25519Key(ReadOnlySpan<byte> privateKey, string keyAlgorithmOid)
@@ -266,28 +279,36 @@ internal static class AsnPrivateKeyEncoder
 
         // Create the PKCS#8 PrivateKeyInfo structure
         var writer = new AsnWriter(AsnEncodingRules.DER);
-
-        // Start PrivateKeyInfo SEQUENCE
-        _ = writer.PushSequence();
-
-        // Version (0)
-        writer.WriteInteger(0);
-
-        // Algorithm Identifier SEQUENCE
-        _ = writer.PushSequence();
-        writer.WriteObjectIdentifier(keyAlgorithmOid);
-        writer.PopSequence();
-
-        // PrivateKey as OCTET STRING
         var privateKeyWriter = new AsnWriter(AsnEncodingRules.DER);
-        privateKeyWriter.WriteOctetString(privateKey);
+        try
+        {
+            // Start PrivateKeyInfo SEQUENCE
+            _ = writer.PushSequence();
 
-        using var privateKeyBytesHandle = new DisposableBufferHandle(privateKeyWriter.Encode());
-        writer.WriteOctetString(privateKeyBytesHandle.Data.Span);
+            // Version (0)
+            writer.WriteInteger(0);
 
-        // End PrivateKeyInfo SEQUENCE
-        writer.PopSequence();
+            // Algorithm Identifier SEQUENCE
+            _ = writer.PushSequence();
+            writer.WriteObjectIdentifier(keyAlgorithmOid);
+            writer.PopSequence();
 
-        return writer.Encode();
+            // PrivateKey as OCTET STRING
+
+            privateKeyWriter.WriteOctetString(privateKey);
+
+            using var privateKeyBytesHandle = new DisposableBufferHandle(privateKeyWriter.Encode());
+            writer.WriteOctetString(privateKeyBytesHandle.Data.Span);
+
+            // End PrivateKeyInfo SEQUENCE
+            writer.PopSequence();
+
+            return writer.Encode();
+        }
+        finally
+        {
+            writer.Reset();
+            privateKeyWriter.Reset();
+        }
     }
 }

@@ -144,7 +144,7 @@
       "rationale": "IOKit HID device/manager creation, report I/O, run-loop scheduling, callback registration and release are synchronous native entries; get/set report may block. Callback delivery and listener teardown need separate review.",
       "evidence": ["Native/MacOS/IOKitFramework/IOKitHid.Interop.cs declares device and manager operations and native callback registration; Transports/Hid/MacOS/MacOSHidReportApi.cs forwards device callback registration. MacOSHidDeviceListener.Listen opens the scheduled manager on its worker; Cleanup closes it after callbacks return; failed close retains manager and callback context."],
       "status": ["documented", "outstanding"],
-      "entries": ["IOHIDDeviceClose#C7E42FEEC46B", "IOHIDDeviceCreate#D89E80424C5C", "IOHIDDeviceGetProperty#0E3E0064B9D0", "IOHIDDeviceGetReport#054AFB1ECF80", "IOHIDDeviceGetService#EE6F5F66648B", "IOHIDDeviceOpen#BF0F983FEE5D", "IOHIDDeviceRegisterInputReportCallback#36CD98F7C260", "IOHIDDeviceRegisterRemovalCallback#735AEA45BC5F", "IOHIDDeviceScheduleWithRunLoop#F2BC49F83D04", "IOHIDDeviceSetReport#E5C03E8562A3", "IOHIDDeviceUnscheduleFromRunLoop#1B2E2F3DBE33", "IOHIDManagerClose#9C95C22FB9DF", "IOHIDManagerCopyDevices#19989DF0FA20", "IOHIDManagerCreate#C43A7CDC7A9C", "IOHIDManagerOpen#D5B15C335A1B", "IOHIDManagerRegisterDeviceMatchingCallback#F716446B73D3", "IOHIDManagerRegisterDeviceRemovalCallback#AF59CBE9D09D", "IOHIDManagerScheduleWithRunLoop#08B4D54D6516", "IOHIDManagerSetDeviceMatching#2470DECB5A83", "IOHIDManagerUnscheduleFromRunLoop#925EE5EB662B"]
+      "entries": ["IOHIDDeviceClose#C7E42FEEC46B", "IOHIDDeviceCreate#D89E80424C5C", "IOHIDDeviceGetProperty#0E3E0064B9D0", "IOHIDDeviceGetReport#054AFB1ECF80", "IOHIDDeviceGetService#EE6F5F66648B", "IOHIDDeviceOpen#BF0F983FEE5D", "IOHIDDeviceRegisterRemovalCallback#735AEA45BC5F", "IOHIDDeviceScheduleWithRunLoop#F2BC49F83D04", "IOHIDDeviceSetReport#E5C03E8562A3", "IOHIDDeviceUnscheduleFromRunLoop#1B2E2F3DBE33", "IOHIDManagerClose#9C95C22FB9DF", "IOHIDManagerCopyDevices#19989DF0FA20", "IOHIDManagerCreate#C43A7CDC7A9C", "IOHIDManagerOpen#D5B15C335A1B", "IOHIDManagerRegisterDeviceMatchingCallback#F716446B73D3", "IOHIDManagerRegisterDeviceRemovalCallback#AF59CBE9D09D", "IOHIDManagerScheduleWithRunLoop#08B4D54D6516", "IOHIDManagerSetDeviceMatching#2470DECB5A83", "IOHIDManagerUnscheduleFromRunLoop#925EE5EB662B"]
     },
     {
       "path": "Native/NativeMethods.cs", "reviewOwner": "Core maintainers",
@@ -299,9 +299,9 @@
     },
     {
       "path": "Transports/Hid/MacOS/MacOSHidReportApi.cs", "reviewOwner": "Core maintainers", "rationale": "",
-      "evidence": ["Transports/Hid/MacOS/MacOSHidReportApi.cs RegisterInputReportCallback/RegisterRemovalCallback pass report/removal function pointers to IOKit; extracted from IIOKitDeviceLifetime.cs without changing the reviewed callback roles."],
+      "evidence": ["Transports/Hid/MacOS/MacOSHidReportApi.cs RegisterRemovalCallback passes the removal function pointer to IOKit; extracted from IIOKitDeviceLifetime.cs without changing the reviewed callback roles."],
       "status": ["documented", "outstanding"],
-      "entries": ["RegisterInputReportCallback#B07FD91A92A2#callback#The mechanical report API registers native input-report callback; the owning lifetime must retain its report buffer/delegate until unregister and native drain.", "RegisterRemovalCallback#18CC4752CAA4#callback#The mechanical report API registers the native removal callback; callback lifetime and teardown are not verified by this declaration."]
+      "entries": ["RegisterRemovalCallback#18CC4752CAA4#callback#The mechanical report API registers the native removal callback; callback lifetime and teardown are not verified by this declaration."]
     },
     {
       "path": "Transports/Hid/MacOS/MacOSFidoHidConnection.cs", "reviewOwner": "Core maintainers", "rationale": "",

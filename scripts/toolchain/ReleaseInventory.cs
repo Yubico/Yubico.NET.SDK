@@ -73,7 +73,7 @@ sealed class ReleaseInventory
         Directory.CreateDirectory(directory);
         var manifest = new
         {
-            version, commit, prefix = ReleaseVersion.Prefix, framework = Framework,
+            version, commit, framework = Framework,
             assemblyCount = Assemblies.Count,
             packageFileCount = ReleaseVersion.IsNightly(version) ? Assemblies.Count : Assemblies.Count * 2,
             packages = Assemblies.Select(pair => new { id = pair.Key, assembly = pair.Value })

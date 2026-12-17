@@ -55,12 +55,7 @@ endpoint. Watch changes, save each phase and report each approval request once w
 The operator approves both Scribe rounds (assemblies, then packages) and the `nuget-org` deployment.
 Wait for Windows verification before requesting deployment approval. Never approve on the operator's behalf.
 
-On failure, show the failed step and logs. If only `announce-beta` failed, verify publication and
-check Announcements for the version before retrying. If GitHub denied permission to post, ask a
-maintainer to post the missing announcement with a title ending in `(<version>)`. Verify the link,
-then request approval to retry only `announce-beta`. It recognizes an existing announcement by
-title. Never republish for a missing discussion.
-Stop on signature or integrity errors. If publication stopped
+On failure, show the failed step and logs. Stop on signature or integrity errors. If publication stopped
 partway through, request approval to rerun only the failed jobs of the same run with
 `gh run rerun "$run" --failed`. Never rebuild a partially published version. A failed signing round
 requires fresh approvals. If artifacts expired, stop and report what reached nuget.org.
@@ -75,7 +70,40 @@ requires fresh approvals. If artifacts expired, stop and report what reached nug
   predates that target (for example, `2.0.0-beta.1`), use the verifier from that commit:
   `python3 -B scripts/beta/consume.py "$version" --public`. If verification fails, resume verification
   only. Never dispatch another release to repair it.
-- Verify the Announcements discussion for this version and save its link. After successful public
-  installs and announcement verification, mark the state complete and print a Slack draft for `#ask-tla`:
-  version, evaluation status, release link, highlights and an exact-version install command. Do not post
-  it automatically. There is no v1 documentation deployment or merge-back for a beta.
+
+## Announce the beta
+
+After public installs pass, search GitHub Discussions in **Announcements** for the exact version.
+Reuse an existing discussion. Otherwise, post once in that category using the template below.
+Replace all placeholders. Choose a module from the verified packages, copy the beta notice from
+the published notes and link to the release tag. Use [the first beta](https://github.com/Yubico/Yubico.NET.SDK/discussions/870)
+as a style example. Omit the highlights section if there are no confirmed changes to describe.
+
+**Title:** `YubiKit for .NET <major.minor> (<version>)`
+
+````markdown
+YubiKit for .NET <version> is available on [nuget.org](https://www.nuget.org/packages?q=Yubico.YubiKit).
+
+## What's changed
+
+- <One to three changes since the previous beta and what they mean for users.>
+
+## Try it
+
+```bash
+dotnet add package <package-id> --version <version>
+```
+
+<Beta notice, including the evaluation-only and non-production warning.>
+
+What did you try? Please share your questions and feedback in this discussion.
+
+[Release notes](<release-url>) · [Documentation](<tagged-docs-url>) · [Migration guide](<tagged-migration-url>)
+````
+
+Verify the discussion and save its link. If posting fails or the result is unclear, resume at the
+discussion search. Never rerun publication for an announcement.
+
+Mark the state complete and print a Slack draft for `#ask-tla` with the version, evaluation status,
+release link, highlights and exact-version install command. Leave Slack posting to the operator.
+Skip the v1 documentation deployment and merge-back for a beta.

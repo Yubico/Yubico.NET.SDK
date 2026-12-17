@@ -12,10 +12,8 @@ static class Options
     public static readonly ToolchainOption PackageVersion = new("--package-version", "<version>", "Override NuGet package version");
     public static readonly ToolchainOption NugetFeedName = new("--nuget-feed-name", "<name>", $"NuGet feed name (default: {Conventions.DefaultNugetFeedName})");
     public static readonly ToolchainOption NugetFeedPath = new("--nuget-feed-path", "<path>", "NuGet feed path (default: artifacts/nuget-feed)");
-    public static readonly ToolchainOption NugetFeedUrl = new("--nuget-feed-url", "<url>", "Remote NuGet feed URL (required for publish-remote)");
-    public static readonly ToolchainOption NugetApiKey = new("--nuget-api-key", "<key>", "API key for remote NuGet feed (required for publish-remote; or NUGET_API_KEY)");
     public static readonly ToolchainOption IncludeDocs = new("--include-docs", null, "Include XML documentation in packages");
-    public static readonly ToolchainOption EmbedSymbols = new("--embed-symbols", null, "Embed PDB in .nupkg instead of a separate .snupkg (for the static alpha feed)");
+    public static readonly ToolchainOption EmbedSymbols = new("--embed-symbols", null, "Embed debug symbols for the nightly feed instead of creating a separate .snupkg");
     public static readonly ToolchainOption DryRun = new("--dry-run", null, "Show what would be published without publishing");
     public static readonly ToolchainOption Clean = new("--clean", null, "With build: clean, then rebuild from scratch. With clean: also run dotnet clean");
     public static readonly ToolchainOption Filter = new("--filter", "<expression>", "Test filter, e.g. \"FullyQualifiedName~MyTest\" (see FILTER SYNTAX)");
@@ -30,7 +28,7 @@ static class Options
 
     public static readonly ToolchainOption[] All =
     [
-        PackageVersion, NugetFeedName, NugetFeedPath, NugetFeedUrl, NugetApiKey, IncludeDocs, EmbedSymbols,
+        PackageVersion, NugetFeedName, NugetFeedPath, IncludeDocs, EmbedSymbols,
         DryRun, Clean, Filter, Project, Integration, Smoke, Fast, Verbose, BenchmarkArgs, CrapArgs, ComplexityArgs
     ];
 }

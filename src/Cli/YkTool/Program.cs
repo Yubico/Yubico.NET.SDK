@@ -1,6 +1,7 @@
 // Copyright 2026 Yubico AB
 // Licensed under the Apache License, Version 2.0.
 
+using System.Reflection;
 using Spectre.Console.Cli;
 using Yubico.YubiKit.Cli.Commands.Fido;
 using Yubico.YubiKit.Cli.Commands.HsmAuth;
@@ -16,7 +17,8 @@ var app = new CommandApp();
 app.Configure(config =>
 {
     config.SetApplicationName("yk");
-    config.SetApplicationVersion("2.0.0-alpha.2");
+    var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+    config.SetApplicationVersion(version?.InformationalVersion.Split('+')[0] ?? "unknown");
     config.SetInterceptor(new YkCommandInterceptor());
 
     // ── Management ───────────────────────────────────────────────────────────

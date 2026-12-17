@@ -46,5 +46,4 @@ dotnet run --project src/Cli/YkTool/Yubico.YubiKit.Cli.YkTool.csproj -- --help
 2. Register it in `Program.cs` under its application branch with `AddCommand<T>("name")` and a
    `WithDescription` line; that text is the `--help` output.
 
-`--version` prints the string passed to `SetApplicationVersion` in `Program.cs`; it is not read from the
-build version.
+`--version` prints the build version without the source commit suffix.

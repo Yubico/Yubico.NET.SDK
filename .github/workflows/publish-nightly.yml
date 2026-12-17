@@ -1,0 +1,85 @@
+name: Publish nightly NuGet feed (2.0)
+
+on:
+  workflow_call:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish-feed:
+    if: >-
+      github.repository == 'Yubico/Yubico.NET.SDK' && github.ref == 'refs/heads/yubikit'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      VERSION: 2.0.0-nightly.${{ github.run_id }}.${{ github.run_attempt }}
+    steps:
+      - name: Check out the commit that passed checks
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Record the checked-out commit
+        run: |
+          commit=$(git rev-parse HEAD)
+          test "$commit" = "$GITHUB_SHA"
+          printf 'COMMIT=%s\n' "$commit" >> "$GITHUB_ENV"
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore pinned tools
+        run: dotnet tool restore
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pcscd libpcsclite-dev libudev-dev
+
+      - name: Pack with embedded symbols
+        run: dotnet toolchain.cs -- pack --package-version "$VERSION" --embed-symbols
+
+      - name: Validate and stage the complete feed
+        run: dotnet scripts/nightly/publish-feed.cs -- prepare artifacts/packages "$RUNNER_TEMP/nightly-pages" "$VERSION" "$COMMIT"
+
+      - name: Attest build provenance for the ten packages
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
+        with:
+          subject-path: 'artifacts/packages/*.nupkg'
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: ${{ runner.temp }}/nightly-pages
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
+      - name: Restore all ten packages from each public address
+        run: |
+          for attempt in {1..6}; do
+            if timeout 120s dotnet scripts/nightly/publish-feed.cs -- verify artifacts/packages "$VERSION" "$COMMIT"; then
+              exit 0
+            fi
+            if (( attempt < 6 )); then
+              sleep 15
+            fi
+          done
+          exit 1

@@ -19,6 +19,11 @@
 #:include scripts/toolchain/BenchmarkTargets.cs
 #:include scripts/toolchain/DocsTargets.cs
 #:include scripts/toolchain/PackageTargets.cs
+#:include scripts/toolchain/BetaManifest.cs
+#:include scripts/toolchain/BetaPackages.cs
+#:include scripts/toolchain/BetaConsumer.cs
+#:include scripts/toolchain/BetaTests.cs
+#:include scripts/toolchain/BetaTargets.cs
 
 /*
  * Yubico.YubiKit Toolchain Script
@@ -57,6 +62,7 @@ BenchmarkTargets.Register(ctx);
 DocsTargets.Register(ctx);
 TargetRegistry.Describe("docs-list-active", "Print the exact active documentation set used by docs-qa (only as the sole argument)");
 PackageTargets.Register(ctx);
+BetaTargets.Register(ctx);
 TargetRegistry.Define("default", "Run tests and publish to the local feed (adds a NuGet source; run only when named)", ["test", "publish"]);
 
 TargetRegistry.Describe("last", "Reprint the RESULT block of the newest saved run, without running anything (only as the sole argument)");

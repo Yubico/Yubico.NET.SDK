@@ -61,7 +61,7 @@
         <PackageOutputPath>$(MSBuildThisFileDirectory)artifacts</PackageOutputPath>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
 
-        <PackageReleaseNotes>ALPHA - NOT FOR PRODUCTION. Unsigned development build for evaluation only. Public interfaces may change.</PackageReleaseNotes>
+        <PackageReleaseNotes>Unsigned development build for evaluation only. Not for production. Public interfaces may change.</PackageReleaseNotes>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(YubiKitBetaVersion)' != ''">

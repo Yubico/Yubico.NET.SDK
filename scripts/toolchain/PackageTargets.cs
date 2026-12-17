@@ -20,21 +20,20 @@ static class PackageTargets
 
             Directory.CreateDirectory(ctx.PackagesDir);
 
-            var versionArg = string.IsNullOrEmpty(ctx.PackageVersion) ? "" : $"/p:Version={ctx.PackageVersion}";
-            var docsArg = ctx.IncludeDocs ? "" : "/p:GenerateDocumentationFile=false";
+            var beta = Environment.GetEnvironmentVariable("YubiKitBetaVersion");
+            var isNightly = ctx.PackageVersion?.StartsWith("2.0.0-nightly.", StringComparison.Ordinal) == true;
+            var revision = isNightly
+                ? Exec.RunOrFail("git", "rev-parse HEAD", Exec.Display.ErrorsOnly, "nightly-commit").Output.Trim()
+                : beta;
+            var docsArg = isNightly ? $"-p:YubiKitDocsBranch={revision}" : ctx.IncludeDocs ? "" : "-p:GenerateDocumentationFile=false";
 
-            // --embed-symbols: embed the portable PDB inside the .nupkg instead of emitting a
-            // separate .snupkg. Used for the ad hoc Sleet/GitHub Pages alpha feed, which is a
-            // static file feed and cannot serve .snupkg symbol packages. Requires a recompile
-            // (no --no-build) so DebugType takes effect. Default packing keeps the standard
-            // .snupkg for real symbol-server releases.
+            // Sleet has no symbol server. Embedding debug symbols requires recompilation.
             var symbolsArg = ctx.EmbedSymbols ? "/p:DebugType=embedded /p:IncludeSymbols=false" : "";
-            var noBuildArg = ctx.EmbedSymbols ? "" : "--no-build";
 
             foreach (var project in ctx.PackableProjects)
             {
-                StageReadme(ctx, project);
-                Dotnet.Run($"pack {project} -c {Conventions.Configuration} {noBuildArg} -o {ctx.PackagesDir} {versionArg} {docsArg} {symbolsArg}", $"pack-{ProjectDiscovery.ShortName(project)}");
+                StageReadme(ctx, project, beta, revision, isNightly);
+                Dotnet.Run($"pack {project} -c {Conventions.Configuration} --no-build -o {ctx.PackagesDir}{ctx.VersionArgument} {docsArg} {symbolsArg}", $"pack-{ProjectDiscovery.ShortName(project)}");
                 PrintInfo($"Packed {ProjectDiscovery.ShortName(project)}");
             }
 
@@ -72,53 +71,32 @@ static class PackageTargets
                 Dotnet.Run($"nuget push {package} -s {ctx.NugetFeedName} --skip-duplicate", $"push-{Path.GetFileNameWithoutExtension(package)}");
             });
         });
-
-        TargetRegistry.Define("publish-remote", "Push packages to a remote NuGet feed (e.g. GitHub Packages)", () =>
-        {
-            PrintHeader(ctx.DryRun ? "Dry run - remote packages to publish" : "Publishing packages to remote feed");
-
-            if (string.IsNullOrEmpty(ctx.NugetFeedUrl))
-                throw new ToolchainException("publish-remote requires --nuget-feed-url <url>");
-            if (string.IsNullOrEmpty(ctx.NugetApiKey))
-                throw new ToolchainException("publish-remote requires --nuget-api-key <key> or the NUGET_API_KEY environment variable");
-
-            var packages = Directory.GetFiles(ctx.PackagesDir, "*.nupkg");
-
-            if (packages.Length == 0)
-                throw new ToolchainException("No packages found in artifacts/packages. Run `dotnet toolchain.cs pack` first.");
-
-            PublishPackages(packages, ctx.DryRun, ctx.NugetFeedUrl, package =>
-            {
-                Dotnet.Run($"nuget push {package} -s {ctx.NugetFeedUrl} --api-key {ctx.NugetApiKey} --skip-duplicate", $"push-{Path.GetFileNameWithoutExtension(package)}", ctx.NugetApiKey);
-            });
-        });
     }
 
-    static void StageReadme(ToolchainContext ctx, string project)
+    static void StageReadme(ToolchainContext ctx, string project, string? beta, string? revision, bool isNightly)
     {
         var module = new FileInfo(Path.Combine(ctx.RepoRoot, project)).Directory?.Parent
             ?? throw new ToolchainException($"Cannot locate the module directory for {project}");
         var page = File.ReadAllText(Path.Combine(module.FullName, "PACKAGE_README.md"));
-        var beta = Environment.GetEnvironmentVariable("YubiKitBetaVersion");
-        if (!string.IsNullOrEmpty(beta))
-        {
-            page = page.Replace("/blob/yubikit/", $"/blob/{beta}/", StringComparison.Ordinal)
-                .Replace("/tree/yubikit", $"/tree/{beta}", StringComparison.Ordinal)
-                .Replace("--prerelease", $"--version {beta}", StringComparison.Ordinal);
-        }
-        else
+        if (!string.IsNullOrEmpty(revision))
+            page = page.Replace("/blob/yubikit/", $"/blob/{revision}/", StringComparison.Ordinal)
+                .Replace("/tree/yubikit", $"/tree/{revision}", StringComparison.Ordinal);
+        var version = string.IsNullOrEmpty(beta) ? ctx.PackageVersion : beta;
+        if (!string.IsNullOrEmpty(version))
+            page = page.Replace("--prerelease", $"--version {version}", StringComparison.Ordinal);
+        if (string.IsNullOrEmpty(beta))
         {
             var start = page.IndexOf("> ## Beta", StringComparison.Ordinal);
             var end = page.IndexOf("## Installation", StringComparison.Ordinal);
             if (start < 0 || end < start)
                 throw new ToolchainException($"Check the banner and installation heading in {module.Name}/PACKAGE_README.md");
-            page = page[..start] + "> ## Alpha - not for production\n>\n" +
+            var label = isNightly ? "Nightly" : "Development build";
+            page = page[..start] + $"> ## {label} - not for production\n>\n" +
                 "> Unsigned development build for evaluation only.\n\n" + page[end..];
-            page = page.Replace("dotnet add package ",
-                "dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha\ndotnet add package ",
-                StringComparison.Ordinal);
-            if (!string.IsNullOrEmpty(ctx.PackageVersion))
-                page = page.Replace("--prerelease", $"--version {ctx.PackageVersion}", StringComparison.Ordinal);
+            if (isNightly)
+                page = page.Replace("dotnet add package ",
+                    "dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/nightly/index.json -n yubikit-nightly\ndotnet add package ",
+                    StringComparison.Ordinal);
         }
         var directory = Directory.CreateDirectory(Path.Combine(ctx.ArtifactsDir, "package-pages"));
         File.WriteAllText(Path.Combine(directory.FullName, Path.GetFileNameWithoutExtension(project) + ".md"), page);

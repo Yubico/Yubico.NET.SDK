@@ -201,14 +201,16 @@ static class BuildTargets
             PrintHeader("Building");
 
             // --clean rebuilds from scratch, so diagnostics cannot come from stale incremental output.
-            var rebuild = ctx.ShouldClean ? " --no-incremental" : "";
+            var rebuild = ctx.ShouldClean || ctx.EmbedSymbols ? " --no-incremental" : "";
+            if (ctx.EmbedSymbols)
+                rebuild += " -p:DebugType=embedded";
 
             if (string.IsNullOrEmpty(ctx.ProjectFilter))
             {
                 if (ctx.ShouldClean)
                     Dotnet.Run($"clean {Conventions.SolutionFile} -c {Conventions.Configuration}", "clean");
 
-                Dotnet.Run($"build {Conventions.SolutionFile} -c {Conventions.Configuration}{rebuild}", "build");
+                Dotnet.Run($"build {Conventions.SolutionFile} -c {Conventions.Configuration}{rebuild}{ctx.VersionArgument}", "build");
                 PrintInfo($"Built {Conventions.SolutionFile} in {Conventions.Configuration} configuration{(ctx.ShouldClean ? " from scratch" : "")}");
                 return;
             }
@@ -218,7 +220,7 @@ static class BuildTargets
             {
                 if (ctx.ShouldClean)
                     Dotnet.Run($"clean {project} -c {Conventions.Configuration}", $"clean-{ProjectDiscovery.ShortName(project)}");
-                Dotnet.Run($"build {project} -c {Conventions.Configuration}{rebuild}", $"build-{ProjectDiscovery.ShortName(project)}");
+                Dotnet.Run($"build {project} -c {Conventions.Configuration}{rebuild}{ctx.VersionArgument}", $"build-{ProjectDiscovery.ShortName(project)}");
             }
 
             PrintInfo($"Built {matchingProjects.Length} project(s) matching '{ctx.ProjectFilter}': {string.Join(", ", matchingProjects.Select(ProjectDiscovery.ShortName))}");

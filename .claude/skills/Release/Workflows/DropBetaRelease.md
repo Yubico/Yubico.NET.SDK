@@ -9,8 +9,9 @@ commands. On resume start at **Resume**, not **Prepare**.
 1. Check GitHub access and resolve `refs/heads/yubikit` with `git ls-remote origin`. Check open pull
    requests targeting `yubikit`. Show the commit and ask whether any changes need to land first.
 2. List remote tags matching `2.0.0-beta.*`. Select the next positive integer numerically, starting at
-   `2.0.0-beta.1`. Confirm the version. Run `python3 scripts/beta/beta.py list "$version"` and show the
-   packages. If any already have this version on nuget.org, or the tag exists, stop and offer resume.
+   `2.0.0-beta.1`. Confirm the version. Run `dotnet toolchain.cs -- beta-list --package-version "$version"`
+   and show the package list from `artifacts/beta/packages.txt`. If any already have this version on
+   nuget.org, or the tag exists, stop and offer resume.
 3. For a dry run skip approvals. For publication confirm the hardware test status and
    release notes in `PACKAGE_README.md` with the operator. Show the exact version in place of
    `--prerelease` and the tag in place of the branch. If edits are needed, submit them to `yubikit`
@@ -71,8 +72,11 @@ requires fresh approvals. If artifacts expired, stop and report what reached nug
 - Publication: require successful signing, verification and publishing jobs. Check that the tag resolves
   to the run commit and `gh release view "$version" --json isDraft,isPrerelease,assets,url` shows a
   published prerelease with one `.nupkg` and `.snupkg` per manifest entry. Verify the stable release
-  remains latest. Run `python3 -B scripts/beta/consume.py "$version" --public` at the release commit.
-  If verification fails, resume verification only. Never dispatch another release to repair it.
+  remains latest. At the release commit, run
+  `dotnet toolchain.cs -- beta-consume-public --package-version "$version"`. If the release commit
+  predates that target (for example, `2.0.0-beta.1`), use the verifier from that commit:
+  `python3 -B scripts/beta/consume.py "$version" --public`. If verification fails, resume verification
+  only. Never dispatch another release to repair it.
 - Verify the Announcements discussion for this version and save its link. After successful public
   installs and announcement verification, mark the state complete and print a Slack draft for `#ask-tla`:
   version, evaluation status, release link, highlights and an exact-version install command. Do not post

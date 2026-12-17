@@ -1,19 +1,23 @@
 name: Build and Test (2.0)
-run-name: ${{ github.event_name == 'workflow_dispatch' && format('YubiKit {0} ({1})', inputs.version, inputs.release && 'release' || 'dry run') || github.event.pull_request.title || github.event.head_commit.message }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.nightly && 'YubiKit nightly' || format('YubiKit {0} ({1})', inputs.version, inputs.release && 'release' || 'dry run')) || github.event.pull_request.title || github.event.head_commit.message }}
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Beta version (2.0.0-beta.N)'
+        description: 'Beta version (2.0.0-beta.N). Leave blank for nightly.'
         type: string
-        required: true
+        required: false
       expected_commit:
-        description: 'Full commit selected by the operator (required for publication)'
+        description: 'Full commit selected by the operator (required for beta release or manual nightly)'
         type: string
         required: false
       release:
         description: 'Submit both Scribe rounds and request nuget.org deployment approval'
+        type: boolean
+        default: false
+      nightly:
+        description: 'Build and publish the nightly feed from yubikit'
         type: boolean
         default: false
   push:
@@ -22,27 +26,44 @@ on:
     branches: [ yubikit*, yubikit/** ]
 
 concurrency:
-  group: ${{ inputs.release && 'yubikit-beta-release' || format('yubikit-build-{0}', github.run_id) }}
+  group: ${{ inputs.release && !inputs.nightly && 'yubikit-beta-release' || format('yubikit-build-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   build-and-test:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' || inputs.nightly
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
       id-token: write
       attestations: write
     env:
       DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
       DOTNET_NOLOGO: 1
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
-      # Never pass private-feed access to code from fork pull requests.
-      NuGetPackageSourceCredentials_Yubico_GH: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && format('Username={0};Password={1}', github.actor, secrets.GITHUB_TOKEN) || '' }}
     steps:
       - name: Check out source
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+
+      - name: Validate manual nightly request
+        if: github.event_name == 'workflow_dispatch' && inputs.nightly
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          RELEASE_REQUESTED: ${{ inputs.release }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$RELEASE_REQUESTED" == 'true' || -n "$VERSION" ]]; then
+            echo '::error::For a nightly run, clear the beta version and leave release unchecked.'
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" != 'refs/heads/yubikit' ]]; then
+            echo '::error::Select the yubikit branch for a nightly run.'
+            exit 1
+          fi
+          if [[ "$EXPECTED_COMMIT" != "$GITHUB_SHA" || "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
+            echo '::error::Select the full commit at the branch tip and confirm it before retrying.'
+            exit 1
+          fi
 
       - name: Test generated documentation patch guards
         run: python3 scripts/docs/test-docs-patches.py
@@ -65,6 +86,12 @@ jobs:
 
       - name: Validate active documentation
         run: dotnet toolchain.cs -- docs-qa
+
+      - name: Test beta packaging and nightly feed migration
+        run: |
+          dotnet toolchain.cs -- beta-test
+          dotnet tool restore
+          dotnet scripts/nightly/feed-tests.cs
 
       - name: Validate architecture documentation
         run: dotnet toolchain.cs -- docs-architecture
@@ -95,19 +122,24 @@ jobs:
         run: dotnet toolchain.cs -- resilience --fast
 
       - name: Pack NuGet packages
-        run: dotnet toolchain.cs pack --package-version 2.0.0-alpha.2
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/yubikit')
+        run: dotnet toolchain.cs -- pack --package-version 2.0.0-dev.${{ github.run_id }}.${{ github.run_attempt }} --include-docs
 
       - name: Attest build provenance for packages
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref != 'refs/heads/yubikit'
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
           subject-path: 'artifacts/packages/*.nupkg'
 
-      - name: Publish to GitHub Packages
-        if: github.event_name == 'push'
-        env:
-          NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
-        run: dotnet toolchain.cs publish-remote --nuget-feed-url https://nuget.pkg.github.com/Yubico/index.json
+      - name: Upload development packages
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/yubikit')
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: yubikit-dev-packages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
+          if-no-files-found: error
 
       - name: Capture failure diagnostics
         if: failure()
@@ -156,8 +188,18 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  publish-nightly:
+    needs: build-and-test
+    if: github.ref == 'refs/heads/yubikit' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly))
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      pages: write
+    uses: ./.github/workflows/publish-nightly.yml
+
   beta:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.nightly
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
@@ -177,6 +219,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Require beta version
+        run: |
+          if [[ -z "$VERSION" ]]; then
+            echo '::error::Enter a beta version (2.0.0-beta.N) when nightly is unchecked.'
+            exit 1
+          fi
       - name: Check the selected commit
         if: inputs.release || inputs.expected_commit != ''
         env:
@@ -186,12 +234,16 @@ jobs:
             echo '::error::Select the full commit at the branch tip and confirm it before retrying.'
             exit 1
           fi
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: './global.json'
       - name: Validate the release manifest
         id: manifest
         run: |
-          python3 -B scripts/beta/test_beta.py
-          python3 scripts/beta/beta.py list "$VERSION" > "$RUNNER_TEMP/packages"
-          count=$(wc -l < "$RUNNER_TEMP/packages")
+          dotnet toolchain.cs -- beta-test
+          dotnet toolchain.cs -- beta-list --package-version "$VERSION"
+          count=$(wc -l < artifacts/beta/packages.txt)
+          test "$count" -gt 0
           echo "count=$count" >> "$GITHUB_OUTPUT"
           echo "packages=$((2 * count))" >> "$GITHUB_OUTPUT"
       - name: Check release branch, tag and package versions
@@ -199,11 +251,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mapfile -t packages < "$RUNNER_TEMP/packages"
+          mapfile -t packages < artifacts/beta/packages.txt
           bash .github/scripts/release-preflight.sh "$VERSION" "$VERSION" yubikit "${packages[@]}"
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          global-json-file: './global.json'
       - name: Install native dependencies
         run: |
           sudo apt-get update -qq
@@ -222,8 +271,9 @@ jobs:
       - name: Record the assemblies selected for signing
         if: inputs.release
         run: |
-          python3 scripts/beta/beta.py paths "$VERSION" > "$RUNNER_TEMP/assemblies"
-          xargs sha256sum < "$RUNNER_TEMP/assemblies" > "$RUNNER_TEMP/unsigned.sha256"
+          dotnet toolchain.cs -- beta-paths --package-version "$VERSION"
+          test -s artifacts/beta/assemblies.txt
+          xargs sha256sum < artifacts/beta/assemblies.txt > "$RUNNER_TEMP/unsigned.sha256"
       - name: Sign assemblies
         if: inputs.release && github.ref == 'refs/heads/yubikit'
         uses: ./.github/actions/scribe-sign
@@ -247,8 +297,8 @@ jobs:
           done < "$RUNNER_TEMP/unsigned.sha256"
       - name: Pack existing binaries and test consumer installs
         run: |
-          python3 scripts/beta/beta.py pack "$VERSION"
-          python3 -B scripts/beta/consume.py "$VERSION"
+          dotnet toolchain.cs -- beta-pack --package-version "$VERSION"
+          dotnet toolchain.cs -- beta-consume --package-version "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: beta-packages

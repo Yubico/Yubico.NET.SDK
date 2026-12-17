@@ -142,7 +142,7 @@ static class Output
               dotnet toolchain.cs -- complexity --complexity-args "--module Piv"
               dotnet toolchain.cs -- benchmark --benchmark-args "--list flat"
               dotnet toolchain.cs -- publish --package-version 1.0.0-preview.1
-              dotnet toolchain.cs -- publish-remote --dry-run --nuget-feed-url https://nuget.pkg.github.com/Yubico/index.json --nuget-api-key fake
+              dotnet toolchain.cs -- pack --package-version 2.0.0-nightly.123.1 --embed-symbols --include-docs
 
             FILTER SYNTAX (for --filter):
               FullyQualifiedName~MyClass     Tests containing 'MyClass' in full name

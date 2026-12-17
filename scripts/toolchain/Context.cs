@@ -8,8 +8,7 @@ sealed class ToolchainContext
     public required string? PackageVersion { get; init; }
     public required string NugetFeedName { get; init; }
     public required string NugetFeedPath { get; init; }
-    public required string? NugetFeedUrl { get; init; }
-    public required string? NugetApiKey { get; init; }
+    public string VersionArgument => string.IsNullOrEmpty(PackageVersion) ? "" : $" -p:Version={PackageVersion}";
     public required bool IncludeDocs { get; init; }
     public required bool EmbedSymbols { get; init; }
     public required bool DryRun { get; init; }
@@ -58,8 +57,6 @@ sealed class ToolchainContext
             PackageVersion = args.Get(Options.PackageVersion),
             NugetFeedName = args.Get(Options.NugetFeedName) ?? Conventions.DefaultNugetFeedName,
             NugetFeedPath = args.Get(Options.NugetFeedPath) ?? Conventions.DefaultNugetFeedPath(repoRoot),
-            NugetFeedUrl = args.Get(Options.NugetFeedUrl),
-            NugetApiKey = args.Get(Options.NugetApiKey) ?? Environment.GetEnvironmentVariable("NUGET_API_KEY"),
             IncludeDocs = args.Has(Options.IncludeDocs),
             EmbedSymbols = args.Has(Options.EmbedSymbols),
             DryRun = args.Has(Options.DryRun),

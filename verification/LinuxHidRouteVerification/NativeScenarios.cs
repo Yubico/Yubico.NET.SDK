@@ -181,7 +181,7 @@ internal static class NativeScenarios
             AssertResponsive(evidence, callerThread, api.OutputThread, sending);
             evidence.Check(api.PendingOutput == 1 && api.WriteCalls == 1, "owner-one-pending-output-no-replacement-worker");
             packet.AsSpan().Fill(0x7f); // Accepted output must already own its copy.
-            Task<ReadOnlyMemory<byte>> receiving = input.ReceiveAsync();
+            Task<byte[]> receiving = input.ReceiveAsync();
             evidence.Check(!receiving.IsCompleted, "owner-real-native-input-await-is-pending");
             sibling.Send(0x52);
             ReadOnlyMemory<byte> report = await receiving.WaitAsync(TimeSpan.FromSeconds(5));
@@ -207,9 +207,9 @@ internal static class NativeScenarios
         using var reopenedApi = new DescriptorReportApi(reopenedSockets);
         await using (var reopened = await LinuxFidoHidConnection.OpenAsync("synthetic-reopen", reopenedApi, reactor, CancellationToken.None))
         {
-            Task<ReadOnlyMemory<byte>> reading = reopened.ReceiveAsync();
+            Task<byte[]> reading = reopened.ReceiveAsync();
             reopenedSockets.Send(0x62);
-            evidence.Check((await reading).Span[0] == 0x62, "owner-after-pending-dispose-reopen-real-reactor-read");
+            evidence.Check((await reading)[0] == 0x62, "owner-after-pending-dispose-reopen-real-reactor-read");
             await IdleAsync(evidence);
         }
         evidence.Check(reopenedApi.Release.Released, "owner-reopened-checked-close");
@@ -219,15 +219,15 @@ internal static class NativeScenarios
         DescriptorReportApi siblingApi, Evidence evidence)
     {
         using var cancel = new CancellationTokenSource();
-        Task<ReadOnlyMemory<byte>> pending = input.ReceiveAsync(cancel.Token);
+        Task<byte[]> pending = input.ReceiveAsync(cancel.Token);
         cancel.Cancel();
         bool cancelled = false;
         try { _ = await pending; }
         catch (OperationCanceledException) { cancelled = true; }
         evidence.Check(cancelled, "owner-pending-reader-cancel-detaches");
         sibling.Send(0x61);
-        evidence.Check((await input.ReceiveAsync()).Span[0] == 0x61, "owner-cancel-recovery-real-reactor");
-        Task<ReadOnlyMemory<byte>> disposingRead = input.ReceiveAsync();
+        evidence.Check((await input.ReceiveAsync())[0] == 0x61, "owner-cancel-recovery-real-reactor");
+        Task<byte[]> disposingRead = input.ReceiveAsync();
         evidence.Check(!disposingRead.IsCompleted, "owner-dispose-read-was-pending");
         await evidence.MeasureAsync("synthetic-owner-dispose", () => input.DisposeAsync().AsTask());
         evidence.Check(disposingRead.IsCompleted, "owner-dispose-terminalizes-real-pending-read");
@@ -275,7 +275,7 @@ internal static class NativeScenarios
         // A held assertion fixture makes this visible without relying on a speed threshold.
         using var report = new BlockingReportConnection();
         await using var legacy = new FidoHidConnection(report);
-        var invocation = Completion<Task<ReadOnlyMemory<byte>>>();
+        var invocation = Completion<Task<byte[]>>();
         int caller = 0;
         var thread = new Thread(() =>
         {

@@ -252,12 +252,12 @@ internal static class Program
                     watch = Stopwatch.StartNew();
                     phase = "invocation_started";
                     Progress(phase, watch);
-                    Task<ReadOnlyMemory<byte>> pending;
+                    Task pending;
                     try { pending = connection.ReceiveAsync(); }
                     catch (Exception exception) { Progress("invocation_threw", watch, exception.GetType().Name); return 6; }
                     phase = "invocation_returned";
                     Progress(phase, watch);
-                    try { _ = await pending; }
+                    try { await pending; }
                     catch (Exception exception) { Progress("task_faulted", watch, exception.GetType().Name); return 6; }
                     Progress("task_terminal", watch);
                 }

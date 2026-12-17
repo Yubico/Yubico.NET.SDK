@@ -58,7 +58,7 @@ internal static class OperatorScenarios
         try
         {
             evidence.Check(connection is LinuxFidoHidConnection, "operator-removal-production-Linux-owner");
-            Task<ReadOnlyMemory<byte>> reading = connection.ReceiveAsync();
+            Task<byte[]> reading = connection.ReceiveAsync();
             evidence.Check(!reading.IsCompleted, "operator-removal-read-pending-before-unplug");
             Console.WriteLine($"READY_UNPLUG serial={serial}");
             bool terminal = false;

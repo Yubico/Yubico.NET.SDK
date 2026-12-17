@@ -47,14 +47,14 @@ namespace Yubico.YubiKit.WebAuthn.Client;
 /// advertised permission-token support; ordinary ceremonies can use the internal UV option instead.
 /// </para>
 /// <para>
-/// The client reads the authenticator's GetInfo once and keeps it for its lifetime. After setting or
-/// changing a PIN, enrolling fingerprints or changing authenticator configuration, create a new client
-/// so it sees the new state.
+/// Because each ceremony reads GetInfo again, a client sees PIN changes, fingerprint enrollments and
+/// authenticator configuration changes made after it was created.
 /// </para>
 /// <para>
-/// When user verification is wanted, the authenticator has a PIN set, and a PIN can be obtained (the
-/// caller passes PIN bytes or the client has a credential prompt), the client verifies with the PIN
-/// rather than the authenticator's built-in user verification, such as a fingerprint.
+/// When user verification is wanted, the client uses PIN bytes passed by the caller if the authenticator
+/// accepts a PIN for the operation. Otherwise it uses the authenticator's built-in user verification,
+/// such as a fingerprint, when that is configured, and asks the credential prompt for a PIN only when it
+/// is not.
 /// </para>
 /// <para>
 /// The relying party server must verify returned responses, including the challenge, operation type,

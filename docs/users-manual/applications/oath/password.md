@@ -64,8 +64,7 @@ what it has done since; they do not ask the YubiKey again.
 
 You need:
 
-- .NET 10 and the `Yubico.YubiKit.Oath` package, installed as in
-  [Calculate codes](calculate-codes.md#before-you-start).
+- .NET 10 and the `Yubico.YubiKit.Oath` package. See [How to install](../../getting-started/how-to-install.md).
 - A YubiKey with firmware 5.0 or later and the OATH application enabled, reached through its smart card
   interface over USB or an NFC reader.
 - The current password, if one is set. To change or remove a password, the session must be unlocked first.

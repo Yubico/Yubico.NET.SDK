@@ -49,10 +49,10 @@ None of these settings can be read back except through the YubiKey's capabilitie
 ## Raise the minimum PIN length
 
 Supply an open `Ctap2Session session`, its `ClientPin clientPin`, the PIN in a `System.Buffers.IMemoryOwner<byte> pin`,
-the requested `int newMinimum` and a cancellation token `ct`. Create and dispose the session, `ClientPin` and
-PIN owner as in [Manage stored credentials](credential-management.md#the-complete-program). Use the fragment
-inside the PIN owner's `using` block in place of the credential management token request. It obtains and clears
-its own configuration token. `AuthenticatorConfig` borrows the token and the protocol until the operation ends.
+the requested `int newMinimum` and a cancellation token `ct`. For an example of opening the session and reading
+the PIN, see [Manage stored credentials](credential-management.md#the-complete-program). This fragment runs
+independently of credential management. It obtains and clears its own configuration token. Keep the session,
+`ClientPin` and PIN owner alive until the fragment finishes, then dispose them.
 
 ```csharp
 using System.Security.Cryptography;

@@ -40,9 +40,9 @@ Each application session lists all of its gates as properties of a nested `Featu
 
 ## How the SDK checks, and how you can
 
-An operation that needs newer firmware checks its gate before it sends anything. On firmware that is too old, it throws
-`NotSupportedException` with a message naming the feature and the version it needs. You therefore do not have to
-check first: call the operation and handle the exception.
+When an operation enforces a minimum firmware version, the SDK throws `NotSupportedException` before sending
+the command if the version is too old. For CTAP2, the version thresholds are a guide. Check the versions,
+options and extensions the authenticator reports through `GetInfoAsync` before offering a feature.
 
 Check first when you want to adapt what you offer: hide a menu item, disable a button, or explain why an option is
 missing. `IsSupported` on any session answers from the firmware alone, without contacting the YubiKey. This fragment
@@ -70,8 +70,9 @@ static List<string> AvailablePivActions(IPivSession session)
 }
 ```
 
-A `true` answer means only that the firmware is new enough. The operation can still fail for any of the other
-reasons in the first table, and you still handle its exceptions.
+A `true` answer means the version check did not rule out the feature. If the session has no version information
+and reports `0.0.0`, the check also returns `true` and lets the YubiKey decide. Handle failures when you call
+the operation, even if you checked first.
 
 ## Where the firmware version comes from
 

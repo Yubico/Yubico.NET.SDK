@@ -55,9 +55,11 @@ Management while your PIV session was in the middle of its work, PIV would stop 
 would surface later, in the PIV session, with no hint of the cause. Because the YubiKey has no way to protect
 itself from this, the SDK enforces two rules, and refuses a violation before anything is sent:
 
-1. **One live connection per physical YubiKey** within your process, across all of its interfaces. Opening a
-   second connection to any interface of a key that already has one throws `ConnectionInUseException`, even when
-   the first connection uses a different interface.
+1. **One live connection per physical YubiKey** within your process. The SDK recognizes two device objects as
+   the same key if they share at least one interface ID. It then rejects a second connection with
+   `ConnectionInUseException`, even if you choose different interfaces. If
+   [separate scans](finding-yubikeys.md#looking-once) return objects with no interface in common, coordinate
+   access yourself.
 2. **One live session per connection.** Creating a second session over a connection that already hosts one throws
    `ConnectionInUseException`.
 
@@ -206,9 +208,9 @@ what the other program does. `ISmartCardConnection.IsExclusive` reports which ac
 
 ## What happens if…
 
-- **…your process already has a connection to the key.** `ConnectionInUseException`, raised before anything is
-  sent. Dispose the other session or connection first. This includes a monitor-driven component of your own
-  application that opened a session on the same key.
+- **…your process already has a connection to the key.** If the SDK recognizes the same key by a shared
+  interface ID, it throws `ConnectionInUseException` before sending anything. Dispose the other session or
+  connection first, including one opened by a component that watches for devices.
 - **…another program holds the smart card.** `ConnectionInUseException`, with the operating system's sharing
   error as `InnerException`. Close the other program and try again.
 - **…you create a second session on a connection that has one.** `ConnectionInUseException`. Dispose the first.

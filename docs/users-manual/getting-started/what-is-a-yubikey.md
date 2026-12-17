@@ -9,9 +9,11 @@ through, and why the firmware version matters.
 
 ## Applications
 
-A YubiKey is not one feature but several independent applications on one device. Each application implements
-its own standard or protocol, and each keeps its own credentials, PINs or passwords, and data. Setting a PIV PIN
-does nothing to the FIDO2 PIN, and resetting the OATH application leaves the PIV keys in place.
+A YubiKey runs several applications on one device. Each implements its own standard or protocol and stores its
+own credentials. For example, resetting the OATH application leaves the PIV keys in place. Most applications
+also have separate PINs or passwords. On the
+[YubiKey Bio Multi-protocol Edition](../sdk-programming-guide/yubikey-bio-mpe.md), FIDO2 and PIV share one PIN.
+Changing it in either application changes it for both.
 
 | Application | What it does |
 | --- | --- |
@@ -98,8 +100,8 @@ YubiKey cannot support, check the feature yourself with the session's `IsSupport
 
 Many operations need the person holding the YubiKey to do something. Touching the YubiKey's contact proves that
 someone is physically present; whether an operation needs it depends on the application and on how its
-credential was set up. PINs and passwords belong to each application separately. A YubiKey Bio can check a
-fingerprint instead of a PIN for some operations. [Asking the user for PINs, keys and
+credential was set up. A YubiKey Bio can check a fingerprint instead of a PIN for some operations.
+[Asking the user for PINs, keys and
 touch](../sdk-programming-guide/user-prompts.md) explains how your program and the SDK share that work.
 
 ## Related

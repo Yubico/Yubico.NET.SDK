@@ -1,6 +1,6 @@
 # Overview of the SDK
 
-The .NET YubiKey SDK is a set of libraries for .NET applications that talk to a YubiKey directly: tools that
+YubiKit for .NET is a set of libraries for applications that talk to a YubiKey directly: tools that
 provision PIV smart cards, desktop authenticators, services that sign with a key on a YubiKey, and programs that
 read or change a YubiKey's configuration. Read this page before you install anything. It explains how the SDK is
 divided into packages, the four steps that every program follows whichever application it uses, and which parts
@@ -38,7 +38,7 @@ packages for the applications you use; you do not need the others.
 | `Yubico.YubiKit.YubiHsm` | Credentials that authenticate to a YubiHSM 2. |
 
 Two pairs are easy to confuse. For FIDO2, use WebAuthn when your application performs registrations and
-sign-ins, and Ctap2 when it manages the authenticator itself; WebAuthn installs Ctap2. OATH and OTP are separate
+sign-ins, and CTAP2 when it manages the authenticator itself. WebAuthn installs CTAP2. OATH and OTP are separate
 applications on the YubiKey: authenticator-app accounts live in OATH, and the two slots that type a code when
 touched belong to OTP. [How to install](how-to-install.md) lists which package to install for common tasks.
 
@@ -82,17 +82,17 @@ before starting the next on the same session: a session runs one command exchang
 sends a command, but a command the YubiKey has already received over the smart card interface runs to
 completion.
 
-The session checks the firmware version before an operation that needs a later one. To check in advance, for
-example to hide a menu item, pass the feature to the session's `IsSupported` method:
+To check whether the firmware version rules out a feature, for example to hide a menu item, pass the feature
+to the session's [`IsSupported` method](../sdk-programming-guide/compatibility.md#how-the-sdk-checks-and-how-you-can):
 `session.IsSupported(PivSession.Features.MoveKey)`. Each session lists its features in a nested `Features`
 class.
 
 ### 4. Dispose the session
 
-Declare the session with `await using`. Disposing it closes the connection it opened. While the session is
-open, your process holds that YubiKey: a second connection to the same YubiKey in your process throws
-`ConnectionInUseException`, and by default other programs cannot use its smart card interface either. Open a
-session when you need it and dispose it when the task is done.
+Declare the session with `await using`. Disposing it closes the connection it opened. Finish with one session
+before opening another on the same YubiKey. See
+[Sessions and connections](../sdk-programming-guide/sessions-and-connections.md) for when a second connection
+throws `ConnectionInUseException`.
 
 ### A first program
 

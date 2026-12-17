@@ -10,8 +10,7 @@ how to add an account from a secret you have already decoded, and how to delete 
 
 You need:
 
-- .NET 10 and the `Yubico.YubiKit.Oath` package, installed as in
-  [Calculate codes](calculate-codes.md#before-you-start).
+- .NET 10 and the `Yubico.YubiKit.Oath` package. See [How to install](../../getting-started/how-to-install.md).
 - A YubiKey with firmware 5.0 or later and the OATH application enabled, reached through its smart card
   interface over USB or an NFC reader.
 - Room for one more account: 64 on firmware 5.7 and later, 32 before.

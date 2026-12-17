@@ -1,9 +1,8 @@
 # Security Domain: Reset
 
-A Security Domain reset returns the YubiKey's secure-channel keys to their factory state. Use it when the keys on
-a YubiKey are lost or no longer trusted, or before you provision a YubiKey that someone else has used. This page
-explains what a reset erases and restores, then builds a method that resets the Security Domain and shows what is
-installed afterwards.
+Use a Security Domain reset when your secure-channel keys are lost or no longer trusted, or before you provision
+a YubiKey that someone else has used. This page shows how to request a reset and check which keys are installed
+afterward. A successful return alone does not tell you whether the YubiKey is back in its factory state.
 
 ## Before you start
 
@@ -12,8 +11,8 @@ You need:
 - The `Yubico.YubiKit.SecurityDomain` package and a YubiKey with firmware 5.3 or later, reached through its smart
   card interface over USB or NFC. See [Security Domain](overview.md#what-you-need).
 - Nothing secret. A reset needs no key, PIN or secure channel.
-- A plan for what comes next. After the reset, the YubiKey has only its published factory keys; every system that
-  opened secure channels with your keys can no longer reach it until you provision it again.
+- A plan to provision replacement keys. Systems that rely on a key you remove can no longer open a secure
+  channel with it.
 
 ## What the reset does
 
@@ -22,7 +21,8 @@ attempts, and when the last SCP03 key set is gone it restores the factory state.
 the installed keys and, for each one, sends deliberately failing authentication attempts until the YubiKey reports
 the key blocked, up to 65 attempts per key. This takes noticeably longer than other operations.
 
-After a successful reset:
+If the YubiKey reports no keys to process, `ResetAsync` returns without changing the session or its channel.
+Otherwise, check the result against the expected factory state:
 
 - **Erased:** every SCP03 key set you installed, every SCP11 key, every CA public key, and the certificates, CA
   identifiers and allowlists stored with them.
@@ -36,9 +36,9 @@ Because a reset needs no secret, anyone who holds the YubiKey can run it. Custom
 they do not stop someone from wiping the Security Domain. If your systems depend on a YubiKey's custom keys, treat
 a YubiKey that lists `KeyReference.Default` again as unprovisioned.
 
-When the reset finishes, the same session opens a new SCP03 channel with the factory keys, so you can install new
-keys in it straight away. That channel shows that the YubiKey accepted the factory keys. The SDK does not check
-the rest of the factory state; list the keys if you need to know.
+After processing the keys, the session reselects the Security Domain and opens a new SCP03 channel with the
+factory keys. That proves only that the YubiKey accepted those keys. Before provisioning replacements, list the
+keys and check that the expected factory keys are present and your custom keys are gone.
 
 ## Sample: reset the Security Domain
 
@@ -52,8 +52,8 @@ using Yubico.YubiKit.SecurityDomain;
 
 static async Task ResetSecurityDomainAsync(IYubiKey device, CancellationToken cancellationToken)
 {
-    Console.WriteLine("Resetting the Security Domain deletes every secure-channel key and certificate you");
-    Console.WriteLine("installed and restores the published factory keys. Type RESET to continue:");
+    Console.WriteLine("A reset can permanently delete your secure-channel keys and certificates.");
+    Console.WriteLine("Type RESET to continue:");
     if (Console.ReadLine() != "RESET")
     {
         return;
@@ -64,7 +64,7 @@ static async Task ResetSecurityDomainAsync(IYubiKey device, CancellationToken ca
         cancellationToken: cancellationToken);
     await session.ResetAsync(cancellationToken);
 
-    // The session now runs over a channel set up with the factory SCP03 keys.
+    // Check the inventory even if the YubiKey reported no keys to reset.
     foreach (var key in await session.ListKeyInformationAsync(cancellationToken))
     {
         Console.WriteLine($"KID 0x{key.KeyReference.Kid:X2}, KVN 0x{key.KeyReference.Kvn:X2}");
@@ -77,7 +77,7 @@ static async Task ResetSecurityDomainAsync(IYubiKey device, CancellationToken ca
 | Situation | What your code sees | What to do |
 | --- | --- | --- |
 | Another program holds the smart card, or your program has another session on the YubiKey | `CreateSecurityDomainSessionAsync` throws `ConnectionInUseException`. | Close the other program or session and try again. |
-| The YubiKey lists no keys to process | `ResetAsync` returns without resetting, and the session is unchanged. | Nothing to do: there is nothing to reset. |
+| The YubiKey lists no keys to process | `ResetAsync` returns without resetting, and the session is unchanged. | Check the inventory before assuming the factory keys are available. |
 | A key did not reach the blocked state | `ResetAsync` throws `AggregateException` after trying every other key. Each inner exception names a key that was not blocked. | The session has ended. Open a new one, list the keys, and run the reset again if keys you installed remain. |
 | The reset completed, but the new channel with the factory keys could not be set up | `ResetAsync` throws `SecureChannelException`, and the session has ended. | Open a new session and list the keys before deciding what to do next. |
 | You cancel during the reset | `OperationCanceledException`. Once the attempts have started, the session has ended, and keys processed before the cancellation stay blocked or deleted. | Open a new session, list the keys, and run the reset again to finish. |

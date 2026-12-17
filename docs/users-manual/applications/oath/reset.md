@@ -9,8 +9,7 @@ for confirmation, resets, and goes on using the same session.
 
 You need:
 
-- .NET 10 and the `Yubico.YubiKit.Oath` package, installed as in
-  [Calculate codes](calculate-codes.md#before-you-start).
+- .NET 10 and the `Yubico.YubiKit.Oath` package. See [How to install](../../getting-started/how-to-install.md).
 - A YubiKey with firmware 5.0 or later and the OATH application enabled, reached through its smart card
   interface over USB or an NFC reader.
 - Nothing else. A reset needs no password, so anyone who holds the YubiKey can reset it.

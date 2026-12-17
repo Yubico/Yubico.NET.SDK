@@ -28,8 +28,7 @@ never typed in remains usable.
 
 ## What you need
 
-- .NET 10 and the `Yubico.YubiKit.Oath` package; [Calculate codes](calculate-codes.md#before-you-start)
-  shows how to install it.
+- .NET 10 and the `Yubico.YubiKit.Oath` package. See [How to install](../../getting-started/how-to-install.md).
 - A YubiKey with firmware 5.0 or later and the OATH application enabled. Renaming an account needs firmware
   5.3.1 or later. A YubiKey with firmware 5.7 or later holds up to 64 accounts; earlier YubiKeys hold 32.
 - The smart card interface, over USB or an NFC reader. OATH is not available over the YubiKey's keyboard or

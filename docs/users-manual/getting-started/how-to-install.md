@@ -45,8 +45,8 @@ Install the package for the task, and NuGet installs `Yubico.YubiKit.Core` with 
 | Store credentials for a YubiHSM 2 | `Yubico.YubiKit.YubiHsm` |
 
 You do not need Security Domain to use a secure channel: a session that opens over the smart card interface
-accepts secure channel keys in its `SessionCreationOptions`. Install Security Domain only to change the keys on
-the YubiKey.
+accepts secure channel keys in its `SessionCreationOptions`. Install Security Domain to inspect or manage
+the YubiKey's secure-channel keys and certificates.
 
 [Overview of the SDK](overview-of-sdk.md#one-package-per-application) explains how the packages relate.
 

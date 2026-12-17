@@ -1,4 +1,4 @@
-# .NET YubiKey SDK: User's Manual
+# YubiKit for .NET: User's Manual
 
 This manual explains how the YubiKey works, how the SDK models it, and how to complete common tasks with
 each YubiKey application. It is written for an application developer who may be new to the YubiKey.

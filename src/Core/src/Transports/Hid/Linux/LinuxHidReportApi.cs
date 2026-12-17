@@ -36,6 +36,34 @@ internal sealed class LinuxHidReportApi(ILinuxHidNativeApi native) : ILinuxHidRe
     /// <summary>Gets the stateless production report adapter; connection owners retain their own descriptors and claims.</summary>
     internal static ILinuxHidReportApi Instance { get; } = new LinuxHidReportApi(new LinuxHidNativeApi());
 
+    internal LinuxHidInterface? ExpectedDevice { get; init; }
+
+    // The worker has taken ownership of the handle before this check can fail.
+    internal void CheckOpenedDevice(LinuxFileSafeHandle handle)
+    {
+        if (ExpectedDevice is not { } expected)
+            return;
+        expected.CheckAttachment();
+        Span<byte> info = stackalloc byte[8]; // hidraw_devinfo: bus (u32), vendor and product (s16).
+        if (native.Ioctl(handle, (nuint)NativeMethods.HIDIOCGRAWINFO, info).Count < 0 ||
+            BinaryPrimitives.ReadUInt32LittleEndian(info) != 3 ||
+            BinaryPrimitives.ReadInt16LittleEndian(info[4..]) != expected.DescriptorInfo.VendorId ||
+            BinaryPrimitives.ReadInt16LittleEndian(info[6..]) != expected.DescriptorInfo.ProductId)
+            throw new IOException("The opened HID interface no longer matches the selected USB device.");
+
+        if (expected.PhysicalPath is { Length: > 0 } path)
+            CheckPhysicalPath(handle, path);
+    }
+
+    private void CheckPhysicalPath(LinuxFileSafeHandle handle, string path)
+    {
+        Span<byte> physical = stackalloc byte[256];
+        var count = (int)native.Ioctl(handle, 0x81004805, physical).Count; // HIDIOCGRAWPHYS(256)
+        if (count <= 1 || count >= physical.Length || physical[count - 1] != 0 ||
+            System.Text.Encoding.UTF8.GetString(physical[..(count - 1)]) != path)
+            throw new IOException("The opened HID interface has a different physical path.");
+    }
+
     /// <inheritdoc />
     public LinuxFileSafeHandle Open(string path, NativeMethods.OpenFlags flags)
     {

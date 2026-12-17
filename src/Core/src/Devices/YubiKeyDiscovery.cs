@@ -23,15 +23,7 @@ internal sealed class YubiKeyDiscovery(Func<ConnectionType, FindYubiKeys> create
         ConnectionType interfaces, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var finder = createFinder(interfaces);
-        try
-        {
-            return await finder.FindAllAsync(ConnectionType.All, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            finder.RetireReadScope();
-        }
+        return await createFinder(interfaces).FindAllAsync(ConnectionType.All, cancellationToken).ConfigureAwait(false);
     }
 
     internal async Task<IYubiKey?> FindFirstOrDefaultAsync(

@@ -42,6 +42,9 @@ internal class FidoHidProtocol(
     private FirmwareVersion? _firmwareVersion;
     private bool _isDisposed;
 
+    // Only identification discards the connection on cancellation. Sessions must drain the response.
+    internal CancellationToken IdentificationStop { private get; set; }
+
     public bool IsChannelInitialized => _channelId.HasValue;
     public FirmwareVersion? FirmwareVersion => _firmwareVersion;
 
@@ -222,7 +225,7 @@ internal class FidoHidProtocol(
                 channelId,
                 command,
                 userPresenceNotification,
-                exchangeToken,
+                IdentificationStop.CanBeCanceled ? IdentificationStop : exchangeToken,
                 callerToken,
                 onCtapSuccess)
             .ConfigureAwait(false);
@@ -287,8 +290,8 @@ internal class FidoHidProtocol(
     /// Receives a CTAP HID response, handling keep-alive and multi-packet responses.
     /// </summary>
     /// <remarks>
-    /// <paramref name="exchangeToken"/> governs the reads and is uncancellable inside an
-    /// exchange. <paramref name="callerToken"/> is signal-only: after a keep-alive it can trigger one
+    /// <paramref name="exchangeToken"/> governs reads. Only disposable identification can interrupt them.
+    /// <paramref name="callerToken"/> is signal-only: after a keep-alive it can trigger one
     /// CTAPHID_CANCEL, followed by draining the original response. It never interrupts a pending read;
     /// without further input the exchange can remain pending indefinitely. Transport/framing failures
     /// still require recovery; an uncancellable read token alone does not ensure a successful drain.

@@ -9,8 +9,8 @@ namespace Yubico.YubiKit.Core.Devices;
 /// <remarks>
 /// Find operations perform independent one-shot discovery. Dispose watch enumerations when finished;
 /// dispose shared monitors with <c>await using</c>. Manager watch creates a producer; monitor watch
-/// subscribes to an existing one. Discovery failures and cancellation propagate to the caller;
-/// watch enumerations also throw on subscriber overflow or terminal monitoring failure.
+/// subscribes to an existing one. One-shot discovery omits transports whose enumeration times out.
+/// Watch enumerations throw on subscriber overflow or terminal monitoring failure.
 /// </remarks>
 /// <example>
 /// <code>
@@ -44,8 +44,8 @@ public static class YubiKeyManager
     /// Performs fresh one-shot discovery using only the requested interfaces.
     /// </summary>
     /// <param name="interfaces">
-    /// Interfaces to enumerate and probe, not a result filter. Flags select places to look, not a
-    /// requirement that each result expose every selected interface. <see cref="ConnectionType.Hid"/>
+    /// Interfaces to probe and include in results. FIDO and OTP share HID descriptor enumeration.
+    /// A result can expose any subset of the selected interfaces. <see cref="ConnectionType.Hid"/>
     /// includes FIDO and OTP; <see cref="ConnectionType.Unknown"/> scans nothing. Undefined bits are ignored.
     /// </param>
     /// <param name="cancellationToken">Cancels discovery waits, not already-dispatched native work.</param>
@@ -57,11 +57,10 @@ public static class YubiKeyManager
     /// <remarks>
     /// Each call uses fresh identity and metadata evidence without changing running monitors. Ordering is
     /// unspecified. Grouping is conservative: ambiguous evidence can split one physical key into several
-    /// results. Complementary partial interfaces from same-PID keys can also resemble one complete key
-    /// and group across keys until serial, topology, or fuller enumeration distinguishes them. Metadata
+    /// results. Product IDs and interface counts alone cannot establish membership. Metadata
     /// is best-effort last-known data. For full composite keys, discover All and filter
-    /// locally with <see cref="IYubiKey.SupportsConnection"/>. Coordinate YubiKeys from disjoint scopes before
-    /// opening connections: physical-key exclusion relies on overlapping known interface IDs. Cancellation
+    /// locally with <see cref="IYubiKey.SupportsConnection"/>. A managed USB connection can exclude
+    /// other USB views even when their observed interfaces do not overlap. Cancellation
     /// bounds waits, not dispatched native work; returned YubiKeys remain usable after discovery ends.
     /// Each transport enumeration has a five-second wait budget. A timeout logs a warning and omits that
     /// transport for this call; repeat discovery after the service recovers if the result is incomplete.
@@ -73,7 +72,7 @@ public static class YubiKeyManager
 
     /// <summary>Discovers now and selects the first YubiKey satisfying an optional predicate.</summary>
     /// <param name="predicate">Optional device selection predicate, evaluated after discovery.</param>
-    /// <param name="interfaces">Interfaces to enumerate and probe, as for <see cref="FindAllAsync(ConnectionType, CancellationToken)"/>.</param>
+    /// <param name="interfaces">Interfaces to probe and include, as for <see cref="FindAllAsync(ConnectionType, CancellationToken)"/>.</param>
     /// <param name="cancellationToken">Requests discovery cancellation.</param>
     /// <returns>The first matching device.</returns>
     /// <exception cref="InvalidOperationException">No matching YubiKey was found.</exception>
@@ -91,7 +90,7 @@ public static class YubiKeyManager
 
     /// <summary>Discovers now and selects the first matching YubiKey, or returns null.</summary>
     /// <param name="predicate">Optional device selection predicate, evaluated after discovery.</param>
-    /// <param name="interfaces">Interfaces to enumerate and probe, as for <see cref="FindAllAsync(ConnectionType, CancellationToken)"/>.</param>
+    /// <param name="interfaces">Interfaces to probe and include, as for <see cref="FindAllAsync(ConnectionType, CancellationToken)"/>.</param>
     /// <param name="cancellationToken">Requests discovery cancellation.</param>
     /// <returns>The first matching device, or null when none matches.</returns>
     /// <exception cref="OperationCanceledException">The cancellation token is canceled.</exception>
@@ -116,10 +115,11 @@ public static class YubiKeyManager
     /// Each enumeration runs its own listeners and scans; to share one monitor across several consumers,
     /// use <see cref="CreateMonitorAsync"/>. All interfaces are scanned; filter changes locally.
     /// Dispose the enumeration when finished, for example with <c>await foreach</c>; its monitor is disposed
-    /// on completion, cancellation, an exception, or a consumer break. First-scan discovery exceptions
-    /// propagate unchanged from the first <c>MoveNextAsync</c>.
+    /// on completion, cancellation, an exception, or a consumer break. The first <c>MoveNextAsync</c>
+    /// reports initialization failures as described by <see cref="CreateMonitorAsync"/>.
     /// </remarks>
     /// <exception cref="OperationCanceledException">The cancellation token is canceled.</exception>
+    /// <exception cref="TimeoutException">A transport enumeration timed out during initialization.</exception>
     /// <exception cref="InvalidOperationException">The subscriber overflowed, or monitoring failed terminally.</exception>
     /// <exception cref="PlatformInteropException">A requested platform API fails during the first scan.</exception>
     public static IAsyncEnumerable<DeviceChange> WatchAsync(CancellationToken cancellationToken = default) =>
@@ -140,11 +140,12 @@ public static class YubiKeyManager
     /// <returns>An initialized monitor, including when its first successful snapshot is empty.</returns>
     /// <remarks>
     /// Dispose the returned monitor with <c>await using</c> and share it across consumers to use one set of
-    /// listeners and scans. It scans all interfaces even without watchers. Initialization failure or
-    /// cancellation cleans up partial ownership. First-scan discovery exceptions propagate unchanged;
-    /// successful initialization does not guarantee every interface or metadata field was accessible.
+    /// listeners and scans. It scans all interfaces even without watchers. If the first scan fails or
+    /// you cancel the wait for publication, the SDK awaits disposal before rethrowing. If disposal fails,
+    /// you receive the disposal error. A successful scan can still miss interfaces or metadata.
     /// </remarks>
     /// <exception cref="OperationCanceledException">Initialization was canceled.</exception>
+    /// <exception cref="TimeoutException">A transport enumeration timed out during initialization.</exception>
     /// <exception cref="PlatformInteropException">A requested platform API fails during the first scan.</exception>
     public static Task<YubiKeyMonitor> CreateMonitorAsync(CancellationToken cancellationToken = default) =>
         YubiKeyMonitor.CreateAsync(cancellationToken);

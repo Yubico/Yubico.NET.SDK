@@ -14,10 +14,9 @@
 
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Native;
-using Yubico.YubiKit.Core.Native.Linux.Libc;
 using Yubico.YubiKit.Core.Native.Linux.Udev;
-using LibcNativeMethods = Yubico.YubiKit.Core.Native.Linux.Libc.NativeMethods;
 using UdevNativeMethods = Yubico.YubiKit.Core.Native.Linux.Udev.NativeMethods;
 
 namespace Yubico.YubiKit.Core.Transports.Hid.Linux;
@@ -26,11 +25,36 @@ namespace Yubico.YubiKit.Core.Transports.Hid.Linux;
 ///     Linux implementation of a Human Interface Device (HID) using hidraw.
 /// </summary>
 [SupportedOSPlatform("linux")]
-internal sealed class LinuxHidInterface : IHidInterface
+internal sealed class LinuxHidInterface : IHidInterface, IUsbAttachment
 {
     private readonly string _devNode;
 
     public string ReaderName => _devNode;
+
+    internal string? UsbParentPath { get; init; }
+    internal string? InstancePath { get; init; }
+    internal string? PhysicalPath { get; init; }
+    internal ILinuxHidReportApi CreateReportApi() => InstancePath is null ? LinuxHidReportApi.Instance :
+        new LinuxHidReportApi(new LinuxHidNativeApi()) { ExpectedDevice = this };
+    internal ushort? UsbLocation { get; init; }
+    string? IUsbAttachment.UsbParent => UsbParentPath;
+    string? IUsbAttachment.HidInstance => InstancePath;
+    ushort? IUsbAttachment.UsbLocation => UsbLocation;
+    bool IUsbAttachment.CanValidateParent => PhysicalPath is { Length: > 0 };
+
+    internal void CheckAttachment()
+    {
+        if (UsbParentPath is null)
+            return;
+        var node = Path.GetFileName(_devNode);
+        var target = Directory.ResolveLinkTarget(Path.Combine("/sys/class/hidraw", node), true);
+        if (target is null || target.FullName != InstancePath ||
+            !target.FullName.StartsWith(UsbParentPath + "/", StringComparison.Ordinal) ||
+            GetDevicePropertyAsShort(UsbParentPath, "idVendor") != HidConstants.YubicoVendorId ||
+            (UsbLocation.HasValue && ReadUsbLocation(UsbParentPath) != UsbLocation) ||
+            GetDevicePropertyAsShort(UsbParentPath, "idProduct") != DescriptorInfo.ProductId)
+            throw new IOException("The selected USB interface changed. Rediscover the YubiKey.");
+    }
 
     /// <summary>
     /// Raw HID descriptor information as reported by the operating system.
@@ -104,17 +128,8 @@ internal sealed class LinuxHidInterface : IHidInterface
             if (syspath is not null)
             {
                 using var device = UdevNativeMethods.udev_device_new_from_syspath(udev, syspath);
-                if (!device.IsInvalid)
-                {
-                    var descriptorInfo = ParseHidDescriptor(device);
-
-                    // Only include Yubico devices with supported interface types
-                    if (descriptorInfo.VendorId == HidConstants.YubicoVendorId &&
-                        HidInterfaceClassifier.IsSupported(descriptorInfo))
-                    {
-                        devices.Add(new LinuxHidInterface(descriptorInfo));
-                    }
-                }
+                if (!device.IsInvalid && ReadInterface(device, syspath) is { } hid)
+                    devices.Add(hid);
             }
 
             currentEntry = UdevNativeMethods.udev_list_entry_get_next(currentEntry);
@@ -143,48 +158,73 @@ internal sealed class LinuxHidInterface : IHidInterface
     public IHidConnection ConnectToIOReports() =>
         new LinuxHidIOReportConnection(ReaderName);
 
-    private static HidDescriptorInfo ParseHidDescriptor(LinuxUdevDeviceSafeHandle device)
+    private static LinuxHidInterface? ReadInterface(LinuxUdevDeviceSafeHandle device, string syspath)
     {
         var devNodePtr = UdevNativeMethods.udev_device_get_devnode(device);
         var devNode = Marshal.PtrToStringAnsi(devNodePtr);
-
         if (string.IsNullOrEmpty(devNode))
-        {
-            return new HidDescriptorInfo { DevicePath = string.Empty };
-        }
+            return null;
 
-        // Get vendor and product ID from the parent USB device
         var parentDevice = UdevNativeMethods.udev_device_get_parent(device);
-        if (parentDevice == IntPtr.Zero)
+        return parentDevice != IntPtr.Zero && FindUsbParent(parentDevice) is { } parent
+            ? ReadInterface(devNode, syspath, parent) : null;
+    }
+
+    internal static LinuxHidInterface? ReadInterface(string devNode, string syspath, string parent)
+    {
+        try
         {
-            return new HidDescriptorInfo { DevicePath = devNode };
+            return ReadAttachedInterface(devNode, syspath, parent);
         }
-
-        short vendorId = 0;
-        short productId = 0;
-
-        // Walk up the device tree to find the USB device
-        var usbDevice = FindUsbParent(parentDevice);
-        if (usbDevice != IntPtr.Zero)
+        catch (IOException) when (InstanceDisappeared(syspath))
         {
-            vendorId = GetDevicePropertyAsShort(usbDevice, "idVendor");
-            productId = GetDevicePropertyAsShort(usbDevice, "idProduct");
+            return null;
         }
+    }
 
-        // Get usage page and usage from the HID report descriptor
-        var (usagePage, usage) = GetHidUsageFromDescriptor(devNode);
+    // A missing attribute alone does not establish removal. Check the enumerated instance itself.
+    private static bool InstanceDisappeared(string syspath)
+    {
+        try
+        {
+            _ = File.GetAttributes(syspath);
+            return false;
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+    }
 
-        return new HidDescriptorInfo
+    private static LinuxHidInterface? ReadAttachedInterface(string devNode, string syspath, string parent)
+    {
+        var vendorId = GetDevicePropertyAsShort(parent, "idVendor");
+        if (vendorId != HidConstants.YubicoVendorId)
+            return null;
+        var (usagePage, usage) = ReadUsage(Path.Combine(syspath, "device", "report_descriptor"));
+
+        var descriptor = new HidDescriptorInfo
         {
             UsagePage = usagePage,
             Usage = usage,
             DevicePath = devNode,
             VendorId = vendorId,
-            ProductId = productId
+            ProductId = GetDevicePropertyAsShort(parent, "idProduct")
         };
+        if (!HidInterfaceClassifier.IsSupported(descriptor))
+            return null;
+        var hid = new LinuxHidInterface(descriptor)
+        {
+            InstancePath = syspath,
+            PhysicalPath = ReadPhysicalPath(syspath),
+            UsbParentPath = parent,
+            UsbLocation = ReadUsbLocation(parent)
+        };
+        hid.CheckAttachment();
+        return hid;
     }
 
-    private static IntPtr FindUsbParent(IntPtr device)
+    private static string? FindUsbParent(IntPtr device)
     {
         var current = device;
         while (current != IntPtr.Zero)
@@ -196,29 +236,37 @@ internal sealed class LinuxHidInterface : IHidInterface
             if (syspath?.Contains("/usb", StringComparison.Ordinal) == true)
             {
                 // Check if this device has the vendor ID attribute
-                if (GetDevicePropertyAsShort(current, "idVendor") != 0)
+                if (GetDevicePropertyAsShort(syspath, "idVendor") != 0)
                 {
-                    return current;
+                    return syspath;
                 }
             }
 
             current = UdevNativeMethods.udev_device_get_parent(current);
         }
 
-        return IntPtr.Zero;
+        return null;
     }
 
-    private static short GetDevicePropertyAsShort(IntPtr device, string property)
+    private static ushort? ReadUsbLocation(string? parent)
     {
-        // For USB devices, we need to read sysfs attributes directly
-        var syspathPtr = UdevNativeMethods.udev_device_get_syspath(device);
-        var syspath = Marshal.PtrToStringAnsi(syspathPtr);
-
-        if (string.IsNullOrEmpty(syspath))
+        if (parent is null)
+            return null;
+        try
         {
-            return 0;
+            if (byte.TryParse(File.ReadAllText(Path.Combine(parent, "busnum")), out var bus) && bus > 0 &&
+                byte.TryParse(File.ReadAllText(Path.Combine(parent, "devnum")), out var address) && address is > 0 and <= 127)
+                return (ushort)((bus << 8) | address);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Removal or an inaccessible attribute leaves serial discovery available.
+        }
+        return null;
+    }
 
+    private static short GetDevicePropertyAsShort(string syspath, string property)
+    {
         var attributePath = Path.Combine(syspath, property);
         if (!File.Exists(attributePath))
         {
@@ -241,88 +289,22 @@ internal sealed class LinuxHidInterface : IHidInterface
         return 0;
     }
 
-    private static (ushort UsagePage, ushort Usage) GetHidUsageFromDescriptor(string devNode)
+    private static string? ReadPhysicalPath(string syspath)
     {
-        LinuxFileSafeHandle? handle = null;
-
-        try
-        {
-            // Try opening with O_RDWR | O_NONBLOCK first (for descriptor reading)
-            handle = LibcNativeMethods.Open(devNode,
-                LibcNativeMethods.OpenFlags.O_RDWR | LibcNativeMethods.OpenFlags.O_NONBLOCK);
-
-            if (handle.IsInvalid)
-            {
-                // Dispose the invalid handle before trying again
-                handle.Dispose();
-
-                // O_RDWR failed, try O_RDONLY | O_NONBLOCK
-                handle = LibcNativeMethods.Open(devNode,
-                    LibcNativeMethods.OpenFlags.O_RDONLY | LibcNativeMethods.OpenFlags.O_NONBLOCK);
-
-                if (handle.IsInvalid)
-                {
-                    return (0, 0);
-                }
-            }
-
-            return GetHidUsageFromHandle(handle, devNode);
-        }
-        finally
-        {
-            handle?.Dispose();
-        }
+        const string prefix = "HID_PHYS=";
+        return File.ReadLines(Path.Combine(syspath, "device", "uevent"))
+            .FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..];
     }
 
-    private static (ushort UsagePage, ushort Usage) GetHidUsageFromHandle(LinuxFileSafeHandle handle, string devNode)
+    // sysfs reports a maximum size rather than the actual length. Read to EOF without opening hidraw.
+    internal static (ushort UsagePage, ushort Usage) ReadUsage(string path)
     {
-        if (handle.IsInvalid)
-        {
-            return (0, 0);
-        }
-
-        // Get the descriptor size first
-        var descSizePtr = Marshal.AllocHGlobal(LibcNativeMethods.DescriptorSizeSize);
-        try
-        {
-            int result = LibcNativeMethods.Ioctl(handle, LibcNativeMethods.HIDIOCGRDESCSIZE, descSizePtr);
-            if (result < 0)
-            {
-                return (0, 0);
-            }
-
-            int descSize = Marshal.ReadInt32(descSizePtr);
-            if (descSize <= 0 || descSize > LibcNativeMethods.DescriptorSize - LibcNativeMethods.OffsetDescValue)
-            {
-                return (0, 0);
-            }
-
-            // Get the actual descriptor
-            var descPtr = Marshal.AllocHGlobal(LibcNativeMethods.DescriptorSize);
-            try
-            {
-                Marshal.WriteInt32(descPtr, descSize);
-                result = LibcNativeMethods.Ioctl(handle, LibcNativeMethods.HIDIOCGRDESC, descPtr);
-                if (result < 0)
-                {
-                    return (0, 0);
-                }
-
-                // Parse the descriptor to find usage page and usage
-                var descriptor = new byte[descSize];
-                Marshal.Copy(descPtr + LibcNativeMethods.OffsetDescValue, descriptor, 0, descSize);
-
-                return ParseHidDescriptorBytes(descriptor);
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(descPtr);
-            }
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(descSizePtr);
-        }
+        using var stream = File.OpenRead(path);
+        Span<byte> descriptor = stackalloc byte[4097];
+        var count = stream.ReadAtLeast(descriptor, descriptor.Length, throwOnEndOfStream: false);
+        if (count is 0 or > 4096)
+            throw new InvalidDataException("Invalid Linux HID report descriptor length.");
+        return ParseHidDescriptorBytes(descriptor[..count]);
     }
 
     internal static (ushort UsagePage, ushort Usage) ParseHidDescriptorBytes(ReadOnlySpan<byte> descriptor)

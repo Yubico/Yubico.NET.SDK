@@ -20,11 +20,16 @@ namespace Yubico.YubiKit.Core.Devices;
 internal static class SnapshotDiff
 {
     internal static (Dictionary<string, IYubiKey> Next, List<DeviceChange> Changes) Apply(
-        Dictionary<string, IYubiKey> current, IEnumerable<IYubiKey> observed, long revision)
+        Dictionary<string, IYubiKey> current, IEnumerable<IYubiKey> observed, long revision,
+        HashSet<string>? disputed = null)
     {
         var observedByKey = new Dictionary<string, IYubiKey>();
         foreach (var device in observed)
             observedByKey[YubiKeyDevice.PhysicalIdentityKeyFor(device)] = device;
+
+        PreserveUnconfirmedViews(current, observedByKey);
+        if (disputed is { Count: > 0 })
+            SuspendDisputed(current, observedByKey, disputed);
 
         var next = new Dictionary<string, IYubiKey>(observedByKey.Count);
         var removals = new List<DeviceChange>();
@@ -56,25 +61,75 @@ internal static class SnapshotDiff
             }
 
             next[key] = existing;
-            if (UpdateDeviceInfo(existing, updated))
+            if (RefreshRetained(existing, updated))
                 updates.Add(new DeviceUpdated(revision, existing));
         }
 
         return (next, [.. removals, .. additions, .. updates]);
     }
 
+    private static void SuspendDisputed(Dictionary<string, IYubiKey> current,
+        Dictionary<string, IYubiKey> observed, HashSet<string> disputed)
+    {
+        foreach (var old in current.Values.OfType<YubiKeyDevice>().Where(d => disputed.Overlaps(d.InterfaceIds)))
+        {
+            if (observed.Values.OfType<YubiKeyDevice>().Any(d => d.InterfaceIds.Any(old.InterfaceIds.Contains)))
+                continue;
+            old.IsAwaitingConfirmation = true;
+            observed[old.PhysicalIdentityKey] = old;
+        }
+    }
+
+    // A skipped read is neither a new attachment nor evidence that an old one vanished.
+    // Keep the display only when every previous path is still present, with no new member
+    // or contradictory evidence. Never route through the previous grouping while uncertain.
+    private static void PreserveUnconfirmedViews(Dictionary<string, IYubiKey> current,
+        Dictionary<string, IYubiKey> observed)
+    {
+        var views = observed.Values.OfType<YubiKeyDevice>().ToList();
+        if (!views.Any(v => v.IsUnconfirmedReader || (v.UsbBinding is not null && v.DeviceInfo is null)))
+            return;
+        foreach (var unavailable in views.Where(v => v.IsUnconfirmedReader))
+            observed.Remove(unavailable.PhysicalIdentityKey);
+        foreach (var old in current.Values.OfType<YubiKeyDevice>())
+        {
+            var parts = views.Where(v => v.InterfaceIds.Any(old.InterfaceIds.Contains)).ToList();
+            if (!IsDeferred(old, parts))
+                continue;
+            foreach (var part in parts)
+                observed.Remove(part.PhysicalIdentityKey);
+            old.IsAwaitingConfirmation = true;
+            observed[old.PhysicalIdentityKey] = old;
+        }
+    }
+
+    private static bool IsDeferred(YubiKeyDevice old, List<YubiKeyDevice> parts) =>
+        old.UsbBinding is { } previous &&
+        parts.Any(v => v.IsUnconfirmedReader || (parts.Count > 1 && v.DeviceInfo is null)) &&
+        parts.All(v => v.UsbBinding is { } current && !previous.Contradicts(current)) &&
+        new HashSet<string>(old.InterfaceIds).SetEquals(parts.SelectMany(v => v.InterfaceIds));
+
     private static bool RequiresReplacement(IYubiKey existing, IYubiKey updated) =>
+        (existing is YubiKeyDevice old && updated is YubiKeyDevice next && old.HasNewHidInstance(next)) ||
         existing.AvailableConnections != updated.AvailableConnections ||
+        (existing is YubiKeyDevice { UsbBinding: { } previous } &&
+         updated is YubiKeyDevice { UsbBinding: { } current } && previous.Contradicts(current)) ||
         (existing.SerialNumber is { } oldSerial && updated.SerialNumber is { } newSerial && oldSerial != newSerial);
 
-    private static bool UpdateDeviceInfo(IYubiKey existing, IYubiKey updated)
+    private static bool RefreshRetained(IYubiKey existing, IYubiKey updated)
     {
-        if (existing is YubiKeyDevice retained && updated is YubiKeyDevice latest &&
-            latest.DeviceInfo is { } latestDeviceInfo && retained.DeviceInfo != latestDeviceInfo)
+        if (ReferenceEquals(existing, updated) || existing is not YubiKeyDevice retained || updated is not YubiKeyDevice latest)
+            return false;
+        var info = latest.DeviceInfo;
+        var changed = info is not null && retained.DeviceInfo != info;
+        if (changed)
+            retained.DeviceInfo = info;
+        if (latest.UsbBinding is { } binding)
         {
-            retained.DeviceInfo = latestDeviceInfo;
-            return true;
+            retained.RefineBinding(binding);
+            // Re-enable opens only after publishing the serial they must confirm.
+            retained.IsAwaitingConfirmation = false;
         }
-        return false;
+        return changed;
     }
 }

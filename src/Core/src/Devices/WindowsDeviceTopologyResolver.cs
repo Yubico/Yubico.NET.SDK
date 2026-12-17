@@ -42,15 +42,12 @@ internal interface IWindowsTopologyNativeOps
 
 /// <summary>
 ///     Windows topology tier: maps an interface to its PnP device container. Interfaces reporting the same
-///     nonempty Container ID supply the grouping key; the resolver relies on that operating-system evidence.
+///     device-specific Container ID supply the grouping key.
 /// </summary>
 /// <remarks>
 ///     CCID resolves through <c>SCardGetReaderDeviceInstanceIdW</c> → devnode → ContainerId; HID resolves
-///     directly from its device interface path. EVERY failure mode — API unavailable, unknown reader, stale
-///     devnode (<c>CR_NO_SUCH_DEVNODE</c>), missing ContainerId property, or an all-zero ContainerId (which
-///     Windows reports for devices with no container and would otherwise fuse unrelated interfaces) — yields
-///     "unknown", never a guess. The interface then falls through to the unchanged serial / PID / deduction
-///     tiers, degrading Windows to exactly the macOS/Linux semantics.
+///     directly from its device interface path. Failed lookups, the empty ID and the shared system
+///     container supply no link. Discovery can still group interfaces by a matching serial.
 ///     The CCID reader-instance API requires Windows 8 / Server 2012 or later and is not redirected in a
 ///     Remote Desktop session, where SCARD_E_READER_UNAVAILABLE leaves topology unknown. Native calls are
 ///     synchronous and have no SDK wait budget.
@@ -58,6 +55,7 @@ internal interface IWindowsTopologyNativeOps
 internal sealed class WindowsDeviceTopologyResolver(IWindowsTopologyNativeOps nativeOps) : IDeviceTopologyResolver
 {
     private static readonly ILogger Logger = YubiKitLogging.CreateLogger<WindowsDeviceTopologyResolver>();
+    private static readonly Guid SystemContainer = new("00000000-0000-0000-ffff-ffffffffffff");
 
     public bool TryGetTopologyKey(IDevice device, ConnectionType connection, out string? topologyKey)
     {
@@ -71,10 +69,10 @@ internal sealed class WindowsDeviceTopologyResolver(IWindowsTopologyNativeOps na
                 ? TryResolveSmartCard(device.ReaderName, out var containerId)
                 : nativeOps.TryGetContainerIdByDevicePath(device.ReaderName, out containerId);
 
-            if (!wasResolved || containerId == Guid.Empty)
+            if (!wasResolved || containerId == Guid.Empty || containerId == SystemContainer)
             {
                 Logger.LogDebug(
-                    "Topology unknown for interface over {Connection} (resolved: {Resolved}); falling back to serial/PID evidence.",
+                    "Topology unknown for interface over {Connection} (resolved: {Resolved}); falling back to serial evidence.",
                     connection,
                     wasResolved);
                 return false;
@@ -88,7 +86,7 @@ internal sealed class WindowsDeviceTopologyResolver(IWindowsTopologyNativeOps na
             // Best-effort by contract: any native failure degrades to no topology evidence.
             Logger.LogDebug(
                 e,
-                "Topology read failed for interface over {Connection}; falling back to serial/PID evidence.",
+                "Topology read failed for interface over {Connection}; falling back to serial evidence.",
                 connection);
             return false;
         }

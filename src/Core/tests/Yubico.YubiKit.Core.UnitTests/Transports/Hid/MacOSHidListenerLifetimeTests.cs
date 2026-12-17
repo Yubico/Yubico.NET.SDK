@@ -93,13 +93,17 @@ public class MacOSHidListenerLifetimeTests
         listener.Changed = () => { native.InCallback.Set(); native.ContinueCallback.Wait(); };
         listener.Start();
         Assert.True(native.InCallback.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
-        var first = Task.Run(listener.Stop, TestContext.Current.CancellationToken);
-        Assert.True(native.StopSignaled.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
-        var second = Task.Run(listener.Dispose, TestContext.Current.CancellationToken);
+        // Both calls block on the callback. Keep their dispatch and the observation window
+        // independent of thread-pool availability during the shared stop deadline.
+        var token = TestContext.Current.CancellationToken;
+        var first = Task.Factory.StartNew(listener.Stop, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Task second;
         try
         {
+            Assert.True(native.StopSignaled.Wait(TimeSpan.FromSeconds(5), token));
+            second = Task.Factory.StartNew(listener.Dispose, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             Assert.True(SpinWait.SpinUntil(() => native.StopCalls == 2, TimeSpan.FromSeconds(5)));
-            Assert.False(await Task.WhenAny(second, Task.Delay(100, TestContext.Current.CancellationToken)) == second);
+            Assert.False(SpinWait.SpinUntil(() => first.IsCompleted || second.IsCompleted, TimeSpan.FromMilliseconds(100)));
             Assert.Empty(native.Released);
         }
         finally

@@ -167,6 +167,14 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial kern_return_t IORegistryEntryGetRegistryEntryID(int self, out long entryID);
 
+    [LibraryImport(Libraries.IOKitFramework, StringMarshalling = StringMarshalling.Utf8)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial kern_return_t IORegistryEntryGetParentEntry(uint entry, string plane, out uint parent);
+
+    [LibraryImport(Libraries.IOKitFramework, StringMarshalling = StringMarshalling.Utf8)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial uint IOObjectConformsTo(uint entry, string className);
+
     /*! @function IORegistryEntryIDMatching
         @abstract Create a matching dictionary that specifies an IOService match based on a registry entry ID.
         @discussion This function creates a matching dictionary that will match a registered, active IOService found with the given registry entry ID. The entry ID for a registry entry is returned by IORegistryEntryGetRegistryEntryID().

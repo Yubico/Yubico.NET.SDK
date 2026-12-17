@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using Microsoft.Extensions.Logging.Abstractions;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Native.Desktop.SCard;
 using Yubico.YubiKit.Core.Transports.SmartCard;
@@ -156,11 +155,10 @@ public class SmartCardConnectionFactoryTests
 
         if (discovery)
         {
-            _ = await Assert.ThrowsAsync<UnrecoveredConnectionException>(() => DiscoveryDeviceInfoReader.ReadBoundedAsync(
+            _ = await Assert.ThrowsAsync<UnrecoveredConnectionException>(() => DiscoveryProbe.ReadAsync(
                 device,
                 ConnectionType.SmartCard,
                 TimeSpan.FromSeconds(5),
-                NullLogger.Instance,
                 Ct));
         }
         else

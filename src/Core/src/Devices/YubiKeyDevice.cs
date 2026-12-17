@@ -26,21 +26,19 @@ namespace Yubico.YubiKit.Core.Devices;
 ///     The single production device shape published by discovery, with at most one slot for each concrete
 ///     connection type.
 /// </summary>
-internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
+internal sealed class YubiKeyDevice : IYubiKey
 {
     private readonly IYubiKeyConnectionSlot? _smartCard;
     private readonly IYubiKeyConnectionSlot? _hidFido;
     private readonly IYubiKeyConnectionSlot? _hidOtp;
     private DeviceInfoSnapshot? _deviceInfo;
-    private object? _serialNumber; // boxed int, published atomically as a reference
 
     internal YubiKeyDevice(
         string deviceId,
         IYubiKeyConnectionSlot? smartCard,
         IYubiKeyConnectionSlot? hidFido,
         IYubiKeyConnectionSlot? hidOtp,
-        DeviceInfo? deviceInfo,
-        bool wasIdentityReadBudgetConsumedThisScan = false)
+        DeviceInfo? deviceInfo)
     {
         ArgumentException.ThrowIfNullOrEmpty(deviceId);
         if (smartCard is null && hidFido is null && hidOtp is null)
@@ -55,7 +53,6 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
         _hidFido = hidFido;
         _hidOtp = hidOtp;
         DeviceInfo = deviceInfo;
-        WasIdentityReadBudgetConsumedThisScan = wasIdentityReadBudgetConsumedThisScan;
         InterfaceIds = [.. Slots()
             .Select(slot => slot.InterfaceId)
             .OrderBy(id => id, StringComparer.Ordinal)];
@@ -76,6 +73,49 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
     public ConnectionType AvailableConnections { get; }
 
     internal IReadOnlyList<string> InterfaceIds { get; }
+    private volatile UsbBinding? _usbBinding;
+    internal UsbBinding? UsbBinding { get => _usbBinding; init => _usbBinding = value; }
+
+    // Called by the single monitor producer only after membership and compatibility checks.
+    // A stronger observation can constrain a later open; never combine fields from different scans.
+    internal void RefineBinding(UsbBinding current)
+    {
+        if (_usbBinding is { } previous && current.Refines(previous))
+            _usbBinding = current;
+    }
+    private volatile bool _isRetired;
+    internal ReaderState Reader { get; init; }
+    // A linked HID answer confirms the attachment even when the reader is busy.
+    internal bool IsUnconfirmedReader => Reader == ReaderState.Unavailable ||
+        (Reader == ReaderState.Deferred && DeviceInfo is null);
+    private int _eligibility;
+    internal bool IsAwaitingConfirmation
+    {
+        get => (Volatile.Read(ref _eligibility) & 1) != 0;
+        set
+        {
+            // A complete revoke/reconfirm cycle during open must invalidate that attempt too.
+            if (value != IsAwaitingConfirmation)
+                Interlocked.Increment(ref _eligibility);
+        }
+    }
+
+    internal bool HasNewHidInstance(YubiKeyDevice other) =>
+        Instance(_hidFido) != Instance(other._hidFido) || Instance(_hidOtp) != Instance(other._hidOtp);
+
+    private static string? Instance(IYubiKeyConnectionSlot? slot) => (slot as IUsbAttachment)?.HidInstance;
+
+    internal void RetireAttachment() => _isRetired = true;
+
+    private void CheckAttachment(IYubiKeyConnectionSlot slot)
+    {
+        if (_isRetired)
+            throw new IOException("The selected device was removed. Rediscover the YubiKey.");
+        if (IsAwaitingConfirmation)
+            throw new ConnectionInUseException("Discovery cannot yet confirm this attachment. Try again after refresh.");
+        if (UsbBinding is not null && slot is HidConnectionSlot hid)
+            hid.CheckAttachment();
+    }
 
     internal string PhysicalIdentityKey { get; }
 
@@ -91,15 +131,9 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
         {
             if (value is { } metadata)
             {
-                Volatile.Write(ref _deviceInfo, new DeviceInfoSnapshot(metadata));
-
-                // The serial is latched independently of DeviceInfo churn: a later successful read
-                // whose metadata carries no serial (serial-less report, mid-reconfiguration read) must
-                // not regress an already-known serial to null. Any later serial-bearing metadata updates
-                // the latch; repository scan correlation prevents proven substitutions from reaching this
-                // retained-object update path.
-                if (metadata.SerialNumber is { } serial)
-                    Volatile.Write(ref _serialNumber, serial);
+                // The monitor is the sole writer after construction. Preserve a known serial even
+                // when the new metadata omits it, and publish both in one reference write.
+                Volatile.Write(ref _deviceInfo, new DeviceInfoSnapshot(metadata, metadata.SerialNumber ?? SerialNumber));
             }
         }
     }
@@ -114,9 +148,7 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
     ///     The latched hardware serial number per the <see cref="IYubiKey.SerialNumber" /> contract:
     ///     null until a metadata read delivering a serial succeeds, monotonically non-null afterward.
     /// </summary>
-    public int? SerialNumber => (int?)Volatile.Read(ref _serialNumber);
-
-    internal bool WasIdentityReadBudgetConsumedThisScan { get; }
+    public int? SerialNumber => Volatile.Read(ref _deviceInfo)?.SerialNumber;
 
     /// <summary>
     ///     Returns the internal interface-set identity for production devices and a one-DeviceId encoding
@@ -142,29 +174,43 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
                 $"Connection type {typeof(TConnection).Name} is not supported by this YubiKey device.");
         }
 
+        var (connection, _) = await OpenVerifiedAsync(requested, cancellationToken).ConfigureAwait(false);
+        return (TConnection)(object)connection;
+    }
+
+    internal async Task<(IConnection Connection, DeviceInfo? VerifiedInfo)> OpenVerifiedAsync(
+        ConnectionType requested, CancellationToken cancellationToken)
+    {
         if (!TryResolveSlot(requested, out var slot))
         {
             throw new NotSupportedException(
-                $"Connection type {typeof(TConnection).Name} ({requested}) is not available on this physical " +
+                $"Connection type {requested} is not available on this physical " +
                 $"YubiKey (available connections: {AvailableConnections}).");
         }
 
+        var selection = CaptureSelection();
+        CheckAttachment(slot);
         var ownership = await DeviceConnectionRegistry
-            .AcquireConnectionAsync(InterfaceIds, cancellationToken)
+            .AcquireConnectionAsync(InterfaceIds, cancellationToken, selection.Binding?.ForRoute(slot))
             .ConfigureAwait(false);
-        var wasOwnershipTransferred = TransfersOwnership(requested, slot);
+        var wasOwnershipTransferred = false;
         try
         {
+            // A path-only request can wait behind discovery while the monitor retires the card.
+            if (selection.Binding is null)
+                CheckAttachment(slot);
+            wasOwnershipTransferred = TransfersOwnership(requested, slot);
             var raw = await OpenSlotAsync(slot, requested, ownership, wasOwnershipTransferred, cancellationToken)
                 .ConfigureAwait(false);
             try
             {
+                var verified = await VerifyOpenAsync(raw, slot, selection, cancellationToken).ConfigureAwait(false);
                 var registered = RegisterRawConnection(raw, slot, requested, ownership, wasOwnershipTransferred);
-                return (TConnection)(object)registered;
+                return (registered, verified);
             }
-            catch
+            catch (Exception failure)
             {
-                await DisposeUnexpectedConnectionAsync(raw, ownership).ConfigureAwait(false);
+                await DisposeUnexpectedConnectionAsync(raw, ownership, failure).ConfigureAwait(false);
                 throw;
             }
         }
@@ -176,15 +222,59 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
         }
     }
 
+    private readonly record struct Selection(UsbBinding? Binding, int? Serial, int Eligibility);
+
+    private Selection CaptureSelection() => new(UsbBinding, SerialNumber, Volatile.Read(ref _eligibility));
+
+    private async Task<DeviceInfo?> VerifyOpenAsync(IConnection raw, IYubiKeyConnectionSlot slot, Selection selection, CancellationToken token)
+    {
+        CheckAttachment(slot);
+        DeviceInfo? verified = null;
+        if (selection.Serial is { } serial)
+        {
+            // This read still belongs to identification, before the caller or applet sees the handle.
+            var actual = await ReadVerificationAsync(raw, selection, token).ConfigureAwait(false);
+            if (actual.SerialNumber != serial)
+                throw new IOException("The opened device did not confirm the selected serial. Rediscover the YubiKey.");
+            verified = actual;
+        }
+        token.ThrowIfCancellationRequested();
+        if (_isRetired || selection != CaptureSelection())
+            throw new IOException("The selected attachment changed during open. Rediscover the YubiKey.");
+        return verified;
+    }
+
+    private async Task<DeviceInfo> ReadVerificationAsync(IConnection raw, Selection selection, CancellationToken token)
+    {
+        if (raw is not IFidoHidConnection)
+        {
+            var attempt = raw is IOtpHidConnection ? new DiscoveryAttempt(
+                DiscoveryBudgets.Enrichment, () => _isRetired || selection != CaptureSelection()) : null;
+            return await ProtocolDeviceInfo.ReadAsync(raw, token, attempt).ConfigureAwait(false);
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(DiscoveryBudgets.Enrichment);
+        try
+        {
+            return await ProtocolDeviceInfo.ReadAsync(raw, deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException e) when (deadline.IsCancellationRequested)
+        {
+            token.ThrowIfCancellationRequested();
+            throw new TimeoutException("FIDO serial verification timed out.", e);
+        }
+    }
+
     /// <summary>
-    ///     Built-in PC/SC, macOS HID and Linux HID connections take the registry claim before native open and release it
+    ///     Built-in PC/SC and HID connections take the registry claim before native open and release it
     ///     themselves after proven teardown; every other slot is wrapped in a registered connection.
     /// </summary>
-    private static bool TransfersOwnership(ConnectionType requested, IYubiKeyConnectionSlot slot) =>
+    internal static bool TransfersOwnership(ConnectionType requested, IYubiKeyConnectionSlot slot) =>
         (requested == ConnectionType.SmartCard && slot is PcscConnectionSlot) ||
         (requested == slot.ConnectionType && slot is HidConnectionSlot { OwnsNativeLifetime: true });
 
-    private static async Task<IConnection> OpenSlotAsync(
+    internal static async Task<IConnection> OpenSlotAsync(
         IYubiKeyConnectionSlot slot,
         ConnectionType requested,
         IDisposable ownership,
@@ -217,7 +307,7 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
                 $"The {slot.GetType().Name} slot returned an unexpected connection for {requested}.")
         };
 
-    private static async Task DisposeUnexpectedConnectionAsync(IConnection raw, IDisposable ownership)
+    private static async Task DisposeUnexpectedConnectionAsync(IConnection raw, IDisposable ownership, Exception failure)
     {
         try
         {
@@ -225,8 +315,10 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
         }
         catch (Exception cleanupFailure)
         {
-            DeviceConnectionRegistry.MarkUnrecovered(ownership, cleanupFailure);
-            throw new UnrecoveredConnectionException("Failed to release an unexpected HID connection", cleanupFailure);
+            // A native owner can prove release and still report a close diagnostic.
+            if (DeviceConnectionRegistry.MarkUnrecovered(ownership, cleanupFailure))
+                throw new UnrecoveredConnectionException("Connection release was not proven after open failed.",
+                    new AggregateException(failure, cleanupFailure));
         }
     }
 
@@ -238,31 +330,6 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
             ownership.Dispose();
     }
 
-    async Task<IConnection> IDiscoveryConnectionProvider.ConnectForDiscoveryAsync(
-        ConnectionType connection,
-        CancellationToken cancellationToken)
-    {
-        if (!TryResolveSlot(connection, out var slot))
-        {
-            throw new NotSupportedException(
-                $"Connection type {connection} is not available on this physical YubiKey " +
-                $"(available connections: {AvailableConnections}).");
-        }
-
-        try
-        {
-            return await slot.OpenRawConnectionAsync(connection, cancellationToken).ConfigureAwait(false);
-        }
-        catch (NonOpenableConnectionSlotException)
-        {
-            throw new DiscoveryReadSkippedException(slot.InterfaceId, DiscoveryReadSkipCause.NoDiscoveryProvider);
-        }
-    }
-
-    /// <summary>
-    ///     The one slot-selection rule shared by normal connect, discovery connect, and registry identity
-    ///     resolution.
-    /// </summary>
     internal bool TryResolveSlot(
         ConnectionType connection,
         [NotNullWhen(true)] out IYubiKeyConnectionSlot? slot)
@@ -319,8 +386,9 @@ internal sealed class YubiKeyDevice : IYubiKey, IDiscoveryConnectionProvider
                      ? ConnectionType.HidOtp
                      : ConnectionType.Unknown;
 
-    private sealed class DeviceInfoSnapshot(DeviceInfo value)
+    private sealed class DeviceInfoSnapshot(DeviceInfo value, int? serialNumber)
     {
         public DeviceInfo Value { get; } = value;
+        public int? SerialNumber { get; } = serialNumber;
     }
 }

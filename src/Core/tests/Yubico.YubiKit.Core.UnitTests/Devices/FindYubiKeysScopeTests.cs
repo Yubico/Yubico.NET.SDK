@@ -19,6 +19,7 @@ using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.Fido.Hid;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Transports.Hid;
+using Yubico.YubiKit.Core.Transports.Hid.MacOS;
 using Yubico.YubiKit.Core.Transports.SmartCard;
 using Yubico.YubiKit.Core.UnitTests.Protocols.SmartCard.Apdu.Fakes;
 
@@ -72,7 +73,7 @@ public class FindYubiKeysScopeTests
         Assert.Equal(ConnectionTypeExtensions.ConcreteConnections, again.AvailableConnections);
         Assert.Equal(2, rig.Pcsc.Calls);
         Assert.Equal(2, rig.Hid.Calls);
-        Assert.Equal(1, rig.OpenCalls.Values.Sum()); // The existing finder's successful metadata cache survives result-filter changes.
+        Assert.All(rig.NamesFor(ConnectionType.All), name => Assert.Equal(2, rig.OpenCalls[name]));
     }
 
     [Fact]
@@ -156,7 +157,7 @@ public class FindYubiKeysScopeTests
     [Theory]
     [InlineData(ConnectionType.SmartCard)]
     [InlineData(ConnectionType.All)]
-    public async Task FindAllAsync_ReturnedViewCanConnectSequentiallyAfterDiscoveryScopeRetires(ConnectionType scope)
+    public async Task FindAllAsync_ReturnedViewCanConnectSequentiallyAfterDiscoveryEnds(ConnectionType scope)
     {
         var rig = new ScopeRig();
         var device = Assert.Single(await new YubiKeyDiscovery(rig.CreateFinder).FindAllAsync(scope, TestContext.Current.CancellationToken));
@@ -236,29 +237,147 @@ public class FindYubiKeysScopeTests
     }
 
     [Fact]
-    public async Task ScopedViews_DisjointMembersEvenWithSameSerial_HaveOnlyPerInterfaceExclusion()
+    public async Task MacHid_BusySamePidKeys_GroupOnlySiblingsWithAKnownUsbParent()
+    {
+        var token = TestContext.Current.CancellationToken;
+        static MacOSHidInterface Interface(long id, ushort page, ushort usage, string? parent) =>
+            new(id, new HidDescriptorInfo { VendorId = 0x1050, ProductId = 0x0407, UsagePage = page, Usage = usage })
+            { UsbParent = parent };
+        var hid = new HidFinder
+        {
+            Devices = [Interface(11, 1, 6, "usb:1"), Interface(22, 0xf1d0, 1, "usb:2"),
+                Interface(12, 0xf1d0, 1, "usb:1"), Interface(21, 1, 6, null)]
+        };
+        using var held = await DeviceConnectionRegistry.AcquireConnectionAsync(["busy-reader"], token,
+            new UsbBinding(null, null, null, null));
+        var finder = new FindYubiKeys(null, hid, device => new HidConnectionSlot((IHidInterface)device),
+            ConnectionType.Hid, NullDeviceTopologyResolver.Instance);
+        var rows = await finder.FindAllAsync(ConnectionType.All, token);
+        Assert.Equal(3, rows.Count);
+        var paired = Assert.IsType<YubiKeyDevice>(Assert.Single(rows, d => d.AvailableConnections ==
+            (ConnectionType.HidFido | ConnectionType.HidOtp)));
+        Assert.Equal(["hid:11:0006", "hid:12:0001"], paired.InterfaceIds.Order());
+        Assert.All(rows, d => Assert.Null(d.CachedDeviceInfo));
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 4)]
+    public async Task SequentialDiscovery_TwoContainers_OnlyReadsUnresolvedGroups(bool mapReaders, int reads)
+    {
+        var rig = new ScopeRig
+        {
+            IncludeSecondKey = true,
+            Container = name => name switch
+            {
+                ScopeRig.Reader or ScopeRig.Reader + " 01" when !mapReaders => null,
+                ScopeRig.Reader or "fido" or "otp" => "A",
+                _ => "B"
+            }
+        };
+        var finder = rig.CreateFinder(ConnectionType.All);
+        var devices = await finder.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken);
+        Assert.Equal(new int?[] { 111, 222 }, devices.Select(d => d.SerialNumber).Order());
+        Assert.All(devices, d => Assert.Equal(ConnectionTypeExtensions.ConcreteConnections, d.AvailableConnections));
+        Assert.Equal(reads, rig.OpenCalls.Values.Sum());
+        Assert.DoesNotContain(rig.OpenCalls.Keys, name => name.StartsWith("otp", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(0x80100009u)]
+    [InlineData(0x80100017u)]
+    public async Task SequentialDiscovery_ReaderDisappearsAfterContainerLookup_StillReturnsHealthyHid(uint error)
+    {
+        var rig = new ScopeRig { Container = _ => "A" };
+        rig.OpenConnection = name => name == ScopeRig.Reader
+            ? throw new Yubico.YubiKit.Core.Native.Desktop.SCard.SCardException("Reader unavailable", error)
+            : Task.FromResult<IConnection>(rig.CreateIdentityConnection(111));
+        var finder = rig.CreateFinder(ConnectionType.All);
+        var key = Assert.Single(await finder.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
+        Assert.Equal(ConnectionType.HidFido | ConnectionType.HidOtp, key.AvailableConnections);
+        Assert.Equal(111, key.SerialNumber);
+        Assert.Equal(2, rig.OpenCalls.Values.Sum());
+    }
+
+    [Fact]
+    public async Task LinuxMonitor_HintBeforeCommit_DiscardsCandidateAndSuspendsOldViewUntilFreshScan()
     {
         var rig = new ScopeRig();
-        // Merely observing a complete group does not register persistent physical-identity aliases.
-        Assert.Single(await rig.CreateFinder(ConnectionType.All)
-            .FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
-        var ccid = Assert.IsType<YubiKeyDevice>(Assert.Single(await rig.CreateFinder(ConnectionType.SmartCard)
-            .FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken)));
-        var fido = Assert.IsType<YubiKeyDevice>(Assert.Single(await rig.CreateFinder(ConnectionType.HidFido)
-            .FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken)));
-        Assert.Equal(ccid.SerialNumber, fido.SerialNumber);
-        Assert.Empty(ccid.InterfaceIds.Intersect(fido.InterfaceIds));
+        var token = TestContext.Current.CancellationToken;
+        var finder = rig.CreateFinder(ConnectionType.SmartCard);
+        var feed = new DeviceChangeFeed();
+        var first = feed.BeginScan();
+        var devices = await finder.ScanAsync(first.Scan, token);
+        var original = Assert.Single(devices);
+        Assert.True(feed.TryPublish(first.Generation, first.Scan, devices, token));
+        var late = feed.BeginScan();
+        var reused = await finder.ScanAsync(late.Scan, token);
+        Assert.Equal(1, rig.OpenCalls.Values.Sum());
+        feed.Invalidate();
+        Assert.False(feed.TryPublish(late.Generation, late.Scan, reused, token));
+        await Assert.ThrowsAsync<ConnectionInUseException>(() => original.ConnectAsync<ISmartCardConnection>(token));
+        rig.Serial = 222;
+        var fresh = feed.BeginScan();
+        var replacement = await finder.ScanAsync(fresh.Scan, token);
+        Assert.True(feed.TryPublish(fresh.Generation, fresh.Scan, replacement, token));
+        Assert.Equal(222, Assert.Single(replacement).SerialNumber);
+        await Assert.ThrowsAsync<IOException>(() => original.ConnectAsync<ISmartCardConnection>(token));
+        Assert.Equal(2, rig.OpenCalls.Values.Sum());
+    }
 
-        // Pin the actual coordination bound, not a supported parallel-use recommendation: matching serials
-        // do not add a registry alias. No global correlation or native open is involved in these claims.
-        using var ccidClaim = await DeviceConnectionRegistry.AcquireConnectionAsync(ccid.InterfaceIds, TestContext.Current.CancellationToken);
-        var beforeProbe = rig.OpenCalls.Values.Sum();
-        var disjointProbe = Assert.Single(await rig.CreateFinder(ConnectionType.HidFido)
-            .FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken));
-        Assert.Equal(111, disjointProbe.SerialNumber);
-        Assert.Equal(beforeProbe + 1, rig.OpenCalls.Values.Sum());
-        using var fidoClaim = await DeviceConnectionRegistry.AcquireConnectionAsync(fido.InterfaceIds, TestContext.Current.CancellationToken);
-        Assert.All(ccid.InterfaceIds.Concat(fido.InterfaceIds), id => Assert.True(DeviceConnectionRegistry.IsInUse(id)));
+    [Fact]
+    public async Task LinuxOpen_UnverifiedHidParent_RefusesConflictingDiscoveryBeforeContact()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var rig = new ScopeRig { Parent = "B" };
+        var finder = rig.CreateFinder(ConnectionType.HidFido);
+        var selected = Assert.Single(await finder.FindAllAsync(ConnectionType.All, token));
+        var before = rig.OpenCalls.Values.Sum();
+        using var held = DeviceConnectionRegistry.TryAcquireDiscovery("other", binding: new UsbBinding(0x0407, "A", 0x101, null));
+        Assert.NotNull(held);
+        await Assert.ThrowsAsync<ConnectionInUseException>(() => selected.ConnectAsync<IFidoHidConnection>(token));
+        Assert.Equal(before, rig.OpenCalls.Values.Sum());
+    }
+
+    [Fact]
+    public async Task LinuxOpen_ReaderWithHistoricalParent_CannotProbeAnOccupiedDifferentParent()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var rig = new ScopeRig();
+        var finder = rig.CreateFinder(ConnectionType.All);
+        rig.Parent = "B";
+        var selected = Assert.Single(await finder.FindAllAsync(ConnectionType.All, token));
+        var before = rig.OpenCalls.Values.Sum();
+        using var held = await DeviceConnectionRegistry.AcquireConnectionAsync(["other"], token,
+            new UsbBinding(0x0407, "A", 0x101, 222));
+        rig.Serial = 222;
+        await Assert.ThrowsAsync<ConnectionInUseException>(() => selected.ConnectAsync<ISmartCardConnection>(token));
+        Assert.Equal(before, rig.OpenCalls.Values.Sum());
+    }
+
+    [Fact]
+    public async Task LinuxCandidate_LiveSmartCardConnectionExcludesFidoAcrossIndependentFinders()
+    {
+        var rig = new ScopeRig();
+        var token = TestContext.Current.CancellationToken;
+        async Task<IYubiKey> Discover(ConnectionType type)
+        {
+            var finder = rig.CreateFinder(type);
+            return Assert.Single(await finder.FindAllAsync(ConnectionType.All, token));
+        }
+
+        var card = await Discover(ConnectionType.SmartCard);
+        var fido = await Discover(ConnectionType.HidFido);
+        Assert.Equal(111, fido.SerialNumber);
+        await using (var held = await card.ConnectAsync<ISmartCardConnection>(token))
+        {
+            var before = rig.OpenCalls.Values.Sum();
+            var observed = await Discover(ConnectionType.HidFido);
+            Assert.Null(observed.CachedDeviceInfo);
+            await Assert.ThrowsAsync<ConnectionInUseException>(() => fido.ConnectAsync<IFidoHidConnection>(token));
+            Assert.Equal(before, rig.OpenCalls.Values.Sum());
+        }
+        Assert.Equal(111, (await Discover(ConnectionType.HidFido)).SerialNumber);
     }
 
     [Fact]
@@ -327,52 +446,21 @@ public class FindYubiKeysScopeTests
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Fact]
     [Trait("Category", "RuntimeResilience")]
-    public async Task FindAllAsync_ExitRetiresQueuedIdentityReadsBeforeLaterWorkerAdmission(bool cancel)
+    public async Task FindAllAsync_SaturatedWorkers_ReturnsUnenrichedViewsWithoutLateOpens()
     {
-        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
-        var admissions = new List<IDisposable>();
+        var token = TestContext.Current.CancellationToken;
         var rig = new ScopeRig { IncludeSecondKey = true };
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        try
+        using (await DiscoveryWorkerAdmissionCollection.SaturateAsync(token))
         {
-            for (var i = 0; i < DiscoveryWorkerAdmission.MaximumConcurrentWorkers; i++)
-            {
-                Assert.True(DiscoveryWorkerAdmission.TryAcquire(out var admission));
-                admissions.Add(admission);
-            }
-
-            FindYubiKeys? oneShot = null;
-            var discovery = new YubiKeyDiscovery(scope => oneShot = rig.CreateFinder(scope));
-            var scan = discovery.FindAllAsync(ConnectionType.SmartCard, cancellation.Token);
-            Assert.Equal(2, rig.CreatedSlots.Count);
-            if (cancel)
-            {
-                await cancellation.CancelAsync();
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scan);
-            }
-            else
-            {
-                Assert.Equal(2, (await scan.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken)).Count);
-            }
-
-            // Prove retirement before releasing worker capacity, rather than relying on a delay to detect
-            // late opens. A live scope would join its queued reads and wait the full 2s identity budget.
-            Assert.NotNull(oneShot);
-            await oneShot.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken)
-                .WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+            var rows = await new YubiKeyDiscovery(rig.CreateFinder).FindAllAsync(ConnectionType.SmartCard, token)
+                .WaitAsync(TimeSpan.FromSeconds(1), token);
+            Assert.Equal(2, rows.Count);
+            Assert.All(rows, row => Assert.Null(row.CachedDeviceInfo));
             Assert.Empty(rig.OpenCalls);
         }
-        finally
-        {
-            foreach (var admission in admissions)
-                admission.Dispose();
-        }
-
-        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
+        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(token);
         Assert.Empty(rig.OpenCalls);
     }
 
@@ -381,6 +469,8 @@ public class FindYubiKeysScopeTests
         internal const string Reader = "Yubico YubiKey OTP+FIDO+CCID";
         private readonly string _prefix = $"scope:{Guid.NewGuid():N}:";
         internal int Serial { get; set; } = 111;
+        internal string? Parent { get; set; }
+        internal Func<string, string?>? Container { get; init; }
         internal string PrimaryReader { get; init; } = Reader;
         internal short ProductId { get; init; } = 0x0407;
         internal bool IncludeSecondKey { get; init; }
@@ -424,8 +514,8 @@ public class FindYubiKeysScopeTests
         public bool TryGetTopologyKey(IDevice device, ConnectionType connection, out string? topologyKey)
         {
             TopologyCalls.Add(device.ReaderName);
-            topologyKey = null;
-            return false;
+            topologyKey = Container?.Invoke(device.ReaderName) ?? (device is IHidInterface ? Parent : null);
+            return topologyKey is not null;
         }
 
         private Task<IConnection> OpenAsync(string name)
@@ -464,12 +554,11 @@ public class FindYubiKeysScopeTests
             return connection;
         }
 
-        private sealed class Slot(ScopeRig rig, string name, ConnectionType connection) : IYubiKeyConnectionSlot, IDiscoveryConnectionProvider
+        private sealed class Slot(ScopeRig rig, string name, ConnectionType connection) : IYubiKeyConnectionSlot
         {
             public string InterfaceId => rig.InterfaceId(name);
             public ConnectionType ConnectionType => connection;
             public Task<IConnection> OpenRawConnectionAsync(ConnectionType connectionType, CancellationToken cancellationToken) => rig.OpenAsync(name);
-            public Task<IConnection> ConnectForDiscoveryAsync(ConnectionType connectionType, CancellationToken cancellationToken) => rig.OpenAsync(name);
         }
 
         private sealed class PcscInterface(string name) : IPcscDevice

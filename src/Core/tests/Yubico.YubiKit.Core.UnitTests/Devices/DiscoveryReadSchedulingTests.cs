@@ -22,50 +22,6 @@ namespace Yubico.YubiKit.Core.UnitTests.Devices;
 [Trait("Category", "RuntimeResilience")]
 public class DiscoveryReadSchedulingTests
 {
-    [Fact]
-    public async Task ReadScopeRetirement_QueuedPidAdmission_DoesNotInlineReadCompletion()
-    {
-        var gates = DiscoveryReadAdmission.GatesFor(0x0407);
-        using var owner = await DiscoveryReadAdmission.AcquireAsync(gates, TestContext.Current.CancellationToken);
-        var scope = new DiscoveryReadScope();
-        Assert.True(scope.TryCaptureEpoch(out var epoch));
-        var ingress = new Lock();
-        var queued = DiscoveryReadAdmission.AcquireAsync(gates, epoch.Superseded);
-        Assert.False(queued.IsCompleted);
-
-        // A queued read's continuation can perform completion logging or finish a scan. Neither
-        // may run inline under the worker's ingress/finder retirement locks during internal Cancel.
-        async Task<bool> ObserveCompletionAsync()
-        {
-            try
-            {
-                using var admission = await queued;
-                return ingress.IsHeldByCurrentThread;
-            }
-            catch (OperationCanceledException)
-            {
-                return ingress.IsHeldByCurrentThread;
-            }
-        }
-
-        var completion = ObserveCompletionAsync();
-        try
-        {
-            lock (ingress)
-                scope.Retire();
-
-            Assert.False(await completion.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
-            Assert.True(queued.IsCanceled);
-        }
-        finally
-        {
-            scope.Retire();
-            // Retirement must finish the queued read before releasing its admission owner, even
-            // after runner cancellation; this never releases an already-open native read early.
-            await completion.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
-        }
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -105,7 +61,7 @@ public class DiscoveryReadSchedulingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ScanAsync_ExitKeepsNativeAdmissionAndRetiresQueuedSiblings(bool cancel)
+    public async Task ScanAsync_ExitKeepsPhysicalExclusionUntilNativeRelease(bool cancel)
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         var rig = new ScopeRig { IncludeSecondKey = true };
@@ -123,8 +79,7 @@ public class DiscoveryReadSchedulingTests
             }
             else
             {
-                // The original 2s identity budget still bounds the scan, not native disposal.
-                _ = await scan.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+                _ = await scan.WaitAsync(TimeSpan.FromSeconds(6), TestContext.Current.CancellationToken);
             }
 
             Assert.Equal(rig.PrimaryReader, Assert.Single(rig.OpenCalls).Key);
@@ -133,17 +88,15 @@ public class DiscoveryReadSchedulingTests
             var recovery = DeviceConnectionRegistry.WaitForRecoveryForTest(id);
             Assert.False(recovery.IsCompleted);
 
-            // A fresh independent finder must also respect the abandoned native owner. Its queued reads
-            // retire at exit; neither scope may open a sibling when the original owner finally drains.
+            // A fresh independent finder must also respect the abandoned native owner.
             var fresh = new ScopeRig { IncludeSecondKey = true, PrimaryReader = "Yubico YubiKey future USB reader" };
             _ = await new YubiKeyDiscovery(fresh.CreateFinder).FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken)
                 .WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
             Assert.Empty(fresh.OpenCalls);
 
-            // Retiring the unknown-PID waiter must complete without waiting for the native owner;
-            // unrelated PID admission remains available throughout.
+            // The reader name does not prove that a second route reaches a different attachment.
             var unrelated = new ScopeRig { PrimaryReader = "Yubico YubiKey CCID", ProductId = 0x0404 };
-            Assert.NotNull(Assert.Single(await unrelated.CreateFinder(ConnectionType.SmartCard)
+            Assert.Null(Assert.Single(await unrelated.CreateFinder(ConnectionType.SmartCard)
                 .FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken)
                 .WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken)).CachedDeviceInfo);
 
@@ -169,70 +122,27 @@ public class DiscoveryReadSchedulingTests
     }
 
     [Fact]
-    public async Task FindAllAsync_LiveUnknownPidWaiter_DoesNotBlockDifferentPidMetadata()
+    public async Task FindAllAsync_BusyReader_SkipsEachScanAndNeverOpensAfterRelease()
     {
-        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
-        var rig = new ScopeRig();
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var (held, _) = HoldFirstDisposal(rig, release.Task);
-        var owner = rig.CreateFinder(ConnectionType.SmartCard);
-        var scan = owner.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken);
-        var unknown = new ScopeRig { PrimaryReader = "Yubico YubiKey future USB reader" };
-        var waiter = unknown.CreateFinder(ConnectionType.SmartCard);
-        var unrelated = new ScopeRig { PrimaryReader = "Yubico YubiKey CCID", ProductId = 0x0404 };
-        var healthyFinder = unrelated.CreateFinder(ConnectionType.SmartCard);
-        Task<IReadOnlyList<IYubiKey>>? pendingScan = null;
-        Task<IReadOnlyList<IYubiKey>>? healthyScan = null;
-        try
+        var token = TestContext.Current.CancellationToken;
+        var rig = new ScopeRig { PrimaryReader = "Yubico YubiKey future USB reader" };
+        var finder = rig.CreateFinder(ConnectionType.SmartCard);
+        using (await DeviceConnectionRegistry.AcquireConnectionAsync(["other"], token, new UsbBinding(null, null, null, null)))
         {
-            // Hold 0407 before starting the unknown read. Unlike ScanAsync, this finder stays live
-            // after its bounded identity wait returns, so retirement cannot mask partial reservations.
-            await held.DisposalEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            var unread = Assert.Single(await waiter.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken)
-                .WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
-            Assert.Null(unread.CachedDeviceInfo);
-            Assert.Single(unknown.CreatedSlots);
-            Assert.Empty(unknown.OpenCalls);
-
-            // A second scan joins the still-pending read. Prove the scope has not retired before
-            // asking an independent 0404 finder for real metadata, with 0407 still held throughout.
-            pendingScan = waiter.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken);
-            await Assert.ThrowsAsync<TimeoutException>(() =>
-                pendingScan.WaitAsync(TimeSpan.FromMilliseconds(150), TestContext.Current.CancellationToken));
-            healthyScan = healthyFinder.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken);
-            var healthy = Assert.Single(await healthyScan
-                .WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
-            Assert.Equal(111, healthy.CachedDeviceInfo?.SerialNumber);
-            Assert.Single(unrelated.OpenCalls);
-            Assert.False(pendingScan.IsCompleted);
-            Assert.Empty(unknown.OpenCalls);
-            Assert.Equal(0, held.DisposeCount);
-
-            waiter.RetireReadScope();
-            _ = await pendingScan.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
-            release.SetResult();
-            await scan.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
-            Assert.Empty(unknown.OpenCalls);
+            for (int i = 0; i < 2; i++)
+            {
+                var rows = await finder.FindAllAsync(ConnectionType.All, token).WaitAsync(TimeSpan.FromSeconds(1), token);
+                Assert.Null(Assert.Single(rows).CachedDeviceInfo);
+            }
         }
-        finally
-        {
-            waiter.RetireReadScope();
-            owner.RetireReadScope();
-            healthyFinder.RetireReadScope();
-            release.TrySetResult();
-            // Retire queued work and drain the held native fake even if the runner canceled the test.
-            if (pendingScan is not null)
-                _ = await Record.ExceptionAsync(() => pendingScan.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
-            if (healthyScan is not null)
-                _ = await Record.ExceptionAsync(() => healthyScan.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
-            _ = await Record.ExceptionAsync(() => scan.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
-            await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(CancellationToken.None);
-        }
+        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(token);
+        Assert.Empty(rig.OpenCalls);
+        Assert.Equal(111, Assert.Single(await finder.FindAllAsync(ConnectionType.All, token)).SerialNumber);
+        Assert.Single(rig.OpenCalls);
     }
 
     [Fact]
-    public async Task FindAllAsync_DifferentPidMetadata_ProgressesWhileNativeDisposalIsHeld()
+    public async Task FindAllAsync_DifferentReaderName_DoesNotBypassPendingDisposal()
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestContext.Current.CancellationToken);
         var rig = new ScopeRig { IncludeSecondKey = true };
@@ -246,7 +156,8 @@ public class DiscoveryReadSchedulingTests
             var key = Assert.Single(await unrelated.CreateFinder(ConnectionType.SmartCard)
                 .FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken)
                 .WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
-            Assert.Equal(111, key.CachedDeviceInfo?.SerialNumber);
+            Assert.Null(key.CachedDeviceInfo);
+            Assert.Empty(unrelated.OpenCalls);
             Assert.Equal(0, held.DisposeCount);
         }
         finally

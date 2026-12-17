@@ -18,22 +18,11 @@ using Yubico.YubiKit.Core.Native;
 namespace Yubico.YubiKit.Core.Devices;
 
 /// <summary>
-///     Resolves an OPTIONAL per-interface topology key that identifies the physical USB device an interface
-///     belongs to — the strongest evidence tier in composite grouping (tier 1, above serial and PID).
+///     Supplies a topology key when the platform can link an interface to its USB device.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Topology evidence is optional by contract. This SDK supplies no topology keys on macOS or Linux.
-///         On Windows it is absent whenever the
-///         topology read fails — a stale devnode mid-hotplug, <c>CR_NO_SUCH_DEVNODE</c>, a missing
-///         ContainerId property, or the API being unavailable. A resolver NEVER guesses: it either returns a
-///         key it read, or returns <c>false</c>.
-///     </para>
-///     <para>
-///         When no key is available the interface falls through to the unchanged serial / PID-complete /
-///         deduction / conservative tiers, so a topology failure degrades Windows to exactly the
-///         macOS/Linux semantics.
-///     </para>
+///     Linux and macOS HID slots carry their parent directly. Windows resolves container IDs here.
+///     Missing evidence supplies no link. A later serial match can still join the interfaces.
 /// </remarks>
 internal interface IDeviceTopologyResolver
 {

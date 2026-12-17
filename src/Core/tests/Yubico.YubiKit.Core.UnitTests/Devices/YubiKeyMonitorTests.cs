@@ -267,12 +267,10 @@ public class YubiKeyMonitorTests
     {
         await using var fixture = new OwnedMonitorFixture();
         var failure = new IOException("initial enumeration failed");
-        var retired = false;
-        fixture.Finder.OnRetire = () => retired = true;
         fixture.Finder.Scan = _ => throw failure;
         Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => fixture.CreateAsync(TestToken)));
-        Assert.True(fixture.Hid.Disposed && fixture.SmartCard.Disposed);
-        Assert.True(retired);
+        Assert.Equal(1, fixture.Finder.ScanCount);
+        fixture.AssertStopped();
     }
 
     [Fact]
@@ -280,12 +278,10 @@ public class YubiKeyMonitorTests
     {
         await using var fixture = new OwnedMonitorFixture();
         var failure = new IOException("identity access failed during diff");
-        var retired = false;
-        fixture.Finder.OnRetire = () => retired = true;
         fixture.Finder.Scan = _ => Task.FromResult<IReadOnlyList<IYubiKey>>([new ThrowingIdentityKey(failure)]);
         Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => fixture.CreateAsync(TestToken)));
-        Assert.True(fixture.Hid.Disposed && fixture.SmartCard.Disposed);
-        Assert.True(retired);
+        Assert.Equal(1, fixture.Finder.ScanCount);
+        fixture.AssertStopped();
     }
 
     [Fact]
@@ -340,11 +336,13 @@ public class YubiKeyMonitorTests
         var next = new FakeYubiKey("after-hint");
         fixture.Finder.Scan = _ => Task.FromResult<IReadOnlyList<IYubiKey>>([next]);
         release.TrySetResult();
-        var monitor = await creation.WaitAsync(Bound, TestToken);
         await fixture.AdvanceHotplugAsync();
-        await fixture.WaitForScanAsync(2, TestToken);
-        Assert.Same(next, Assert.Single(await DeviceChangeWatcher.ReadSnapshotAsync(monitor.WatchAsync, TestToken)));
-        Assert.Equal(1, fixture.Finder.ActivityCount);
+        var monitor = await creation.WaitAsync(Bound, TestToken);
+        await using var replay = monitor.WatchAsync(TestToken).GetAsyncEnumerator(TestToken);
+        Assert.True(await replay.MoveNextAsync());
+        Assert.Equal(new DeviceAdded(1, next), replay.Current);
+        Assert.True(await replay.MoveNextAsync());
+        Assert.Equal(new SnapshotComplete(1), replay.Current);
         Assert.Equal(2, fixture.Finder.ScanCount);
     }
 
@@ -400,7 +398,7 @@ public class YubiKeyMonitorTests
     }
 
     [Fact]
-    public async Task IntervalScan_UsesFakeClock_AndDoesNotInvalidateEvidence()
+    public async Task IntervalScan_UsesFakeClock_AndPublishesExactlyAtTheInterval()
     {
         await using var fixture = new OwnedMonitorFixture();
         var monitor = await fixture.CreateAsync(TestToken);
@@ -412,11 +410,11 @@ public class YubiKeyMonitorTests
         fixture.Clock.Advance(TimeSpan.FromTicks(1));
         await fixture.WaitForScanAsync(2, TestToken);
         Assert.Same(device, Assert.Single(await DeviceChangeWatcher.ReadSnapshotAsync(monitor.WatchAsync, TestToken)));
-        Assert.Equal(0, fixture.Finder.ActivityCount);
+        Assert.Equal(2, fixture.Finder.ScanCount);
     }
 
     [Fact]
-    public async Task HidHint_WithoutDiff_RescansAndInvalidatesButEmitsNoChange()
+    public async Task HidHint_WithoutDiff_RescansButEmitsNoChange()
     {
         await using var fixture = new OwnedMonitorFixture();
         var device = new FakeYubiKey("retained");
@@ -424,12 +422,6 @@ public class YubiKeyMonitorTests
         var monitor = await fixture.CreateAsync(TestToken);
         await using var watcher = await DeviceChangeWatcher.StartAsync(monitor.WatchAsync, TestToken);
         await watcher.WaitForCountAsync(1, "missing replay", TestToken);
-        fixture.Finder.OnActivity = transport => Assert.Equal(ConnectionType.Hid, transport);
-        fixture.Finder.Scan = _ =>
-        {
-            Assert.Equal(1, fixture.Finder.ActivityCount);
-            return Task.FromResult<IReadOnlyList<IYubiKey>>([device]);
-        };
         fixture.Hid.Raise();
         await fixture.AdvanceHotplugAsync();
         await fixture.WaitForScanAsync(2, TestToken);
@@ -471,15 +463,14 @@ public class YubiKeyMonitorTests
         fixture.Finder.Scan = _ => Task.FromResult<IReadOnlyList<IYubiKey>>([third]);
         release.TrySetResult();
         await fixture.AdvanceHotplugAsync();
-        await fixture.WaitForScanAsync(3, TestToken);
+        // The interrupted scan is not a publication. Only the follow-up can advance the revision.
+        await OwnedMonitorFixture.WaitForRevisionAsync(monitor, 2, TestToken);
         await monitor.DisposeAsync();
         await watcher.Completion.WaitAsync(Bound, TestToken);
         Assert.Equal(3, fixture.Finder.ScanCount);
         Assert.Collection(watcher.Events,
             c => AssertChange<DeviceAdded>(c, first),
             c => AssertChange<DeviceRemoved>(c, first),
-            c => AssertChange<DeviceAdded>(c, second),
-            c => AssertChange<DeviceRemoved>(c, second),
             c => AssertChange<DeviceAdded>(c, third));
     }
 
@@ -515,10 +506,11 @@ public class YubiKeyMonitorTests
         Assert.True(await active.MoveNextAsync());
         var projection = new HashSet<IYubiKey> { Assert.IsType<DeviceAdded>(active.Current).Device };
         await PublishAsync(fixture, [second, added]);
-        var failure = new IOException("invalidation failed");
-        fixture.Finder.OnActivity = _ => throw failure;
+        // The loop's next scheduler wait is the quiet-period timer the hint arms; its failure is terminal.
+        var failure = new IOException("scheduler wait failed");
+        await fixture.Clock.WaitForTimerAsync(fixture.Interval);
+        fixture.Clock.FailNextTimer(failure);
         fixture.SmartCard.Raise();
-        await fixture.AdvanceHotplugAsync();
         var actual = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
             while (await active.MoveNextAsync().AsTask().WaitAsync(Bound, TestToken))
@@ -592,7 +584,7 @@ public class YubiKeyMonitorTests
 
     [Fact]
     [Trait("Category", "RuntimeResilience")]
-    public async Task DisposeAsync_WaitsForScanExit_ThenRetiresAndCompletesFeed_AndIsIdempotent()
+    public async Task DisposeAsync_WaitsForScanExit_ThenCompletesFeed_AndIsIdempotent()
     {
         await using var fixture = new OwnedMonitorFixture();
         var monitor = await fixture.CreateAsync(TestToken);
@@ -601,7 +593,6 @@ public class YubiKeyMonitorTests
         var canceled = Signal();
         var release = Signal();
         var exited = false;
-        var retireCount = 0;
         var callback = fixture.Hid.Changed;
         Assert.NotNull(callback);
         fixture.Finder.Scan = async ct =>
@@ -618,12 +609,6 @@ public class YubiKeyMonitorTests
             exited = true;
             return [];
         };
-        fixture.Finder.OnRetire = () =>
-        {
-            Assert.True(exited);
-            Assert.True(fixture.Hid.Disposed && fixture.SmartCard.Disposed);
-            retireCount++;
-        };
         fixture.SmartCard.Raise();
         await fixture.AdvanceHotplugAsync();
         await entered.Task.WaitAsync(Bound, TestToken);
@@ -633,7 +618,7 @@ public class YubiKeyMonitorTests
             await canceled.Task.WaitAsync(Bound, TestToken);
             Assert.False(disposal.IsCompleted);
             Assert.False(watcher.Completion.IsCompleted);
-            Assert.Equal(0, retireCount);
+            Assert.False(exited);
         }
         finally
         {
@@ -642,14 +627,12 @@ public class YubiKeyMonitorTests
         }
         await watcher.Completion.WaitAsync(Bound, TestToken);
         Assert.True(watcher.EndedNormally);
+        Assert.True(exited);
         await monitor.DisposeAsync();
-        Assert.Equal(1, retireCount);
-        Assert.Null(fixture.Hid.Changed);
-        Assert.Null(fixture.SmartCard.Changed);
-        callback();
-        fixture.Clock.Advance(fixture.Interval * 2);
         Assert.Equal(2, fixture.Finder.ScanCount);
-        Assert.Equal(1, fixture.Finder.ActivityCount);
+        // The listener callback captured before disposal is detached; invoking it reaches no loop.
+        callback();
+        fixture.AssertStopped();
     }
 
     [Fact]
@@ -693,7 +676,7 @@ public class YubiKeyMonitorTests
 
     [Fact]
     [Trait("Category", "RuntimeResilience")]
-    public async Task DisposeAsync_RetiresQueuedBuiltInFinderReadsBeforeWorkerCapacityReturns()
+    public async Task DisposeAsync_SaturatedFinder_OnlyOpensReadersOnExplicitReuse()
     {
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestToken);
         var rig = new FindYubiKeysScopeTests.ScopeRig { IncludeSecondKey = true };
@@ -703,13 +686,15 @@ public class YubiKeyMonitorTests
             await using var monitor = await YubiKeyMonitor.CreateAsync(finder,
                 [new(ConnectionType.Hid, () => new OwnedMonitorFixture.FakeDeviceChangeListener())],
                 TimeSpan.FromHours(1), new ObservedTimeProvider(), TestToken);
-            Assert.Equal(2, (await DeviceChangeWatcher.ReadSnapshotAsync(monitor.WatchAsync, TestToken)).Count);
+            Assert.Empty(await DeviceChangeWatcher.ReadSnapshotAsync(monitor.WatchAsync, TestToken));
+            Assert.Equal(2, rig.CreatedSlots.Count);
             await monitor.DisposeAsync();
-            await finder.FindAllAsync(ConnectionType.All, TestToken).WaitAsync(TimeSpan.FromSeconds(1), TestToken);
             Assert.Empty(rig.OpenCalls);
         }
         await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(TestToken);
         Assert.Empty(rig.OpenCalls);
+        Assert.Equal(2, (await finder.FindAllAsync(ConnectionType.All, TestToken)).Count);
+        Assert.Equal(2, rig.OpenCalls.Values.Sum());
     }
 
     private static async Task PublishAsync(OwnedMonitorFixture fixture, IReadOnlyList<IYubiKey> devices)

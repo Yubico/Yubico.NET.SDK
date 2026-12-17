@@ -219,27 +219,27 @@ public class BoundaryInventoryTests
     {
         var root = BoundaryScanner.CoreSourceRoot();
         var sites = BoundaryScanner.ScanDirectory(root);
-        // Status-bearing macOS registry lookup replaces one import with three; other site counts are unchanged.
-        Assert.Equal(234, sites.Count);
-        Assert.Equal(sites.Count, sites.Select(site => site.Id).Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(131, sites.Count(site => site.Kind == "native-import"));
-        Assert.Equal(46, sites.Count(site => site.Kind == "blocking-wait"));
-        Assert.Equal(22, sites.Count(site => site.Kind == "scheduling"));
-        Assert.Equal(22, sites.Count(site => site.Kind == "dispatch-gap"));
-        Assert.Equal(6, sites.Count(site => site.Kind == "callback-registration"));
-        Assert.Equal(2, sites.Count(site => site.Kind == "runtime-native-call"));
-        Assert.Equal(0, sites.Count(site => site.Kind == "callback-conversion"));
-        Assert.Equal(2, sites.Count(site => site.Kind == "callback-address"));
         var manifestPath = Path.Combine(Directory.GetParent(root)?.FullName ?? throw new InvalidOperationException("Core root missing"),
             "tests", "Yubico.YubiKit.Core.UnitTests", "BoundaryInventory", "core-boundaries.v1.json");
         var manifest = JsonSerializer.Deserialize<BoundaryManifest>(File.ReadAllText(manifestPath),
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
         Assert.NotNull(manifest);
+        var errors = BoundaryManifest.Validate(sites, manifest);
+        Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors) + Environment.NewLine +
+            string.Join(", ", sites.GroupBy(site => site.Kind).Select(g => $"{g.Key}: {g.Count()}")));
+        Assert.Equal(237, sites.Count);
+        Assert.Equal(sites.Count, sites.Select(site => site.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(133, sites.Count(site => site.Kind == "native-import"));
+        Assert.Equal(45, sites.Count(site => site.Kind == "blocking-wait"));
+        Assert.Equal(22, sites.Count(site => site.Kind == "scheduling"));
+        Assert.Equal(24, sites.Count(site => site.Kind == "dispatch-gap"));
+        Assert.Equal(6, sites.Count(site => site.Kind == "callback-registration"));
+        Assert.Equal(2, sites.Count(site => site.Kind == "runtime-native-call"));
+        Assert.Equal(0, sites.Count(site => site.Kind == "callback-conversion"));
+        Assert.Equal(2, sites.Count(site => site.Kind == "callback-address"));
         Assert.Equal(1, manifest.Version);
         Assert.All(manifest.Families, family => Assert.Contains("outstanding", family.Status));
         Assert.All(manifest.Families, family => Assert.DoesNotContain("verified", family.Status));
-        var errors = BoundaryManifest.Validate(sites, manifest);
-        Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
         Assert.Equal(sites.Count, manifest.Families.Sum(family => family.Entries.Length));
     }
 

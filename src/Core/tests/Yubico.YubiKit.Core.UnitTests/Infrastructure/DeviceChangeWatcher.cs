@@ -17,6 +17,15 @@ using Yubico.YubiKit.Core.Devices;
 
 namespace Yubico.YubiKit.Core.UnitTests.Infrastructure;
 
+internal static class TestPublication
+{
+    internal static void Apply(this DeviceChangeFeed feed, IReadOnlyList<IYubiKey> rows)
+    {
+        var (generation, scan) = feed.BeginScan();
+        Assert.True(feed.TryPublish(generation, scan, rows, TestContext.Current.CancellationToken));
+    }
+}
+
 /// <summary>
 /// Drains a <c>WatchAsync</c> enumeration on a background task and records what it receives.
 /// </summary>

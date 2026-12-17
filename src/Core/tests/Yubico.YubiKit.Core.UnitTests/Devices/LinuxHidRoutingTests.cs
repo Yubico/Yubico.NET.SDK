@@ -1,7 +1,6 @@
 // Copyright 2026 Yubico AB
 // Licensed under the Apache License, Version 2.0 (the "License").
 
-using Microsoft.Extensions.Logging.Abstractions;
 using System.Buffers.Binary;
 using System.Runtime.Versioning;
 using Yubico.YubiKit.Core.Abstractions;
@@ -168,17 +167,15 @@ public class LinuxHidRoutingTests
         otpApi.Before = before;
         var slot = Slot(otp, otp ? otpApi : fidoApi, new Reactor());
         var device = Device(otp ? null : slot, otp ? slot : null);
-        var scope = new DiscoveryReadScope();
         try
         {
             var read = composite
-                ? DiscoveryDeviceInfoReader.ReadBoundedAsync(device, slot.ConnectionType, TimeSpan.FromMilliseconds(100), NullLogger.Instance, Token, true, scope)
-                : DiscoveryDeviceInfoReader.ReadSlotBoundedAsync(slot, slot.ConnectionType, TimeSpan.FromMilliseconds(100), NullLogger.Instance, Token, true, scope);
+                ? DiscoveryProbe.ReadAsync(device, slot.ConnectionType, TimeSpan.FromMilliseconds(100), Token)
+                : DiscoveryProbe.ReadAsync(slot, slot.ConnectionType, TimeSpan.FromMilliseconds(100), Token);
             Assert.True(entered.Wait(TimeSpan.FromSeconds(5), Token));
             await Assert.ThrowsAsync<TimeoutException>(() => read);
             await Assert.ThrowsAsync<UnrecoveredConnectionException>(() => OpenAsync(device, otp, Token));
             var recovered = DeviceConnectionRegistry.WaitForRecoveryForTest(slot.InterfaceId);
-            scope.Retire();
             release.Set();
             await recovered.WaitAsync(TimeSpan.FromSeconds(5), Token);
             fidoApi.Before = otpApi.Before = null;
@@ -201,10 +198,9 @@ public class LinuxHidRoutingTests
         api.Otp.GetError = new IOException("Discovery GET failed");
         var slot = Slot(otp, api, api.Reactor);
         var device = Device(otp ? null : slot, otp ? slot : null);
-        var scope = new DiscoveryReadScope();
         var read = composite
-            ? DiscoveryDeviceInfoReader.ReadBoundedAsync(device, slot.ConnectionType, TimeSpan.FromSeconds(5), NullLogger.Instance, Token, true, scope)
-            : DiscoveryDeviceInfoReader.ReadSlotBoundedAsync(slot, slot.ConnectionType, TimeSpan.FromSeconds(5), NullLogger.Instance, Token, true, scope);
+            ? DiscoveryProbe.ReadAsync(device, slot.ConnectionType, TimeSpan.FromSeconds(5), Token)
+            : DiscoveryProbe.ReadAsync(slot, slot.ConnectionType, TimeSpan.FromSeconds(5), Token);
         await Assert.ThrowsAsync<UnrecoveredConnectionException>(() => read);
         await Assert.ThrowsAsync<UnrecoveredConnectionException>(() => OpenAsync(device, otp, Token));
         Assert.Throws<UnrecoveredConnectionException>(() => DeviceConnectionRegistry.TryAcquireDiscovery(slot.InterfaceId));
@@ -302,8 +298,8 @@ public class LinuxHidRoutingTests
         api.Fido.Before = api.Otp.Before = before;
         var slot = Slot(otp, api, api.Reactor);
         var device = Device(otp ? null : slot, otp ? slot : null);
-        var read = DiscoveryDeviceInfoReader.ReadBoundedAsync(device, slot.ConnectionType,
-            TimeSpan.FromMilliseconds(100), NullLogger.Instance, Token, true, new DiscoveryReadScope());
+        var read = DiscoveryProbe.ReadAsync(device, slot.ConnectionType,
+            TimeSpan.FromMilliseconds(100), Token);
         Task recovered = Task.CompletedTask;
         try
         {
@@ -328,7 +324,7 @@ public class LinuxHidRoutingTests
     }
 
     [Fact]
-    public async Task Finder_RetiredLinuxReadCompletesLateWithoutPublishingIntoReplacementEvidence()
+    public async Task Monitor_InvalidatedLinuxReadCompletesLateWithoutPublishingIntoReplacementEvidence()
     {
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
@@ -342,22 +338,28 @@ public class LinuxHidRoutingTests
             entered.Set();
             if (!release.Wait(TimeSpan.FromSeconds(5), Token)) throw new TimeoutException("Metadata held.");
         };
-        var oldScan = finder.FindAllAsync(ConnectionType.All, Token);
+        var feed = new DeviceChangeFeed();
+        var (generation, scan) = feed.BeginScan();
+        var oldScan = finder.ScanAsync(scan, Token);
         try
         {
             Assert.True(entered.Wait(TimeSpan.FromSeconds(5), Token));
-            ((IMonitoredDiscovery)finder).InvalidateEvidence(ConnectionType.Hid);
+            feed.Invalidate();
         }
         finally { release.Set(); }
-        Assert.Equal(333, Assert.Single(await oldScan).SerialNumber);
+        Assert.False(feed.TryPublish(generation, scan, await oldScan, Token));
+        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(Token);
         api.Fido.Before = null;
         api.Serial = 999;
-        var newScan = await finder.FindAllAsync(ConnectionType.All, Token);
+        var (nextGeneration, nextScan) = feed.BeginScan();
+        var newScan = await finder.ScanAsync(nextScan, Token);
+        Assert.True(feed.TryPublish(nextGeneration, nextScan, newScan, Token));
+        feed.Complete();
         Assert.Equal(999, Assert.Single(newScan).SerialNumber);
         Assert.Equal(2, api.Fido.Opens);
         Assert.Equal(2, api.Fido.Closes);
         Assert.Equal(999, Assert.Single(await finder.FindAllAsync(ConnectionType.All, Token)).SerialNumber);
-        Assert.Equal(2, api.Fido.Opens); // Only replacement evidence was cached.
+        Assert.Equal(3, api.Fido.Opens); // A standalone scan must confirm current evidence again.
     }
 
     [Theory]
@@ -423,6 +425,181 @@ public class LinuxHidRoutingTests
     }
 
     [Fact]
+    [Trait("Category", "RuntimeResilience")]
+    public async Task LinuxOpen_StalledOtpIdentification_ConfirmsOnSameHandleAndRejectsWrongSerial()
+    {
+        var api = new OtpApi();
+        var hid = new LinuxHidInterface(Descriptor(true, $"identify-{Guid.NewGuid():N}"));
+        var slot = new HidConnectionSlot(hid, linuxReportApi: api);
+        var finder = new FindYubiKeys(null, new OneHid(hid), _ => slot, ConnectionType.HidOtp);
+        QueueOtpMetadata(api, 111);
+        var key = Assert.Single(await finder.FindAllAsync(ConnectionType.All, Token));
+        Assert.Equal(111, key.SerialNumber);
+        foreach (var actual in new[] { 222, 111 })
+        {
+            var opens = api.Opens;
+            var sets = api.Sets;
+            var gets = api.Gets;
+            api.Before = operation =>
+            {
+                if (operation == "get" && api.Sets - sets <= 10)
+                    api.Reports.Enqueue([0, 5, 4, 3, 1, 0, 0, 0]);
+                if (operation == "set" && api.Sets - sets == 11)
+                {
+                    QueueOtpMetadata(api, actual);
+                    api.Reports.Dequeue(); // Same protocol: no second initialization report.
+                }
+            };
+            if (actual == 222)
+                await Assert.ThrowsAsync<IOException>(() => key.ConnectAsync<IOtpHidConnection>(Token));
+            else
+            {
+                await using var connection = await key.ConnectAsync<IOtpHidConnection>(Token);
+                Assert.Equal(opens, api.Closes);
+            }
+            Assert.Equal(opens + 1, api.Opens);
+            Assert.Equal(api.Opens, api.Closes);
+            Assert.Equal(22, api.Sets - sets);
+            // Initial burst, about 600 paced polls, readiness and response reports.
+            Assert.InRange(api.Gets - gets, 1, 1000);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "RuntimeResilience")]
+    public async Task Discovery_SilentFidoInit_RequestsShutdownButHoldsClaimUntilDrain()
+    {
+        var api = new FidoApi();
+        var reactor = new Reactor { HoldDrain = true };
+        var slot = Slot(false, api, reactor);
+        try
+        {
+            await Assert.ThrowsAsync<TimeoutException>(() => DiscoveryProbe.ReadAsync(slot,
+                slot.ConnectionType, TimeSpan.FromMilliseconds(500), Token, binding: DiscoveryProbe.Broad));
+            Assert.Equal(1, api.Writes);
+            await reactor.Removal.Task.WaitAsync(TimeSpan.FromSeconds(2), Token);
+            Assert.Equal(0, api.Closes);
+            DiscoveryProbe.AssertSiblingQuarantined();
+        }
+        finally
+        {
+            if (!reactor.RemovalRequested) reactor.Terminal?.Invoke(new IOException("Test cleanup"));
+            reactor.Drain.TrySetResult();
+            await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(Token);
+        }
+        Assert.Equal(1, api.Closes);
+        DiscoveryProbe.AssertSiblingFree();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LinuxOpen_SilentFidoVerification_DrainsBeforeReleasingClaim(bool cancel)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var api = new FidoApi { Before = op => { if (op == "write") written.TrySetResult(); } };
+        var reactor = new Reactor { HoldDrain = true };
+        var slot = Slot(false, api, reactor);
+        var key = new YubiKeyDevice("silent", null, slot, null, default(DeviceInfo) with { SerialNumber = 111 })
+        { UsbBinding = DiscoveryProbe.Broad with { Serial = 111 } };
+        var open = key.ConnectAsync<IFidoHidConnection>(stop.Token);
+        try
+        {
+            await written.Task.WaitAsync(TimeSpan.FromSeconds(5), Token);
+            if (cancel) stop.Cancel();
+            await reactor.Removal.Task.WaitAsync(TimeSpan.FromSeconds(cancel ? 2 : 8), Token);
+            Assert.False(open.IsCompleted);
+            DiscoveryProbe.AssertSiblingBusy();
+        }
+        finally
+        {
+            if (!reactor.RemovalRequested) reactor.Terminal?.Invoke(new IOException("Test cleanup"));
+            reactor.Drain.TrySetResult();
+            _ = await Record.ExceptionAsync(() => open.WaitAsync(TimeSpan.FromSeconds(5), Token));
+        }
+        if (cancel)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => open);
+        else
+            await Assert.ThrowsAsync<TimeoutException>(() => open);
+        Assert.Equal(1, api.Closes);
+        DiscoveryProbe.AssertSiblingFree();
+    }
+
+    [Fact]
+    public async Task Discovery_LateCloseFailure_ReplacesAbandonmentWithNativeCause()
+    {
+        var api = new FidoApi { CloseError = 9 };
+        var reactor = new Reactor { HoldDrain = true };
+        var slot = Slot(false, api, reactor);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        api.Before = op => { if (op == "write") written.TrySetResult(); };
+        var read = DiscoveryProbe.ReadAsync(slot, slot.ConnectionType, TimeSpan.FromSeconds(5), stop.Token);
+        try
+        {
+            await written.Task.WaitAsync(TimeSpan.FromSeconds(5), Token);
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+            var pending = Assert.Throws<UnrecoveredConnectionException>(() =>
+                DeviceConnectionRegistry.TryAcquireDiscovery(slot.InterfaceId));
+            Assert.IsType<InvalidOperationException>(pending.InnerException);
+        }
+        finally
+        {
+            reactor.Drain.TrySetResult();
+            await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(Token);
+        }
+        Assert.Equal(1, api.Closes);
+        var failed = Assert.Throws<UnrecoveredConnectionException>(() =>
+            DeviceConnectionRegistry.TryAcquireDiscovery(slot.InterfaceId));
+        var native = Assert.IsType<UnrecoveredConnectionException>(failed.InnerException);
+        Assert.Contains("errno=9", Assert.IsType<IOException>(native.InnerException).Message);
+    }
+
+    [Fact]
+    public Task LinuxOpen_UnprovenClose_PreservesMismatchAndQuarantinesClaim() =>
+        Transports.SmartCard.Fakes.PcscIsolatedProbe.RunAsync("linux-verification-close", typeof(LinuxHidRoutingTests),
+            nameof(LinuxOpen_UnprovenClose_PreservesMismatchAndQuarantinesClaim), async () =>
+            {
+                var api = new SessionApi { Serial = 222 };
+                api.Fido.CloseError = 9;
+                var slot = Slot(false, api, api.Reactor);
+                var key = new YubiKeyDevice("mismatch", null, slot, null, default(DeviceInfo) with { SerialNumber = 111 })
+                { UsbBinding = DiscoveryProbe.Broad with { Serial = 111 } };
+                var failure = await Assert.ThrowsAsync<UnrecoveredConnectionException>(() =>
+                    key.ConnectAsync<IFidoHidConnection>(Token));
+                var causes = Assert.IsType<AggregateException>(failure.InnerException).InnerExceptions;
+                Assert.IsType<IOException>(causes[0]);
+                Assert.IsType<UnrecoveredConnectionException>(causes[1]);
+                DiscoveryProbe.AssertSiblingQuarantined();
+                Assert.Equal(1, api.Fido.Closes);
+            });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)] // EIO reports a diagnostic after releasing the descriptor.
+    public async Task LinuxOpen_FidoHandleMustConfirmSerialBeforeHandoffAndReleaseOnMismatch(int closeError)
+    {
+        var api = new SessionApi { Serial = 111 };
+        var hid = new LinuxHidInterface(Descriptor(false, $"serial-{Guid.NewGuid():N}"));
+        var slot = new HidConnectionSlot(hid, linuxReportApi: api, linuxReadReactor: api.Reactor);
+        var finder = new FindYubiKeys(null, new OneHid(hid), _ => slot, ConnectionType.HidFido);
+        var found = Assert.Single(await finder.FindAllAsync(ConnectionType.All, Token));
+        Assert.Equal(111, found.SerialNumber);
+        api.Serial = 222;
+        api.Fido.CloseError = closeError;
+        var mismatch = await Assert.ThrowsAsync<IOException>(() => found.ConnectAsync<IFidoHidConnection>(Token));
+        Assert.Contains("serial", mismatch.Message);
+        Assert.Equal(2, api.Fido.Closes);
+        api.Fido.CloseError = 0;
+        api.Serial = 111;
+        await using var live = await found.ConnectAsync<IFidoHidConnection>(Token);
+        Assert.Equal(3, api.Fido.Opens);
+        Assert.Equal(6, api.Fido.Writes); // INIT and read-config once on each handle.
+    }
+
+    [Fact]
     public async Task Finder_LinuxSamePidKeysGroupOnlyMatchingSerialsAndKeepNativeRoutesDistinct()
     {
         var interfaces = new List<IHidInterface>();
@@ -460,9 +637,8 @@ public class LinuxHidRoutingTests
     {
         var api = new SessionApi();
         var slot = Slot(otp, api, api.Reactor);
-        await Assert.ThrowsAsync<NotSupportedException>(() => DiscoveryDeviceInfoReader.ReadSlotBoundedAsync(slot,
-            otp ? ConnectionType.HidFido : ConnectionType.HidOtp, TimeSpan.FromSeconds(5),
-            NullLogger.Instance, Token, true, new DiscoveryReadScope()));
+        await Assert.ThrowsAsync<NotSupportedException>(() => slot.OpenRawConnectionAsync(
+            otp ? ConnectionType.HidFido : ConnectionType.HidOtp, Token));
         Assert.Equal(0, api.Fido.Opens + api.Otp.Opens);
         await using var connection = await slot.OpenRawConnectionAsync(slot.ConnectionType, Token);
         using var claim = await DeviceConnectionRegistry.AcquireConnectionAsync([slot.InterfaceId], Token);

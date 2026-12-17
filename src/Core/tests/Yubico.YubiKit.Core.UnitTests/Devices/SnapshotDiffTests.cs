@@ -226,13 +226,13 @@ public class SnapshotDiffTests
     [Fact]
     public void Apply_SiblingArrivalAndRemovalWithTierFlip_RetainsIncumbentAndCorrelatedRemoval()
     {
-        var first = Assert.Single(CompositeDeviceMerger.Merge(Interfaces("a", null)));
+        var first = Published("topology:a", "a", null);
         var current = SnapshotDiff.Apply([], [first], 1).Next;
         var (both, arrivals) = SnapshotDiff.Apply(current,
-            CompositeDeviceMerger.Merge([.. Interfaces("a", 103), .. Interfaces("b", 125)]), 2);
+            [Published("ykphysical:103", "a", null), Published("ykphysical:125", "b", null)], 2);
         var sibling = Assert.IsType<DeviceAdded>(Assert.Single(arrivals)).Device;
         Assert.Equal("ykphysical:125", sibling.DeviceId);
-        var (alone, removals) = SnapshotDiff.Apply(both, CompositeDeviceMerger.Merge(Interfaces("a", null)), 3);
+        var (alone, removals) = SnapshotDiff.Apply(both, [Published("topology:a", "a", null)], 3);
         Assert.Same(sibling, Assert.IsType<DeviceRemoved>(Assert.Single(removals)).Device);
         Assert.Same(first, Assert.Single(alone).Value);
         Assert.Same(first, Assert.IsType<DeviceRemoved>(Assert.Single(SnapshotDiff.Apply(alone, [], 4).Changes)).Device);
@@ -254,13 +254,6 @@ public class SnapshotDiffTests
     private static YubiKeyDevice Published(string id, string tag, DeviceInfo? metadata) =>
         new(id, new FakeSlot($"pcsc:{tag}", ConnectionType.SmartCard),
             new FakeSlot($"hid:{tag}", ConnectionType.HidFido), null, metadata);
-
-    private static DeviceInterfaceDescriptor[] Interfaces(string tag, int? serial) =>
-    [
-        new(new FakeSlot($"pcsc:{tag}", ConnectionType.SmartCard), ConnectionType.SmartCard, true, 0x0407, serial, null),
-        new(new FakeSlot($"hid-fido:{tag}", ConnectionType.HidFido), ConnectionType.HidFido, true, 0x0407, serial, null),
-        new(new FakeSlot($"hid-otp:{tag}", ConnectionType.HidOtp), ConnectionType.HidOtp, true, 0x0407, serial, null)
-    ];
 
     private sealed class FakeSlot(string id, ConnectionType type) : IYubiKeyConnectionSlot
     {

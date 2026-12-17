@@ -23,10 +23,6 @@ internal static class DiscoveryBudgets
     // Measured on Linux (pcsc-lite 2.5.3): steady scans 75–83 ms, scans overlapping a pcscd restart or
     // socket activation under 300 ms. Five seconds leaves an order of magnitude of headroom.
     internal static readonly TimeSpan Enumeration = TimeSpan.FromSeconds(5);
-    internal static readonly TimeSpan IdentityRead = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan MetadataRead = TimeSpan.FromSeconds(3);
-
-    /// <summary>The arithmetic sum of the enumeration, one identity-attempt, and metadata wait budgets.</summary>
-    /// <remarks>Retries, backoff, scan-lock queueing, synchronous topology work, and logging lie outside this sum.</remarks>
-    internal static TimeSpan ScanUpperBound => Enumeration + IdentityRead + MetadataRead;
+    internal static readonly TimeSpan Enrichment = TimeSpan.FromSeconds(5);
 }

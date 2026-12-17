@@ -12,10 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using Microsoft.Extensions.Logging.Abstractions;
-using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
-using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Transports.SmartCard;
 
 namespace Yubico.YubiKit.Core.UnitTests.Devices;
@@ -33,18 +30,17 @@ public class DeviceConnectionOwnershipTests
         var sessionTask = device.ConnectAsync<ISmartCardConnection>(TestContext.Current.CancellationToken);
         await factory.FirstCreateStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
 
-        var discoveryTask = DiscoveryIdentityReader.TryReadAsync(
-            slot,
-            ConnectionType.SmartCard,
-            NullLogger.Instance,
-            TestContext.Current.CancellationToken);
-        var skippedBeforePhysicalConnect = discoveryTask.IsCompletedSuccessfully;
-
-        factory.ReleaseCreates.TrySetResult();
+        var discoveryTask = DiscoveryScan.ReadAsync(slot);
+        try
+        {
+            var observed = await discoveryTask.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+            Assert.Null(Assert.Single(observed).CachedDeviceInfo);
+        }
+        finally
+        {
+            factory.ReleaseCreates.TrySetResult();
+        }
         await using var session = await sessionTask;
-
-        Assert.True(skippedBeforePhysicalConnect, "Discovery did not skip the session-owned interface immediately.");
-        Assert.Null(await discoveryTask);
         Assert.Equal(1, factory.CreateCalls);
     }
 
@@ -54,11 +50,10 @@ public class DeviceConnectionOwnershipTests
         var factory = new DiscoveryFirstFactory();
         var device = CreateDevice(factory);
 
-        var discoveryTask = DiscoveryDeviceInfoReader.ReadBoundedAsync(
+        var discoveryTask = DiscoveryProbe.ReadAsync(
             device,
             ConnectionType.SmartCard,
             TimeSpan.FromSeconds(5),
-            NullLogger.Instance,
             TestContext.Current.CancellationToken);
         await factory.DiscoveryConnection.TransmitStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
         Assert.Equal(0, factory.DiscoveryConnection.WireTransmitCalls);
@@ -120,11 +115,10 @@ public class DeviceConnectionOwnershipTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             device.ConnectAsync<ISmartCardConnection>(TestContext.Current.CancellationToken));
 
-        var discoveryTask = DiscoveryDeviceInfoReader.ReadBoundedAsync(
+        var discoveryTask = DiscoveryProbe.ReadAsync(
             device,
             ConnectionType.SmartCard,
             TimeSpan.FromSeconds(1),
-            NullLogger.Instance,
             TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => discoveryTask);

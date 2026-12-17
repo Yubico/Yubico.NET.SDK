@@ -24,7 +24,7 @@ public class CompositeDiscoveryRetentionTests
     public void MetadataExpectation_LaterSerialEvidenceRegroupsStandaloneMembers_RetainsOnlyUnchangedGroups()
     {
         var stable = Published("stable", "hid:stable", ConnectionType.HidFido, 303);
-        var first = SnapshotDiff.Apply([], [.. CompositeDeviceMerger.Merge([.. KeyInterfaces("a", null), .. KeyInterfaces("b", null)]), stable], 1).Next;
+        var first = SnapshotDiff.Apply([], [.. Separate("a"), .. Separate("b"), stable], 1).Next;
         var initial = first.Values.ToList();
         Assert.Equal(7, initial.Count);
         Assert.All(initial.Where(device => !ReferenceEquals(device, stable)), device =>
@@ -33,7 +33,7 @@ public class CompositeDiscoveryRetentionTests
             Assert.Null(device.CachedDeviceInfo);
         });
 
-        var next = SnapshotDiff.Apply(first, [.. CompositeDeviceMerger.Merge([.. KeyInterfaces("a", 103), .. KeyInterfaces("b", 125)]),
+        var next = SnapshotDiff.Apply(first, [Grouped("a", 103), Grouped("b", 125),
             Published("stable-new-evidence", "hid:stable", ConnectionType.HidFido, 303)], 2).Next;
         var current = next.Values.ToList();
         Assert.Equal(3, current.Count);
@@ -125,16 +125,16 @@ public class CompositeDiscoveryRetentionTests
             CompositeDiscoveryIntegrationTests.AssertMetadataReadyAndStableGroupsRetained(initial, current));
     }
 
-    private static DeviceInterfaceDescriptor[] KeyInterfaces(string tag, int? serial) =>
+    private static YubiKeyDevice[] Separate(string tag) =>
     [
-        Usb($"pcsc:{tag}", ConnectionType.SmartCard, serial),
-        Usb($"hid-fido:{tag}", ConnectionType.HidFido, serial),
-        Usb($"hid-otp:{tag}", ConnectionType.HidOtp, serial)
+        new($"pcsc:{tag}", new Slot($"pcsc:{tag}", ConnectionType.SmartCard), null, null, null),
+        new($"hid-fido:{tag}", null, new Slot($"hid-fido:{tag}", ConnectionType.HidFido), null, null),
+        new($"hid-otp:{tag}", null, null, new Slot($"hid-otp:{tag}", ConnectionType.HidOtp), null)
     ];
 
-    private static DeviceInterfaceDescriptor Usb(string id, ConnectionType type, int? serial) =>
-        new(new Slot(id, type), type, IsUsb: true, Pid: 0x0407, serial,
-            serial is not null ? Metadata(serial) : null);
+    private static YubiKeyDevice Grouped(string tag, int serial) =>
+        new($"ykphysical:{serial}", new Slot($"pcsc:{tag}", ConnectionType.SmartCard),
+            new Slot($"hid-fido:{tag}", ConnectionType.HidFido), new Slot($"hid-otp:{tag}", ConnectionType.HidOtp), Metadata(serial));
 
     private static DeviceInfo Metadata(int? serial) =>
         DeviceInfo.Decode([], new FirmwareVersion(5, 8, 0)) with { SerialNumber = serial };

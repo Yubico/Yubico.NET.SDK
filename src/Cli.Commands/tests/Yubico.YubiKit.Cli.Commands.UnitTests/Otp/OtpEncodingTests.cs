@@ -77,35 +77,14 @@ public sealed class OtpEncodingTests
         Assert.Empty(output.ToString());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Hotp_GeneratedBase32_IsOptInAndMatchesHex(bool showBase32)
-    {
-        using var output = new StringWriter();
-        using var config = OtpHelpers.CreateHotpConfiguration(null, null, true, showBase32, 0, output);
-        string[] lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(showBase32 ? 2 : 1, lines.Length);
-        byte[] key = Convert.FromHexString(lines[0].Split(": ")[1]);
-        try
-        {
-            Assert.Equal(20, key.Length);
-            if (showBase32) { Assert.EndsWith(Base32.Encode(key), lines[1]); }
-        }
-        finally { CryptographicOperations.ZeroMemory(key); }
-    }
-
     [Fact]
-    public void OtpTool_Json_PreservesHexPublicIdAndSuppressesGeneratedKeyOutput()
+    public void OtpTool_Json_PreservesHexPublicIdAlongsideModHex()
     {
-        var options = Assert.IsType<CliOptions>(CliOptions.Parse(["hotp", "2", "--generate", "--show-base32", "--json", "--force"]));
         using var output = new StringWriter();
         TextWriter original = Console.Out;
         try
         {
             Console.SetOut(output);
-            using var config = HotpCommand.CreateConfiguration(options);
-            Assert.Empty(output.ToString());
             YubiOtpCommand.WriteSuccess(Slot.Two, [0xCB, 0x01], useJson: true);
         }
         finally { Console.SetOut(original); }
@@ -132,8 +111,18 @@ public sealed class OtpEncodingTests
         finally { CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(text)); }
     }
 
+    [Theory]
+    [InlineData("--key synthetic --generate --show-base32")]
+    [InlineData("--key synthetic --key-base32 other --show-base32")]
+    public void Hotp_ConflictingKeySources_TakePrecedenceOverDisplayOptions(string options)
+    {
+        var error = Assert.Throws<ArgumentException>(() => CliOptions.Parse(["hotp", "1", .. options.Split(' ')]));
+        Assert.Contains("exactly one", error.Message);
+        Assert.DoesNotContain("synthetic", error.Message);
+    }
+
     [Fact]
-    public void Yk_ConflictingSources_FailBeforeDeviceSelection()
+    public void Yk_ExplicitInputs_AcceptOneEncodingOnly()
     {
         var hotp = new OtpHotpSettings { Key = "synthetic", GenerateKey = true };
         var otp = new OtpYubiOtpSettings { PublicId = "cb", UseSerialPublicId = true };

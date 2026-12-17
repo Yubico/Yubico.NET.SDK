@@ -25,7 +25,7 @@ namespace Yubico.YubiKit.Cli.Commands.UnitTests.Infrastructure;
 public sealed class CommandConsoleCollection;
 
 [Collection("Command console")]
-public sealed class CommandMetadataTests
+public sealed partial class CommandMetadataTests
 {
     private const string CapturedName = "Security Key [blue]Ключ 😀[/]";
     private static readonly CommandContext Context = new([], new EmptyArguments(), "test", null);

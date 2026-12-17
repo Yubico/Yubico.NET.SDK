@@ -111,7 +111,7 @@ static class Output
                dotnet toolchain.cs -- --help
                dotnet toolchain.cs -- build --project Piv
 
-             With no target the script prints a short usage summary; it does not run `default`.
+             With no target the script prints a short usage summary.
 
             TARGETS:
             """);
@@ -141,7 +141,6 @@ static class Output
               dotnet toolchain.cs coverage
               dotnet toolchain.cs -- complexity --complexity-args "--module Piv"
               dotnet toolchain.cs -- benchmark --benchmark-args "--list flat"
-              dotnet toolchain.cs -- publish --package-version 1.0.0-preview.1
               dotnet toolchain.cs -- beta-next
               dotnet toolchain.cs -- release-inventory
 

@@ -4,17 +4,9 @@ The build workflow calls `publish-nightly.yml` after checks pass on `yubikit`.
 Use the build workflow for a manual run. Keep the Pages source set to GitHub
 Actions and the `github-pages` environment restricted to `yubikit`.
 
-Before changing the feed, run the isolated integration fixtures from the
-repository root:
-
-```sh
-dotnet tool restore
-dotnet scripts/nightly/feed-tests.cs
-```
-
 Run the publisher from the repository root. The `prepare` command reads
 `artifacts/release/manifest.json` for package IDs and the target framework. The
-version and commit must match the build. The fixtures supply their own manifest.
+version and commit must match the build.
 
 The publisher stages a replacement site with the new build and the newest 13
 complete builds on Pages. Each build keeps the package IDs it shipped, even

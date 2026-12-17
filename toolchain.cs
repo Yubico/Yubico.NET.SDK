@@ -71,7 +71,6 @@ TargetRegistry.Describe("docs-list-active", "Print the exact active documentatio
 PackageTargets.Register(ctx);
 ReleaseTargets.Register(ctx);
 BetaTargets.Register(ctx);
-TargetRegistry.Define("default", "Run tests and publish to the local feed (adds a NuGet source; run only when named)", ["test", "publish"]);
 
 TargetRegistry.Describe("last", "Reprint the RESULT block of the newest saved run, without running anything (only as the sole argument)");
 
@@ -88,8 +87,6 @@ var bullseyeArgs = parsedArgs.ForBullseye();
 var requestedTargets = bullseyeArgs.Where(a => !a.StartsWith('-')).ToArray();
 var listing = bullseyeArgs.Any(Usage.ListingOptions.Contains);
 
-// Bare `dotnet toolchain.cs` used to run `default` (test + publish, which edits nuget.config). Asking
-// for a target explicitly keeps an exploratory run free of side effects.
 if (requestedTargets.Length == 0 && !listing)
 {
     PrintUsage();

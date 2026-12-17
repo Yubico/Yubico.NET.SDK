@@ -21,8 +21,6 @@ dotnet toolchain.cs -- pack --include-docs
 
 Use `--clean` with `build` to rule out stale incremental diagnostics. `clean` removes artifacts
 but preserves toolchain logs. Pack writes to `artifacts/packages/`.
-`dotnet toolchain.cs -- publish` packs and copies packages to a local feed, registering
-`artifacts/nuget-feed/` as a NuGet source by default.
 
 ## Reading the output
 

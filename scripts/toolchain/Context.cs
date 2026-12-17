@@ -6,12 +6,9 @@ sealed class ToolchainContext
     public required string RepoRoot { get; init; }
 
     public required string? PackageVersion { get; init; }
-    public required string NugetFeedName { get; init; }
-    public required string NugetFeedPath { get; init; }
     public string VersionArgument => string.IsNullOrEmpty(PackageVersion) ? "" : $" -p:Version={PackageVersion}";
     public required bool IncludeDocs { get; init; }
     public required bool EmbedSymbols { get; init; }
-    public required bool DryRun { get; init; }
     public required bool ShouldClean { get; init; }
     public required string? TestFilter { get; init; }
     public required string? ProjectFilter { get; init; }
@@ -55,11 +52,8 @@ sealed class ToolchainContext
         {
             RepoRoot = repoRoot,
             PackageVersion = args.Get(Options.PackageVersion),
-            NugetFeedName = args.Get(Options.NugetFeedName) ?? Conventions.DefaultNugetFeedName,
-            NugetFeedPath = args.Get(Options.NugetFeedPath) ?? Conventions.DefaultNugetFeedPath(repoRoot),
             IncludeDocs = args.Has(Options.IncludeDocs),
             EmbedSymbols = args.Has(Options.EmbedSymbols),
-            DryRun = args.Has(Options.DryRun),
             ShouldClean = args.Has(Options.Clean),
             TestFilter = testFilter,
             ProjectFilter = args.Get(Options.Project),

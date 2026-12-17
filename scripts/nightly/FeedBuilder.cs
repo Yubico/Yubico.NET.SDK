@@ -19,7 +19,7 @@ internal static partial class Feed
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     public static async Task BuildAsync(Uri site, string packages, string output, string version, string commit, Inventory inventory,
-        CancellationToken token, long sizeLimit = PagesSizeLimit)
+        CancellationToken token)
     {
         CheckBuild(version, commit);
         var inputs = CheckPackages(packages, version, commit, inventory);
@@ -40,14 +40,14 @@ internal static partial class Feed
         {
             var incoming = Directory.CreateDirectory(Path.Combine(stage, "packages")).FullName;
             var retained = history.Builds.Take(RetainedBuilds - 1).ToArray();
-            await StagePackagesAsync(client, history.Channel, retained, inputs, incoming, sizeLimit, token);
+            await StagePackagesAsync(client, history.Channel, retained, inputs, incoming, token);
             var pages = Path.Combine(stage, "pages");
             Build[] builds = [new(version, inventory.PackageIds), ..retained];
             await GenerateFeedAsync(site, stage, pages, incoming, builds, token);
             await WritePagesAsync(site, pages, builds, commit, history.AliasStartedOn, token);
             var bytes = Directory.EnumerateFiles(pages, "*", SearchOption.AllDirectories).Sum(path => new FileInfo(path).Length);
-            if (bytes > sizeLimit)
-                throw SizeError(sizeLimit);
+            if (bytes > PagesSizeLimit)
+                throw SizeError();
 
             Directory.Move(pages, output);
             Console.WriteLine($"Staged {1 + retained.Length} complete builds ({bytes.ToString("N0", CultureInfo.InvariantCulture)} bytes) in {output}.");
@@ -130,30 +130,30 @@ internal static partial class Feed
     }
 
     private static async Task StagePackagesAsync(HttpClient client, string channel, Build[] retained, string[] inputs,
-        string incoming, long sizeLimit, CancellationToken token)
+        string incoming, CancellationToken token)
     {
-        var remaining = sizeLimit - inputs.Sum(path => new FileInfo(path).Length);
+        var remaining = PagesSizeLimit - inputs.Sum(path => new FileInfo(path).Length);
         if (remaining < 0)
-            throw SizeError(sizeLimit);
+            throw SizeError();
         foreach (var path in inputs)
             File.Copy(path, Path.Combine(incoming, Path.GetFileName(path)));
         foreach (var build in retained)
         foreach (var id in build.Packages)
         {
             var path = Path.Combine(incoming, $"{id}.{build.Version}.nupkg");
-            var remotePath = $"{channel}/{PackagePath("", id, build.Version).Replace('\\', '/')}";
-            remaining -= await DownloadAsync(client, remotePath, path, remaining, sizeLimit, token);
+            var remotePath = $"{channel}/{PackagePath(id, build.Version)}";
+            remaining -= await DownloadAsync(client, remotePath, path, remaining, token);
             CheckPackage(path, id, build.Version);
         }
     }
 
     private static async Task<long> DownloadAsync(HttpClient client, string relative, string destination,
-        long remaining, long sizeLimit, CancellationToken token)
+        long remaining, CancellationToken token)
     {
         using var response = await client.GetAsync(relative, HttpCompletionOption.ResponseHeadersRead, token);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > remaining)
-            throw SizeError(sizeLimit);
+            throw SizeError();
         await using var source = await response.Content.ReadAsStreamAsync(token);
         await using var output = File.Create(destination);
         var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
@@ -164,7 +164,7 @@ internal static partial class Feed
             {
                 size += count;
                 if (size > remaining)
-                    throw SizeError(sizeLimit);
+                    throw SizeError();
                 await output.WriteAsync(buffer.AsMemory(0, count), token);
             }
             return size;
@@ -292,10 +292,10 @@ internal static partial class Feed
     private static bool SamePackages(string[] left, string[]? right) => right is not null && left.Length == right.Length &&
         new HashSet<string>(left, StringComparer.OrdinalIgnoreCase).SetEquals(right);
 
-    public static string PackagePath(string folder, string id, string version)
+    public static string PackagePath(string id, string version)
     {
         id = id.ToLowerInvariant();
-        return Path.Combine(folder, "flatcontainer", id, version, $"{id}.{version}.nupkg");
+        return $"flatcontainer/{id}/{version}/{id}.{version}.nupkg";
     }
 
     private static HttpClient CreateClient(Uri site)
@@ -331,8 +331,8 @@ internal static partial class Feed
             throw new InvalidOperationException($"dotnet {string.Join(' ', arguments[..Math.Min(arguments.Length, 2)])} exited with {process.ExitCode}.");
     }
 
-    private static Exception SizeError(long limit) => new InvalidDataException(
-        $"The Pages site exceeds the {limit.ToString("N0", CultureInfo.InvariantCulture)}-byte size limit. No site was staged.");
+    private static Exception SizeError() => new InvalidDataException(
+        $"The Pages site exceeds the {PagesSizeLimit.ToString("N0", CultureInfo.InvariantCulture)}-byte size limit. No site was staged.");
     private static string IsoDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public sealed record Inventory(string[] PackageIds, string Framework)
     {

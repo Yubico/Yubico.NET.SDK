@@ -14,7 +14,7 @@ internal static class Pages
         but older builds leave the feed as new ones arrive.</p>
         <pre><code>dotnet nuget update source yubikit-alpha --source {feed.AbsoluteUri}</code></pre>
         <h2>Download a module</h2>
-        <ul>{string.Concat(packages.Select(id => $"<li><a href=\"{new Uri(feed, Feed.PackagePath("", id, version).Replace('\\', '/'))}\">{id}</a></li>"))}</ul>
+        <ul>{string.Concat(packages.Select(id => $"<li><a href=\"{new Uri(feed, Feed.PackagePath(id, version))}\">{id}</a></li>"))}</ul>
         <p>The feed retains up to 14 complete builds. Read <a href="{new Uri(site, "nightly/latest.json").AbsoluteUri}">latest.json</a>
         for the version, source commit, publication time, and list of packages.</p>
         <p>To verify provenance for a downloaded package, run:</p>

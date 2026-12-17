@@ -45,37 +45,6 @@ static class PackageTargets
             var packages = Directory.GetFiles(ctx.PackagesDir, "*.nupkg");
             PrintInfo($"Created {packages.Length} package(s) in {ctx.PackagesDir}");
         }
-
-        TargetRegistry.Define("setup-feed", "Register the local NuGet feed as a package source", () =>
-        {
-            PrintHeader("Setting up local NuGet feed");
-
-            Directory.CreateDirectory(ctx.NugetFeedPath);
-
-            var (exitCode, sources) = Dotnet.Capture(["nuget", "list", "source"]);
-            if (exitCode != 0)
-                PrintWarn($"Could not list NuGet sources (exit code {exitCode}); adding the source anyway");
-
-            if (exitCode == 0 && sources.Contains(ctx.NugetFeedName))
-            {
-                PrintInfo($"NuGet source already exists: {ctx.NugetFeedName}");
-                return;
-            }
-
-            Dotnet.Run($"nuget add source {ctx.NugetFeedPath} -n {ctx.NugetFeedName}", "nuget-add-source");
-            PrintInfo($"Added NuGet source: {ctx.NugetFeedName}");
-        });
-
-        TargetRegistry.Define("publish", "Push packages to the local feed", ["pack", "setup-feed"], () =>
-        {
-            PrintHeader(ctx.DryRun ? "Dry run - packages to publish" : "Publishing packages");
-
-            var packages = Directory.GetFiles(ctx.PackagesDir, "*.nupkg");
-            PublishPackages(packages, ctx.DryRun, ctx.NugetFeedName, package =>
-            {
-                Dotnet.Run($"nuget push {package} -s {ctx.NugetFeedName} --skip-duplicate", $"push-{Path.GetFileNameWithoutExtension(package)}");
-            });
-        });
     }
 
     static void StageReadme(ToolchainContext ctx, string project, string packageId, ReleasePages.Edition edition)
@@ -84,32 +53,5 @@ static class PackageTargets
         var page = ReleasePages.Render(ProjectDiscovery.RepoRelative(ctx.RepoRoot, source), File.ReadAllText(source), packageId, ctx.Inventory.DocsBranch, edition);
         var directory = Directory.CreateDirectory(Path.Combine(ctx.ArtifactsDir, "package-pages"));
         File.WriteAllText(Path.Combine(directory.FullName, Path.GetFileNameWithoutExtension(project) + ".md"), page);
-    }
-
-    static void PublishPackages(string[] packages, bool dryRun, string feedLabel, Action<string> pushAction)
-    {
-        if (packages.Length == 0)
-        {
-            Console.WriteLine("No packages found to publish");
-            return;
-        }
-
-        foreach (var package in packages)
-        {
-            var packageName = Path.GetFileName(package);
-            if (dryRun)
-            {
-                Console.WriteLine($"  Would publish to {feedLabel}: {packageName}");
-            }
-            else
-            {
-                Console.WriteLine($"\nPublishing: {packageName}");
-                pushAction(package);
-                PrintInfo($"Published {packageName}");
-            }
-        }
-
-        if (dryRun)
-            Console.WriteLine($"\n(Dry run - no packages were actually published)");
     }
 }

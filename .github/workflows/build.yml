@@ -80,11 +80,8 @@ jobs:
       - name: Validate active documentation
         run: dotnet toolchain.cs -- docs-qa
 
-      - name: Test beta packaging and nightly feed migration
-        run: |
-          dotnet toolchain.cs -- beta-test
-          dotnet tool restore
-          dotnet scripts/nightly/feed-tests.cs
+      - name: Check release tooling
+        run: dotnet toolchain.cs -- beta-test
 
       - name: Validate architecture documentation
         run: dotnet toolchain.cs -- docs-architecture

@@ -386,13 +386,14 @@ static class DocsTargets
     {
         // CLAUDE.md and AGENTS.md are instructions for coding agents, not documentation for humans.
         // Human-facing docs must not point readers at them; the developer guide is the contributor entry point.
-        var fileName = Path.GetFileName(relativePath);
+        var normalized = relativePath.Replace('\\', '/');
+        var fileName = Path.GetFileName(normalized);
         if (fileName is "CLAUDE.md" or "AGENTS.md")
             return;
 
         var isHumanFacing = fileName is "README.md" or "PACKAGE_README.md" ||
-                            relativePath.StartsWith("docs/usage/", StringComparison.OrdinalIgnoreCase) ||
-                            relativePath.StartsWith("docs/users-manual/", StringComparison.OrdinalIgnoreCase);
+                            normalized.StartsWith("docs/usage/", StringComparison.OrdinalIgnoreCase) ||
+                            normalized.StartsWith("docs/users-manual/", StringComparison.OrdinalIgnoreCase);
         if (!isHumanFacing)
             return;
 

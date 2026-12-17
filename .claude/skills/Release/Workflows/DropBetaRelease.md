@@ -59,7 +59,10 @@ The operator approves both Scribe rounds (assemblies, then packages) and the `nu
 Wait for Windows verification before requesting deployment approval. Never approve on the operator's behalf.
 
 On failure, show the failed step and logs. If only `announce-beta` failed, verify publication and
-request approval to retry only that job. Never republish for a missing discussion.
+check Announcements for the version before retrying. If GitHub denied permission to post, ask a
+maintainer to post the missing announcement with a title ending in `(<version>)`. Verify the link,
+then request approval to retry only `announce-beta`. It recognizes an existing announcement by
+title. Never republish for a missing discussion.
 Stop on signature or integrity errors. If publication stopped
 partway through, request approval to rerun only the failed jobs of the same run with
 `gh run rerun "$run" --failed`. Never rebuild a partially published version. A failed signing round

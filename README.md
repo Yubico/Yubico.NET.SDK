@@ -23,12 +23,13 @@ This is v2, developed on the `yubikit` branch (and `yubikit-*` branches). v1 liv
 Install the beta from nuget.org. Choose a package from the table below. NuGet installs
 `Yubico.YubiKit.Core` and the native shims as dependencies.
 
+Before using `--prerelease`, disable any nightly or alpha source. With either source enabled,
+NuGet can select an unsigned nightly instead of the signed beta. Use the same beta version for
+all `Yubico.YubiKit.*` references.
+
 ```bash
 dotnet add package Yubico.YubiKit.Piv --prerelease
 ```
-
-If you are switching from a development build to the beta, remove the development feed from your
-NuGet configuration and update all `Yubico.YubiKit.*` references to the same beta version.
 
 ### Nightly development builds
 
@@ -43,8 +44,9 @@ dotnet add package Yubico.YubiKit.Piv --version VERSION
 ```
 
 If your configuration already has a `yubikit-alpha` source, update it instead of adding a second
-source. The `/alpha/index.json` alias serves the nightly feed for six months after deployment.
-Update to `/nightly/index.json` before the alias expires:
+source. The `/alpha/index.json` address serves the nightly feed for six months after deployment.
+The last alpha build can leave the feed much sooner. Update your source and replace any pinned
+alpha versions with the same nightly version from `latest.json`:
 
 ```bash
 dotnet nuget update source yubikit-alpha --source https://yubico.github.io/Yubico.NET.SDK/nightly/index.json

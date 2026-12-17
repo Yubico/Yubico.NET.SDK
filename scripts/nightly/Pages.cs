@@ -3,12 +3,15 @@ internal static class Pages
     public static string Landing(Uri site, Uri feed, string version, string commit, string[] packages, string reviewDate) => Page("YubiKit for .NET nightly builds", $"""
         <p><code>{version}</code> · <a href="https://github.com/Yubico/Yubico.NET.SDK/tree/{commit}">Source and documentation at {commit[..8]}</a></p>
         <p>Use nightly builds to evaluate YubiKit for .NET. The packages are unsigned and are not for production.</p>
-        <p>For beta releases, use <a href="https://www.nuget.org/packages/Yubico.YubiKit.Core">nuget.org</a>.</p>
+        <p>For signed betas, use <a href="https://www.nuget.org/packages/Yubico.YubiKit.Core">nuget.org</a>.
+        Disable the nightly and alpha sources first so <code>--prerelease</code> doesn't select a nightly.</p>
         <h2>Install the latest build</h2>
         <p>Keep nuget.org enabled for dependencies. Pin the same version for every YubiKit module:</p>
         <pre><code>dotnet nuget add source {feed.AbsoluteUri} --name yubikit-nightly
         dotnet add package Yubico.YubiKit.Core --version {version}</code></pre>
-        <p>Already using the alpha feed? Update your source before the alias review on {reviewDate}:</p>
+        <p>Already using the alpha feed? Update your source before the alias review on {reviewDate}.
+        Switch pinned alpha packages to the nightly version above. The alias keeps the address working,
+        but older builds leave the feed as new ones arrive.</p>
         <pre><code>dotnet nuget update source yubikit-alpha --source {feed.AbsoluteUri}</code></pre>
         <h2>Download a module</h2>
         <ul>{string.Concat(packages.Select(id => $"<li><a href=\"{new Uri(feed, Feed.PackagePath("", id, version).Replace('\\', '/'))}\">{id}</a></li>"))}</ul>

@@ -1,11 +1,9 @@
 # PIV: Access control
 
-Before the YubiKey uses a private key or changes what PIV holds, someone has to prove they are allowed to: by
-entering the PIN, by authenticating with the management key, by touching the YubiKey, or by a combination of
-these. The SDK never collects any of them for you. If your code calls an operation before it has supplied what
-the operation needs, the call fails. This page lists what each operation needs, how long a verified PIN and an
-authenticated management key last, and how touch fits in, so you can put the right step in front of every
-operation.
+Before the YubiKey uses a private key or changes what PIV holds, it may require a PIN, a fingerprint match,
+management-key authentication, a touch or a combination of these. Your application must ask for the right
+credential at the right time. This page lists what each operation needs, how long a verified PIN and an
+authenticated management key last, and how touch fits in.
 
 ## What each operation needs
 
@@ -15,7 +13,7 @@ operation.
 | Check PIN verification | `IsPinVerifiedAsync` | Nothing |
 | Read the counters and the serial number | `GetPinAttemptsAsync`, `GetPinMetadataAsync`, `GetPukMetadataAsync`, `GetManagementKeyMetadataAsync`, `GetSerialNumberAsync` | Nothing |
 | Attest a key | `AttestKeyAsync` | Nothing |
-| Use a private key | `SignOrDecryptAsync`, `DecryptAsync`, `CalculateSecretAsync` | The PIN and a touch, as the key's [PIN and touch policies](pin-and-touch-policies.md) require |
+| Use a private key | `SignOrDecryptAsync`, `DecryptAsync`, `CalculateSecretAsync` | The key's [PIN and touch policies](pin-and-touch-policies.md) determine whether you need a PIN, a fingerprint match or neither, and whether you also need a touch. |
 | Read a PIN-protected data object | `GetObjectAsync` with `DataObject.PrintedInformation`, `DataObject.Fingerprints` or `DataObject.FacialImage` | A verified PIN |
 | Change the PIN or PUK, or unblock the PIN | `ChangePinAsync`, `ChangePukAsync`, `UnblockPinAsync` | The current PIN or PUK, passed to the method |
 | Change keys, certificates or data objects | `GenerateKeyAsync`, `PutKeyAsync`, `MoveKeyAsync`, `DeleteKeyAsync`, `StoreCertificateAsync`, `DeleteCertificateAsync`, `PutObjectAsync`, `SetCardholderUniqueIdAsync` and the other typed writers | An authenticated management key |
@@ -34,8 +32,8 @@ Two kinds of requirement appear in the table, and they behave differently:
   current PIN or PUK as part of the command. A PIN verified earlier does not stand in for it, and the change
   does not leave the PIN verified for the operations that follow. Verify the PIN separately when you need it
   next.
-- **A security state set beforehand.** Call `VerifyPinAsync` or `AuthenticateAsync` first. The YubiKey then
-  allows operations that need that state for as long as it lasts.
+- **A security state set beforehand.** Call `VerifyPinAsync`, `VerifyUvAsync` or `AuthenticateAsync` first.
+  The YubiKey then allows operations that need that state for as long as it lasts.
 
 `EnablePinProtectedModeAsync` needs both kinds of authorization: authenticate the management key
 first, then pass it along with the PIN so the session can verify the key before storing it.
@@ -76,10 +74,14 @@ For a key with policy `Once`, call `IsPinVerifiedAsync` before asking for the PI
 directly, without sending a PIN or spending an attempt. A result of `false` can mean either that the PIN has
 not been verified or that it is blocked. Use `GetPinAttemptsAsync` to check how many attempts remain.
 
-This fragment checks the slot's policy and skips the prompt for `Once` if the PIN is verified. It assumes a session
-on firmware 5.3 or later, owned by its caller; a `readPin` delegate that returns the PIN as bytes in a buffer that
-clears itself on disposal, or `null` when the person declines; and a digest prepared as [Signing](signing.md)
-describes.
+On a YubiKey Bio Multi-protocol Edition, `MatchOnce` and `MatchAlways` require a fingerprint match.
+Use [`VerifyUvAsync`](../../sdk-programming-guide/yubikey-bio-mpe.md#using-the-fingerprint-for-piv) to verify
+a fingerprint or check whether an earlier match is still valid. `IsPinVerifiedAsync` checks only the PIN state.
+
+This fragment handles keys with `Never`, `Once` or `Always` and skips the prompt for `Once` if the PIN is verified.
+It assumes a session on firmware 5.3 or later, owned by its caller; a `readPin` delegate that returns the PIN as
+bytes in a buffer that clears itself on disposal, or `null` when the person declines; and a digest prepared as
+[Signing](signing.md) describes.
 
 ```csharp
 using System.Buffers;
@@ -102,11 +104,6 @@ static async Task<Memory<byte>> SignAsync(
     return await session.SignOrDecryptAsync(slot, digest, cancellationToken);
 }
 ```
-
-A key with policy `MatchOnce` or `MatchAlways`, on a YubiKey Bio Multi-protocol Edition, accepts a fingerprint
-in place of the PIN. The fragment leaves those policies to you; [YubiKey Bio Multi-protocol
-Edition](../../sdk-programming-guide/yubikey-bio-mpe.md#using-the-fingerprint-for-piv) shows how to verify a
-fingerprint.
 
 ## How long an authenticated management key lasts
 

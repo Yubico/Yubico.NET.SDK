@@ -55,8 +55,10 @@ operation. See
 
 ## Using the fingerprint for PIV
 
-A PIV operation that needs the PIN can be unlocked by a fingerprint match instead. The PIV session has three
-methods for it:
+Check the private key's [PIN policy](../applications/piv/pin-and-touch-policies.md#pin-policies) before you
+prompt the person. For `Once` and `Always`, verify the shared PIN with `VerifyPinAsync`. For `MatchOnce` and
+`MatchAlways`, verify an enrolled fingerprint with `VerifyUvAsync`. `MatchOnce` lets you reuse a match while
+it remains valid. `MatchAlways` requires verification immediately before each use of the key.
 
 | Method | What it does |
 | --- | --- |
@@ -64,15 +66,17 @@ methods for it:
 | `VerifyUvAsync` | Waits for a fingerprint and verifies it. With `UserVerification.VerifyAndRequestTemporaryPin`, it also returns a 16-byte temporary PIN. With `UserVerification.CheckOnly`, it checks the verification status without waiting for a finger. |
 | `VerifyTemporaryPinAsync` | Verifies with a temporary PIN from an earlier `VerifyUvAsync`, so the person need not touch the sensor again. |
 
-A failed match throws `PivAuthenticationException`, whose `RetriesRemaining` is the number of fingerprint attempts left.
-When it reaches zero, fall back to the PIN. The temporary PIN is a secret you own: clear it once you have used it,
-as described in [Handling sensitive data](sensitive-data.md).
+The temporary PIN comes from a successful fingerprint match. It is separate from the shared PIN. Clear the
+temporary PIN after use as described in [Handling sensitive data](sensitive-data.md).
 
 The session does not call your touch prompt while it waits for a fingerprint. Tell the person to place their
 finger on the YubiKey before you call `VerifyUvAsync`.
 
-This fragment tries the fingerprint and reports whether it worked, so the caller can fall back to the PIN. It
-assumes an open PIV session on a YubiKey Bio Multi-protocol Edition, owned by its caller.
+If a match fails, check `PivAuthenticationException.RetriesRemaining`. If it is zero, stop asking for a
+fingerprint. For `MatchOnce` and `MatchAlways`, do not rely on the shared PIN as a substitute for a match.
+
+This fragment assumes an open PIV session on a YubiKey Bio Multi-protocol Edition, owned by its caller.
+Proceed with the private-key operation only if `VerifyFingerprintAsync` returns `true`.
 
 ```csharp
 using Yubico.YubiKit.Piv;
@@ -82,7 +86,7 @@ static async Task<bool> VerifyFingerprintAsync(IPivSession session, Cancellation
     BioMetadata bio = await session.GetBioMetadataAsync(cancellationToken);
     if (!bio.IsConfigured || bio.RetriesRemaining == 0)
     {
-        return false; // No fingerprint enrolled, or matching is blocked: ask for the PIN instead.
+        return false;
     }
 
     // No touch prompt is called for this: tell the person yourself.

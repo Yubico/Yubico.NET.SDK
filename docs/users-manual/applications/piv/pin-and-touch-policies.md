@@ -1,7 +1,7 @@
 # PIV: PIN and touch policies
 
 Each PIV key carries two policies that decide what the YubiKey demands before it uses the key: a PIN policy
-(whether and how often the PIN must be verified) and a touch policy (whether someone must touch the YubiKey). You
+(whether and how often to verify a PIN or fingerprint) and a touch policy (whether someone must touch the YubiKey). You
 choose both when you generate or import the key, and they cannot be changed afterwards. This matters before you
 generate the first key: a policy that asks too rarely weakens the key, one that asks too often makes your
 application tiresome to use, and correcting either means replacing the key and its certificate.
@@ -13,8 +13,8 @@ application tiresome to use, and correcting either means replacing the key and i
 | `Never` | Nothing. Anyone holding the YubiKey can use the key. |
 | `Once` | A verified PIN. Check [`IsPinVerifiedAsync`](access-control.md#how-long-a-verified-pin-lasts) before asking again. Verification lasts until PIV is deselected. |
 | `Always` | A PIN verified immediately before each use. Each operation uses up the verification. |
-| `MatchOnce` | A verified fingerprint or PIN, lasting like `Once`. YubiKey Bio Multi-protocol Edition only. |
-| `MatchAlways` | A fingerprint or PIN verified before each use. YubiKey Bio Multi-protocol Edition only. |
+| `MatchOnce` | A verified fingerprint. The YubiKey reuses the match while it remains valid. |
+| `MatchAlways` | A fingerprint verified immediately before each use. |
 | `Default` | Not a policy of its own: the YubiKey applies the slot's default. |
 
 The slot defaults are `Always` for Digital Signature (9C), `Never` for Card Authentication (9E) and `Once` for
@@ -25,8 +25,10 @@ YubiKey refuses `Never` in every slot.
 only where nobody can enter a PIN and the key protects little, such as the Card Authentication key read by a door.
 
 `MatchOnce` and `MatchAlways` need a YubiKey Bio Multi-protocol Edition with firmware 5.7 or later. Before it
-generates or imports a key with either policy, the SDK checks that the YubiKey has a fingerprint sensor and throws
-`NotSupportedException` if it does not. It does not check that fingerprints are enrolled.
+generates or imports a key with either policy, the SDK checks for biometric support and throws
+`NotSupportedException` if the YubiKey lacks it. The check can pass even when no fingerprints are enrolled.
+[Enroll a fingerprint](../fido2/bio-enrollment.md) before using the key. If you want the person to enter a PIN
+instead, choose `Once` or `Always` when you create the key.
 
 ## Touch policies
 

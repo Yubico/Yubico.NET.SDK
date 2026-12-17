@@ -53,8 +53,10 @@ the sensor and when to lift it.
 
 ## The complete program
 
-This `Program.cs` enrolls one fingerprint over USB and names it "Right index". Press Ctrl+C to stop. If capture
-fails or you cancel before it finishes, the program gives the YubiKey up to five seconds to cancel enrollment.
+This `Program.cs` enrolls one fingerprint over USB and names it "Right index". Press Ctrl+C to stop. If you
+cancel a capture or it fails, the program calls `EnrollCancelAsync` with a separate token that expires after
+five seconds. This includes the first capture: the YubiKey may have started enrollment even if `EnrollBeginAsync`
+never returned a template ID.
 
 ```csharp
 using System.Security.Cryptography;
@@ -116,11 +118,12 @@ try
     }
 
     Console.WriteLine("Place your finger on the sensor.");
-    var first = await bio.EnrollBeginAsync(cancellationToken: ct);
-    EnrollmentSampleResult sample = first;
-
+    EnrollmentBeginResult first;
     try
     {
+        first = await bio.EnrollBeginAsync(cancellationToken: ct);
+        EnrollmentSampleResult sample = first;
+
         while (!sample.IsComplete)
         {
             Console.WriteLine($"{sample.LastSampleStatus}. {sample.RemainingSamples} more needed.");
@@ -204,7 +207,9 @@ list.
 await bio.RemoveEnrollmentAsync(template.TemplateId, cancellationToken);
 ```
 
-After the last fingerprint is removed, the YubiKey verifies the person only by PIN.
+After you remove the last fingerprint, use the PIN for FIDO2 user verification. On the Multi-protocol Edition,
+[PIV keys with `MatchOnce` or `MatchAlways`](../piv/pin-and-touch-policies.md#pin-policies) need an enrolled
+fingerprint. Enroll one before using those keys again.
 
 ## When it fails
 

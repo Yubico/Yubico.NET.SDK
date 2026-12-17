@@ -1,0 +1,207 @@
+- name: Introduction
+  href: intro.md
+
+- name: Getting started
+  href: getting-started/overview.md
+  items:
+    - name: What is a YubiKey?
+      href: getting-started/what-is-a-yubikey.md
+    - name: Overview of the SDK
+      href: getting-started/overview-of-sdk.md
+    - name: How to install
+      href: getting-started/how-to-install.md
+    - name: Running on Linux
+      href: getting-started/running-on-linux.md
+    - name: Running on macOS and Windows
+      href: getting-started/running-on-macos-and-windows.md
+    - name: What's new in this SDK
+      href: getting-started/whats-new.md
+    - name: Migrating from v1
+      href: getting-started/migrating-from-v1.md
+
+- name: SDK programming guide
+  href: sdk-programming-guide/overview.md
+  items:
+    - name: Finding and watching YubiKeys
+      href: sdk-programming-guide/finding-yubikeys.md
+    - name: Sessions and connections
+      href: sdk-programming-guide/sessions-and-connections.md
+    - name: Async, cancellation and threads
+      href: sdk-programming-guide/async-cancellation-and-threads.md
+    - name: Handling sensitive data
+      href: sdk-programming-guide/sensitive-data.md
+    - name: Asking the user for PINs, keys and touch
+      href: sdk-programming-guide/user-prompts.md
+    - name: Secure channels (SCP03 and SCP11)
+      href: sdk-programming-guide/secure-channel.md
+    - name: Logging
+      href: sdk-programming-guide/logging.md
+    - name: Native AOT and trimming
+      href: sdk-programming-guide/native-aot.md
+    - name: "Raw access: sending your own commands"
+      href: sdk-programming-guide/raw-access.md
+    - name: PIN complexity policy
+      href: sdk-programming-guide/pin-complexity.md
+    - name: YubiKey Bio Multi-protocol Edition
+      href: sdk-programming-guide/yubikey-bio-mpe.md
+    - name: Maintaining compatibility across firmware versions
+      href: sdk-programming-guide/compatibility.md
+
+- name: YubiKey reference
+  href: yubikey-reference/overview.md
+  items:
+    - name: USB and NFC interfaces
+      href: yubikey-reference/transports.md
+    - name: APDUs
+      href: yubikey-reference/apdu.md
+    - name: Device information
+      href: yubikey-reference/device-information.md
+
+- name: YubiKey applications
+  href: applications/overview.md
+  items:
+    - name: Management
+      href: applications/management/overview.md
+      items:
+        - name: Enable and disable applications
+          href: applications/management/enable-and-disable-applications.md
+        - name: Configuration lock
+          href: applications/management/configuration-lock.md
+        - name: Reset a YubiKey
+          href: applications/management/reset.md
+    - name: PIV
+      href: applications/piv/overview.md
+      items:
+        - name: Slots
+          href: applications/piv/slots.md
+        - name: Access control
+          href: applications/piv/access-control.md
+        - name: PIN, PUK and management key
+          href: applications/piv/pin-puk-management-key.md
+        - name: Administer with only the PIN
+          href: applications/piv/pin-protected-management-key.md
+        - name: PIN and touch policies
+          href: applications/piv/pin-and-touch-policies.md
+        - name: Generate, import and manage keys
+          href: applications/piv/keys.md
+        - name: Sign data
+          href: applications/piv/signing.md
+        - name: Decryption and key agreement
+          href: applications/piv/decryption-and-key-agreement.md
+        - name: Certificate requests and certificates
+          href: applications/piv/certificates.md
+        - name: Attestation
+          href: applications/piv/attestation.md
+        - name: Data objects
+          href: applications/piv/data-objects.md
+        - name: Reset the PIV application
+          href: applications/piv/reset.md
+    - name: FIDO2
+      href: applications/fido2/overview.md
+      items:
+        - name: How FIDO2 works
+          href: applications/fido2/how-fido2-works.md
+        - name: Sign in with WebAuthn
+          items:
+            - name: Registration and sign-in with the WebAuthn client
+              href: applications/fido2/webauthn-client.md
+            - name: Relying-party authorization
+              href: applications/fido2/relying-party-authorization.md
+            - name: Extensions
+              href: applications/fido2/extensions.md
+        - name: Manage the authenticator with CTAP2
+          items:
+            - name: PIN and user verification
+              href: applications/fido2/pin-and-user-verification.md
+            - name: PIN/UV auth tokens
+              href: applications/fido2/pin-uv-auth-tokens.md
+            - name: Manage stored credentials
+              href: applications/fido2/credential-management.md
+            - name: Enroll and manage fingerprints
+              href: applications/fido2/bio-enrollment.md
+            - name: Configure the authenticator
+              href: applications/fido2/authenticator-config.md
+            - name: Reset the authenticator
+              href: applications/fido2/reset.md
+
+    - name: OATH
+      href: applications/oath/overview.md
+      items:
+        - name: Accounts
+          href: applications/oath/accounts.md
+        - name: Add, list and delete accounts
+          href: applications/oath/add-accounts.md
+        - name: Calculate codes
+          href: applications/oath/calculate-codes.md
+        - name: Password protection
+          href: applications/oath/password.md
+        - name: Backing up accounts
+          href: applications/oath/backup-accounts.md
+        - name: Reset the OATH application
+          href: applications/oath/reset.md
+    - name: OTP
+      href: applications/otp/overview.md
+      items:
+        - name: Slots
+          href: applications/otp/slots.md
+        - name: Yubico OTP
+          href: applications/otp/yubico-otp.md
+        - name: Program a Yubico OTP slot
+          href: applications/otp/program-yubico-otp.md
+        - name: HOTP
+          href: applications/otp/hotp.md
+        - name: Static passwords
+          href: applications/otp/static-password.md
+        - name: Challenge-response
+          href: applications/otp/challenge-response.md
+        - name: Program a challenge-response slot
+          href: applications/otp/program-challenge-response.md
+        - name: Calculate a challenge-response
+          href: applications/otp/calculate-challenge-response.md
+        - name: NFC output (NDEF)
+          href: applications/otp/ndef.md
+        - name: Manage slots
+          href: applications/otp/manage-slots.md
+    - name: OpenPGP
+      href: applications/openpgp/overview.md
+      items:
+        - name: PINs and Reset Code
+          href: applications/openpgp/pins-and-reset-code.md
+        - name: KDF
+          href: applications/openpgp/kdf.md
+        - name: Generate, import and inspect keys
+          href: applications/openpgp/keys.md
+        - name: Sign, decrypt and authenticate
+          href: applications/openpgp/signing-and-decryption.md
+        - name: Touch and signature policies
+          href: applications/openpgp/touch-and-signature-policy.md
+        - name: Certificates and attestation
+          href: applications/openpgp/certificates-and-attestation.md
+        - name: Reset the OpenPGP application
+          href: applications/openpgp/reset.md
+    - name: Security Domain
+      href: applications/security-domain/overview.md
+      items:
+        - name: Keys
+          href: applications/security-domain/keys.md
+        - name: SCP11 certificates and trust
+          href: applications/security-domain/certificates.md
+        - name: Reset
+          href: applications/security-domain/reset.md
+    - name: YubiHSM Auth
+      href: applications/yubihsm-auth/overview.md
+      items:
+        - name: Credentials
+          href: applications/yubihsm-auth/credentials.md
+        - name: Session keys
+          href: applications/yubihsm-auth/session-keys.md
+        - name: Management key
+          href: applications/yubihsm-auth/management-key.md
+
+- name: Supporting routines
+  href: support/overview.md
+  items:
+    - name: TLV
+      href: support/tlv.md
+    - name: "Text encodings: Base32 and ModHex"
+      href: support/text-encodings.md

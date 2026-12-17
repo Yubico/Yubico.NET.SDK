@@ -111,6 +111,7 @@ secure channel. Interactive sample tools live under `src/<Module>/examples/`.
 
 ## Documentation
 
+- [User's manual](docs/users-manual/intro.md): concepts and guided tasks for the SDK and each YubiKey application.
 - [Physical device model](docs/architecture/physical-device-model.md): one `IYubiKey` per key, transport selection, connection and session ownership.
 - [User interaction](docs/usage/user-interaction.md): touch notification and credential prompting across applications.
 - [Reading and writing TLV data](docs/usage/tlv-processing.md): `TlvReader` and `TlvWriter` for raw APDU data.

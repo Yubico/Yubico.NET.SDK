@@ -259,8 +259,8 @@ public interface IPivSession : IApplicationSession
     /// restores PIN <c>123456</c> and PUK <c>12345678</c> even if the limits are unchanged. Set real credentials
     /// separately. This method leaves PRINTED unchanged and does not restore other credentials; the PUK stays
     /// unblocked at its default. To block the PUK again in PIN-protected mode, call
-    /// <see cref="SetPinOnlyModeAsync"/> with <see cref="PinOnlyMode.PinProtected"/>, the current PIN and the
-    /// active management key on the same authenticated session. That call stores the key in PRINTED again,
+    /// <see cref="EnablePinProtectedModeAsync"/> with the current PIN and the active management key on the same
+    /// authenticated session. That call stores the key in PRINTED again,
     /// blocks the PUK and marks it blocked in ADMIN DATA, and keeps the new retry limits. Keep the mode on
     /// rather than disabling and re-enabling it, because disabling sets the public default management key.
     /// The retry command and ADMIN DATA write are separate; an ADMIN DATA failure does not undo the credential reset.

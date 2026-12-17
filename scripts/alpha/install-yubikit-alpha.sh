@@ -10,9 +10,7 @@ VERSION="2.0.0-alpha.2"
 cat <<'BANNER'
 ============================================================
  Yubico .NET SDK v2 - ALPHA
- Pre-release, subject to change, and NOT yet security-audited
- by Yubico. No security guarantees. Package names/namespaces
- may change. Evaluation / hackathon use only.
+ Unsigned development build for evaluation only.
 ============================================================
 BANNER
 

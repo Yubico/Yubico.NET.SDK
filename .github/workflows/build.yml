@@ -47,6 +47,9 @@ jobs:
       - name: Test generated documentation patch guards
         run: python3 scripts/docs/test-docs-patches.py
 
+      - name: Test release announcements offline
+        run: bash .github/scripts/test-sdk-announce-discussion.sh
+
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
@@ -362,3 +365,23 @@ jobs:
           prerelease: 'true'
           nuget-user: ${{ vars.NUGET_USER }}
           github-token: ${{ github.token }}
+
+  announce-beta:
+    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/yubikit'
+    needs: publish-nuget
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      discussions: write
+    steps:
+      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Announce the beta in GitHub Discussions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: bash .github/scripts/sdk-announce-discussion.sh "$VERSION"

@@ -7,8 +7,7 @@ Most applications install an application package instead and get Core with it.
 > ## Beta - not for production
 >
 > Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
-> the stable release. YubiKit for .NET has **not yet completed Yubico's formal security audit**.
-> Yubico makes no security guarantees until the audit is complete.
+> the stable release.
 
 ## Installation
 

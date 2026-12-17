@@ -5,10 +5,6 @@ from nuget.org and use the same beta version for all modules.
 
 > ## ⚠️ ALPHA — NOT FOR PRODUCTION
 >
-> This is a **pre-release alpha** of the Yubico .NET SDK v2. It is **subject to
-> change** and has **not yet completed Yubico's formal security audit**.
->
-> - **No security guarantees** are made until that audit is complete.
 > - Packages are **unsigned**.
 > - **Package names and namespaces may change** before the stable release.
 > - Provided for **evaluation and hackathon use only**.

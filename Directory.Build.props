@@ -61,12 +61,12 @@
         <PackageOutputPath>$(MSBuildThisFileDirectory)artifacts</PackageOutputPath>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
 
-        <PackageReleaseNotes>ALPHA - NOT FOR PRODUCTION. Pre-release, unsigned, subject to change, and not yet security-audited by Yubico. No security guarantees. Package names/namespaces may change. Evaluation / hackathon use only.</PackageReleaseNotes>
+        <PackageReleaseNotes>ALPHA - NOT FOR PRODUCTION. Unsigned development build for evaluation only. Public interfaces may change.</PackageReleaseNotes>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(YubiKitBetaVersion)' != ''">
         <PackageProjectUrl>$(RepositoryUrl)/tree/$(YubiKitBetaVersion)</PackageProjectUrl>
-        <PackageReleaseNotes>Beta for evaluation only. Not for production. Public interfaces may change. Yubico's formal security audit is incomplete.</PackageReleaseNotes>
+        <PackageReleaseNotes>Beta for evaluation only. Not for production. Public interfaces may change.</PackageReleaseNotes>
     </PropertyGroup>
     <PropertyGroup Condition="'$(IsTestProject)' != 'true'">
         <ModulePackageReadme>$(MSBuildThisFileDirectory)artifacts/package-pages/$(MSBuildProjectName).md</ModulePackageReadme>

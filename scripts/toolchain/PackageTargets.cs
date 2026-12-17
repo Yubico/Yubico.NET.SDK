@@ -113,7 +113,7 @@ static class PackageTargets
             if (start < 0 || end < start)
                 throw new ToolchainException($"Check the banner and installation heading in {module.Name}/PACKAGE_README.md");
             page = page[..start] + "> ## Alpha - not for production\n>\n" +
-                "> Unsigned development build for evaluation only. Yubico's formal security audit is incomplete.\n\n" + page[end..];
+                "> Unsigned development build for evaluation only.\n\n" + page[end..];
             page = page.Replace("dotnet add package ",
                 "dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha\ndotnet add package ",
                 StringComparison.Ordinal);

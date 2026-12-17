@@ -8,9 +8,7 @@ $Version = '2.0.0-alpha.2'
 
 Write-Host '============================================================'
 Write-Host ' Yubico .NET SDK v2 - ALPHA'
-Write-Host ' Pre-release, subject to change, and NOT yet security-audited'
-Write-Host ' by Yubico. No security guarantees. Package names/namespaces'
-Write-Host ' may change. Evaluation / hackathon use only.'
+Write-Host ' Unsigned development build for evaluation only.'
 Write-Host '============================================================'
 
 # Confirmation. If not interactive (e.g. piped `iwr | iex`), refuse rather than

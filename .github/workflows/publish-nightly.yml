@@ -46,11 +46,6 @@ jobs:
       - name: Restore pinned tools
         run: dotnet tool restore
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends pcscd libpcsclite-dev libudev-dev
-
       - name: Discover the shipping modules and nightly version
         run: |
           YUBIKIT_BUILD_CHANNEL=nightly dotnet toolchain.cs -- release-inventory

@@ -18,7 +18,6 @@ static class ReleasePages
 
     public static void WriteReleaseNotes(ToolchainContext ctx, string version, string destination)
     {
-        version = ReleaseVersion.RequireBeta(version);
         var source = File.ReadAllText(Path.Combine(ctx.RepoRoot, ReadmeName));
         var edition = new Edition(version, version, ReadNotice(ReadmeName, source));
         var docsBranch = ctx.Inventory.DocsBranch;

@@ -6,24 +6,19 @@ static class PackageTargets
 {
     public static void Register(ToolchainContext ctx)
     {
-        TargetRegistry.Define("pack", "Create NuGet packages in artifacts/packages", ["build"], Pack);
+        TargetRegistry.Define("pack", "Create NuGet packages in artifacts/packages", ["build"], PackConfigured);
         TargetRegistry.Define("pack-existing", "Pack existing release assemblies without rebuilding", () =>
         {
             if (ctx.EmbedSymbols)
                 throw new ToolchainException("Embedding symbols requires a rebuild. Use pack instead.");
-            Pack();
+            PackConfigured();
         });
 
-        void Pack()
+        void PackConfigured()
         {
-            PrintHeader("Creating NuGet packages");
-
-            Directory.CreateDirectory(ctx.PackagesDir);
-
             var beta = Environment.GetEnvironmentVariable("YubiKitBetaVersion");
             var isBeta = !string.IsNullOrEmpty(beta);
             var isNightly = ReleaseVersion.IsNightly(ctx.PackageVersion);
-            var inventory = ctx.Inventory;
             var revision = isNightly
                 ? Exec.RunOrFail("git", "rev-parse HEAD", Exec.Display.ErrorsOnly, "nightly-commit", workingDirectory: ctx.RepoRoot).Output.Trim()
                 : isBeta ? beta : null;
@@ -35,16 +30,21 @@ static class PackageTargets
             // Sleet has no symbol server. Embedding debug symbols requires recompilation.
             var symbolsArg = ctx.EmbedSymbols ? "/p:DebugType=embedded /p:IncludeSymbols=false" : "";
 
-            foreach (var (project, packageId) in inventory.Projects)
-            {
-                StageReadme(ctx, project, packageId, edition);
-                Dotnet.Run($"pack {project} -c {Conventions.Configuration} --no-build -o {ctx.PackagesDir}{ctx.VersionArgument} {docsArg} {symbolsArg}", $"pack-{ProjectDiscovery.ShortName(project)}");
-                PrintInfo($"Packed {ProjectDiscovery.ShortName(project)}");
-            }
-
-            var packages = Directory.GetFiles(ctx.PackagesDir, "*.nupkg");
-            PrintInfo($"Created {packages.Length} package(s) in {ctx.PackagesDir}");
+            Pack(ctx, edition, $"{ctx.VersionArgument} {docsArg} {symbolsArg}");
         }
+    }
+
+    public static void Pack(ToolchainContext ctx, ReleasePages.Edition edition, string properties)
+    {
+        PrintHeader("Creating NuGet packages");
+        Directory.CreateDirectory(ctx.PackagesDir);
+        foreach (var (project, packageId) in ctx.Inventory.Projects)
+        {
+            StageReadme(ctx, project, packageId, edition);
+            Dotnet.Run($"pack {project} -c {Conventions.Configuration} --no-build -o {ctx.PackagesDir} {properties}", $"pack-{ProjectDiscovery.ShortName(project)}");
+            PrintInfo($"Packed {ProjectDiscovery.ShortName(project)}");
+        }
+        PrintInfo($"Created {ctx.Inventory.Projects.Count} package(s) in {ctx.PackagesDir}");
     }
 
     static void StageReadme(ToolchainContext ctx, string project, string packageId, ReleasePages.Edition edition)

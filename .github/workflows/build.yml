@@ -212,12 +212,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Require beta version
-        run: |
-          if [[ -z "$VERSION" ]]; then
-            echo '::error::Enter the beta version from beta-next.'
-            exit 1
-          fi
       - name: Check the selected commit
         env:
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}

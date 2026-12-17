@@ -28,7 +28,6 @@
 #:include scripts/toolchain/BetaManifest.cs
 #:include scripts/toolchain/BetaPackages.cs
 #:include scripts/toolchain/BetaTests.cs
-#:include scripts/toolchain/BetaTargets.cs
 
 /*
  * Yubico.YubiKit Toolchain Script
@@ -68,7 +67,6 @@ DocsTargets.Register(ctx);
 TargetRegistry.Describe("docs-list-active", "Print the exact active documentation set used by docs-qa (only as the sole argument)");
 PackageTargets.Register(ctx);
 ReleaseTargets.Register(ctx);
-BetaTargets.Register(ctx);
 
 TargetRegistry.Describe("last", "Reprint the RESULT block of the newest saved run, without running anything (only as the sole argument)");
 

@@ -78,10 +78,10 @@ credential and shows in account pickers.
 ### Sample: create a client and register a passkey
 
 This fragment creates a client for one relying party and registers a discoverable credential. Start with a
-[discovered YubiKey](../../sdk-programming-guide/finding-yubikeys.md) (`IYubiKey yubiKey`) and the
-`ConsoleCredentialPrompt` and `ConsoleTouchPrompt` classes from
-[Asking the user for PINs, keys and touch](../../sdk-programming-guide/user-prompts.md). Supply:
+[discovered YubiKey](../../sdk-programming-guide/finding-yubikeys.md) (`IYubiKey yubiKey`). Supply:
 
+- Your application's `ICredentialPrompt credentialPrompt` and `IUserPresencePrompt touchPrompt`. See
+  [Asking the user for PINs, keys and touch](../../sdk-programming-guide/user-prompts.md) for examples.
 - `challenge` and `userHandle` as `ReadOnlyMemory<byte>`, and `userName` and `displayName` as strings.
 - `registeredCredentialIds`, the account's existing credential IDs as an `IReadOnlyList<ReadOnlyMemory<byte>>`.
 - A cancellation token `ct` and your application's `Func<RegistrationResponse, CancellationToken, Task>` named
@@ -106,12 +106,12 @@ var clientOptions = new WebAuthnClientOptions
     RpIdValidator = (requestOrigin, rpId) =>
         requestOrigin.StringValue == "https://login.example.com" &&
         rpId == "example.com",
-    CredentialPrompt = new ConsoleCredentialPrompt()
+    CredentialPrompt = credentialPrompt
 };
 
 var sessionOptions = new SessionCreationOptions
 {
-    UserPresencePrompt = new ConsoleTouchPrompt()
+    UserPresencePrompt = touchPrompt
 };
 
 await using var client = await yubiKey.CreateWebAuthnClientAsync(

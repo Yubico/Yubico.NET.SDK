@@ -6,8 +6,8 @@ arrives, because it is the one talking to the YubiKey. Only your application kno
 console line, a dialog, a password vault, a test fake. This page explains how the two meet: who asks,
 who owns the secret, and what happens when the person cancels, mistypes, or never touches the key.
 
-Read it before you build the first screen that collects a PIN or tells someone to touch their key. The
-samples are console code, but the contracts are the same for any user interface.
+The samples use a dialog for credentials and the console for touch notifications. They assume .NET 10
+with the default implicit usings.
 
 ## Who asks for what
 
@@ -113,8 +113,8 @@ token is already canceled. With no prompt configured, the client also proceeds w
    successfully with a non-null owner. From then on the SDK owns it, clears it and disposes it; do not
    read or dispose it yourself. A `null`, faulted or canceled result transfers nothing, so clear and
    dispose whatever you were holding before you return or throw.
-5. **Ask once per call.** Do not check the PIN yourself or loop on a rejected PIN. The client owns the
-   retry loop and calls you again with a fresh context.
+5. **Leave verification to the client.** Return one PIN per call. If the YubiKey rejects it and another
+   attempt is allowed, the client calls you again with a fresh context.
 
 ### What the context tells you
 
@@ -134,110 +134,107 @@ The two length limits use different units, because the FIDO2 minimum is defined 
 maximum in UTF-8 bytes. Check each in its own unit. Later SDK versions can add properties to the
 context; ignore the ones you do not use.
 
-### Sample: a console credential prompt
+### Sample: a credential prompt with dialogs
 
-This prompt tells the person when to use the sensor and collects an existing PIN if needed.
-`ConsoleCredentialReader` masks each keystroke and clears its character buffer. It blocks while it waits for
-keys, so the prompt runs it on a thread-pool thread. The prompt checks each length limit in its own unit,
-asks again after an invalid entry and treats Escape as a decline.
+Use an input method that distinguishes a declined prompt from an invalid entry. For example,
+`ConsoleCredentialReader.ReadCredential` returns `null` both for Escape and for an entry that exceeds
+the length limit. Passing that result straight to the WebAuthn client would end the ceremony in both cases.
 
-It assumes a console application on .NET 10 with the default implicit usings, and an interactive
-terminal. With redirected input or output the reader falls back to `Console.ReadLine`, which creates a
-`string` it cannot clear, and returns `null` for a rejected line as well as for Escape, so this prompt
-refuses to run there.
+In this example your application implements `ICredentialDialogs`. Both dialogs wait asynchronously and
+throw `OperationCanceledException` when the token is canceled.
+
+- `OfferFingerprintAsync` shows the sensor instruction and returns `true` to proceed. Offer **Use PIN
+  instead** only when `CanUsePin` is `true` and return `false` if the person chooses it.
+- `ReadPinAsync` masks the input. If `showInputError` is `true`, show the PIN requirements. Otherwise,
+  if `IsRetry` is `true`, explain that the YubiKey rejected the previous PIN and show `RetriesRemaining`
+  when available. Return `null` only if the person declines. For every submission, even an empty or
+  overlong one, give the prompt ownership of a `byte[]` containing the complete entry without padding.
+  Clear the dialog's own buffers on every exit.
+
+In `ReadPinAsync`, normalize the PIN to Unicode normalization form C (NFC) before encoding it as UTF-8.
+The client hashes the bytes you return exactly as they are, so a different encoding of the same text
+can cost a PIN attempt.
 
 ```csharp
 using System.Buffers;
+using System.Security.Cryptography;
+using System.Text;
 using Yubico.YubiKit.Core.Credentials;
+using Yubico.YubiKit.Core.Utilities;
 
-public sealed class ConsoleCredentialPrompt : ICredentialPrompt
+public interface ICredentialDialogs
 {
-    private readonly ConsoleCredentialReader _reader = new();
+    Task<bool> OfferFingerprintAsync(UserVerificationContext context, CancellationToken ct);
+    Task<byte[]?> ReadPinAsync(CredentialPromptContext context, bool showInputError, CancellationToken ct);
+}
 
-    public ValueTask<bool> RequestUserVerificationAsync(
+public sealed class DialogCredentialPrompt(ICredentialDialogs dialogs) : ICredentialPrompt
+{
+    public async ValueTask<bool> RequestUserVerificationAsync(
         UserVerificationContext context, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        Console.WriteLine(context.Scope is null
-            ? "Place your finger on the YubiKey."
-            : $"Place your finger on the YubiKey for {context.Scope}.");
-        return ValueTask.FromResult(true);
+        bool useFingerprint = await dialogs.OfferFingerprintAsync(context, ct);
+        ct.ThrowIfCancellationRequested();
+        return useFingerprint;
     }
 
-    public ValueTask<IMemoryOwner<byte>?> RequestSecretAsync(
-        CredentialPromptContext context, CancellationToken ct) =>
-        new(Task.Run(() => ReadPin(context, ct), ct));
-
-    private IMemoryOwner<byte>? ReadPin(
+    public async ValueTask<IMemoryOwner<byte>?> RequestSecretAsync(
         CredentialPromptContext context, CancellationToken ct)
     {
         if (context.Kind != CredentialKind.Pin || context.RequiresConfirmation)
             throw new NotSupportedException("This prompt reads existing PINs only.");
 
-        if (Console.IsInputRedirected || Console.IsOutputRedirected)
-            throw new InvalidOperationException("An interactive terminal is required.");
-
-        if (context.IsRetry)
-        {
-            Console.WriteLine(context.RetriesRemaining is int left
-                ? $"Wrong PIN. {left} attempts left."
-                : "Wrong PIN.");
-        }
-
-        var options = new CredentialReaderOptions
-        {
-            Prompt = context.Scope is null
-                ? "PIN: "
-                : $"PIN for {context.Scope}: ",
-            MinLength = Math.Max(1, context.MinLengthCodePoints),
-            MaxLength = context.MaxLengthBytes
-        };
-
+        bool showInputError = false;
         while (true)
         {
-            IMemoryOwner<byte>? pin = _reader.ReadCredential(options, ct);
-            if (pin is null)
-            {
-                ct.ThrowIfCancellationRequested();
-                return null;
-            }
-
+            ct.ThrowIfCancellationRequested();
+            byte[]? pin = await dialogs.ReadPinAsync(context, showInputError, ct);
             try
             {
-                int codePoints = 0;
-                foreach (byte value in pin.Memory.Span)
-                {
-                    if ((value & 0xC0) != 0x80)
-                        codePoints++;
-                }
+                ct.ThrowIfCancellationRequested();
+                if (pin is null)
+                    return null;
 
-                if (codePoints >= context.MinLengthCodePoints &&
-                    pin.Memory.Length <= context.MaxLengthBytes)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    var result = pin;
-                    pin = null;
-                    return result;
-                }
+                if (HasValidFormat(pin, context))
+                    return DisposableArrayPoolBuffer.CreateFromSpan(pin);
 
-                Console.WriteLine("The PIN does not meet the length requirements.");
+                showInputError = true;
             }
             finally
             {
-                pin?.Dispose();
+                if (pin is not null)
+                    CryptographicOperations.ZeroMemory(pin);
             }
         }
+    }
+
+    private static bool HasValidFormat(ReadOnlySpan<byte> pin, CredentialPromptContext context)
+    {
+        if (pin.IsEmpty || pin.Length > context.MaxLengthBytes || pin[^1] == 0)
+            return false;
+
+        int codePoints = 0;
+        while (!pin.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf8(pin, out _, out int bytes) != OperationStatus.Done)
+                return false;
+
+            pin = pin[bytes..];
+            codePoints++;
+        }
+
+        return codePoints >= context.MinLengthCodePoints;
     }
 }
 ```
 
+The prompt checks the [FIDO2 PIN length limits](../applications/fido2/pin-and-user-verification.md)
+before returning a PIN. Correcting an entry in the dialog costs no YubiKey retries and counts as part
+of the same attempt toward `MaxPromptAttempts`.
+
 If your prompt also collects new credentials, implement confirmation. Keep the first entry until you have
 compared it with the second in fixed time. Dispose the second entry and every rejected entry.
-
-The client hashes the bytes you return exactly as they are. FIDO2 PINs are set in Unicode
-normalization form C (NFC), so a PIN that contains non-ASCII characters matches only if you return the
-UTF-8 encoding of its NFC form. This sample encodes keystrokes as typed, which is correct for PINs made
-of ASCII characters; if your PINs can contain others, normalize the characters before you encode them.
 
 ### What happens if…
 
@@ -374,13 +371,16 @@ did not expect.
 
 ### Sample: a passkey sign-in with verification and touch prompts
 
-This fragment uses both prompt classes above, a discovered `IYubiKey yubiKey`, a `ReadOnlyMemory<byte> challenge`
-from your relying party and a cancellation token `ct`. The `RpIdValidator` accepts exactly one origin and relying
-party. Your application owns that policy.
+This fragment uses `DialogCredentialPrompt` with your `ICredentialDialogs dialogs` and an
+`IUserPresencePrompt touchPrompt`, such as `ConsoleTouchPrompt` above. Supply a discovered `IYubiKey yubiKey`
+and a cancellation token `ct`. The relying party supplies a fresh `challenge` and the `credentialId` registered
+for the selected account, both as `ReadOnlyMemory<byte>`. The `RpIdValidator` accepts exactly one origin and
+relying party. Your application owns that policy.
 
 ```csharp
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Core.Sessions;
+using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.WebAuthn;
 using Yubico.YubiKit.WebAuthn.Client;
 using Yubico.YubiKit.WebAuthn.Client.Authentication;
@@ -393,12 +393,12 @@ var clientOptions = new WebAuthnClientOptions
 {
     RpIdValidator = (requestOrigin, rpId) =>
         requestOrigin.StringValue == "https://example.com" && rpId == "example.com",
-    CredentialPrompt = new ConsoleCredentialPrompt()
+    CredentialPrompt = new DialogCredentialPrompt(dialogs)
 };
 
 var sessionOptions = new SessionCreationOptions
 {
-    UserPresencePrompt = new ConsoleTouchPrompt()
+    UserPresencePrompt = touchPrompt
 };
 
 await using var client = await yubiKey.CreateWebAuthnClientAsync(
@@ -408,6 +408,7 @@ var request = new PublicKeyCredentialRequestOptions
 {
     Challenge = challenge,
     RpId = "example.com",
+    AllowCredentials = [new PublicKeyCredentialDescriptor(credentialId)],
     UserVerification = UserVerificationPreference.Required
 };
 
@@ -427,11 +428,13 @@ same way, for example
 
 `UserVerificationPreference.Required` requires verification at every sign-in. The client reads the YubiKey's
 capabilities each time, so the next sign-in can use a newly enrolled fingerprint. With neither a PIN nor a
-fingerprint set up, the ceremony fails with `NotAllowed`. Without an allow list, several passkeys can match; let
-the person choose among them rather than taking the first. Send the selected assertion to your relying party
-for verification. See [WebAuthn client](../applications/fido2/webauthn-client.md) for account selection and error
-handling. When you dispose the client, it disposes the CTAP2 session it created, but neither
-prompt.
+fingerprint set up, the ceremony fails with `NotAllowed`.
+
+The allow list names one credential, so at most one passkey can match. If you receive an assertion, send it
+to your relying party for verification. Without an allow list, several passkeys can match. Let the person
+choose among them as in the
+[account picker example](../applications/fido2/webauthn-client.md#sample-sign-in-and-let-the-person-choose-an-account).
+Disposing the client disposes the CTAP2 session it created, but neither prompt.
 
 ### Saying why a touch is needed
 

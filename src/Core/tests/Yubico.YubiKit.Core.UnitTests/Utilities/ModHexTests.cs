@@ -50,6 +50,11 @@ public sealed class ModHexTests
             Assert.Equal(expected.Length, written);
             Assert.Equal(expected, destination.AsSpan(0, written).ToArray());
             Assert.True(destination.AsSpan(written).IndexOfAnyExcept((byte)0xA5) < 0);
+            Array.Fill(destination, (byte)0xA5);
+            Assert.True(ModHex.TryDecode(encoded, destination, out int count));
+            Assert.Equal(written, count);
+            Assert.True(CryptographicOperations.FixedTimeEquals(expected, destination.AsSpan(0, count)));
+            Assert.True(destination.AsSpan(count).IndexOfAnyExcept((byte)0xA5) < 0);
         }
         finally { CryptographicOperations.ZeroMemory(destination); CryptographicOperations.ZeroMemory(decoded); }
     }
@@ -61,8 +66,9 @@ public sealed class ModHexTests
     [InlineData("cb d")]
     [InlineData("cb e")]
     [InlineData("0123")]
-    [InlineData("cb\t")]
-    [InlineData("cbé")]
+    [InlineData("cb\tc")]
+    [InlineData("cbcé")]
+    [InlineData("cbKc")]
     [InlineData("cbdefghijklnrtuw")]
     public void Decode_MalformedText_ThrowsFormatExceptionWithoutEchoAndClearsDestination(string encoded)
     {
@@ -74,6 +80,21 @@ public sealed class ModHexTests
         Assert.True(destination.AsSpan().IndexOfAnyExcept((byte)0) < 0);
         Assert.DoesNotContain(encoded, exception.Message);
         Assert.Throws<FormatException>(() => ModHex.Decode(encoded));
+        Array.Fill(destination, (byte)0xA5);
+        Assert.False(ModHex.TryDecode(encoded, destination, out int count));
+        Assert.Equal(0, count);
+        Assert.Equal(new byte[16], destination);
+    }
+
+    [Fact]
+    public void Decode_InvalidPairOrOddLength_ExplainsTheRequiredFormatWithoutEchoingInput()
+    {
+        var odd = Assert.Throws<FormatException>(() => ModHex.Decode("cbv"));
+        Assert.Contains("even", odd.Message);
+        Assert.DoesNotContain("cbv", odd.Message);
+        var invalid = Assert.Throws<FormatException>(() => ModHex.Decode("cbv!"));
+        Assert.Contains("cbdefghijklnrtuv", invalid.Message);
+        Assert.DoesNotContain("!", invalid.Message);
     }
 
     [Fact]
@@ -84,6 +105,9 @@ public sealed class ModHexTests
         var exception = Assert.Throws<ArgumentException>(() => ModHex.Decode("cbcb", destination));
 
         Assert.Equal("destination", exception.ParamName);
+        Assert.Equal(0, destination[0]);
+        Assert.False(ModHex.TryDecode("cbcb", destination, out int count));
+        Assert.Equal(0, count);
         Assert.Equal(0, destination[0]);
     }
 
@@ -100,7 +124,44 @@ public sealed class ModHexTests
             ModHex.Decode(text, MemoryMarshal.AsBytes(text.AsSpan()).Slice(byteOffset, 4)));
 
         Assert.Equal("destination", Assert.IsType<ArgumentException>(exception).ParamName);
+        Assert.Throws<ArgumentException>("destination", () =>
+            ModHex.TryDecode(text, MemoryMarshal.AsBytes(text.AsSpan()).Slice(byteOffset, 4), out _));
         Assert.Equal(original, MemoryMarshal.AsBytes(text.AsSpan()).ToArray());
+    }
+
+    [Fact]
+    public void Lengths_CountWholePairsAndCheckForOverflow()
+    {
+        Assert.Equal(0, ModHex.GetMaxDecodedLength(1));
+        Assert.Equal(1_073_741_823, ModHex.GetMaxDecodedLength(int.MaxValue));
+        Assert.Equal(int.MaxValue - 1, ModHex.GetEncodedLength(1_073_741_823));
+        Assert.Throws<OverflowException>(() => ModHex.GetEncodedLength(1_073_741_824));
+        Assert.Throws<ArgumentOutOfRangeException>("charCount", () => ModHex.GetMaxDecodedLength(-1));
+        Assert.Throws<ArgumentOutOfRangeException>("byteCount", () => ModHex.GetEncodedLength(-1));
+    }
+
+    [Fact]
+    public void SpanOperations_AfterWarmup_AllocateNothing()
+    {
+        int checksum = RoundTrip();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            checksum += RoundTrip();
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+        Assert.Equal(8 * 1001, checksum);
+
+        static int RoundTrip()
+        {
+            Span<char> text = stackalloc char[4];
+            Span<byte> bytes = stackalloc byte[2];
+            int length = ModHex.Encode("fo"u8, text);
+            int decoded = ModHex.Decode(text, bytes);
+            return ModHex.TryDecode(text, bytes, out int written) ? length + decoded + written : 0;
+        }
     }
 
     [Fact]

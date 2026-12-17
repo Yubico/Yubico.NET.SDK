@@ -6,25 +6,49 @@ using System.Security.Cryptography;
 
 namespace Yubico.YubiKit.Core.Utilities;
 
-/// <summary>Encodes and decodes Yubico ModHex text, the keyboard-layout-independent hexadecimal used by Yubico OTP.</summary>
+/// <summary>Encodes and decodes ModHex, the hexadecimal alphabet used by Yubico OTP.</summary>
 /// <remarks>
-///     The string and array overloads allocate only their result; the span overloads write to caller-owned
-///     storage and allocate nothing. ModHex replaces the hexadecimal digits 0-F with <c>cbdefghijklnrtuv</c> and writes each byte's high
+///     Use the destination overloads to avoid allocations on success and to clear sensitive output after use.
+///     ModHex replaces the hexadecimal digits 0-F with <c>cbdefghijklnrtuv</c> and writes each byte's high
 ///     nibble first. Encoding writes lowercase text. Decoding accepts ASCII upper and lower case; it rejects
 ///     an odd character count and every other character, including spaces. Empty text is valid.
 /// </remarks>
 public static class ModHex
 {
     private const string Alphabet = "cbdefghijklnrtuv";
+    private const string InvalidLengthMessage = "ModHex length must be even.";
+
+    private enum DecodeError { None, InvalidSymbol, InvalidLength, DestinationTooSmall }
+
+    /// <summary>Gets the number of ModHex characters needed to encode the given byte count.</summary>
+    /// <param name="byteCount">The number of bytes to encode.</param>
+    /// <returns>Twice the byte count.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="byteCount" /> is negative.</exception>
+    /// <exception cref="OverflowException">The encoded length exceeds <see cref="int.MaxValue" />.</exception>
+    public static int GetEncodedLength(int byteCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(byteCount);
+        return checked(byteCount * 2);
+    }
+
+    /// <summary>Gets an upper bound on the number of bytes decoded from ModHex text.</summary>
+    /// <param name="charCount">The number of characters.</param>
+    /// <returns>Half the character count, rounded down. Decoding requires an even count.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="charCount" /> is negative.</exception>
+    public static int GetMaxDecodedLength(int charCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(charCount);
+        return charCount / 2;
+    }
 
     /// <summary>Encodes bytes as lowercase ModHex text.</summary>
     /// <param name="data">The borrowed bytes to encode.</param>
     /// <returns>The encoded text, two characters per byte.</returns>
-    /// <remarks>The borrowed bytes are never modified, and no intermediate copy of the text is created.</remarks>
+    /// <remarks>Use the destination overload for secrets. The returned string cannot be cleared.</remarks>
     /// <exception cref="OverflowException">The encoded length exceeds <see cref="int.MaxValue" />.</exception>
     public static string Encode(ReadOnlySpan<byte> data)
     {
-        int length = checked(data.Length * 2);
+        int length = GetEncodedLength(data.Length);
         if (length == 0) { return string.Empty; }
 
         return string.Create(length, data, static (text, bytes) => EncodeCore(bytes, text));
@@ -35,9 +59,8 @@ public static class ModHex
     /// <param name="destination">The output buffer, which must not overlap <paramref name="data" />; unused characters are unchanged on success.</param>
     /// <returns>The number of characters written, two per byte.</returns>
     /// <remarks>
-    ///     Admission rejects overlapping storage and a destination whose byte length exceeds
-    ///     <see cref="int.MaxValue" /> before encoding, leaving both spans unchanged. A destination that is too
-    ///     small is cleared before the exception is thrown. The borrowed bytes are never modified.
+    ///     Overlap or overflow leaves both spans unchanged. A short destination is cleared in full.
+    ///     Clear sensitive output after use.
     /// </remarks>
     /// <exception cref="ArgumentException">The spans overlap, or the destination is too small.</exception>
     /// <exception cref="OverflowException">The destination's length in bytes exceeds <see cref="int.MaxValue" />.</exception>
@@ -64,8 +87,11 @@ public static class ModHex
     /// <exception cref="OverflowException">The encoded text's byte length exceeds <see cref="int.MaxValue" />.</exception>
     public static byte[] Decode(ReadOnlySpan<char> encoded)
     {
-        byte[] result = new byte[encoded.Length / 2];
-        Decode(encoded, result); // The span overload clears result on decoding failure.
+        _ = MemoryMarshal.AsBytes(encoded); // Check the byte length before allocating.
+        if (encoded.Length % 2 != 0) { throw new FormatException(InvalidLengthMessage); }
+
+        byte[] result = new byte[GetMaxDecodedLength(encoded.Length)];
+        Decode(encoded, result);
         return result;
     }
 
@@ -74,29 +100,52 @@ public static class ModHex
     /// <param name="destination">The output buffer, which must not overlap the encoded text's bytes; unused bytes are unchanged on success.</param>
     /// <returns>The number of decoded bytes written.</returns>
     /// <remarks>
-    ///     Admission rejects overlapping storage or an encoded byte length exceeding <see cref="int.MaxValue" />
-    ///     before decoding, leaving both spans unchanged. Once admitted,
-    ///     any decoding failure clears the entire destination, including any partially decoded prefix and unused
-    ///     tail. The borrowed text is never modified. On success, the caller owns the output and must clear
-    ///     secret material after use.
+    ///     Overlap or overflow leaves both spans unchanged. Invalid text or a short destination clears the
+    ///     entire destination. Clear sensitive output after use.
     /// </remarks>
     /// <exception cref="ArgumentException">The spans overlap, or the destination is too small.</exception>
     /// <exception cref="FormatException">The text has an invalid character or an odd length.</exception>
     /// <exception cref="OverflowException">The encoded text's byte length exceeds <see cref="int.MaxValue" />.</exception>
     public static int Decode(ReadOnlySpan<char> encoded, Span<byte> destination)
     {
-        // Keep admission outside cleanup: clearing an overlapping destination would modify borrowed text.
+        DecodeError error = DecodeCore(encoded, destination, out int written);
+        return error switch
+        {
+            DecodeError.None => written,
+            DecodeError.DestinationTooSmall => throw new ArgumentException("ModHex destination is too small.", nameof(destination)),
+            DecodeError.InvalidLength => throw new FormatException(InvalidLengthMessage),
+            _ => throw new FormatException($"Use only letters from the ModHex alphabet ({Alphabet}).")
+        };
+    }
+
+    /// <summary>Attempts to decode ModHex text into caller-owned storage.</summary>
+    /// <param name="encoded">The borrowed text. Empty text is valid.</param>
+    /// <param name="destination">A separate output buffer. Use <see cref="GetMaxDecodedLength" /> to size it.</param>
+    /// <param name="bytesWritten">The number of bytes written on success, or zero on failure.</param>
+    /// <returns><see langword="false" /> for invalid text or insufficient space; otherwise <see langword="true" />.</returns>
+    /// <remarks>
+    ///     Success preserves unused bytes. Clear sensitive output after use. A <see langword="false" /> result
+    ///     clears the entire destination. Overlap or overflow leaves both spans unchanged.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The spans overlap.</exception>
+    /// <exception cref="OverflowException">The encoded text's byte length exceeds <see cref="int.MaxValue" />.</exception>
+    public static bool TryDecode(ReadOnlySpan<char> encoded, Span<byte> destination, out int bytesWritten) =>
+        DecodeCore(encoded, destination, out bytesWritten) == DecodeError.None;
+
+    private static DecodeError DecodeCore(ReadOnlySpan<char> encoded, Span<byte> destination, out int bytesWritten)
+    {
         if (MemoryMarshal.AsBytes(encoded).Overlaps(destination))
         {
             throw new ArgumentException("ModHex destination must not overlap encoded text.", nameof(destination));
         }
 
-        try { return DecodeCore(encoded, destination); }
-        catch
+        DecodeError error = DecodePairs(encoded, destination, out bytesWritten);
+        if (error != DecodeError.None)
         {
             CryptographicOperations.ZeroMemory(destination);
-            throw;
         }
+
+        return error;
     }
 
     private static int EncodeCore(ReadOnlySpan<byte> data, Span<char> destination)
@@ -111,11 +160,12 @@ public static class ModHex
         return written;
     }
 
-    private static int DecodeCore(ReadOnlySpan<char> encoded, Span<byte> destination)
+    private static DecodeError DecodePairs(ReadOnlySpan<char> encoded, Span<byte> destination, out int bytesWritten)
     {
+        bytesWritten = 0;
         if (encoded.Length % 2 != 0)
         {
-            throw new FormatException("Invalid ModHex length.");
+            return DecodeError.InvalidLength;
         }
 
         int length = encoded.Length / 2;
@@ -125,18 +175,19 @@ public static class ModHex
             int low = DecodeSymbol(encoded[(2 * i) + 1]);
             if (high < 0 || low < 0)
             {
-                throw new FormatException("Invalid ModHex character.");
+                return DecodeError.InvalidSymbol;
             }
 
             if (i == destination.Length)
             {
-                throw new ArgumentException("ModHex destination is too small.", nameof(destination));
+                return DecodeError.DestinationTooSmall;
             }
 
             destination[i] = (byte)((high << 4) | low);
         }
 
-        return length;
+        bytesWritten = length;
+        return DecodeError.None;
     }
 
     private static int DecodeSymbol(char value)

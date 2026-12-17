@@ -74,11 +74,16 @@ static Yubico.YubiKit.Core.Utilities.Base32.Decode(System.ReadOnlySpan<char> enc
 static Yubico.YubiKit.Core.Utilities.Base32.Encode(System.ReadOnlySpan<byte> data, bool includePadding = true) -> string!
 static Yubico.YubiKit.Core.Utilities.Base32.Encode(System.ReadOnlySpan<byte> data, System.Span<char> destination, bool includePadding = true) -> int
 static Yubico.YubiKit.Core.Utilities.Base32.GetEncodedLength(int byteCount, bool includePadding = true) -> int
+static Yubico.YubiKit.Core.Utilities.Base32.GetMaxDecodedLength(int charCount) -> int
+static Yubico.YubiKit.Core.Utilities.Base32.TryDecode(System.ReadOnlySpan<char> encoded, System.Span<byte> destination, out int bytesWritten) -> bool
 Yubico.YubiKit.Core.Utilities.ModHex
 static Yubico.YubiKit.Core.Utilities.ModHex.Decode(System.ReadOnlySpan<char> encoded) -> byte[]!
 static Yubico.YubiKit.Core.Utilities.ModHex.Decode(System.ReadOnlySpan<char> encoded, System.Span<byte> destination) -> int
 static Yubico.YubiKit.Core.Utilities.ModHex.Encode(System.ReadOnlySpan<byte> data) -> string!
 static Yubico.YubiKit.Core.Utilities.ModHex.Encode(System.ReadOnlySpan<byte> data, System.Span<char> destination) -> int
+static Yubico.YubiKit.Core.Utilities.ModHex.GetEncodedLength(int byteCount) -> int
+static Yubico.YubiKit.Core.Utilities.ModHex.GetMaxDecodedLength(int charCount) -> int
+static Yubico.YubiKit.Core.Utilities.ModHex.TryDecode(System.ReadOnlySpan<char> encoded, System.Span<byte> destination, out int bytesWritten) -> bool
 Yubico.YubiKit.Core.Utilities.TlvElement
 Yubico.YubiKit.Core.Utilities.TlvElement.EncodedValue.get -> System.ReadOnlySpan<byte>
 Yubico.YubiKit.Core.Utilities.TlvElement.Tag.get -> int

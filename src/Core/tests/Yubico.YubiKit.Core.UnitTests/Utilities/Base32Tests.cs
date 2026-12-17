@@ -34,6 +34,11 @@ public sealed class Base32Tests
                 Assert.True(CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), destination.AsSpan(0, written)));
                 Assert.True(CryptographicOperations.FixedTimeEquals(decoded, destination.AsSpan(0, written)));
                 Assert.True(destination.AsSpan(written).IndexOfAnyExcept((byte)0xA5) < 0);
+                Array.Fill(destination, (byte)0xA5);
+                Assert.True(Base32.TryDecode(input, destination, out int count));
+                Assert.Equal(written, count);
+                Assert.True(CryptographicOperations.FixedTimeEquals(decoded, destination.AsSpan(0, count)));
+                Assert.True(destination.AsSpan(count).IndexOfAnyExcept((byte)0xA5) < 0);
             }
             finally { CryptographicOperations.ZeroMemory(destination); CryptographicOperations.ZeroMemory(decoded); }
         }
@@ -61,6 +66,21 @@ public sealed class Base32Tests
         Assert.True(destination.AsSpan().IndexOfAnyExcept((byte)0) < 0);
         Assert.DoesNotContain(encoded, exception.Message);
         Assert.Throws<FormatException>(() => Base32.Decode(encoded.AsSpan()));
+        Array.Fill(destination, (byte)0xA5);
+        Assert.False(Base32.TryDecode(encoded, destination, out int count));
+        Assert.Equal(0, count);
+        Assert.Equal(new byte[32], destination);
+    }
+
+    [Fact]
+    public void Decode_InvalidSymbolOrPadding_ExplainsTheRequiredFormatWithoutEchoingInput()
+    {
+        var invalid = Assert.Throws<FormatException>(() => Base32.Decode("M!"));
+        Assert.Contains("2-7", invalid.Message);
+        Assert.DoesNotContain("!", invalid.Message);
+        var padding = Assert.Throws<FormatException>(() => Base32.Decode("MY="));
+        Assert.Contains("padding", padding.Message);
+        Assert.DoesNotContain("MY=", padding.Message);
     }
 
     [Fact]
@@ -70,6 +90,9 @@ public sealed class Base32Tests
         var exception = Assert.Throws<ArgumentException>(() => Base32.Decode("MZXW6YTB".AsSpan(), destination));
         Assert.Equal("destination", exception.ParamName);
         Assert.True(destination.AsSpan().IndexOfAnyExcept((byte)0) < 0);
+        Assert.False(Base32.TryDecode("MZXW6YTB", destination, out int count));
+        Assert.Equal(0, count);
+        Assert.Equal(new byte[2], destination);
     }
 
     [Theory]
@@ -86,6 +109,8 @@ public sealed class Base32Tests
             var exception = Record.Exception(() =>
                 Base32.Decode(text.AsSpan(), MemoryMarshal.AsBytes(text.AsSpan()).Slice(byteOffset, 5)));
 
+            Assert.Throws<ArgumentException>("destination", () =>
+                Base32.TryDecode(text, MemoryMarshal.AsBytes(text.AsSpan()).Slice(byteOffset, 5), out _));
             Assert.Equal(encoded.ToCharArray(), text);
             Assert.True(CryptographicOperations.FixedTimeEquals(
                 originalDestination, MemoryMarshal.AsBytes(text.AsSpan()).Slice(byteOffset, 5)));
@@ -185,8 +210,48 @@ public sealed class Base32Tests
         Assert.Equal(expected, Base32.GetEncodedLength(byteCount, includePadding));
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void GetEncodedLength_ResultBeyondInt32_ThrowsOverflowException(bool includePadding) =>
-        Assert.Throws<OverflowException>(() => Base32.GetEncodedLength(int.MaxValue, includePadding));
+    [InlineData(true, 1_342_177_275, 2_147_483_640)]
+    [InlineData(false, 1_342_177_279, 2_147_483_647)]
+    public void GetEncodedLength_OverflowsOnlyBeyondLargestInput(bool includePadding, int largest, int expected)
+    {
+        Assert.Equal(expected, Base32.GetEncodedLength(largest, includePadding));
+        Assert.Throws<OverflowException>(() => Base32.GetEncodedLength(largest + 1, includePadding));
+    }
+
+    [Fact]
+    public void GetMaxDecodedLength_CountsWholeBytesBeforeRemovingSpacesOrPadding()
+    {
+        Assert.Equal(0, Base32.GetMaxDecodedLength(1));
+        Assert.Equal(5, Base32.GetMaxDecodedLength(8));
+        Assert.Equal(1_342_177_279, Base32.GetMaxDecodedLength(int.MaxValue));
+        Assert.Throws<ArgumentOutOfRangeException>("charCount", () => Base32.GetMaxDecodedLength(-1));
+        Span<byte> destination = stackalloc byte[1];
+        Assert.True(Base32.TryDecode(" M Y = =====", destination, out int written));
+        Assert.Equal(1, written);
+        Assert.Equal((byte)'f', destination[0]);
+    }
+
+    [Fact]
+    public void SpanOperations_AfterWarmup_AllocateNothing()
+    {
+        int checksum = RoundTrip();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            checksum += RoundTrip();
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+        Assert.Equal(12 * 1001, checksum);
+
+        static int RoundTrip()
+        {
+            Span<char> text = stackalloc char[8];
+            Span<byte> bytes = stackalloc byte[2];
+            int length = Base32.Encode("fo"u8, text);
+            int decoded = Base32.Decode(text, bytes);
+            return Base32.TryDecode(text, bytes, out int written) ? length + decoded + written : 0;
+        }
+    }
 }

@@ -4,8 +4,7 @@ The PIV application (NIST SP 800-73) turns a YubiKey into a smart card holding p
 in numbered slots. This package covers PIN, PUK, and management-key authentication, key and certificate management,
 signing, decryption, ECDH key agreement, and attestation, on top of `Yubico.YubiKit.Core` and no other module.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -20,7 +19,7 @@ signing, decryption, ECDH key agreement, and attestation, on top of `Yubico.Yubi
 | AES management key | 5.4.0 |
 | Move and delete key, Curve25519, RSA 3072 and 4096 | 5.7.0 |
 
-Yubico dates released-device AES management support to **5.4.2**; the SDK gate is 5.4.0. High-level
+The AES management key needs firmware 5.4; the first released 5.4 firmware is 5.4.2. High-level
 `DecryptAsync` also needs metadata (5.3.0), even where raw RSA operations work on older firmware.
 
 Session creation selects PIV and reads its FD version before configuring framing and optional SCP. The detected
@@ -32,7 +31,6 @@ at creation and reset. Major-zero versions use the SDK's optimistic development 
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.Piv --prerelease
 ```
 
@@ -180,8 +178,10 @@ Use the raw-object API to inspect unsupported encodings.
 
 ### Verify the PIN, sign and verify on the host
 
-This fragment uses the P-256 key generated above and firmware 5.3+ metadata. The public-key extractor returns
-a disposable host object containing public material only. The host verifies the exact digest and DER signature.
+This fragment uses the P-256 key generated above and firmware 5.3+ metadata. `GetPublicKey` decodes the slot's
+public key; `ToECDsa` returns a new `ECDsa` object holding only that public key, which the caller disposes. The host
+verifies the exact digest and DER signature. `RawPublicKey` holds the device's encoding of the key (TLV tags 81/82 or
+86) for algorithms the SDK does not model.
 
 ```csharp
 await using var session = await device.CreatePivSessionAsync();
@@ -195,7 +195,7 @@ try
     await session.VerifyPinAsync(pin);
     var metadata = await session.GetSlotMetadataAsync(Slot.Authentication)
         ?? throw new InvalidOperationException("Generate a P-256 key first.");
-    using var verifier = metadata.GetECDsaPublicKey();
+    using ECDsa verifier = ((ECPublicKey)metadata.GetPublicKey()).ToECDsa();
     signature = await session.SignOrDecryptAsync(Slot.Authentication, KeyType.P256, digest);
     if (!verifier.VerifyHash(digest, signature.Span, DSASignatureFormat.Rfc3279DerSequence))
         throw new CryptographicException("The slot signature failed host verification.");
@@ -266,7 +266,7 @@ UTF-8 character count can differ from byte count. These SDK checks accept raw by
 their content. The federal revision-4 PIV profile instead requires a 6–8-byte ASCII decimal PIN and an
 eight-byte binary PUK; choose credentials for the profile you actually deploy.
 
-Catch `InvalidPinException` and inspect `RetriesRemaining` before asking for another credential. Let the
+Catch `PivAuthenticationException` and inspect `RetriesRemaining` before asking for another credential. Let the
 application bound retries and obtain fresh user input rather than looping on the same value. A usable PUK
 can unblock the PIN with `UnblockPinAsync(puk, newPin)`; when both are blocked, consider an explicitly
 authorized destructive reset. `GetPinAttemptsAsync` prefers metadata and falls back only when that
@@ -477,7 +477,7 @@ never cast from Core `KeyType` or infer PIV support from catalog representation/
   The query evaluates known firmware compatibility, not authorization or guaranteed command success.
   Compatibility overrides affect these gates, not the physical factory-default management-key algorithm.
 - Use `Slot` for numeric key references and `Core.Cryptography.KeyType` for key types. F9 is Yubico's
-  attestation extension. `ImportKeyAsync` returns `Task`; read the import's type from `privateKey.KeyType`.
+  attestation extension. `PutKeyAsync` returns `Task`; read the import's type from `privateKey.KeyType`.
   The SDK maps PIV identifiers explicitly; never cast a `KeyType` to a wire byte.
 - Management-key operations also use Core `KeyType` (`TripleDes`, `Aes128`, `Aes192`, `Aes256`) and canonical
   key sizes. Symmetric management types cannot be generated/imported as asymmetric slot keys. The session's

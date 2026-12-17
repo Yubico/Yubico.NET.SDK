@@ -3,13 +3,17 @@
 
 using System.Buffers;
 using System.Text;
+using Spectre.Console;
+using Spectre.Console.Testing;
 using Yubico.YubiKit.Cli.Commands.Oath;
 using Yubico.YubiKit.Cli.Shared.Output;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Oath;
 
 namespace Yubico.YubiKit.Cli.Commands.UnitTests.Oath;
 
+[Collection("Command console")]
 public sealed class OathHelpersTests
 {
     [Theory]
@@ -21,9 +25,13 @@ public sealed class OathHelpersTests
     [InlineData("========")]
     [InlineData("M=Y=====")]
     [InlineData("MZXW6YTB!")]
+    public void Base32Decode_MalformedTerminalForms_ThrowsFormatException(string encoded) =>
+        Assert.Throws<FormatException>(() => OathHelpers.Base32Decode(encoded));
+
+    [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void Base32Decode_MalformedTerminalForms_DoNotProduceKey(string encoded) =>
+    public void Base32Decode_NoSecretMaterial_ThrowsArgumentException(string encoded) =>
         Assert.Throws<ArgumentException>(() => OathHelpers.Base32Decode(encoded));
 
     [Theory]
@@ -140,6 +148,7 @@ public sealed class OathHelpersTests
         public ReadOnlyMemory<byte> DerivedPasswordMemory { get; private set; }
         public byte[] DerivedPasswordBytes { get; private set; } = [];
         public List<ReadOnlyMemory<byte>> ValidatedKeys { get; } = [];
+        public Exception? ValidateFailure { get; init; }
 
         public byte[] DeriveKey(ReadOnlyMemory<byte> password)
         {
@@ -151,7 +160,7 @@ public sealed class OathHelpersTests
         public Task ValidateAsync(ReadOnlyMemory<byte> key, CancellationToken cancellationToken = default)
         {
             ValidatedKeys.Add(key);
-            return Task.CompletedTask;
+            return ValidateFailure is null ? Task.CompletedTask : Task.FromException(ValidateFailure);
         }
 
         public bool IsSupported(Feature feature) => true;
@@ -227,6 +236,48 @@ public sealed class OathHelpersTests
         Assert.DoesNotContain(OathHelpers.ArgvPasswordWarning, console.ErrorOutput);
     }
 
+    [Theory]
+    [InlineData(OathFailureReason.WrongPassword)]
+    [InlineData(OathFailureReason.Locked)]
+    public async Task UnlockIfNeededAsync_WhenValidationRejected_ReturnsFalseAndZerosKey(OathFailureReason reason)
+    {
+        var session = new FakeOathSession { ValidateFailure = new OathException(reason, unchecked((short)0x6A80)) };
+        using var console = new ConsoleCapture();
+
+        var result = await OathHelpers.UnlockIfNeededAsync(session, "test-password");
+
+        Assert.False(result);
+        Assert.Contains("Failed to unlock OATH session", console.AnsiOutput, StringComparison.Ordinal);
+        Assert.All(session.ValidatedKeys.Single().ToArray(), b => Assert.Equal(0, b));
+    }
+
+    [Fact]
+    public async Task UnlockIfNeededAsync_WhenResponseIsMalformed_PropagatesAndZerosKey()
+    {
+        var failure = new BadResponseException("No TAG_RESPONSE in VALIDATE response.");
+        var session = new FakeOathSession { ValidateFailure = failure };
+        using var console = new ConsoleCapture();
+
+        var thrown = await Assert.ThrowsAsync<BadResponseException>(
+            () => OathHelpers.UnlockIfNeededAsync(session, "test-password"));
+
+        Assert.Same(failure, thrown);
+        Assert.DoesNotContain("Failed to unlock OATH session", console.AnsiOutput, StringComparison.Ordinal);
+        Assert.All(session.ValidatedKeys.Single().ToArray(), b => Assert.Equal(0, b));
+    }
+
+    [Fact]
+    public async Task UnlockIfNeededAsync_WhenCancelled_PropagatesAndZerosKey()
+    {
+        var session = new FakeOathSession { ValidateFailure = new OperationCanceledException() };
+        using var console = new ConsoleCapture();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => OathHelpers.UnlockIfNeededAsync(session, "test-password"));
+
+        Assert.All(session.ValidatedKeys.Single().ToArray(), b => Assert.Equal(0, b));
+    }
+
     /// <summary>
     /// Records disposal so tests can assert the consumer released the credential it was handed.
     /// Zeroing itself is <see cref="SecureCredential"/>'s contract and is tested in
@@ -247,24 +298,30 @@ public sealed class OathHelpersTests
     {
         private readonly TextWriter _originalOut = Console.Out;
         private readonly TextWriter _originalError = Console.Error;
+        private readonly IAnsiConsole _originalAnsiConsole = AnsiConsole.Console;
         private readonly StringWriter _out = new();
         private readonly StringWriter _error = new();
+        private readonly TestConsole _ansiConsole = new();
 
         public ConsoleCapture()
         {
             Console.SetOut(_out);
             Console.SetError(_error);
+            AnsiConsole.Console = _ansiConsole;
         }
 
         public string Output => _out.ToString();
         public string ErrorOutput => _error.ToString();
+        public string AnsiOutput => _ansiConsole.Output;
 
         public void Dispose()
         {
             Console.SetOut(_originalOut);
             Console.SetError(_originalError);
+            AnsiConsole.Console = _originalAnsiConsole;
             _out.Dispose();
             _error.Dispose();
+            _ansiConsole.Dispose();
         }
     }
 }

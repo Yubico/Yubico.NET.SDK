@@ -53,7 +53,7 @@ v2 location: `src/Core/src/**`
 
 - **Feature/API**: `TlvReader`/`TlvWriter`/`TlvObject`/`TlvObjects` sequential typed TLV parsing API
   **v2 status**: Supported with a different API — public `TlvReader` and `TlvWriter` in `Yubico.YubiKit.Core.Utilities` read elements in order (`TryRead`, `ReadValue`, `ThrowIfNotEmpty`), look them up by tag (`GetValue`, `TryGetValue`), and write elements, nested elements (`PushNested`), headers and raw bytes. `TlvReader` is a `ref struct` over `ReadOnlySpan<byte>`; `TlvWriter` is `IDisposable` and clears its buffer.
-  **User impact**: Rewrite TLV code against the new types. There is no `TlvObject`/`TlvObjects`, no typed helpers (`ReadByte`, `ReadUInt16`, `ReadString`, `WriteUInt16` and so on; decode the value bytes with `BinaryPrimitives` or `Encoding`), and no `PeekTag`/`HasData` (use `TryRead`). Values are spans, so finish reading before any `await`. Dispose the writer, and keep it undisposed until a command that uses `WrittenMemory` has been sent. A tag looked up with `GetValue`/`TryGetValue` that occurs more than once throws `BadResponseException` unless `TlvReaderOptions.AllowDuplicateTags` is set, which gives v1 `DecodeDictionary`'s last-wins result. See [Reading and writing TLV data](../usage/tlv-processing.md).
+  **User impact**: Rewrite TLV code against the new types. There is no `TlvObject`/`TlvObjects`, no typed helpers (`ReadByte`, `ReadUInt16`, `ReadString`, `WriteUInt16` and so on; decode the value bytes with `BinaryPrimitives` or `Encoding`), and no `PeekTag`/`HasData` (use `TryRead`). Values are spans, so finish reading before any `await`. Dispose the writer, and keep it undisposed until a command that uses `WrittenMemory` has been sent. A tag looked up with `GetValue`/`TryGetValue` that occurs more than once throws `FormatException` unless `TlvReaderOptions.AllowDuplicateTags` is set, which gives v1 `DecodeDictionary`'s last-wins result. See [Reading and writing TLV data](../usage/tlv-processing.md).
   **Severity**: Minor (API adaptation) | **Confidence**: High
 
 - **Feature/API**: `DisposableTlvDictionary`
@@ -72,8 +72,8 @@ v2 location: `src/Core/src/**`
   **Severity**: Minor | **Confidence**: High
 
 - **Feature/API**: `TlvException` (`InvalidOperationException` subclass for TLV parse errors)
-  **v2 status**: Different type — `TlvReader` throws `Yubico.YubiKit.Core.BadResponseException` for malformed data, a missing or unexpected tag, a repeated tag it looks up, and leftover bytes; `TlvWriter` throws `ArgumentException` for a malformed tag.
-  **User impact**: Catch `BadResponseException` where v1 code caught `TlvException`.
+  **v2 status**: Different type — `TlvReader` throws `FormatException` for malformed data, a missing or unexpected tag, a repeated tag it looks up, and leftover bytes; `TlvWriter` throws `ArgumentException` for a malformed tag. Application sessions report a malformed device response as `Yubico.YubiKit.Core.BadResponseException` and keep the `FormatException` as an inner exception.
+  **User impact**: Catch `FormatException` where v1 code caught `TlvException` around its own `TlvReader` calls; catch `BadResponseException` around application session calls.
   **Severity**: Minor | **Confidence**: Medium
 
 **Verified API parity/improvement, no gap**: device discovery/hot-plug (owned `YubiKeyMonitor.WatchAsync` for `await foreach` after awaited `YubiKeyManager.CreateMonitorAsync`, with initial replay and no third-party dependency; current lifecycle changes still require attended hardware acceptance); USB HID/CCID/NFC transports; Windows/macOS/Linux platform interop; APDU chaining (`ApduException` gains `FromResponse`/`FromStatusWord` factories); crypto key-handling types (RSA/EC/Curve25519, ASN.1, HKDF) fully ported plus new COSE/ARKG types; `SCardException`/`PlatformApiException` parity.
@@ -110,7 +110,7 @@ v2 location: `src/Piv/src/**`
   **Severity**: Cosmetic | **Confidence**: High
 
 - **Feature/API**: `ReplaceAttestationKeyAndCertificate(...)`/`GetAttestationCertificate()` convenience methods for the F9 attestation key/cert
-  **v2 status**: Present-but-renamed — reachable via generic `GetCertificateAsync(Slot.Attestation)`/`ImportKeyAsync(Slot.Attestation, ...)`, just without dedicated named methods/docs.
+  **v2 status**: Present-but-renamed — reachable via generic `GetCertificateAsync(Slot.Attestation)`/`PutKeyAsync(Slot.Attestation, ...)`, just without dedicated named methods/docs.
   **Severity**: Cosmetic | **Confidence**: Medium
 
 - **Feature/API**: Certificate compression default behavior
@@ -146,8 +146,8 @@ v2 locations: `src/Fido2/src/**`, `src/WebAuthn/src/**`
   **Severity**: Minor (migration friction, not capability loss) | **Confidence**: High
 
 - **Feature/API**: COSE named constants `Es512` (-36) and `EcdhEsHkdf256` (-25)
-  **v2 status**: Degraded (cosmetic) — `CoseAlgorithm.IsKnown`/`ToString()` doesn't recognize these; still functionally usable via `CoseAlgorithm.Other(int)`.
-  **Severity**: Cosmetic | **Confidence**: Medium
+  **v2 status**: Resolved — `CoseAlgorithm.Es512` and `CoseAlgorithm.EcdhEsHkdf256` are named constants; `IsKnown` is true for both, and `ToString()` returns `ES512` and `ECDH-ES + HKDF-256`.
+  **Severity**: None | **Confidence**: High
 
 **Verified improvement, no gap**: full CTAP2 GetInfo/AuthenticatorInfo parity; PIN protocols 1&2; credential management; bio enrollment; config (enterprise attestation, always-UV, min PIN length); large blob; credProtect; hmac-secret; reset; HID + SmartCard/NFC/CCID transports; attestation format coverage (packed/fido-u2f/none/apple/android-key/android-safetynet/tpm, plus forward-compat `Other(string)`).
 
@@ -291,7 +291,7 @@ v2 location: `src/YubiHsm/src/**`
 Scope confirmed identical on both branches: YubiHSM Auth *applet* operations only (credential put/delete/list, management-key ops, session-key derivation) — not full HSM connector/object management.
 
 **Current reading of this historical section:** enrollment, deletion, management-key changes, CALCULATE
-and password changes translate retry-count status words to `HsmAuthRetryException`. `GetChallengeAsync`
+and password changes translate retry-count status words to `HsmAuthAuthenticationException`. `GetChallengeAsync`
 uses general `ApduException` errors, including password failures. Retry loops belong to the application.
 Initialization resolves the SELECT applet version or a caller override; `ResetAsync` reselects while
 retaining that policy. The SDK exposes password change behind its 5.8.0 gate. Development-build metadata
@@ -374,7 +374,7 @@ v2 location: `src/Management/src/**`
 
 - **Exception hierarchy**: v1 has 10 dedicated exception types (`ApduException`, `TlvException`, `SCardException`, `PlatformApiException`, `Ctap2DataException`, `Fido2Exception`, `KeyboardConnectionException`, `MalformedYubiKeyResponseException`, `SecureChannelException` ×2). v2 has 8 (`BadResponseException`, `PlatformInteropException`, `SCardException`, `PlatformApiException`, `ApduException`, `CtapException`, `InvalidPinException`, `WebAuthnClientError`). No v2 equivalent for `TlvException`, `KeyboardConnectionException`, or either `SecureChannelException`; `Fido2Exception`/`Ctap2DataException`'s two-level hierarchy collapses into one flat `CtapException`. SecurityDomain, YubiOtp, OpenPgp, Management, YubiHsm, and Oath have **zero** dedicated exception types.
   **Current OpenPGP qualification**: The zero-type statement above describes the historical snapshot.
-  Current `OpenPgpInvalidPinException` exposes nullable retry counts for selected VERIFY, CHANGE and
+  Current `OpenPgpAuthenticationException` exposes nullable retry counts for selected VERIFY, CHANGE and
   Reset-Code failures. Both User VERIFY references use the User counter. Preserve the status and diagnose
   ambiguity before retrying. Other statuses retain general APDU errors. See the [OpenPGP guide](../../src/OpenPgp/README.md).
   **User impact**: Consumers catching specific v1 exception types lose that precision and fall back to broad/generic catching.

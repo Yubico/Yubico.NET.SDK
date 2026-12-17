@@ -6,8 +6,7 @@ package inspects, generates, imports, rotates, and deletes those keys, manages S
 allowlists, and attempts a destructive Security Domain reset. Other modules consume the keys through
 `SessionCreationOptions.ScpKeyParameters`.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -48,7 +47,6 @@ YubiKey profile remain separate qualification requirements.
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.SecurityDomain --prerelease
 ```
 
@@ -89,7 +87,7 @@ using var scpKeyParameters = Scp03KeyParameters.Default;
 await using var session = await device.CreateSecurityDomainSessionAsync(
     new SessionCreationOptions { ScpKeyParameters = scpKeyParameters });
 
-IReadOnlyList<Yubico.YubiKit.SecurityDomain.KeyInfo> keys = await session.ListKeyInformationAsync();
+IReadOnlyList<SecurityDomainKeyInfo> keys = await session.ListKeyInformationAsync();
 ```
 
 `Scp03KeyParameters.Default` wraps the publicly documented factory key set. Use it only on a device you are
@@ -153,7 +151,7 @@ its trusted public key and a known supported version. The method owns parameters
 the session first. It reads public metadata through the channel; it grants no host management authority.
 
 ```csharp
-static async Task<IReadOnlyList<Yubico.YubiKit.SecurityDomain.KeyInfo>> ReadWithScp11bAsync(
+static async Task<IReadOnlyList<SecurityDomainKeyInfo>> ReadWithScp11bAsync(
     IYubiKey device, FirmwareVersion knownFirmware, KeyReference keyReference,
     ECPublicKey trustedDevicePublicKey, CancellationToken cancellationToken)
 {

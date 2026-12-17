@@ -3,16 +3,15 @@
 OpenPGP card support for YubiKey devices: manage the signature, decryption, and authentication keys and
 their certificates, sign, decrypt, and authenticate on the device, and administer PINs and touch policy.
 
-> ## Alpha - not for production
+> ## Beta - not for production
 >
-> This is a pre-release alpha. It is subject to change and has **not yet completed Yubico's formal
-> security audit**. No security guarantees are made until that audit is complete. Packages are
-> unsigned, and package names and namespaces may change. Provided for evaluation only.
+> Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
+> the stable release. YubiKit for .NET has **not yet completed Yubico's formal security audit**.
+> Yubico makes no security guarantees until the audit is complete.
 
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.OpenPgp --prerelease
 ```
 
@@ -21,4 +20,4 @@ dotnet add package Yubico.YubiKit.OpenPgp --prerelease
 ## Documentation
 
 - [OpenPGP module documentation](https://github.com/Yubico/Yubico.NET.SDK/blob/yubikit/src/OpenPgp/README.md): requirements, getting started, common operations, constraints, and security notes.
-- [Yubico.NET.SDK on GitHub](https://github.com/Yubico/Yubico.NET.SDK/tree/yubikit): all modules, building from source, and release notes.
+- [YubiKit for .NET on GitHub](https://github.com/Yubico/Yubico.NET.SDK/tree/yubikit): all modules, building from source, and release notes.

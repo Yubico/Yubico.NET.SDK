@@ -86,9 +86,9 @@ public class CatalogBehaviorTests
         byte[] point = [0x04, .. parameters.Q.X ?? throw new InvalidOperationException(), .. parameters.Q.Y ?? throw new InvalidOperationException()];
         var metadata = new SlotMetadata(keyType, PinPolicy.Default, TouchPolicy.Default, true, (byte[])[0x86, (byte)point.Length, .. point]);
 
-        using var actual = metadata.GetECDsaPublicKey();
+        var actual = Assert.IsType<ECPublicKey>(metadata.GetPublicKey());
 
-        Assert.Equal(keyInfo.KeySizeBits, actual.KeySize);
+        Assert.Equal(keyInfo, actual.KeyInfo);
         Assert.Equal(expected.ExportSubjectPublicKeyInfo(), actual.ExportSubjectPublicKeyInfo());
     }
 

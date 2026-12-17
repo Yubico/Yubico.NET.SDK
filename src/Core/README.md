@@ -5,8 +5,7 @@ over SmartCard (PC/SC) and HID, runs the ISO 7816-4 APDU pipeline with automatic
 implements Secure Channel Protocol (SCP03 and SCP11), and supplies shared device metadata and
 cryptography. Install the applet package for applet operations; it brings in Core as a dependency.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -17,7 +16,6 @@ cryptography. Install the applet package for applet operations; it brings in Cor
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.Core --prerelease
 ```
 
@@ -227,8 +225,8 @@ device with [Security Domain](../SecurityDomain/README.md).
 
 `StaticKeys` clones the source arrays. `Scp03KeyParameters` retains and disposes that exact object.
 `Scp11KeyParameters` copies the certificate collection and retains the supplied keys and certificates. It
-disposes the OCE private key and certificates, leaving the SD public key intact. Record `with` copies share
-these owners. Keep one disposal owner and keep parameters alive through every operation that may reuse them.
+disposes the OCE private key and certificates, leaving the SD public key intact. If construction fails,
+you still own the private key and certificates. Keep the parameters alive through every operation that may reuse them.
 
 SCP protects channel traffic. Authenticate separately for applet operations that require PIN, user
 verification, or management authorization. SCP11b authenticates the card to the host. Use `IsAuthenticated`
@@ -299,6 +297,34 @@ is nominal size (including Triple DES parity). Assess security strength separate
 for mathematics (25519 stores 32 bytes but has a 255-bit field) and `PrivateValueLengthBytes`/`PublicValueLengthBytes`
 for encoded widths. Ordinary EC points use uncompressed `04 || X || Y`.
 
+To load a key whose type you don't know in advance, use `AsymmetricPrivateKey.CreateFromPkcs8` or
+`AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo`. The algorithm identifier selects an EC, RSA or
+Curve25519 key object; other algorithms and unmodeled curves are rejected with `NotSupportedException`. To
+wrap a key held by a .NET `ECDsa`, `RSA` or `ECDiffieHellman` object, use `ECPrivateKey.CreateFromECDsa`,
+`RSAPrivateKey.CreateFromRSA` or `ECPrivateKey.CreateFromECDiffieHellman`. These copy the key and clear the
+private values they export; you still own and dispose the .NET object.
+
+Every `IPrivateKey` owns copies of its private material and is disposable. Dispose it to clear them. Import
+methods such as PIV `PutKeyAsync` borrow the key, so keep it alive until their task completes.
+`Scp11KeyParameters` is the exception: it takes ownership of its off-card entity private key. This fragment
+assumes `pkcs8`, a DER-encoded PKCS#8 private key that your code owns:
+
+```csharp
+using System.Security.Cryptography;
+using Yubico.YubiKit.Core.Cryptography;
+
+try
+{
+    using IPrivateKey privateKey = AsymmetricPrivateKey.CreateFromPkcs8(pkcs8);
+    Console.WriteLine(privateKey.KeyInfo.DisplayName); // for example, P-256
+    // Await any import that uses privateKey here, before the using scope disposes it.
+}
+finally
+{
+    CryptographicOperations.ZeroMemory(pkcs8);
+}
+```
+
 `RSAPrivateKey.CreateFromParameters` sizes the key from the modulus byte width, ignoring leading zero
 bytes. Use the resulting `KeyInfo` for size metadata even when CRT components are short or zero-padded.
 The factory checks component consistency and copies and pads private arrays, preserving any
@@ -314,17 +340,21 @@ The decoder accepts empty input, ASCII case, literal spaces, and absent or compl
 rejects other whitespace, invalid symbols, impossible terminal symbol counts, and incomplete or embedded
 padding; unused pad bits need not be zero.
 
-The span overload rejects overlapping byte ranges with `ArgumentException` and an encoded byte length beyond
-`Int32.MaxValue` with `OverflowException`, leaving both spans unchanged in either case. After admission, malformed
-text or insufficient space clears the entire destination. Use clearable source storage if you need to
-erase the encoded secret; the decoder leaves source text untouched.
+The span overload requires disjoint source and destination byte ranges. Overlap throws `ArgumentException`
+before decoding and leaves both spans unchanged. An encoded byte length beyond `Int32.MaxValue` likewise
+fails admission with `OverflowException`. After admission, malformed text throws `FormatException` and
+insufficient output space throws `ArgumentException`; either failure clears the **entire destination**,
+including its unused tail. Borrowed source text is never modified. Clear successful secret output after use;
+the decoder cannot erase immutable encoded strings.
 
 ### Read and write TLV data
 
 `TlvReader` and `TlvWriter` in `Yubico.YubiKit.Core.Utilities` read and write the BER-TLV data objects that
 YubiKey applications use, for raw APDUs or for raw bytes an application session returns. `TlvReader` reads
 elements in order (`TryRead`, `ReadValue`, `ThrowIfNotEmpty`) or looks one up by tag (`GetValue`,
-`TryGetValue`), and throws `BadResponseException` for malformed data or a repeated tag you look up.
+`TryGetValue`), and throws `FormatException` for malformed data or a repeated tag you look up. Application
+sessions report a malformed device response as `BadResponseException` and keep the reader's `FormatException`
+as an inner exception.
 `TlvWriter` writes elements, including nested ones with `PushNested`.
 
 - The reader borrows its input and returns slices of it. It is a `ref struct`: finish reading and copy what

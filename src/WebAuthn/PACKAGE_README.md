@@ -11,16 +11,15 @@ options and independently verifies responses before completing registration or s
 direct authenticator operations, including credential administration; FIDO2 remains the application
 identity. See the module guide for supported origins and current extension/protocol limitations.
 
-> ## Alpha - not for production
+> ## Beta - not for production
 >
-> This is a pre-release alpha. It is subject to change and has **not yet completed Yubico's formal
-> security audit**. No security guarantees are made until that audit is complete. Packages are
-> unsigned, and package names and namespaces may change. Provided for evaluation only.
+> Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
+> the stable release. YubiKit for .NET has **not yet completed Yubico's formal security audit**.
+> Yubico makes no security guarantees until the audit is complete.
 
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.WebAuthn --prerelease
 ```
 
@@ -30,4 +29,4 @@ dotnet add package Yubico.YubiKit.WebAuthn --prerelease
 
 - [WebAuthn module documentation](https://github.com/Yubico/Yubico.NET.SDK/blob/yubikit/src/WebAuthn/README.md): requirements, getting started, common operations, constraints, and security notes.
 - [CTAP2 module documentation](https://github.com/Yubico/Yubico.NET.SDK/blob/yubikit/src/Ctap2/README.md): the authenticator operations layer underneath, including transport rules and firmware minimums.
-- [Yubico.NET.SDK on GitHub](https://github.com/Yubico/Yubico.NET.SDK/tree/yubikit): all modules, building from source, and release notes.
+- [YubiKit for .NET on GitHub](https://github.com/Yubico/Yubico.NET.SDK/tree/yubikit): all modules, building from source, and release notes.

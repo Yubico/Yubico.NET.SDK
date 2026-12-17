@@ -19,6 +19,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Unicode;
 using Yubico.YubiKit.Core;
+using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Ctap2.Cbor;
 using static Yubico.YubiKit.Ctap2.Cbor.CoseKeyWriter;
 
@@ -116,6 +117,7 @@ public sealed class ClientPin : IDisposable
     /// temporary block requiring a power cycle, whereas PIN_BLOCKED indicates exhausted retries
     /// requiring reset. Do not blindly retry an incorrect PIN.
     /// </remarks>
+    /// <exception cref="BadResponseException">The retry response is malformed or lacks the retry count.</exception>
     public async Task<PinRetryStatus> GetPinRetriesAsync(
         CancellationToken cancellationToken = default)
     {
@@ -129,7 +131,8 @@ public sealed class ClientPin : IDisposable
         var response = await _session.SendCborRequestAsync(request, cancellationToken)
             .ConfigureAwait(false);
 
-        var (retriesRemaining, isPowerCycleRequired) = ParseRetriesResponse(response, ClientPinResponse.PinRetries);
+        var (retriesRemaining, isPowerCycleRequired) = DecodeResponse(
+            response, data => ParseRetriesResponse(data, ClientPinResponse.PinRetries));
         return new PinRetryStatus(retriesRemaining, isPowerCycleRequired);
     }
 
@@ -144,6 +147,7 @@ public sealed class ClientPin : IDisposable
     /// can be re-enabled by reset or a successful configured ClientPIN token request. This method
     /// does not attempt recovery or decide whether the caller should fall back to PIN.
     /// </remarks>
+    /// <exception cref="BadResponseException">The retry response is malformed or lacks the retry count.</exception>
     public async Task<UserVerificationRetryStatus> GetUvRetriesAsync(
         CancellationToken cancellationToken = default)
     {
@@ -157,7 +161,8 @@ public sealed class ClientPin : IDisposable
         var response = await _session.SendCborRequestAsync(request, cancellationToken)
             .ConfigureAwait(false);
 
-        var (retriesRemaining, _) = ParseRetriesResponse(response, ClientPinResponse.UvRetries);
+        var (retriesRemaining, _) = DecodeResponse(
+            response, data => ParseRetriesResponse(data, ClientPinResponse.UvRetries));
         return new UserVerificationRetryStatus(retriesRemaining);
     }
 
@@ -173,6 +178,7 @@ public sealed class ClientPin : IDisposable
     /// <exception cref="ArgumentException">The PIN is malformed UTF-8 or violates the normalized PIN constraints.</exception>
     /// <exception cref="NotSupportedException">The runtime cannot normalize a non-ASCII new PIN.</exception>
     /// <exception cref="CtapException">If the authenticator rejects setup, for example because a PIN is already set or device PIN policy is not met.</exception>
+    /// <exception cref="BadResponseException">The key-agreement response is malformed or carries an invalid key.</exception>
     /// <remarks>The PIN must not end in 0x00. This method right-zero-pads it to exactly 64 bytes before encryption; AES adds no padding.</remarks>
     public async Task SetPinAsync(ReadOnlyMemory<byte> newPin, CancellationToken cancellationToken = default)
     {
@@ -227,6 +233,7 @@ public sealed class ClientPin : IDisposable
     /// <exception cref="ArgumentException">Either PIN is malformed UTF-8 or the normalized new PIN violates its constraints.</exception>
     /// <exception cref="NotSupportedException">The runtime cannot normalize a non-ASCII new PIN.</exception>
     /// <exception cref="CtapException">If the authenticator rejects the change, including an incorrect/blocked current PIN or a new PIN that violates policy.</exception>
+    /// <exception cref="BadResponseException">The key-agreement response is malformed or carries an invalid key.</exception>
     /// <remarks>
     /// A successful change invalidates existing authenticator tokens. This helper does not retain
     /// authorization state or roll the change back; a failed or canceled call is not proof that
@@ -297,7 +304,9 @@ public sealed class ClientPin : IDisposable
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A new caller-owned decrypted token. Clear it after its last use, including if a subsequent operation fails. V1 tokens are 16 or 32 bytes; V2 tokens are 32 bytes.</returns>
-    /// <exception cref="BadResponseException">The token is missing or has an invalid decrypted length for protocol 1 or 2.</exception>
+    /// <exception cref="BadResponseException">The key-agreement or token response is malformed, the authenticator's
+    /// key-agreement key is not a valid P-256 key, or the encrypted or decrypted token has an invalid length for
+    /// protocol 1 or 2.</exception>
     /// <exception cref="ArgumentException">If the PIN is not valid UTF-8.</exception>
     /// <exception cref="CtapException">If the PIN is incorrect.</exception>
     /// <remarks>
@@ -358,7 +367,9 @@ public sealed class ClientPin : IDisposable
     /// <param name="rpId">Required for MakeCredential/GetAssertion permissions; optional to restrict CredentialManagement to one RP; ignored for BioEnrollment, LargeBlobWrite, AuthenticatorConfig and CredentialManagementRO. Null or empty omits the field.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A new caller-owned decrypted token. Clear it after its last use, including on subsequent failure. V1 tokens are 16 or 32 bytes; V2 tokens are 32 bytes. The array carries no permission, RP, expiry or persistence metadata.</returns>
-    /// <exception cref="BadResponseException">The token is missing or has an invalid decrypted length for protocol 1 or 2.</exception>
+    /// <exception cref="BadResponseException">The key-agreement or token response is malformed, the authenticator's
+    /// key-agreement key is not a valid P-256 key, or the encrypted or decrypted token has an invalid length for
+    /// protocol 1 or 2.</exception>
     /// <exception cref="ArgumentException">If the PIN is not valid UTF-8 or permissions is None.</exception>
     /// <exception cref="CtapException">If the PIN is incorrect or permissions are invalid.</exception>
     /// <remarks>
@@ -451,7 +462,9 @@ public sealed class ClientPin : IDisposable
     /// <param name="rpId">Required for MakeCredential/GetAssertion; optional to scope CredentialManagement; ignored for BioEnrollment, LargeBlobWrite, AuthenticatorConfig and CredentialManagementRO. Null or empty omits the field.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A new caller-owned decrypted token. Clear it after its last use, including on subsequent failure. V1 tokens are 16 or 32 bytes; V2 tokens are 32 bytes. No scope or persistence metadata accompanies the array.</returns>
-    /// <exception cref="BadResponseException">The token is missing or has an invalid decrypted length for protocol 1 or 2.</exception>
+    /// <exception cref="BadResponseException">The key-agreement or token response is malformed, the authenticator's
+    /// key-agreement key is not a valid P-256 key, or the encrypted or decrypted token has an invalid length for
+    /// protocol 1 or 2.</exception>
     /// <exception cref="ArgumentException">If permissions is None.</exception>
     /// <exception cref="CtapException">If UV fails or permissions are invalid.</exception>
     /// <remarks>
@@ -566,7 +579,44 @@ public sealed class ClientPin : IDisposable
         var response = await _session.SendCborRequestAsync(request, cancellationToken)
             .ConfigureAwait(false);
 
-        return ParseKeyAgreementResponse(response);
+        var authenticatorKey = DecodeResponse(response, ParseKeyAgreementResponse);
+        ThrowIfInvalidAuthenticatorKey(authenticatorKey);
+        return authenticatorKey;
+    }
+
+    // CTAP 2.1 §6.5.6: getKeyAgreement returns an EC2 ECDH-ES+HKDF-256 P-256 public key. Validating it here
+    // keeps the protocol's own argument errors from being reported as device errors.
+    private static void ThrowIfInvalidAuthenticatorKey(IReadOnlyDictionary<int, object?> key)
+    {
+        if (key.GetValueOrDefault(1) is not 2 || key.GetValueOrDefault(3) is not -25 || key.GetValueOrDefault(-1) is not 1
+            || key.GetValueOrDefault(-2) is not byte[] { Length: 32 } x
+            || key.GetValueOrDefault(-3) is not byte[] { Length: 32 } y)
+        {
+            throw new BadResponseException(
+                "The authenticator's key-agreement key is not an ECDH-ES+HKDF-256 P-256 key with 32-byte coordinates.");
+        }
+
+        try
+        {
+            EcCurvePoint.ThrowIfNotOnCurve(Oids.P256, x, y);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException("The authenticator's key-agreement key is not a point on P-256.", ex);
+        }
+    }
+
+    private static T DecodeResponse<T>(ReadOnlyMemory<byte> response, Func<ReadOnlyMemory<byte>, T> decode)
+    {
+        try
+        {
+            return decode(response);
+        }
+        catch (Exception ex) when (ex is CborContentException or OverflowException
+                                       or InvalidOperationException and not ObjectDisposedException)
+        {
+            throw new BadResponseException("The authenticator returned a malformed ClientPIN response.", ex);
+        }
     }
 
     private static void ValidateExistingPin(ReadOnlySpan<byte> pin, string paramName)
@@ -722,16 +772,17 @@ public sealed class ClientPin : IDisposable
 
         reader.ReadEndMap();
 
-        return keyAgreement ?? throw new InvalidOperationException(
-            "Response missing required keyAgreement field.");
+        return keyAgreement ?? throw new BadResponseException(
+            "The ClientPIN key-agreement response is missing its keyAgreement field.");
     }
 
     private byte[] DecodePinToken(ReadOnlyMemory<byte> data, ReadOnlySpan<byte> sharedSecret)
     {
-        byte[] encryptedToken = ParsePinTokenResponse(data);
+        byte[] encryptedToken = DecodeResponse(data, ParsePinTokenResponse);
         byte[]? token = null;
         try
         {
+            ThrowIfInvalidEncryptedTokenLength(encryptedToken.Length);
             token = _protocol.Decrypt(sharedSecret, encryptedToken);
             bool isValidLength = _protocol.Version switch
             {
@@ -752,6 +803,19 @@ public sealed class ClientPin : IDisposable
             if (token is not null)
                 CryptographicOperations.ZeroMemory(token);
         }
+    }
+
+    // Protocol 1 ciphertext is AES-CBC blocks; protocol 2 prefixes a 16-byte IV to at least one block.
+    private void ThrowIfInvalidEncryptedTokenLength(int length)
+    {
+        bool isValidLength = _protocol.Version switch
+        {
+            1 => length > 0 && length % 16 == 0,
+            2 => length >= 32 && length % 16 == 0,
+            _ => true // This SDK does not define the ciphertext shape for other protocol versions.
+        };
+        if (!isValidLength)
+            throw new BadResponseException("The encrypted PIN/UV token has an invalid length for its protocol.");
     }
 
     private static byte[] ParsePinTokenResponse(ReadOnlyMemory<byte> data)

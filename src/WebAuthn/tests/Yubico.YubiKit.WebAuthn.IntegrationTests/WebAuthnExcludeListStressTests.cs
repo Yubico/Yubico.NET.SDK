@@ -61,7 +61,7 @@ public class WebAuthnExcludeListStressTests
     /// Creates 17 resident credentials for the same RP, builds an exclude list
     /// containing all of them, then attempts to create another credential for the
     /// same RP with a new random user ID. The WebAuthn Client should reject the request with
-    /// <see cref="WebAuthnClientError"/> (code: <see cref="WebAuthnClientErrorCode.InvalidState"/>)
+    /// <see cref="WebAuthnClientException"/> (code: <see cref="WebAuthnClientErrorCode.InvalidState"/>)
     /// because the authenticator recognizes a listed credential for that RP, regardless of the new user ID.
     /// </summary>
     /// <remarks>
@@ -186,7 +186,7 @@ public class WebAuthnExcludeListStressTests
                     ExcludeCredentials = excludeList
                 };
 
-                var ex = await Assert.ThrowsAsync<WebAuthnClientError>(async () =>
+                var ex = await Assert.ThrowsAsync<WebAuthnClientException>(async () =>
                 {
                     await client.MakeCredentialAsync(
                         finalOptions,

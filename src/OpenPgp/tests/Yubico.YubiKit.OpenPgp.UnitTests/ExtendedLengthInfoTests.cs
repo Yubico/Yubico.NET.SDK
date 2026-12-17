@@ -50,4 +50,10 @@ public class ExtendedLengthInfoTests
     {
         Assert.Throws<BadResponseException>(() => ExtendedLengthInfo.Parse(Convert.FromHexString("0202080002030800")));
     }
+
+    [Fact]
+    public void Parse_SizeShorterThanTwoBytes_ThrowsBadResponseException()
+    {
+        Assert.Throws<BadResponseException>(() => ExtendedLengthInfo.Parse(Convert.FromHexString("020108")));
+    }
 }

@@ -136,7 +136,7 @@ public class WebAuthnClientCeremonyFrameTests
                 : MockCtap2Responses.CreateMockMakeCredentialResponse());
 
         await using var client = _client;
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(
             Registration(UserVerificationPreference.Required) with { ExcludeCredentials = [a, b] },
             cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
@@ -179,7 +179,7 @@ public class WebAuthnClientCeremonyFrameTests
         });
 
         await using var client = _client;
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(WithAllowList(a, b, c) with
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(WithAllowList(a, b, c) with
         {
             UserVerification = UserVerificationPreference.Required
         }, cancellationToken: TestContext.Current.CancellationToken));
@@ -217,7 +217,7 @@ public class WebAuthnClientCeremonyFrameTests
         });
 
         await using var client = _client;
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(WithAllowList(a, b) with
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(WithAllowList(a, b) with
         {
             UserVerification = UserVerificationPreference.Required
         }, cancellationToken: TestContext.Current.CancellationToken));
@@ -270,7 +270,7 @@ public class WebAuthnClientCeremonyFrameTests
         var ct = TestContext.Current.CancellationToken;
         if (excluded)
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(options, cancellationToken: ct));
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(options, cancellationToken: ct));
             Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
             Assert.Equal(-1, discarded.AuthenticatorDataRaw.Span.IndexOfAnyExcept((byte)0));
             Assert.Equal(new byte[1], discarded.LargeBlobKey?.ToArray());
@@ -319,7 +319,7 @@ public class WebAuthnClientCeremonyFrameTests
         var ct = TestContext.Current.CancellationToken;
         if (excluded || maxMsgSize == 32)
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(options, cancellationToken: ct));
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(options, cancellationToken: ct));
             Assert.Equal(WebAuthnClientErrorCode.Constraint, error.Code);
             Assert.Empty(creation);
         }
@@ -369,7 +369,7 @@ public class WebAuthnClientCeremonyFrameTests
 
         await using var client = _client;
         var options = Registration(UserVerificationPreference.Discouraged) with { ExcludeCredentials = [a, b] };
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(options,
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(options,
             cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
         Assert.Equal(2, silent);
@@ -396,7 +396,7 @@ public class WebAuthnClientCeremonyFrameTests
         };
 
         await using var client = _client;
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(options, Pin, TestContext.Current.CancellationToken));
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(options, Pin, TestContext.Current.CancellationToken));
         Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
         var probe = Assert.Single(requests);
         Assert.False(probe.Options?.GetValueOrDefault("up", true));
@@ -458,7 +458,7 @@ public class WebAuthnClientCeremonyFrameTests
                 Extensions = new AuthenticationExtensionInputs(Prf: prf, PreviewSign: new(signingInputs))
             }, Pin, ct);
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(PerformAsync);
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(PerformAsync);
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
         Assert.Same(failure, error.InnerException);
         Assert.Equal(retry ? 1 : 0, commandCount);
@@ -492,7 +492,7 @@ public class WebAuthnClientCeremonyFrameTests
             { Extensions = new AuthenticationExtensionInputs(Prf: prf) }, cancellationToken: ct);
 
         if (evaluationSupported)
-            Assert.Equal(WebAuthnClientErrorCode.NotAllowed, (await Assert.ThrowsAsync<WebAuthnClientError>(PerformAsync)).Code);
+            Assert.Equal(WebAuthnClientErrorCode.NotAllowed, (await Assert.ThrowsAsync<WebAuthnClientException>(PerformAsync)).Code);
         else
             await PerformAsync();
 
@@ -515,7 +515,7 @@ public class WebAuthnClientCeremonyFrameTests
             _backend.GetPinUvTokenAsync(PinUvAuthMethod.Pin, Arg.Any<PinUvAuthTokenPermissions>(), RpId,
                 Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>()).Throws(failure);
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.MakeCredentialAsync(
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(
             Registration(), Pin, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
@@ -531,7 +531,7 @@ public class WebAuthnClientCeremonyFrameTests
         _backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
             .Throws(new CtapException(CtapStatus.PuatRequired));
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             _client.MakeCredentialAsync(Registration(), Pin, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
@@ -544,7 +544,7 @@ public class WebAuthnClientCeremonyFrameTests
         _backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
             .Throws(new CtapException(CtapStatus.PuatRequired));
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             _client.GetAssertionAsync(Authentication(), Pin, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
@@ -587,7 +587,7 @@ public class WebAuthnClientCeremonyFrameTests
         _backend.MakeCredentialAsync(Arg.Do<BackendMakeCredentialRequest>(r => sent = r), Arg.Any<CancellationToken>())
             .Throws(new CtapException(CtapStatus.CredentialExcluded));
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => _client.MakeCredentialAsync(
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.MakeCredentialAsync(
             Registration(UserVerificationPreference.Required) with { ExcludeCredentials = [other, excluded] },
             Pin, TestContext.Current.CancellationToken));
 
@@ -649,7 +649,7 @@ public class WebAuthnClientCeremonyFrameTests
 
         if (credentialExists)
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
                 _client.MakeCredentialAsync(options, pinSupplied ? Pin : null, TestContext.Current.CancellationToken));
             Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
         }
@@ -688,7 +688,7 @@ public class WebAuthnClientCeremonyFrameTests
         _backend.MakeCredentialAsync(Arg.Do<BackendMakeCredentialRequest>(attempts.Add), Arg.Any<CancellationToken>())
             .Throws(_ => new CtapException(attempts.Count == 1 ? CtapStatus.PuatRequired : CtapStatus.CredentialExcluded));
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => _client.MakeCredentialAsync(
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.MakeCredentialAsync(
             Registration(UserVerificationPreference.Discouraged) with { ExcludeCredentials = [excluded] },
             Pin, TestContext.Current.CancellationToken));
 
@@ -720,7 +720,7 @@ public class WebAuthnClientCeremonyFrameTests
         _backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
             .Throws(new CtapException(CtapStatus.PuatRequired));
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => _client.MakeCredentialAsync(
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.MakeCredentialAsync(
             Registration(UserVerificationPreference.Required) with { ExcludeCredentials = [new PublicKeyCredentialDescriptor(new byte[] { 1 })] },
             Pin, TestContext.Current.CancellationToken));
 
@@ -772,7 +772,7 @@ public class WebAuthnClientCeremonyFrameTests
                 PreviewSign: new WebAuthn.Extensions.PreviewSign.PreviewSignRegistrationInput([CoseAlgorithm.Es256]))
         };
 
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             _client.MakeCredentialAsync(options, Pin, TestContext.Current.CancellationToken));
 
         Assert.Equal(supported ? WebAuthnClientErrorCode.InvalidState : WebAuthnClientErrorCode.NotSupported, error.Code);
@@ -833,7 +833,7 @@ public class WebAuthnClientCeremonyFrameTests
                 { [allowed.Id] = new(new byte[] { 2 }, new byte[] { 3 }) }))
         };
         await using var client = _client;
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(options,
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(options,
             cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(match ? WebAuthnClientErrorCode.InvalidState : WebAuthnClientErrorCode.NotSupported, error.Code);
         Assert.Same(failure, error.InnerException);
@@ -847,7 +847,7 @@ public class WebAuthnClientCeremonyFrameTests
             .Returns(MockCtap2Responses.CreateMockGetAssertionResponse(numberOfCredentials: 2));
         _backend.GetNextAssertionAsync(Arg.Any<CancellationToken>()).Throws(failure);
         await using var client = _client;
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(
             Authentication(UserVerificationPreference.Discouraged), Pin, TestContext.Current.CancellationToken));
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
         Assert.Same(failure, error.InnerException);
@@ -877,7 +877,7 @@ public class WebAuthnClientCeremonyFrameTests
         {
             Extensions = new AuthenticationExtensionInputs(PreviewSign: input)
         };
-        var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(options,
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(options,
             cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
     }
@@ -908,7 +908,7 @@ public class WebAuthnClientCeremonyFrameTests
 
         if (wrongId)
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(options, cancellationToken: ct));
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(options, cancellationToken: ct));
             Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
         }
         else

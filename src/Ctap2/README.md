@@ -4,8 +4,7 @@ This package exposes CTAP2 operations and selected CTAP 2.1/2.3 features on Yubi
 capabilities, create and assert credentials, manage the PIN, and drive the credential, biometric, large-blob,
 and config sub-systems. `Yubico.YubiKit.WebAuthn` builds the WebAuthn client API on top of it.
 
-> The v2 SDK is a pre-release alpha; see the [repository README](../../README.md) for the current status and
-> constraints.
+> See the [repository README](../../README.md) for release and support status.
 
 ## Requirements
 
@@ -24,14 +23,13 @@ and config sub-systems. `Yubico.YubiKit.WebAuthn` builds the WebAuthn client API
 
 These thresholds are SDK metadata, not a device-support or standards-conformance matrix. Check the actual
 `GetInfoAsync` versions, extensions and options, configured state, transport and required authorization.
-Fingerprint enrollment also needs sensor hardware. Early credential-management support can be a prototype;
-`CredentialManagement` sends the standard command only. The hmac-secret-mc threshold does not establish its
-earliest support on every family; request it only when advertised.
+Fingerprint enrollment also needs sensor hardware. `CredentialManagement` sends only the standard command, so
+it fails on an authenticator that advertises only `credentialMgmtPreview` (CTAP 2.1 pre-release) and not
+`credMgmt`. Request the hmac-secret-mc extension only when the authenticator advertises it.
 
 ## Installation
 
 ```bash
-dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/alpha/index.json -n yubikit-alpha
 dotnet add package Yubico.YubiKit.Ctap2 --prerelease
 ```
 
@@ -238,13 +236,15 @@ through awaited calls, then clear the caller-owned token. Credential-management 
 must not be interleaved with other device operations. Route credentials using the returned `RpIdHash`,
 not a hash recalculated from possibly truncated RP display text. Deletion has no undo or automatic
 associated-blob cleanup; updating names keeps the existing user handle and does not update the RP account.
-`AuthenticatorConfig` requires advertised subcommand support and appropriate authorization; `alwaysUv`
-is a toggle, not an idempotent desired-state setter. Re-read GetInfo to reconcile state after an uncertain
-outcome before another toggle. Setting minimum PIN policy is separate from the `minPinLength` extension,
-which only discloses the current code-point minimum to authorized RPs during creation.
+`AuthenticatorConfig` requires advertised subcommand support and appropriate authorization.
+`SetAlwaysUvAsync` sets the state you ask for: it reads GetInfo and sends the toggle command only when the
+current `alwaysUv` value differs. After an uncertain outcome, call it again with the same value. Setting
+minimum PIN policy is separate from the `minPinLength` extension, which only discloses the current code-point
+minimum to authorized RPs during creation.
 
-`FingerprintBioEnrollment` uses the CTAP 2.1 standard request format by default. This is not a device
-interoperability qualification. The opt-in prototype command retains its prior wire profile.
+`FingerprintBioEnrollment` sends the standard CTAP 2.1 command by default. For an authenticator that advertises
+only `userVerificationMgmtPreview` (CTAP 2.1 pre-release), pass `usePreviewCommand: true` to send the preview
+command; the helper does not check that the authenticator accepts it.
 Keep the begin template ID independently for continuation. A decoded remaining count of zero is not
 verified enrollment completion; cancellation of a .NET token is not `EnrollCancelAsync`.
 
@@ -296,13 +296,15 @@ transport or teardown leaves exchange state uncertain, dispose and reopen the co
 ## Constraints
 
 Core's [cryptographic catalog](../Core/README.md#cryptographic-metadata) exposes concrete identities and optional
-`Core.Cryptography.Cose.CoseKeyInfo` (kty/crv, not alg). Core `CoseAlgorithmIdentifier` uses
-`Es256`, `Es384`, `Es512`, `EdDsa`, `Rs256`, and `EcdhEsHkdf256`. CTAP2's `CoseAlgorithm` remains open-valued
-with its existing PascalCase constants and unknown-value preservation. A Core COSE mapping is not CTAP2
-operation/profile support. CTAP's PIN/UV key-agreement profile requires EC2/P-256, alg=-25, 32-byte X/Y
+`Core.Cryptography.Cose.CoseKeyInfo` (kty/crv, not alg). Decoded COSE keys report kty as Core `CoseKeyType`
+and crv as Core `CoseEcCurve`. A value the enumeration does not name keeps its integer value; to detect one,
+use `Enum.IsDefined`, because `Unknown` matches only wire value 0. Algorithms, including
+`PublicKeyCredentialParameters.Algorithm`, use CTAP2's open `CoseAlgorithm`; for an identifier without a named
+constant, use `CoseAlgorithm.Other(value)`. A Core COSE mapping is not CTAP2 operation/profile support.
+CTAP's PIN/UV key-agreement profile requires EC2/P-256, alg=-25, 32-byte X/Y
 coordinates, an on-curve point and no other optional key parameters. The current helper checks coordinate
-storage types and lengths and requires peer `kty = 2`, `alg = -25`, and `crv = 1` before importing
-the point as P-256 through the provider. The SDK ignores unknown extra labels and does not echo them
+storage types and lengths and requires peer `kty = 2`, `alg = -25`, and `crv = 1`, then checks that the
+point is on the P-256 curve. The SDK ignores unknown extra labels and does not echo them
 in its platform key. These checks are specific to PIN/UV key agreement, not general COSE catalog lookup.
 
 Session creation selects the FIDO applet before GetInfo on SmartCard. On HID, GetInfo follows channel

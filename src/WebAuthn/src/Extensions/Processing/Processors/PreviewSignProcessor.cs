@@ -54,7 +54,7 @@ internal sealed class PreviewSignProcessor : IRegistrationExtensionProcessor, IA
     {
         if (allowCredentials is null || allowCredentials.Count != input.SignByCredential.Count)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotSupported,
                 "previewSign signByCredential must have exactly one entry per allowCredentials entry (previewSign draft v4 §10.2.1)");
         }
@@ -63,7 +63,7 @@ internal sealed class PreviewSignProcessor : IRegistrationExtensionProcessor, IA
         {
             if (FindEntry(input, allowed) is null)
             {
-                throw new WebAuthnClientError(
+                throw new WebAuthnClientException(
                     WebAuthnClientErrorCode.InvalidRequest,
                     "previewSign signByCredential is missing an entry for an allowed credential (previewSign draft v4 §10.2.1)");
             }

@@ -117,17 +117,19 @@ in the caller's codec.
 
 `CoseKeyInfo` in `Core.Cryptography.Cose` contains kty/crv, never an intrinsic alg. Only verified IANA mappings
 are present (secp256k1 = 8; Brainpool P256/P384/P512 = 256/258/259). Active `Ctap2.Cose.CoseKey` remains open-valued and preserves
-unknown wire metadata/opaque bytes. PIN/UV key agreement has a separate required protocol profile:
-the current peer helper checks byte-array coordinates and their 32-byte lengths, forces P-256 import,
-and delegates point acceptance to the provider. It requires peer kty EC2, alg ECDH-ES + HKDF-256 (-25),
-and crv P-256, throwing `ArgumentException` otherwise; it ignores other optional labels and does not echo
-them in its platform key. OpenPGP-specific legacy 25519 OIDs,
-RSA sizes and slot choices live in OpenPgp; Core must never depend on that module.
+unknown wire metadata/opaque bytes. PIN/UV key agreement has its own strict profile, enforced in Ctap2
+rather than through Core COSE metadata: the helper checks for kty 2, alg -25, crv 1 and 32-byte X/Y
+coordinates, then builds a P-256 `ECPublicKey`, which rejects a point that is not on the curve. Unknown
+extra labels are ignored. See
+[Ctap2's guide](../Ctap2/CLAUDE.md#forward-compatibility-and-escape-hatches). OpenPGP-specific legacy
+25519 OIDs, RSA sizes and slot choices live in OpenPgp; Core must never depend on that module.
 
 To add a variant, append an explicit `KeyType` ID, add curve/key data and relationships, and registered COSE
-metadata only when authoritative. Do not edit stable lookup/classification switches. Add independent exact
-ASN/key vectors and provider-backed private consistency checks. Add protocol representation/capability support
-in its owning module separately. New operation definitions change algorithm data/applicability, not key defaults.
+metadata only when authoritative. A new short-Weierstrass curve also needs its published p, a and b in
+`EcCurvePoint`, which `ECPublicKey` construction uses to reject off-curve points without the host provider.
+Do not edit stable lookup/classification switches. Add independent exact ASN/key vectors and provider-backed
+private consistency checks. Add protocol representation/capability support in its owning module separately.
+New operation definitions change algorithm data/applicability, not key defaults.
 
 ### Applet session initialization
 
@@ -471,7 +473,7 @@ Zero initialization encodes `00 00`, unlike the named factory reference `KeyRefe
 Parameters retain contained owners. `StaticKeys` clones its source spans; `Scp03KeyParameters` retains
 and disposes that exact object. `Scp11KeyParameters` copies the certificate collection but retains its
 key/certificate objects, disposing the OCE private key and certificates while leaving the SD public
-wrapper intact. Record `with` copies share these owners. Keep parameters alive through initialization
+wrapper intact. If construction fails, the caller retains ownership. Keep parameters alive through initialization
 and any reset reuse, and clear source buffers independently. See the complete scoped
 [SCP example](README.md#use-a-secure-channel).
 
@@ -511,10 +513,10 @@ this repository:
 | The writer's lifetime encloses the send | When `writer.WrittenMemory` is `ApduCommand` data, the writer's `using` must cover the `await` of the exchange; a disposed writer leaves zeros in the command. If the bytes must outlive the writer, use `Encode()` and clear that copy in `finally`. Never return `WrittenMemory` from a helper that disposes the writer. |
 | Helpers take the writer | Write `void Encode(TlvWriter writer)` or `static void WriteX(TlvWriter writer, ...)`; never return a `TlvWriter`, which leaks undisposed if a later write throws. Models use `static T Decode(ReadOnlySpan<byte>)` and `void Encode(TlvWriter)`; existing public names such as `Parse` and `TryDecode` stay. |
 | Copy what a model keeps | Reader values are slices of the response. A model that keeps bytes stores `ToArray()` copies, never a view. Copy only after every check has passed (including `ThrowIfNotEmpty`), so a failed parse leaves no copy that nothing clears. Internal helpers that receive reader values take `ReadOnlySpan<byte>`; public signatures stay and copy instead. |
-| Duplicate tags | Lookups (`GetValue`, `TryGetValue`) reject a repeated tag by default; device info, OpenPGP KDF and Bio reset preflight rely on that. Parsers whose format accepts a repeated field with the last one winning construct the reader with `new TlvReaderOptions { AllowDuplicateTags = true }` (PIV metadata, key and certificate responses, OpenPGP application-related data, discretionary data objects and security support template, the device-info version qualifier). Keep a parser's choice when changing it: switching to the default rejects responses that are accepted today. |
+| Duplicate tags | Lookups (`GetValue`, `TryGetValue`) reject a repeated tag by default; device info, OpenPGP KDF and Bio reset preflight rely on that. Parsers whose format accepts a repeated field with the last one winning construct the reader with `new TlvReaderOptions { AllowDuplicateTags = true }` (PIV metadata and certificate responses, the ISO/IEC 7816-8 public key data objects that PIV and OpenPGP share (`Iso7816PublicKeyDecoder`), OpenPGP application-related data, discretionary data objects and security support template, the device-info version qualifier). Keep a parser's choice when changing it: switching to the default rejects responses that are accepted today. |
 | Exact structure | For a response with a fixed layout, `outer.ReadValue(tag)` then `outer.ThrowIfNotEmpty()`. To check a whole container before lookups, `while (reader.TryRead(out _)) { }`. |
 | Integer values | The reader and writer have no typed methods, because each application defines its own value encoding. Read and write fixed-width integers with `BinaryPrimitives` on the span, which shows the byte order: `BinaryPrimitives.ReadUInt16BigEndian(reader.GetValue(tag))`, or `BinaryPrimitives.WriteUInt16BigEndian(buffer, value)` then `writer.Write(tag, buffer)`. Shift bytes by hand only for widths `BinaryPrimitives` lacks (3 bytes) or for variable-length values. |
-| Errors | The reader throws `BadResponseException` naming tag and offset, never value bytes. To add context, throw `new BadResponseException(message, ex)`. Where a public method documents another exception type (`ApduException`, `FormatException`), declare the span before the `try`, read inside it, and `catch (BadResponseException ex)` to throw the documented type with `ex` as the inner exception. |
+| Errors | The reader throws `FormatException` naming tag and offset, never value bytes; it does not know its input came from a device. Code that parses a device response (protocols, applet sessions and their response models such as `DeviceInfo`, `SlotMetadata` or `ApplicationRelatedData`) translates: declare the span before the `try`, read inside it with no `await`, and `catch (FormatException ex)` to throw `new BadResponseException(message, ex)`, or the type the public method documents. Catch only around the reader calls, so other `FormatException`s and `BadResponseException`s keep their meaning. `Iso7816PublicKeyDecoder` throws `CryptographicException` (TLV errors as its inner `FormatException`) and `NotSupportedException` for a key type without this encoding; its callers translate the `CryptographicException` the same way. A model parser that documents `FormatException` (OpenPGP `Kdf.Parse`) lets the reader's exception through. |
 | Tests | Every change to bytes a writer produces needs golden byte-for-byte tests that pass before the change and after it. `TlvWriter` rejects malformed tags such as a one-byte `0x1F`; fix such a fixture with a valid unknown tag (for example `0x70`) rather than loosening the writer. A reader cannot be captured by a lambda, so construct it inside the `Assert.Throws` lambda. |
 | DER | Certificates, SubjectPublicKeyInfo, PKCS #8, ECDSA signatures and other DER stay on `System.Formats.Asn1`. |
 
@@ -1080,11 +1082,11 @@ try
 {
     var response = await raw.TransmitAndReceiveAsync(command, cancellationToken: ct);
 }
-catch (ApduException ex) when (ex.SW == 0x6982)
+catch (ApduException ex) when (ex.StatusWord == 0x6982)
 {
     // Security status not satisfied - need to authenticate
 }
-catch (ApduException ex) when (ex.SW == 0x6A82)
+catch (ApduException ex) when (ex.StatusWord == 0x6A82)
 {
     // Application/file not found
 }

@@ -152,10 +152,10 @@ Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.Value.init -> void
 [YKEXP001]Yubico.YubiKit.Ctap2.Cose.CoseArkgP256SeedKey.KemPublicKey.get -> System.ReadOnlyMemory<byte>
 [YKEXP001]Yubico.YubiKit.Ctap2.Cose.CoseArkgP256SeedKey.KemPublicKey.init -> void
 Yubico.YubiKit.Ctap2.Cose.CoseEc2Key
-Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.CoseEc2Key(Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, int Curve, System.ReadOnlyMemory<byte> X, System.ReadOnlyMemory<byte> Y) -> void
-Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.Curve.get -> int
+Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.CoseEc2Key(Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve Curve, System.ReadOnlyMemory<byte> X, System.ReadOnlyMemory<byte> Y) -> void
+Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.Curve.get -> Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve
 Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.Curve.init -> void
-Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.Deconstruct(out Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, out int Curve, out System.ReadOnlyMemory<byte> X, out System.ReadOnlyMemory<byte> Y) -> void
+Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.Deconstruct(out Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, out Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve Curve, out System.ReadOnlyMemory<byte> X, out System.ReadOnlyMemory<byte> Y) -> void
 Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.Equals(Yubico.YubiKit.Ctap2.Cose.CoseEc2Key? other) -> bool
 Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.X.get -> System.ReadOnlyMemory<byte>
 Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.X.init -> void
@@ -165,16 +165,16 @@ Yubico.YubiKit.Ctap2.Cose.CoseKey
 Yubico.YubiKit.Ctap2.Cose.CoseKey.CoseKey() -> void
 Yubico.YubiKit.Ctap2.Cose.CoseKey.CoseKey(Yubico.YubiKit.Ctap2.Cose.CoseKey! original) -> void
 Yubico.YubiKit.Ctap2.Cose.CoseOkpKey
-Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.CoseOkpKey(Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, int Curve, System.ReadOnlyMemory<byte> X) -> void
-Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.Curve.get -> int
+Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.CoseOkpKey(Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve Curve, System.ReadOnlyMemory<byte> X) -> void
+Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.Curve.get -> Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve
 Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.Curve.init -> void
-Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.Deconstruct(out Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, out int Curve, out System.ReadOnlyMemory<byte> X) -> void
+Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.Deconstruct(out Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, out Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve Curve, out System.ReadOnlyMemory<byte> X) -> void
 Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.Equals(Yubico.YubiKit.Ctap2.Cose.CoseOkpKey? other) -> bool
 Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.X.get -> System.ReadOnlyMemory<byte>
 Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.X.init -> void
 Yubico.YubiKit.Ctap2.Cose.CoseOtherKey
-Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.CoseOtherKey(int KeyType, Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, System.ReadOnlyMemory<byte> RawCbor) -> void
-Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.Deconstruct(out int KeyType, out Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, out System.ReadOnlyMemory<byte> RawCbor) -> void
+Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.CoseOtherKey(Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType KeyType, Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, System.ReadOnlyMemory<byte> RawCbor) -> void
+Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.Deconstruct(out Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType KeyType, out Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm Algorithm, out System.ReadOnlyMemory<byte> RawCbor) -> void
 Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.Equals(Yubico.YubiKit.Ctap2.Cose.CoseOtherKey? other) -> bool
 Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.RawCbor.get -> System.ReadOnlyMemory<byte>
 Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.RawCbor.init -> void
@@ -337,10 +337,10 @@ Yubico.YubiKit.Ctap2.Credentials.NoneAttestationStatement.Equals(Yubico.YubiKit.
 Yubico.YubiKit.Ctap2.Credentials.NoneAttestationStatement.NoneAttestationStatement(System.ReadOnlyMemory<byte> rawCbor) -> void
 static Yubico.YubiKit.Ctap2.Credentials.NoneAttestationStatement.Empty.get -> Yubico.YubiKit.Ctap2.Credentials.NoneAttestationStatement!
 Yubico.YubiKit.Ctap2.Credentials.PackedAttestationStatement
-Yubico.YubiKit.Ctap2.Credentials.PackedAttestationStatement.Algorithm.get -> int
+Yubico.YubiKit.Ctap2.Credentials.PackedAttestationStatement.Algorithm.get -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 Yubico.YubiKit.Ctap2.Credentials.PackedAttestationStatement.EcdaaKeyId.get -> System.ReadOnlyMemory<byte>?
 Yubico.YubiKit.Ctap2.Credentials.PackedAttestationStatement.Equals(Yubico.YubiKit.Ctap2.Credentials.PackedAttestationStatement? other) -> bool
-Yubico.YubiKit.Ctap2.Credentials.PackedAttestationStatement.PackedAttestationStatement(int algorithm, System.ReadOnlyMemory<byte> signature, System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<byte>>? x5c, System.ReadOnlyMemory<byte>? ecdaaKeyId, System.ReadOnlyMemory<byte> rawCbor) -> void
+Yubico.YubiKit.Ctap2.Credentials.PackedAttestationStatement.PackedAttestationStatement(Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm algorithm, System.ReadOnlyMemory<byte> signature, System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<byte>>? x5c, System.ReadOnlyMemory<byte>? ecdaaKeyId, System.ReadOnlyMemory<byte> rawCbor) -> void
 Yubico.YubiKit.Ctap2.Credentials.PackedAttestationStatement.Signature.get -> System.ReadOnlyMemory<byte>
 Yubico.YubiKit.Ctap2.Credentials.PackedAttestationStatement.X5c.get -> System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<byte>>?
 Yubico.YubiKit.Ctap2.Credentials.PublicKeyCredentialDescriptor
@@ -531,11 +531,11 @@ Yubico.YubiKit.Ctap2.Extensions.MinPinLengthOutput.MinPinLengthOutput() -> void
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignGeneratedKey.PreviewSignGeneratedKey(Yubico.YubiKit.Ctap2.Extensions.PreviewSignGeneratedKey! original) -> void
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignGeneratedKey.PublicKey.get -> Yubico.YubiKit.Ctap2.Cose.CoseKey!
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignRegistrationInput
-[YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignRegistrationInput.Algorithms.get -> System.Collections.Generic.IReadOnlyList<int>!
+[YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignRegistrationInput.Algorithms.get -> System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm>!
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignRegistrationInput.Algorithms.init -> void
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignRegistrationInput.Flags.get -> byte
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignRegistrationInput.Flags.init -> void
-[YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignRegistrationInput.PreviewSignRegistrationInput(System.Collections.Generic.IReadOnlyList<int>! algorithms, byte flags = 1) -> void
+[YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignRegistrationInput.PreviewSignRegistrationInput(System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm>! algorithms, byte flags = 1) -> void
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignSigningParams
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignSigningParams.AdditionalArgs.get -> System.ReadOnlyMemory<byte>?
 [YKEXP001]Yubico.YubiKit.Ctap2.Extensions.PreviewSignSigningParams.AdditionalArgs.init -> void
@@ -640,22 +640,22 @@ Yubico.YubiKit.Ctap2.Pin.UserVerificationRetryStatus
 Yubico.YubiKit.Ctap2.Pin.UserVerificationRetryStatus.IsPowerCycleRequired.get -> bool
 Yubico.YubiKit.Ctap2.Pin.UserVerificationRetryStatus.RetriesRemaining.get -> int
 Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters
-Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.Algorithm.get -> Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier
+Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.Algorithm.get -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.Algorithm.init -> void
 Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.Encode(System.Formats.Cbor.CborWriter! writer) -> void
 Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.PublicKeyCredentialParameters() -> void
-Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.PublicKeyCredentialParameters(Yubico.YubiKit.Core.Cryptography.Cose.CoseAlgorithmIdentifier algorithm) -> void
+Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.PublicKeyCredentialParameters(Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm algorithm) -> void
 Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.Type.get -> string!
 Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.Type.init -> void
 abstract Yubico.YubiKit.Ctap2.Cose.CoseKey.<Clone>$() -> Yubico.YubiKit.Ctap2.Cose.CoseKey!
 abstract Yubico.YubiKit.Ctap2.Cose.CoseKey.Algorithm.get -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 abstract Yubico.YubiKit.Ctap2.Cose.CoseKey.Encode() -> byte[]!
-abstract Yubico.YubiKit.Ctap2.Cose.CoseKey.KeyType.get -> int
+abstract Yubico.YubiKit.Ctap2.Cose.CoseKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType
 abstract Yubico.YubiKit.Ctap2.Credentials.AttestationStatement.<Clone>$() -> Yubico.YubiKit.Ctap2.Credentials.AttestationStatement!
 abstract Yubico.YubiKit.Ctap2.Credentials.AttestationStatement.Format.get -> Yubico.YubiKit.Ctap2.Credentials.AttestationFormat
 abstract Yubico.YubiKit.Ctap2.Credentials.AttestationStatement.RawCbor.get -> System.ReadOnlyMemory<byte>
 [YKEXP001]abstract Yubico.YubiKit.Ctap2.Extensions.CoseSignArgs.<Clone>$() -> Yubico.YubiKit.Ctap2.Extensions.CoseSignArgs!
-[YKEXP001]abstract Yubico.YubiKit.Ctap2.Extensions.CoseSignArgs.Algorithm.get -> int
+[YKEXP001]abstract Yubico.YubiKit.Ctap2.Extensions.CoseSignArgs.Algorithm.get -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 const Yubico.YubiKit.Ctap2.BioEnrollment.FingerprintModality.Fingerprint = 1 -> int
 const Yubico.YubiKit.Ctap2.Credentials.PublicKeyCredentialDescriptor.PublicKeyType = "public-key" -> string!
 const Yubico.YubiKit.Ctap2.CtapCommand.BioEnrollment = 9 -> byte
@@ -694,14 +694,14 @@ override Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.ToString() -> string!
 [YKEXP001]override Yubico.YubiKit.Ctap2.Cose.CoseArkgP256SeedKey.Encode() -> byte[]!
 [YKEXP001]override Yubico.YubiKit.Ctap2.Cose.CoseArkgP256SeedKey.Equals(object? obj) -> bool
 [YKEXP001]override Yubico.YubiKit.Ctap2.Cose.CoseArkgP256SeedKey.GetHashCode() -> int
-[YKEXP001]override Yubico.YubiKit.Ctap2.Cose.CoseArkgP256SeedKey.KeyType.get -> int
+[YKEXP001]override Yubico.YubiKit.Ctap2.Cose.CoseArkgP256SeedKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType
 [YKEXP001]override Yubico.YubiKit.Ctap2.Cose.CoseArkgP256SeedKey.ToString() -> string!
 override Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.<Clone>$() -> Yubico.YubiKit.Ctap2.Cose.CoseEc2Key!
 override Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.Algorithm.get -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 override Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.Encode() -> byte[]!
 override Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.Equals(object? obj) -> bool
 override Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.GetHashCode() -> int
-override Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.KeyType.get -> int
+override Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.KeyType.get -> Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType
 override Yubico.YubiKit.Ctap2.Cose.CoseEc2Key.ToString() -> string!
 override Yubico.YubiKit.Ctap2.Cose.CoseKey.Equals(object? obj) -> bool
 override Yubico.YubiKit.Ctap2.Cose.CoseKey.GetHashCode() -> int
@@ -711,21 +711,21 @@ override Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.Algorithm.get -> Yubico.YubiKit.Ct
 override Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.Encode() -> byte[]!
 override Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.Equals(object? obj) -> bool
 override Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.GetHashCode() -> int
-override Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.KeyType.get -> int
+override Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType
 override Yubico.YubiKit.Ctap2.Cose.CoseOkpKey.ToString() -> string!
 override Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.<Clone>$() -> Yubico.YubiKit.Ctap2.Cose.CoseOtherKey!
 override Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.Algorithm.get -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 override Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.Encode() -> byte[]!
 override Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.Equals(object? obj) -> bool
 override Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.GetHashCode() -> int
-override Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.KeyType.get -> int
+override Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType
 override Yubico.YubiKit.Ctap2.Cose.CoseOtherKey.ToString() -> string!
 override Yubico.YubiKit.Ctap2.Cose.CoseRsaKey.<Clone>$() -> Yubico.YubiKit.Ctap2.Cose.CoseRsaKey!
 override Yubico.YubiKit.Ctap2.Cose.CoseRsaKey.Algorithm.get -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 override Yubico.YubiKit.Ctap2.Cose.CoseRsaKey.Encode() -> byte[]!
 override Yubico.YubiKit.Ctap2.Cose.CoseRsaKey.Equals(object? obj) -> bool
 override Yubico.YubiKit.Ctap2.Cose.CoseRsaKey.GetHashCode() -> int
-override Yubico.YubiKit.Ctap2.Cose.CoseRsaKey.KeyType.get -> int
+override Yubico.YubiKit.Ctap2.Cose.CoseRsaKey.KeyType.get -> Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType
 override Yubico.YubiKit.Ctap2.Cose.CoseRsaKey.ToString() -> string!
 override Yubico.YubiKit.Ctap2.Credentials.AppleAttestationStatement.<Clone>$() -> Yubico.YubiKit.Ctap2.Credentials.AppleAttestationStatement!
 override Yubico.YubiKit.Ctap2.Credentials.AppleAttestationStatement.Equals(object? obj) -> bool
@@ -767,7 +767,7 @@ override Yubico.YubiKit.Ctap2.Credentials.UnknownAttestationStatement.ToString()
 [YKEXP001]override Yubico.YubiKit.Ctap2.Extensions.ArkgP256GeneratedKey.GetHashCode() -> int
 [YKEXP001]override Yubico.YubiKit.Ctap2.Extensions.ArkgP256GeneratedKey.ToString() -> string!
 [YKEXP001]override Yubico.YubiKit.Ctap2.Extensions.ArkgP256SignArgs.<Clone>$() -> Yubico.YubiKit.Ctap2.Extensions.ArkgP256SignArgs!
-[YKEXP001]override Yubico.YubiKit.Ctap2.Extensions.ArkgP256SignArgs.Algorithm.get -> int
+[YKEXP001]override Yubico.YubiKit.Ctap2.Extensions.ArkgP256SignArgs.Algorithm.get -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 [YKEXP001]override Yubico.YubiKit.Ctap2.Extensions.ArkgP256SignArgs.Equals(object? obj) -> bool
 [YKEXP001]override Yubico.YubiKit.Ctap2.Extensions.ArkgP256SignArgs.GetHashCode() -> int
 [YKEXP001]override Yubico.YubiKit.Ctap2.Extensions.ArkgP256SignArgs.ToString() -> string!
@@ -886,9 +886,11 @@ static Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.CreateEdDSA() -> Yubic
 static Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters.CreateRS256() -> Yubico.YubiKit.Ctap2.PublicKeyCredentialParameters!
 [YKEXP001]static readonly Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.ArkgP256 -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 [YKEXP001]static readonly Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.ArkgP256SeedKey -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
+static readonly Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.EcdhEsHkdf256 -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 static readonly Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.EdDsa -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 static readonly Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.Es256 -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 static readonly Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.Es384 -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
+static readonly Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.Es512 -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 static readonly Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.Esp256 -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 [YKEXP001]static readonly Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.Esp256SplitArkgPlaceholder -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm
 static readonly Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm.Rs256 -> Yubico.YubiKit.Ctap2.Cose.CoseAlgorithm

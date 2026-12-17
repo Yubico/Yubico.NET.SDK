@@ -36,7 +36,7 @@ internal sealed class OpenPgpBackend(ISmartCardProtocol protocol) : IOpenPgpBack
         {
             await SelectAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (ApduException ex) when (ex.SW is SWConstants.FileTerminated or SWConstants.ConditionsNotSatisfied)
+        catch (ApduException ex) when (ex.StatusWord is SWConstants.FileTerminated or SWConstants.ConditionsNotSatisfied)
         {
             Logger.LogDebug("OpenPGP applet in terminated state, sending ACTIVATE");
             await SendAsync(

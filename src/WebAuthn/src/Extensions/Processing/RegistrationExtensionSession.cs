@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2;
 using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.Ctap2.Extensions;
@@ -33,7 +34,7 @@ internal sealed class RegistrationExtensionSession : IDisposable
     private readonly IReadOnlyList<IRegistrationExtensionProcessor> _processors;
     private readonly bool _isRequested;
 
-    private RegistrationExtensionSession(IReadOnlyList<IRegistrationExtensionProcessor> processors, bool isRequested)
+    internal RegistrationExtensionSession(IReadOnlyList<IRegistrationExtensionProcessor> processors, bool isRequested)
     {
         _processors = processors;
         _isRequested = isRequested;
@@ -43,8 +44,9 @@ internal sealed class RegistrationExtensionSession : IDisposable
     /// Creates the session for the extensions the relying party asked for and the authenticator
     /// advertises. Most unadvertised requests, including previewSign, are omitted. credProps is
     /// client-side; largeBlob uses separate capability checks and can report false or reject Required.
-    /// Current limitations: credProtect enforcement is not honored, and a nonnull minPinLength input
-    /// requests the extension regardless of its Requested value.
+    /// credProtect with EnforceCredentialProtectionPolicy fails with NotSupported when the authenticator
+    /// does not advertise credProtect; otherwise the request is forwarded and the returned policy is not
+    /// compared with it. minPinLength is requested only when its input sets Requested.
     /// </summary>
     /// <param name="inputs">The relying party's extension inputs, or null.</param>
     /// <param name="options">The registration options (previewSign derives its flags from the UV preference).</param>
@@ -81,7 +83,7 @@ internal sealed class RegistrationExtensionSession : IDisposable
         if (context.Supports(ExtensionIdentifiers.CredProtect))
             return new CredProtectProcessor(input);
         if (input.EnforceCredentialProtectionPolicy)
-            throw new WebAuthnClientError(WebAuthnClientErrorCode.NotSupported,
+            throw new WebAuthnClientException(WebAuthnClientErrorCode.NotSupported,
                 "Credential protection is required but the authenticator does not advertise credProtect.");
         return null;
     }
@@ -121,8 +123,9 @@ internal sealed class RegistrationExtensionSession : IDisposable
 
     /// <summary>
     /// Derives the client extension outputs, or null when the relying party requested no extensions.
-    /// CborContentException or InvalidOperationException from a processor omits that processor's
-    /// output. Other errors, including explicit previewSign WebAuthnClientError failures, propagate.
+    /// CborContentException, BadResponseException or InvalidOperationException other than
+    /// ObjectDisposedException from a processor omits that processor's output. Other errors,
+    /// including explicit previewSign WebAuthnClientException failures, propagate.
     /// </summary>
     public async ValueTask<RegistrationExtensionOutputs?> PrepareOutputsAsync(
         MakeCredentialResponse response,
@@ -144,7 +147,7 @@ internal sealed class RegistrationExtensionSession : IDisposable
                 {
                     await processor.PrepareOutputsAsync(response, authData, token, outputs, cancellationToken).ConfigureAwait(false);
                 }
-                catch (Exception ex) when (ex is CborContentException or InvalidOperationException)
+                catch (Exception ex) when (IsOptionalOutputFailure(ex))
                 {
                     // SDK policy: omit malformed optional processor output, not cancellation or explicit client errors.
                 }
@@ -157,6 +160,10 @@ internal sealed class RegistrationExtensionSession : IDisposable
             throw;
         }
     }
+
+    private static bool IsOptionalOutputFailure(Exception ex) =>
+        ex is CborContentException or BadResponseException
+            or InvalidOperationException and not ObjectDisposedException;
 
     /// <summary>Releases per-attempt secrets held by processors (shared secrets).</summary>
     public void Dispose()

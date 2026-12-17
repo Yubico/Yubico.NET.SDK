@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Sessions;
@@ -64,7 +65,7 @@ public class SessionConsistencyTests
 
         await Assert.ThrowsAsync<NotSupportedException>(Invoke);
         var exception = await Assert.ThrowsAsync<ApduException>(Invoke);
-        Assert.True(exception.SW == 0x6A80);
+        Assert.True(exception.StatusWord == 0x6A80);
     }
 
     [Fact]
@@ -84,9 +85,20 @@ public class SessionConsistencyTests
     {
         var connection = new RecordingSmartCardConnection([0x90, 0x00], [5, 7, 0, 0x90, 0x00], [.. metadata, 0x90, 0x00]);
 
-        await Assert.ThrowsAnyAsync<Exception>(() => PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BadResponseException>(() => PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(3, connection.TransmittedCommands.Count);
+    }
+
+    [Fact]
+    public async Task Initialize_ShortVersionResponse_ThrowsBadResponseException()
+    {
+        var connection = new RecordingSmartCardConnection([0x90, 0x00], [5, 7, 0x90, 0x00]);
+
+        await Assert.ThrowsAsync<BadResponseException>(() => PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, connection.TransmittedCommands.Count);
+        Assert.Equal(0xFD, connection.TransmittedCommands[^1][1]);
     }
 
     [Theory]
@@ -124,7 +136,7 @@ public class SessionConsistencyTests
 
         await Assert.ThrowsAsync<NotSupportedException>(Invoke);
         var exception = await Assert.ThrowsAsync<ApduException>(Invoke);
-        Assert.True(exception.SW == 0x6982);
+        Assert.True(exception.StatusWord == 0x6982);
     }
 
     [Theory]
@@ -185,9 +197,9 @@ public class SessionConsistencyTests
             new SessionCreationOptions { FirmwareVersionOverride = new(4, minor, patch) }, TestContext.Current.CancellationToken);
         typeof(PivSession).GetField("_isAuthenticated", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(session, true);
         using var rsa = RSA.Create(2048);
-        using var privateKey = RSAPrivateKey.CreateFromParameters(rsa.ExportParameters(true));
+        using var privateKey = RSAPrivateKey.CreateFromRSA(rsa);
 
-        await session.ImportKeyAsync(Slot.Authentication, privateKey,
+        await session.PutKeyAsync(Slot.Authentication, privateKey,
             cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Contains(connection.TransmittedCommands, command => command[1] == 0xFE && command[2] == 0x07);
@@ -224,20 +236,15 @@ public class SessionConsistencyTests
         Assert.DoesNotContain(connection.TransmittedCommands, command => command[1] == 0x87);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task UnknownAlgorithm_ParsedMetadataExtraction_ReportsUnsupportedAlgorithm(bool extractRsa)
+    [Fact]
+    public async Task UnknownAlgorithm_ParsedMetadataExtraction_ReportsUnsupportedAlgorithm()
     {
         byte[] raw = [0x01, 0x01, 0xF1, 0x02, 0x02, 0x02, 0x01, 0x03, 0x01, 0x01, 0x04, 0x00];
         var connection = Connection([.. raw, 0x90, 0x00]);
         await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
         var metadata = Assert.IsType<SlotMetadata>(await session.GetSlotMetadataAsync(Slot.Authentication, TestContext.Current.CancellationToken));
 
-        var exception = Assert.Throws<NotSupportedException>(() =>
-        {
-            using AsymmetricAlgorithm key = extractRsa ? metadata.GetRsaPublicKey() : metadata.GetECDsaPublicKey();
-        });
+        var exception = Assert.Throws<NotSupportedException>(() => metadata.GetPublicKey());
 
         Assert.Contains("0xF1", exception.Message);
         Assert.Equal(raw, metadata.RawData.ToArray());
@@ -305,8 +312,8 @@ public class SessionConsistencyTests
         var connection = Connection([.. metadata, 0x90, 0x00], [0x63, 0xC3]);
         await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<ApduException>(() => session.GetPinAttemptsAsync(TestContext.Current.CancellationToken));
-        Assert.Null(exception.SW); // A malformed success payload is not an unsupported instruction.
+        // A malformed success payload is not an unsupported instruction, so no VERIFY fallback is sent.
+        await Assert.ThrowsAsync<BadResponseException>(() => session.GetPinAttemptsAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(4, connection.TransmittedCommands.Count);
     }
@@ -344,7 +351,7 @@ public class SessionConsistencyTests
         var error = await Assert.ThrowsAsync<ApduException>(() => session.GenerateKeyAsync(
             Slot.Authentication, keyType, cancellationToken: token));
 
-        Assert.Equal((short)0x6985, error.SW);
+        Assert.Equal((short)0x6985, error.StatusWord);
         var command = Assert.Single(connection.TransmittedCommands.Skip(3));
         Assert.Equal<byte>([0x00, 0x47, 0x00, (byte)Slot.Authentication, 0x05, 0xAC, 0x03, 0x80, 0x01, algorithm], command.Take(10));
     }

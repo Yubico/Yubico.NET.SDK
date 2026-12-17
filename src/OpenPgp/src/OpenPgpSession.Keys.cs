@@ -14,7 +14,9 @@
 
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
@@ -25,7 +27,7 @@ namespace Yubico.YubiKit.OpenPgp;
 public sealed partial class OpenPgpSession
 {
     /// <inheritdoc />
-    public async Task GenerateKeyAsync(
+    public async Task<IPublicKey> GenerateKeyAsync(
         KeyRef keyRef,
         AlgorithmAttributes attributes,
         CancellationToken cancellationToken = default)
@@ -43,6 +45,10 @@ public sealed partial class OpenPgpSession
             throw new NotSupportedException("On-card RSA generation is disabled on OpenPGP firmware 4.2.0 through 4.3.4 (ROCA policy). Import an independently generated key instead.");
         }
 
+        var keyType = FindKeyType(attributes) ?? throw new NotSupportedException(
+            $"GenerateKeyAsync does not support these algorithm attributes (OpenPGP algorithm 0x{attributes.AlgorithmId:X2}). " +
+            "Create them with RsaAttributes.Create or EcAttributes.Create.");
+
         _logger.LogInformation(
             "Generating {AlgorithmType} key for {Slot}",
             attributes.GetType().Name,
@@ -56,7 +62,7 @@ public sealed partial class OpenPgpSession
             throw new NotSupportedException("This YubiKey only supports RSA 2048 keys.");
         }
 
-        await GenerateKeyPairAsync(keyRef, cancellationToken).ConfigureAwait(false);
+        return await GenerateKeyPairAsync(keyRef, keyType, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -135,22 +141,36 @@ public sealed partial class OpenPgpSession
     }
 
     /// <inheritdoc />
-    public async Task<ReadOnlyMemory<byte>> GetPublicKeyAsync(
+    public async Task<IPublicKey> GetPublicKeyAsync(
         KeyRef keyRef,
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
 
-        _logger.LogDebug("Reading public key from {Slot}", keyRef);
+        // The template does not identify its algorithm; the slot's attributes do.
+        var attributes = await GetAlgorithmAttributesAsync(keyRef, cancellationToken).ConfigureAwait(false);
+        var keyType = FindKeyType(attributes) ?? throw new NotSupportedException(
+            $"The SDK does not model the algorithm of the {keyRef} key (OpenPGP algorithm 0x{attributes.AlgorithmId:X2}). " +
+            "Call GetRawPublicKeyAsync for the card's public-key template and GetAlgorithmAttributesAsync for the slot's attributes.");
 
-        var crtBytes = keyRef.GetCrt();
+        var template = await ReadPublicKeyTemplateAsync(keyRef, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return Iso7816PublicKeyDecoder.DecodeTemplate(template.Span, keyType);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException($"The public key template of the {keyRef} key is malformed.", ex);
+        }
+    }
 
-        // GENERATE ASYMMETRIC KEY PAIR with P1=0x81 (read existing)
-        var command = new ApduCommand(0x00, (int)Ins.GenerateAsym, 0x81, 0x00, crtBytes);
-        var response = await TransmitWithResponseAsync(command, cancellationToken)
-            .ConfigureAwait(false);
-
-        return response.Data;
+    /// <inheritdoc />
+    public Task<ReadOnlyMemory<byte>> GetRawPublicKeyAsync(
+        KeyRef keyRef,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        return ReadPublicKeyTemplateAsync(keyRef, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -264,20 +284,56 @@ public sealed partial class OpenPgpSession
 
     // ── Private Helpers ───────────────────────────────────────────────
 
-    private async Task GenerateKeyPairAsync(
+    private async Task<IPublicKey> GenerateKeyPairAsync(
         KeyRef keyRef,
+        KeyType keyType,
         CancellationToken cancellationToken)
     {
         var crtBytes = keyRef.GetCrt();
 
         // GENERATE ASYMMETRIC KEY PAIR with P1=0x80 (generate new)
         var command = new ApduCommand(0x00, (int)Ins.GenerateAsym, 0x80, 0x00, crtBytes);
-        await TransmitWithResponseAsync(command, cancellationToken)
+        var response = await TransmitWithResponseAsync(command, cancellationToken)
             .ConfigureAwait(false);
 
-        // Refresh cached app data after key generation
+        // Refresh cached app data after key generation, before decoding, so the cache describes the new key
+        // even when the response is malformed.
         _appData = await GetApplicationRelatedDataCoreAsync(cancellationToken)
             .ConfigureAwait(false);
         _updatedUifs.Clear();
+
+        try
+        {
+            return Iso7816PublicKeyDecoder.DecodeTemplate(response.Data.Span, keyType);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException($"Key generation for the {keyRef} key returned a malformed public key.", ex);
+        }
     }
+
+    private async Task<ReadOnlyMemory<byte>> ReadPublicKeyTemplateAsync(
+        KeyRef keyRef,
+        CancellationToken cancellationToken)
+    {
+        _logger.LogDebug("Reading public key from {Slot}", keyRef);
+
+        var crtBytes = keyRef.GetCrt();
+
+        // GENERATE ASYMMETRIC KEY PAIR with P1=0x81 (read existing)
+        var command = new ApduCommand(0x00, (int)Ins.GenerateAsym, 0x81, 0x00, crtBytes);
+        var response = await TransmitWithResponseAsync(command, cancellationToken)
+            .ConfigureAwait(false);
+
+        return response.Data;
+    }
+
+    /// <summary>Returns the key type the attributes describe, or null when the SDK does not model it.</summary>
+    private static KeyType? FindKeyType(AlgorithmAttributes attributes) => attributes switch
+    {
+        RsaAttributes rsa => CryptographicDefinitions.Keys.All
+            .FirstOrDefault(keyInfo => keyInfo.IsRsa && keyInfo.KeySizeBits == rsa.NLen)?.KeyType,
+        EcAttributes ec => ec.KeyType,
+        _ => null
+    };
 }

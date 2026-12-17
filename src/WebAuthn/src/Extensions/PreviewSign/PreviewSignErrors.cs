@@ -26,47 +26,47 @@ internal static class PreviewSignErrors
     /// </summary>
     /// <param name="ex">The CTAP exception.</param>
     /// <returns>
-    /// A <see cref="WebAuthnClientError"/> with an appropriate error code and message.
+    /// A <see cref="WebAuthnClientException"/> with an appropriate error code and message.
     /// </returns>
-    public static WebAuthnClientError MapCtapError(CtapException ex) =>
+    public static WebAuthnClientException MapCtapError(CtapException ex) =>
         ex.Status switch
         {
-            CtapStatus.UnsupportedAlgorithm => new WebAuthnClientError(
+            CtapStatus.UnsupportedAlgorithm => new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotSupported,
                 "previewSign: requested algorithm not supported by authenticator",
                 ex),
 
-            CtapStatus.InvalidOption => new WebAuthnClientError(
+            CtapStatus.InvalidOption => new WebAuthnClientException(
                 WebAuthnClientErrorCode.InvalidState,
                 "previewSign: invalid option (e.g. malformed flags)",
                 ex),
 
-            CtapStatus.UpRequired => new WebAuthnClientError(
+            CtapStatus.UpRequired => new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotAllowed,
                 "previewSign: user presence required but not provided",
                 ex),
 
-            CtapStatus.PuatRequired => new WebAuthnClientError(
+            CtapStatus.PuatRequired => new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotAllowed,
                 "previewSign: PIN/UV auth token required",
                 ex),
 
-            CtapStatus.PinTokenExpired => new WebAuthnClientError(
+            CtapStatus.PinTokenExpired => new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotAllowed,
                 "previewSign: PIN/UV auth token expired",
                 ex),
 
-            CtapStatus.InvalidCredential => new WebAuthnClientError(
+            CtapStatus.InvalidCredential => new WebAuthnClientException(
                 WebAuthnClientErrorCode.InvalidRequest,
                 "previewSign: signByCredential references unknown credential",
                 ex),
 
-            CtapStatus.MissingParameter => new WebAuthnClientError(
+            CtapStatus.MissingParameter => new WebAuthnClientException(
                 WebAuthnClientErrorCode.InvalidRequest,
                 "previewSign: missing required parameter",
                 ex),
 
-            _ => new WebAuthnClientError(
+            _ => new WebAuthnClientException(
                 WebAuthnClientErrorCode.Unknown,
                 $"previewSign CTAP error: {ex.Status}",
                 ex)

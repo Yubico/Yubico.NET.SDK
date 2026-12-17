@@ -62,8 +62,7 @@ public class PivCryptoTests
             dataToSign);
 
         Assert.NotEmpty(signature.ToArray());
-        using var ecdsa = ECDsa.Create();
-        ecdsa.ImportSubjectPublicKeyInfo(((ECPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var ecdsa = ((ECPublicKey)publicKey).ToECDsa();
         // PIV returns DER-encoded signatures (RFC 3279 format)
         Assert.True(ecdsa.VerifyHash(dataToSign, signature.Span, DSASignatureFormat.Rfc3279DerSequence));
     }
@@ -165,8 +164,7 @@ public class PivCryptoTests
             dataToSign);
 
         Assert.NotEmpty(signature.ToArray());
-        using var ecdsa = ECDsa.Create();
-        ecdsa.ImportSubjectPublicKeyInfo(((ECPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var ecdsa = ((ECPublicKey)publicKey).ToECDsa();
         // PIV returns DER-encoded signatures (RFC 3279 format)
         Assert.True(ecdsa.VerifyHash(dataToSign, signature.Span, DSASignatureFormat.Rfc3279DerSequence));
     }
@@ -257,8 +255,7 @@ public class PivCryptoTests
         Assert.Equal(CryptographicDefinitions.Keys.Rsa2048.KeySizeBytes, signature.Length);
 
         // Verify signature using RSA
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)publicKey).ToRSA();
         Assert.True(rsa.VerifyData(dataToSign, signature.Span, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
     }
 
@@ -289,8 +286,7 @@ public class PivCryptoTests
         Assert.Equal(CryptographicDefinitions.Keys.Rsa1024.KeySizeBytes, signature.Length);
 
         // Verify signature using RSA
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)publicKey).ToRSA();
         Assert.True(rsa.VerifyData(dataToSign, signature.Span, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
     }
 
@@ -322,8 +318,7 @@ public class PivCryptoTests
         Assert.Equal(CryptographicDefinitions.Keys.Rsa3072.KeySizeBytes, signature.Length);
 
         // Verify signature using RSA
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)publicKey).ToRSA();
         Assert.True(rsa.VerifyData(dataToSign, signature.Span, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
     }
 
@@ -355,8 +350,7 @@ public class PivCryptoTests
         Assert.Equal(CryptographicDefinitions.Keys.Rsa4096.KeySizeBytes, signature.Length);
 
         // Verify signature using RSA
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)publicKey).ToRSA();
         Assert.True(rsa.VerifyData(dataToSign, signature.Span, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
     }
 
@@ -375,8 +369,7 @@ public class PivCryptoTests
 
         // Encrypt test data with public key
         var plaintext = "secret message"u8.ToArray();
-        using var rsa = RSA.Create();
-        rsa.ImportSubjectPublicKeyInfo(((RSAPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var rsa = ((RSAPublicKey)publicKey).ToRSA();
         var encrypted = rsa.Encrypt(plaintext, RSAEncryptionPadding.Pkcs1);
 
         // Decrypt with YubiKey (returns raw RSA output with PKCS#1 v1.5 encryption padding)

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Piv.Authentication;
@@ -84,13 +85,13 @@ public class AuthenticationProtocolTests
     [InlineData("7C0A8008", 8, "7C00")]   // second element after the 7C element
     [InlineData("7C0B8008", 8, "00")]     // trailing byte inside 7C after the witness
     [InlineData("7C0E8008", 8, "81020000")] // second element inside 7C after the witness
-    public async Task AuthenticateAsync_MalformedWitnessResponse_ThrowsApduExceptionAndSendsNoFurtherCommand(
+    public async Task AuthenticateAsync_MalformedWitnessResponse_ThrowsBadResponseExceptionAndSendsNoFurtherCommand(
         string header, int valueLength, string trailer)
     {
         byte[] response = [.. Convert.FromHexString(header), .. new byte[valueLength], .. Convert.FromHexString(trailer)];
         using var device = new FakeDevice(KeyType.TripleDes, 24, 8) { WitnessResponseOverride = response };
 
-        await Assert.ThrowsAsync<ApduException>(() => AuthenticationProtocol.AuthenticateAsync(
+        await Assert.ThrowsAsync<BadResponseException>(() => AuthenticationProtocol.AuthenticateAsync(
             device, KeyType.TripleDes, device.Key, TestContext.Current.CancellationToken));
 
         Assert.Single(device.Commands);
@@ -103,7 +104,7 @@ public class AuthenticationProtocolTests
     [InlineData("trailing byte inside 7C")]
     [InlineData("indefinite outer length")]
     [InlineData("truncated value")]
-    public async Task AuthenticateAsync_MalformedChallengeResponse_ThrowsApduException(string malformation)
+    public async Task AuthenticateAsync_MalformedChallengeResponse_ThrowsBadResponseException(string malformation)
     {
         Func<byte[], byte[]> encode = malformation switch
         {
@@ -116,7 +117,21 @@ public class AuthenticationProtocolTests
         };
         using var device = new FakeDevice(KeyType.TripleDes, 24, 8) { EncodeChallengeResponse = encode };
 
-        await Assert.ThrowsAsync<ApduException>(() => AuthenticationProtocol.AuthenticateAsync(
+        await Assert.ThrowsAsync<BadResponseException>(() => AuthenticationProtocol.AuthenticateAsync(
+            device, KeyType.TripleDes, device.Key, TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, device.Commands.Count);
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_ChallengeResponseDoesNotMatchKey_ThrowsBadResponseException()
+    {
+        using var device = new FakeDevice(KeyType.TripleDes, 24, 8)
+        {
+            EncodeChallengeResponse = e => [0x7C, 0x0A, 0x82, 0x08, .. e.Select(b => (byte)~b)]
+        };
+
+        await Assert.ThrowsAsync<BadResponseException>(() => AuthenticationProtocol.AuthenticateAsync(
             device, KeyType.TripleDes, device.Key, TestContext.Current.CancellationToken));
 
         Assert.Equal(2, device.Commands.Count);

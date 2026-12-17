@@ -242,8 +242,8 @@ public class HsmAuthSessionTests
 
                 // Get public key - should be 65 bytes (uncompressed EC point)
                 var publicKey = await session.GetPublicKeyAsync(TestLabel, NewToken());
-                Assert.Equal(65, publicKey.Length);
-                Assert.Equal(0x04, publicKey.Span[0]); // Uncompressed point marker
+                Assert.Equal(65, publicKey.PublicPoint.Length);
+                Assert.Equal(0x04, publicKey.PublicPoint.Span[0]); // Uncompressed point marker
             },
             resetBeforeUse: true,
             cancellationToken: NewToken());

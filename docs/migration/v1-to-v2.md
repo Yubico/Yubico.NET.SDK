@@ -110,8 +110,8 @@ The caller keeps parameter owners alive through the awaited method, then dispose
 independent source buffers in its own `finally`. `StaticKeys` copies its source arrays;
 `Scp03KeyParameters` retains and disposes that exact key owner. SCP11 parameters retain the supplied
 key/certificate objects and copy only the certificate collection; disposing them disposes the retained
-private key and certificates, not the public-key wrapper. Record `with` copies share these contained
-owners; they are not independent key copies.
+private key and certificates, not the public-key wrapper. If construction fails, the caller still owns
+the private key and certificates.
 
 Raw setup does not select an applet. A later plain `SelectAsync` does not rebuild the existing SCP graph
 or prove the selected applet retained secure-channel state. Use an applet's supported setup sequence;
@@ -168,6 +168,100 @@ always set on SDK-created contexts) and `Intent` (optional application-supplied 
 `UserPresenceIntent.BeginScope("...")` around the SDK call). Neither has a v1 equivalent; adopting them when
 migrating a v1 touch callback is optional. See `map:user-presence-operation-and-intent` in `v1-to-v2-map.yml` and
 `docs/usage/user-interaction.md`.
+
+### Exception contracts
+
+When migrating `Yubico.Core.Iso7816.ApduException`, distinguish a rejected command from malformed data.
+See `map:core-apdu-and-bad-response-exceptions` in the migration map.
+
+- `ApduException` reports an unsuccessful status word from the device, and `StatusWord` always holds that status word.
+- `BadResponseException` (namespace `Yubico.YubiKit.Core`) reports device data that is malformed or fails
+  verification. Protocols and applet sessions throw it, with the decoding error as `InnerException` when
+  there is one.
+- Generic codecs, which do not know where their input came from, throw `FormatException` (`TlvReader`,
+  `Base32`). Encoded key material throws `CryptographicException`.
+- `InvalidOperationException` reports an operation that succeeded where the protocol required another outcome.
+
+Replace reads of `ApduException.SW` with `ApduException.StatusWord` and remove null checks. Raw responses
+still expose `ApduResponse.SW`. Review `catch` clauses and exception filters as well: the compiler cannot
+tell you when an operation throws a different exception type.
+
+#### Exception API changes
+
+| V1 | V2 |
+|---|---|
+| `new ApduException()`, `new ApduException(message)` or `new ApduException(message, innerException)` | `new ApduException(sw, message)` or `new ApduException(sw, message, innerException)`, where `sw` is the unsuccessful status word the device returned. 0x9000 throws `ArgumentOutOfRangeException`. `ApduException.FromResponse` and `FromStatusWord` reject 0x9000 the same way. To report malformed response data, throw `BadResponseException` instead. |
+| `ApduException.SW` | `ApduException.StatusWord` is a get-only `short` and never 0x9000. Replace nullable access such as `ex.SW.Value` or `ex.SW ?? fallback` with `ex.StatusWord`. `Cla`, `Ins`, `P1` and `P2` remain settable `byte?`. |
+
+#### Exceptions callers catch
+
+| Module | Operation or input | V2 behavior |
+|---|---|---|
+| PIV | Rejected PIN, PUK or biometric verification | Read `PivAuthenticationException.RetriesRemaining` before deciding whether to retry. |
+| PIV | `GenerateKeyAsync` when the response is not a public key of the requested type | `BadResponseException` |
+| PIV | A malformed or unverifiable response to `AuthenticateAsync`, `VerifyUvAsync`, `GetSerialNumberAsync`, `GetPinAttemptsAsync`, `SignOrDecryptAsync`, `DecryptAsync`, `CalculateSecretAsync`, the metadata methods, the PIN-only methods, and the CHUID, CCC, ADMIN DATA and Key History readers | `BadResponseException`. The data objects' `TryDecode` methods still return `false` for malformed data. |
+| PIV | Session creation when the PIV version response is shorter than 3 bytes | `BadResponseException` |
+| PIV | `GetCertificateAsync` when the stored certificate has corrupt compressed data, a Net iD header that is truncated or does not match the decompressed length, more than 64 KiB after decompression, or is not a valid X.509 certificate | `BadResponseException`, with the decoding error as `InnerException` when one exists. An unknown compression mode still throws `NotSupportedException`. |
+| PIV | `AttestKeyAsync` when the response is not a valid X.509 certificate | `BadResponseException` |
+| PIV | `ResetAsync`, or `SetPinOnlyModeAsync` when enabling, if the YubiKey accepts the empty PIN or PUK sent to block it | `InvalidOperationException`. `ResetAsync` does not send RESET. |
+| OpenPGP | Session creation, `GetApplicationRelatedDataAsync`, `ApplicationRelatedData.Parse`, `DiscretionaryDataObjects.Parse` and `ExtendedLengthInfo.Parse` with a malformed AID, capabilities, algorithm attributes, PIN status, generation times, UIF or extended length field | `BadResponseException`, with the parser's exception as `InnerException` |
+| OpenPGP | `GetPinStatusAsync`, `GetUifAsync` and `GetSupportedAlgorithmsAsync` with a malformed or empty data object | `BadResponseException` |
+| OpenPGP | `GetKdfAsync`, and the PIN, Admin PIN and Reset Code operations that read the KDF configuration, when it is malformed | `BadResponseException`. The session sends no credential. `Kdf.Parse` still throws `FormatException`. |
+| OpenPGP | `GetCertificateAsync` when the stored data is not a valid X.509 certificate | `BadResponseException`, with the `CryptographicException` as `InnerException` |
+| OpenPGP | `ResetAsync` when the card accepts the PIN sent to block it | `InvalidOperationException`. The session sends no TERMINATE. |
+| OpenPGP | `UifExtensions.ParseUif` with empty input | `ArgumentException` |
+| Core | `TlvReader` with malformed data, a missing, unexpected or repeated tag, or leftover bytes | `FormatException`. Application sessions still report malformed device responses as `BadResponseException`; see [TLV data](#tlv-data). |
+| Core | `Base32.Decode` with malformed text | `FormatException`. An overlapping or too small destination still throws `ArgumentException`. OATH `CredentialData.ParseUri` still throws `ArgumentException` for a malformed secret, with the `FormatException` as `InnerException`. |
+| Core | `AsymmetricPublicKey` or `Curve25519PublicKey.CreateFromSubjectPublicKeyInfo` with an X25519 or Ed25519 value that is not 32 bytes, and `AsymmetricPrivateKey` or `ECPrivateKey.CreateFromPkcs8` with an EC private value of the wrong length | `CryptographicException`, with the `ArgumentException` as `InnerException`. `CreateFromValue` and `CreateFromParameters` keep `ArgumentException`. |
+| Core | `RSAPublicKey.CreateFromParameters` without a modulus or exponent, and `RSAPrivateKey.CreateFromParameters` without any one component | `ArgumentException` with `ParamName` `parameters`, from the factory |
+| Core | `ECPrivateKey.CreateFromParameters` or `CreateFromPkcs8` with a public point, on a curve the host cryptography provider does not support | `PlatformNotSupportedException` |
+| Core | `MultiString.GetBytes` with a null element | `ArgumentException` |
+| Core | A smart-card response shorter than its 2-byte status word, in any SmartCard session or `RawSmartCardSession` | `BadResponseException`. Constructing an `ApduResponse` from fewer than 2 bytes still throws `ArgumentException`. If this happens while a Security Domain session opened with SCP key parameters sets up the secure channel, the session throws `SecureChannelException` with the `BadResponseException` as `InnerException`. |
+| Core | SCP11 setup when the Security Domain public key (tag 5F49) is not a 65-byte uncompressed P-256 point or is not on the curve | `BadResponseException`. For an off-curve point, `InnerException` is a `CryptographicException`. A Security Domain session opened with SCP key parameters throws `SecureChannelException` instead, with the `BadResponseException` as `InnerException`. |
+| Core | FIDO HID framing from the YubiKey: a short or mismatched INIT response, a declared length above the maximum, a response to another command, or a packet with the wrong size, channel, initialization bit or sequence number, in `RawCtapHidSession`, CTAP2 over HID and Management over FIDO HID | `BadResponseException`. `CTAPHID_ERROR`, overlapping exchanges and disposal still throw `InvalidOperationException`. |
+| Core | An OTP HID report of the wrong size, in `RawOtpHidSession` and in YubiOTP and Management over OTP HID, and an empty OTP device-information response | `BadResponseException` |
+| CTAP2 | A malformed response to session creation, `GetInfoAsync`, the GetInfo refresh after `ResetAsync`, `MakeCredentialAsync`, `GetAssertionAsync`, `GetNextAssertionAsync`, credential management, bio enrollment, large-blob storage, and `ClientPin` retry, key-agreement and token responses | `BadResponseException`, with the decoding error as `InnerException`. Public decoders such as `AuthenticatorInfo.Decode` keep their own exception types, and PIN validation keeps `ArgumentException`. |
+| CTAP2 | `ClientPin` when the authenticator's key-agreement key is not an EC2 P-256 key with algorithm -25, 32-byte coordinates and a point on the curve, or the encrypted token has the wrong length | `BadResponseException`. Exceptions from a custom `IPinUvAuthProtocol` or the host cryptography provider propagate unchanged. |
+| CTAP2 | Large-blob reads with too many or oversized fragments, or unusable large-blob limits in GetInfo | `BadResponseException`. An array that exceeds the local limit when writing still throws `InvalidOperationException`. |
+| WebAuthn | Either ceremony when the GetInfo, makeCredential or getAssertion response is malformed, as in the first CTAP2 row, or `MakeCredentialAsync` when the credential public key in the response is malformed | `BadResponseException` |
+| WebAuthn | Either ceremony when the client's key agreement reads an authenticator key-agreement key that fails the same checks as `ClientPin` | `BadResponseException`. Host cryptography provider failures propagate unchanged. |
+| WebAuthn | `ObjectDisposedException` while an extension prepares its output | The exception propagates. `CborContentException`, `BadResponseException` and other `InvalidOperationException`s still omit only that extension's output. |
+| WebAuthn | An `OperationCanceledException` from a token other than the one the ceremony passed in, such as a backend timeout, while the client reads the PIN retry count for a credential prompt | Propagates |
+| Security Domain | `GetCardRecognitionDataAsync` when tag 0x73 is absent or empty | `BadResponseException` |
+| Security Domain | `GetCertificatesAsync` when a stored entry is not an X.509 certificate | `BadResponseException`, with the `CryptographicException` as `InnerException` |
+| Security Domain | `PutKeyAsync` when the acknowledgment has the wrong length, key version, checksum or key check value | `BadResponseException`. The YubiKey may already have stored the key; check with `ListKeyInformationAsync` before retrying. |
+| YubiHSM Auth | `GetManagementKeyRetriesAsync` when the response does not hold one or two data bytes | `BadResponseException` |
+
+#### Handle device rejections and malformed data
+
+Catch `ApduException` for a status word the YubiKey returned; `StatusWord` is always set, so code that checked
+`SW.HasValue` to tell a rejection from malformed data can drop that check. Catch `BadResponseException` for
+device data the SDK cannot use, where v1 code caught `MalformedYubiKeyResponseException`. Around your own
+`TlvReader` or `Base32` calls, catch `FormatException`. This fragment assumes an open `PivSession session`, a
+`CancellationToken cancellationToken`, and these imports:
+
+```csharp
+using System.Security.Cryptography.X509Certificates;
+using Yubico.YubiKit.Core;
+using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
+using Yubico.YubiKit.Piv;
+
+try
+{
+    using X509Certificate2? certificate = await session.GetCertificateAsync(Slot.Authentication, cancellationToken);
+    // Use the certificate.
+}
+catch (ApduException ex)
+{
+    // The YubiKey rejected the command; StatusWord is the status word it returned, never 0x9000.
+    Console.WriteLine($"The YubiKey rejected the request with SW 0x{ex.StatusWord:X4}.");
+}
+catch (BadResponseException ex)
+{
+    // The YubiKey returned data the SDK cannot use. The message contains no response bytes.
+    Console.WriteLine($"The certificate data is malformed: {ex.Message}");
+}
+```
 
 ## Common Migration Recipes
 
@@ -664,6 +758,10 @@ cannot newly enable them. See `map:piv-pin-only-mode` and `map:piv-typed-data-ob
 Migrate v1 touch notification to
 `SessionCreationOptions.UserPresencePrompt`. This does not collect or retry a PIN, PUK, or management key.
 
+To import a private key, pass the PIN and touch policies in `KeyCreationOptions` to `PutKeyAsync`.
+Keep the key alive until the task completes. Use `SlotMetadata.GetPublicKey()` to read the public key
+as an `IPublicKey` and `RawPublicKey` for its device encoding.
+
 Typed CHUID/CCC readers require the SDK provisioning shape; raw object access supports inspection of other
 encodings. ADMIN timestamps currently use trimmed little-endian Unix seconds, differing from Python's fixed
 four-byte big-endian field. Coordinate cross-tool migration rather than assuming byte compatibility.
@@ -677,6 +775,8 @@ inspect fresh state before repeating reset.
 ### FIDO2
 
 Use `Yubico.YubiKit.Ctap2` for FIDO2 authenticator operations over CTAP2. Review transport selection, PIN/UV flows, credential management, and authenticator state assumptions manually. See `map:ctap2-semantic-rename` in `v1-to-v2-map.yml` for the current package/session/factory rename.
+
+For v1's COSE key classes and `CoseAlgorithmIdentifier`, see [Asymmetric key and COSE types](#asymmetric-key-and-cose-types).
 
 Touch notification uses `SessionCreationOptions.UserPresencePrompt`. FIDO HID can report the live
 `DeviceWaiting` signal; smart-card FIDO uses policy-based notification. PIN and UV input remain separate.
@@ -705,7 +805,9 @@ exceptions produce `Security`; cancellation propagates. Null/empty or unencodabl
 See [WebAuthn RP authorization](../../src/WebAuthn/README.md#rp-authorization-belongs-to-the-application)
 for examples, origin limits, and independent RP-server checks.
 
-Use `MakeCredentialAsync` and `GetAssertionAsync` for ceremonies. PRF and large-blob results can expose
+Use `MakeCredentialAsync` and `GetAssertionAsync` for ceremonies. For `WebAuthnClientException`, inspect
+`Code` for the `WebAuthnClientErrorCode` value. Lower-level exceptions can also propagate.
+PRF and large-blob results can expose
 caller-owned writable plaintext; clear it after its last use. Record copies alias the same storage, and
 an absent blob is distinct from an empty one.
 
@@ -751,8 +853,8 @@ session. Use `Yubico.YubiKit.OpenPgp` for typed v2 card operations. Review key s
 KDF transitions, persistent card state and any optional secure-channel setup manually. The
 [OpenPGP guide](../../src/OpenPgp/README.md) covers provisioning, recovery, raw crypto formats and resource scopes.
 
-Only recognized VERIFY, CHANGE and Reset-Code statuses produce `OpenPgpInvalidPinException`. Inspect the
-original `SW`, command header and nullable `RetriesRemaining`; other statuses remain general APDU errors.
+Only recognized VERIFY, CHANGE and Reset-Code statuses produce `OpenPgpAuthenticationException`. Inspect the
+original `StatusWord`, command header and nullable `RetriesRemaining`; other statuses remain general APDU errors.
 Both User verification references derive PW1 and query the User counter, not the Reset Code counter.
 An ambiguous rejection is not a reason to retry automatically. See `map:openpgp-exception` in `v1-to-v2-map.yml`.
 
@@ -777,7 +879,8 @@ for example, target KVN `0x03` with `Of(0x02)` requests replacement of version 2
 `New` still replaces a factory SCP03 set on first import. See the [key-management guide](../../src/SecurityDomain/README.md).
 
 For key listings, migrate v1 `GetKeyInformation()` from nested dictionaries to the typed list returned by
-`ListKeyInformationAsync()`. See `map:security-domain-openpgp-key-info-rename` in the map.
+`ListKeyInformationAsync()`. Read each `SecurityDomainKeyInfo` entry's key reference and components.
+See `map:security-domain-openpgp-key-info-rename` in the map.
 
 Session creation with SCP parameters and post-reset default SCP03 setup wrap selected configuration failures
 (`ApduException`, `BadResponseException`, or `NotSupportedException`) in `SecureChannelException`, preserving
@@ -792,9 +895,9 @@ Your HSM library handles connector sessions, HSM authentication objects and prot
 matching keys on both devices and retain the mapping between the YubiKey label and HSM object ID; see the
 [module enrollment and handshake guide](../../src/YubiHsm/README.md#common-operations).
 
-Read `HsmAuthRetryException.RetriesRemaining` for typed retry reporting. Enrollment,
-deletion, management-key changes, CALCULATE and password changes translate retry-count statuses to this
-type. `GetChallengeAsync` follows the general `ApduException` path, including with a password; inspect its
+For enrollment, deletion, management-key changes, CALCULATE and password changes, read
+`HsmAuthAuthenticationException.RetriesRemaining` when the device returns a retry-count status.
+`GetChallengeAsync` follows the general `ApduException` path, including with a password; inspect its
 status before deciding on another attempt. Each call makes one attempt, with retry policy owned by your
 application. Migrate v1 touch notification to
 `SessionCreationOptions.UserPresencePrompt`; known touch-required credentials produce a required policy
@@ -827,6 +930,15 @@ The separate PBKDF2 `derivationPassword` still takes borrowed UTF-8 `ReadOnlyMem
 caller clears its buffer. It derives the HSM's long-lived key pair; the credential password protects
 use of the YubiKey credential. See `map:yubihsm-credential-password-bytes` in the map.
 
+Asymmetric credentials use Core's EC key types instead of raw bytes. The session rejects a key argument that
+is not P-256 with `ArgumentException` before any device I/O. See `map:yubihsm-asymmetric-ec-key-types` in the map.
+
+| V1 | V2 |
+|---|---|
+| `byte[] publicKey = session.GetPublicKey(label)` | `ECPublicKey publicKey = await session.GetPublicKeyAsync(label)`. For the 65-byte uncompressed point (`0x04 \|\| X \|\| Y`), read `publicKey.PublicPoint`. A response that is not an uncompressed P-256 point throws `BadResponseException`. |
+| `GetEccP256SessionKeys(label, password, hostChallenge, hsmDeviceChallenge, publicKey, cardCrypto)`, with the HSM's public key as `ReadOnlyMemory<byte>` | `CalculateSessionKeysAsymmetricAsync(label, context, publicKey, credentialPassword, cardCryptogram)` takes the HSM's public key as an `ECPublicKey`. Build it from the 65-byte point with `ECPublicKey.CreateFromValue(point, KeyType.P256)`, which throws `CryptographicException` when the point is not on the curve. Pass `hostChallenge` followed by `hsmDeviceChallenge` as the 130-byte `context`. |
+| `AddCredential(managementKey, new EccP256CredentialWithSecrets(password, privateKey, label, touchRequired))`, with the private key as a 32-byte `ReadOnlyMemory<byte>` | `PutCredentialAsymmetricAsync(managementKey, label, privateKey, credentialPassword, requireTouch)` takes an `ECPrivateKey`. Wrap a 32-byte scalar with `ECPrivateKey.CreateFromValue(scalar, KeyType.P256)`. The session borrows the key and does not dispose it; dispose it after the operation completes. |
+
 ## Manual Low-Level Command Cases
 
 ### Crypto providers and shared codecs
@@ -840,6 +952,8 @@ encoded-buffer copies.
 
 Core's shared `Utilities.Base32` is available and is used by OATH. The dated gap report's general codec
 absence claim is not current Base32 guidance; it does not settle the separate Base16/BCD/ModHex gaps.
+`Base32.Decode` throws `FormatException` for malformed text, where v1's `Base32.DecodeText` threw
+`ArgumentException`.
 For buffers, use `Memory<byte>` across awaits. A span can be used within a synchronous segment of an
 async method when it does not cross a suspension point; the restriction is not a blanket ban on spans
 inside async methods. A copied array-bearing struct shares array references: ambiguous mutation and
@@ -849,7 +963,7 @@ reference owner for private sensitive clones.
 ### TLV data
 
 V1's `Yubico.Core.Tlv` types map to `TlvReader`, `TlvElement`, `TlvReaderOptions` and `TlvWriter` in
-`Yubico.YubiKit.Core.Utilities`. See `core-tlv-reader-writer` in the map and
+`Yubico.YubiKit.Core.Utilities`. See `map:core-tlv-reader-writer` in the map and
 [Reading and writing TLV data](../usage/tlv-processing.md).
 
 | V1 | V2 |
@@ -864,7 +978,42 @@ V1's `Yubico.Core.Tlv` types map to `TlvReader`, `TlvElement`, `TlvReaderOptions
 | `WriteByte`, `WriteUInt16`, `WriteInt32`, `WriteString` | `Write(tag, bytes)` with the bytes encoded by the caller |
 | `Encode()`, `Clear()` | `WrittenMemory` (valid until the next write or `Dispose`) or `Encode()` (a copy the caller clears); dispose the writer |
 | `TlvObject`, `TlvObjects` | No equivalent |
-| `TlvException` | `BadResponseException` |
+| `TlvException` | `FormatException` from the reader. Application sessions report malformed device responses as `BadResponseException` and keep the `FormatException` as an inner exception. |
+
+### Asymmetric key and COSE types
+
+V1's key classes in `Yubico.YubiKey.Cryptography` map to `Yubico.YubiKit.Core.Cryptography`. See
+`map:core-asymmetric-key-types` in the map.
+
+| V1 | V2 |
+|---|---|
+| `PublicKey` / `PrivateKey` abstract key base classes | `AsymmetricPublicKey` / `AsymmetricPrivateKey`. `IPublicKey`, `IPrivateKey` and the concrete key classes keep their names. Only the SDK's key classes can derive from `AsymmetricPrivateKey`. |
+| Reading a PKCS#8 or SubjectPublicKeyInfo algorithm OID, then calling `ECPrivateKey`, `RSAPrivateKey` or `Curve25519PrivateKey.CreateFromPkcs8`, or the matching public-key factory | `AsymmetricPrivateKey.CreateFromPkcs8(pkcs8)` returns an `IPrivateKey`, and `AsymmetricPublicKey.CreateFromSubjectPublicKeyInfo(spki)` returns an `IPublicKey`, for RSA, EC on a curve the SDK models, X25519 and Ed25519. Any other algorithm, curve or RSA modulus length throws `NotSupportedException`. Keep the concrete factory when your code accepts only one key type; given a key of another algorithm, it throws `CryptographicException`. |
+| `ECPublicKey`, `RSAPublicKey` and `Curve25519PublicKey.CreateFromPkcs8`, which took a SubjectPublicKeyInfo | No counterpart. Call `CreateFromSubjectPublicKeyInfo` on the same type. |
+| `IPrivateKey`, which was not `IDisposable` (only the `PrivateKey` base class was), and `Clear()` on `IPrivateKey` and the key classes | `IPrivateKey` extends `IDisposable`, so dispose a key held through the interface with `using`. `Clear()` is removed: disposing a key clears its private material, and afterwards `ECPrivateKey.Parameters` and `RSAPrivateKey.Parameters` throw `ObjectDisposedException`. Your own `IPrivateKey` implementations must implement `Dispose()`. PIV, OpenPGP, Security Domain and YubiHSM Auth key import borrows the key: the session reads it and does not dispose it, so dispose it after the operation completes. |
+| Classes that derive from `ECPublicKey` or `ECPrivateKey` | Both are sealed, like the RSA and Curve25519 key classes. Wrap a key instead of deriving from it. |
+| `ECPrivateKey.CreateFromParameters(ecdsa.ExportParameters(true))`, and the same pattern for an `RSA` or `ECDiffieHellman` object | The same call still works, but clearing the exported private parameters is left to you. `ECPrivateKey.CreateFromECDsa(ecdsa)`, `RSAPrivateKey.CreateFromRSA(rsa)` and `ECPrivateKey.CreateFromECDiffieHellman(ecdh)` copy the key and clear the exported private parameters, including when construction fails. You still own the .NET object and dispose it. For a public key, `ECPublicKey.CreateFromECDiffieHellman` takes an `ECDiffieHellman` or an `ECDiffieHellmanPublicKey`. |
+| Named arguments `Curve25519PrivateKey.CreateFromPkcs8(pkcs8EncodedKey: ...)` and `CreateFromValue(privateKey: ..., keyType: ...)` | Use `encodedKey:` and `privateValue:`, the names `ECPrivateKey` and `RSAPrivateKey` use. |
+| `KeyDefinition`, and the `KeyDefinition` property on each key class | `KeyInfo`, and `IKeyBase.KeyInfo` on every key. |
+| `KeyDefinitions.GetByKeyType(keyType)` / `keyType.GetKeyDefinition()` | `CryptographicDefinitions.Keys.Get(keyType)` / `keyType.GetKeyInfo()`. |
+| `KeyDefinitions.All`, a dictionary keyed by `KeyType` | `CryptographicDefinitions.Keys.All`, a list in `KeyType` order that also includes secp256k1 and the Brainpool curves. To look up one key type, use `Keys.Get` or `Keys.TryGet`. |
+| `KeyDefinitions.GetRsaKeyDefinitions()` / `GetEcKeyDefinitions()` | Filter `Keys.All` by `IsRsa` or `IsEllipticCurve`. |
+| `KeyDefinitions.GetByRSALength(bits)` / `GetByRSAModulusLength(modulus)` | `Keys.GetByRsaLength(bits)`. For a modulus array, pass `modulus.Length * 8`. Both versions accept a length within one bit of a supported size. |
+| `KeyDefinitions.GetByOid(oid)` / `GetKeyTypeByOid(oid)` with an EC named-curve OID | `Keys.GetByCurve(CryptographicDefinitions.Curves.GetByOid(oid))`; read `KeyType` from the result for the key type. |
+| `KeyDefinitions.GetByOid(oid)` / `GetKeyTypeByOid(oid)` with the X25519 or Ed25519 algorithm OID | V2 has no lookup by key algorithm OID. Find the `Keys.All` entry whose `Asn1?.AlgorithmOid` equals the OID. |
+| `KeyDefinitions.GetByCoseCurve(curve)` | V2 has no lookup by COSE curve. Map the curve yourself, for example by finding the `Keys.All` entry whose `Cose?.CurveIdentifier` equals the curve. |
+| `KeyDefinition` members | `LengthInBits` and `LengthInBytes` become `KeySizeBits` and `KeySizeBytes`, and `IsRSA` becomes `IsRsa`. `AlgorithmOid` and `CurveOid` become `Asn1?.AlgorithmOid` and `Asn1?.NamedCurveOid`: `Asn1` is null for AES and Triple DES. For those keys v1's `AlgorithmOid` held the CBC operation OID, which v2 provides as `Oids.Aes128Cbc`, `Oids.Aes192Cbc`, `Oids.Aes256Cbc` and `Oids.TripleDesCbc`. `NamedCurveOid` is set only for EC keys on a named curve (P-256, P-384, P-521, secp256k1 and the Brainpool curves) and is null for X25519, Ed25519 and RSA. `CoseKeyDefinition` becomes `Cose`, which holds the COSE key type and curve but no algorithm. Read it as `Cose?`: it is null for Triple DES, and its `CurveIdentifier` is null for RSA and AES. `Name` becomes `DisplayName`, and its text changes: for example, `"ECP256"` becomes `"P-256"` and `"RSA2048"` becomes `"RSA-2048"`. To identify a key, compare `KeyType`, not the display name. |
+
+V1's COSE types in `Yubico.YubiKey.Fido2.Cose` map to `Yubico.YubiKit.Ctap2.Cose`, with the key type and curve
+enumerations in `Yubico.YubiKit.Core.Cryptography.Cose`. See `map:ctap2-cose-key-and-algorithm-types` in the map.
+
+| V1 | V2 |
+|---|---|
+| `CoseEcPublicKey` with `XCoordinate`, `YCoordinate` and `ToEcParameters()` | `CoseEc2Key` with `X`, `Y`, `Curve` and `Algorithm`. To use the key with .NET, call `ECPublicKey.CreateFromValue` with `0x04 \|\| X \|\| Y` and the `KeyType` for the curve, such as `KeyType.P256`. V2 has no public lookup from `CoseEcCurve` to `KeyType`, so map the curve yourself. |
+| `CoseKey.Create(encoded, out bytesRead)`, `CoseKey.CreateOrUnsupported(encoded)`, `CoseEcPublicKey.CreateFromEncodedKey(encoded)` and `new CoseEcPublicKey(encoded)` | `CoseKey.Decode(encoded)`, then match the result, for example `if (CoseKey.Decode(encoded) is CoseEc2Key ec2Key)`. For a key type the SDK does not model, `Decode` returns a `CoseOtherKey` that keeps the encoded bytes. `Decode` does not report how many bytes it read; to find where a key embedded in a larger buffer ends, skip it with a `System.Formats.Cbor.CborReader` and check `BytesRemaining`. |
+| `new CoseEcPublicKey(curve, x, y)`, `new CoseEcPublicKey(curve, algorithm, x, y)` and `new CoseEcPublicKey(ecParameters)` | `new CoseEc2Key(algorithm, curve, x, y)`. Pass the algorithm explicitly, for example `CoseAlgorithm.Es256` for P-256, which v1's three-argument constructor chose from the curve. From `ECParameters`, pass `Q.X` and `Q.Y`. |
+| `CoseKey.Type` as `CoseKeyType`, and `CoseEcPublicKey.Curve` as `CoseEcCurve` | `CoseKey.KeyType` as `Yubico.YubiKit.Core.Cryptography.Cose.CoseKeyType`, and `Curve` as `Yubico.YubiKit.Core.Cryptography.Cose.CoseEcCurve`. Every v1 enumeration member keeps its name. A value that neither enumeration names keeps its integer value; to detect one, use `Enum.IsDefined`, because `Unknown` matches only 0. |
+| `CoseAlgorithmIdentifier`, for example `CoseKey.Algorithm` and the credential parameters passed to `MakeCredentialParameters.AddAlgorithm` | `CoseAlgorithm` for every COSE algorithm in CTAP2, including `CoseKey.Algorithm`, `PublicKeyCredentialParameters.Algorithm` and `PackedAttestationStatement.Algorithm`. `ES256`, `ES384`, `ES512`, `EdDSA`, `ESP256`, `RS256` and `ECDHwHKDF256` become `CoseAlgorithm.Es256`, `Es384`, `Es512`, `EdDsa`, `Esp256`, `Rs256` and `EcdhEsHkdf256`. For an identifier without a named constant, use `CoseAlgorithm.Other(value)`. `None` has no named constant; where v1 code used `None`, use `default(CoseAlgorithm)`, which has value 0 and `IsKnown` set to `false`. Decoding still requires an algorithm: `CoseKey.Decode` throws `InvalidOperationException` when a COSE key has no `alg` label. GetInfo's `PublicKeyCredentialParameters` differs: it reports an entry without an algorithm as `default(CoseAlgorithm)`. |
 
 ### Raw commands
 

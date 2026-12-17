@@ -17,7 +17,7 @@ public static class Base32
     /// <summary>Decodes Base32 text into independently owned storage.</summary>
     /// <param name="encoded">The borrowed encoded text.</param>
     /// <returns>The decoded bytes. The caller must clear them when they contain secret material.</returns>
-    /// <exception cref="ArgumentException">The text has invalid characters, length, or padding.</exception>
+    /// <exception cref="FormatException">The text has invalid characters, length, or padding.</exception>
     /// <exception cref="OverflowException">The encoded text's byte length exceeds <see cref="int.MaxValue" />.</exception>
     public static byte[] Decode(ReadOnlySpan<char> encoded)
     {
@@ -42,7 +42,8 @@ public static class Base32
     ///     destination, including any partially decoded prefix and unused tail. The borrowed text is never modified.
     ///     On success, the caller owns the output and must clear secret material after use.
     /// </remarks>
-    /// <exception cref="ArgumentException">The spans overlap, the text is malformed, or the destination is too small.</exception>
+    /// <exception cref="ArgumentException">The spans overlap, or the destination is too small.</exception>
+    /// <exception cref="FormatException">The text has invalid characters, length, or padding.</exception>
     /// <exception cref="OverflowException">The encoded text's byte length exceeds <see cref="int.MaxValue" />.</exception>
     public static int Decode(ReadOnlySpan<char> encoded, Span<byte> destination)
     {
@@ -70,7 +71,7 @@ public static class Base32
             int value = DecodeSymbol(c);
             if (padding != 0 || value < 0)
             {
-                throw new ArgumentException("Invalid Base32 character or padding.", nameof(encoded));
+                throw new FormatException("Invalid Base32 character or padding.");
             }
 
             symbols++;
@@ -106,7 +107,7 @@ public static class Base32
         };
         if (requiredPadding < 0 || (padding != 0 && padding != requiredPadding))
         {
-            throw new ArgumentException("Invalid Base32 terminal length or padding.");
+            throw new FormatException("Invalid Base32 terminal length or padding.");
         }
     }
 

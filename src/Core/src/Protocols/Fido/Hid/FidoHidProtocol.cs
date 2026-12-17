@@ -173,14 +173,14 @@ internal class FidoHidProtocol(
             if (response.Length < 17)  // nonce(8) + channelId(4) + version(1) + firmware(3) + capabilities(1)
             {
                 _logger.LogError("CTAPHID_INIT response too short: {Length} bytes. Expected at least 17.", response.Length);
-                throw new InvalidOperationException($"CTAPHID_INIT response too short: {response.Length} bytes");
+                throw new BadResponseException($"CTAPHID_INIT response too short: {response.Length} bytes");
             }
 
             var receivedNonce = response.Span[..CtapConstants.NonceSize];
             if (!CryptographicOperations.FixedTimeEquals(nonce, receivedNonce))
             {
                 _logger.LogError("CTAPHID_INIT nonce mismatch");
-                throw new InvalidOperationException("CTAPHID_INIT nonce mismatch");
+                throw new BadResponseException("CTAPHID_INIT nonce mismatch");
             }
 
             // Extract channel ID (bytes 8-11, big-endian)
@@ -444,7 +444,7 @@ internal class FidoHidProtocol(
         ValidateInitPacket(packet, channelId);
         int responseLength = GetPacketLength(packet);
         if (responseLength > CtapConstants.MaxPayloadSize)
-            throw new InvalidOperationException($"Response length {responseLength} exceeds max payload size");
+            throw new BadResponseException($"Response length {responseLength} exceeds max payload size");
 
         byte responseCommand = GetPacketCommand(packet);
         if (responseCommand == CtapConstants.CtapHidError)
@@ -455,7 +455,7 @@ internal class FidoHidProtocol(
 
         byte normalizedExpectedCommand = (byte)(expectedCommand & ~CtapConstants.InitPacketMask);
         if (responseCommand != normalizedExpectedCommand)
-            throw new InvalidOperationException(
+            throw new BadResponseException(
                 $"CTAP HID response command 0x{responseCommand:X2} does not match request command 0x{expectedCommand:X2}");
 
         return responseLength;
@@ -548,31 +548,31 @@ internal class FidoHidProtocol(
     private static void ValidateInitPacket(ReadOnlySpan<byte> packet, uint channelId)
     {
         if (packet.Length != CtapConstants.PacketSize)
-            throw new InvalidOperationException("CTAP HID init packet must be exactly 64 bytes");
+            throw new BadResponseException("CTAP HID init packet must be exactly 64 bytes");
 
         var packetChannelId = BinaryPrimitives.ReadUInt32BigEndian(packet);
         if (packetChannelId != channelId)
-            throw new InvalidOperationException("CTAP HID init packet channel mismatch");
+            throw new BadResponseException("CTAP HID init packet channel mismatch");
 
         if ((packet[4] & CtapConstants.InitPacketMask) == 0)
-            throw new InvalidOperationException("CTAP HID response packet is not an init packet");
+            throw new BadResponseException("CTAP HID response packet is not an init packet");
     }
 
     private static void ValidateContinuationPacket(ReadOnlySpan<byte> packet, uint channelId, byte expectedSequence)
     {
         if (packet.Length != CtapConstants.PacketSize)
-            throw new InvalidOperationException("CTAP HID continuation packet must be exactly 64 bytes");
+            throw new BadResponseException("CTAP HID continuation packet must be exactly 64 bytes");
 
         var packetChannelId = BinaryPrimitives.ReadUInt32BigEndian(packet);
         if (packetChannelId != channelId)
-            throw new InvalidOperationException("CTAP HID continuation packet channel mismatch");
+            throw new BadResponseException("CTAP HID continuation packet channel mismatch");
 
         if ((packet[4] & CtapConstants.InitPacketMask) != 0)
-            throw new InvalidOperationException("CTAP HID continuation packet has init bit set");
+            throw new BadResponseException("CTAP HID continuation packet has init bit set");
 
         var sequence = packet[4];
         if (!IsExpectedContinuationSequence(sequence, expectedSequence))
-            throw new InvalidOperationException("CTAP HID continuation packet sequence mismatch");
+            throw new BadResponseException("CTAP HID continuation packet sequence mismatch");
     }
 
     internal static bool IsExpectedContinuationSequence(byte sequence, byte expectedSequence) =>

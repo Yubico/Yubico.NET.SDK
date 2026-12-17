@@ -61,7 +61,7 @@ Yubico.YubiKit.Piv.IPivSession.GetPinOnlyModeAsync(System.Threading.Cancellation
 Yubico.YubiKit.Piv.IPivSession.GetPukMetadataAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Piv.PukMetadata>!
 Yubico.YubiKit.Piv.IPivSession.GetSerialNumberAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 Yubico.YubiKit.Piv.IPivSession.GetSlotMetadataAsync(Yubico.YubiKit.Piv.Slot slot, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Piv.SlotMetadata?>!
-Yubico.YubiKit.Piv.IPivSession.ImportKeyAsync(Yubico.YubiKit.Piv.Slot slot, Yubico.YubiKit.Core.Cryptography.IPrivateKey! privateKey, Yubico.YubiKit.Piv.KeyCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Yubico.YubiKit.Piv.IPivSession.PutKeyAsync(Yubico.YubiKit.Piv.Slot slot, Yubico.YubiKit.Core.Cryptography.IPrivateKey! privateKey, Yubico.YubiKit.Piv.KeyCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.Piv.IPivSession.IsManagementKeyAuthenticated.get -> bool
 Yubico.YubiKit.Piv.IPivSession.ManagementKeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType?
 Yubico.YubiKit.Piv.IPivSession.MoveKeyAsync(Yubico.YubiKit.Piv.Slot sourceSlot, Yubico.YubiKit.Piv.Slot destinationSlot, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
@@ -87,11 +87,11 @@ Yubico.YubiKit.Piv.IPivSession.VerifyUvAsync(Yubico.YubiKit.Piv.UserVerification
 Yubico.YubiKit.Piv.IYubiKeyExtensions
 Yubico.YubiKit.Piv.IYubiKeyExtensions.extension(Yubico.YubiKit.Core.Abstractions.IYubiKey!)
 Yubico.YubiKit.Piv.IYubiKeyExtensions.extension(Yubico.YubiKit.Core.Abstractions.IYubiKey!).CreatePivSessionAsync(Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Piv.PivSession!>!
-Yubico.YubiKit.Piv.InvalidPinException
-Yubico.YubiKit.Piv.InvalidPinException.InvalidPinException(int retriesRemaining) -> void
-Yubico.YubiKit.Piv.InvalidPinException.InvalidPinException(int retriesRemaining, string! message) -> void
-Yubico.YubiKit.Piv.InvalidPinException.InvalidPinException(int retriesRemaining, string! message, System.Exception! innerException) -> void
-Yubico.YubiKit.Piv.InvalidPinException.RetriesRemaining.get -> int
+Yubico.YubiKit.Piv.PivAuthenticationException
+Yubico.YubiKit.Piv.PivAuthenticationException.PivAuthenticationException(int retriesRemaining) -> void
+Yubico.YubiKit.Piv.PivAuthenticationException.PivAuthenticationException(int retriesRemaining, string! message) -> void
+Yubico.YubiKit.Piv.PivAuthenticationException.PivAuthenticationException(int retriesRemaining, string! message, System.Exception! innerException) -> void
+Yubico.YubiKit.Piv.PivAuthenticationException.RetriesRemaining.get -> int
 Yubico.YubiKit.Piv.BioMetadata
 Yubico.YubiKit.Piv.BioMetadata.Deconstruct(out bool IsConfigured, out int RetriesRemaining, out bool HasTemporaryPin) -> void
 Yubico.YubiKit.Piv.BioMetadata.Equals(Yubico.YubiKit.Piv.BioMetadata other) -> bool
@@ -185,7 +185,7 @@ Yubico.YubiKit.Piv.PivSession.GetPinOnlyModeAsync(System.Threading.CancellationT
 Yubico.YubiKit.Piv.PivSession.GetPukMetadataAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Piv.PukMetadata>!
 Yubico.YubiKit.Piv.PivSession.GetSerialNumberAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 Yubico.YubiKit.Piv.PivSession.GetSlotMetadataAsync(Yubico.YubiKit.Piv.Slot slot, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.Piv.SlotMetadata?>!
-Yubico.YubiKit.Piv.PivSession.ImportKeyAsync(Yubico.YubiKit.Piv.Slot slot, Yubico.YubiKit.Core.Cryptography.IPrivateKey! privateKey, Yubico.YubiKit.Piv.KeyCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Yubico.YubiKit.Piv.PivSession.PutKeyAsync(Yubico.YubiKit.Piv.Slot slot, Yubico.YubiKit.Core.Cryptography.IPrivateKey! privateKey, Yubico.YubiKit.Piv.KeyCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.Piv.PivSession.IsManagementKeyAuthenticated.get -> bool
 Yubico.YubiKit.Piv.PivSession.ManagementKeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType?
 Yubico.YubiKit.Piv.PivSession.MoveKeyAsync(Yubico.YubiKit.Piv.Slot sourceSlot, Yubico.YubiKit.Piv.Slot destinationSlot, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
@@ -240,19 +240,17 @@ Yubico.YubiKit.Piv.Slot.Signature = 156 -> Yubico.YubiKit.Piv.Slot
 Yubico.YubiKit.Piv.SlotMetadata
 Yubico.YubiKit.Piv.SlotMetadata.KeyType.get -> Yubico.YubiKit.Core.Cryptography.KeyType?
 Yubico.YubiKit.Piv.SlotMetadata.KeyType.init -> void
-Yubico.YubiKit.Piv.SlotMetadata.Deconstruct(out Yubico.YubiKit.Core.Cryptography.KeyType? KeyType, out Yubico.YubiKit.Piv.PinPolicy PinPolicy, out Yubico.YubiKit.Piv.TouchPolicy TouchPolicy, out bool IsGenerated, out System.ReadOnlyMemory<byte> PublicKey) -> void
+Yubico.YubiKit.Piv.SlotMetadata.Deconstruct(out Yubico.YubiKit.Core.Cryptography.KeyType? KeyType, out Yubico.YubiKit.Piv.PinPolicy PinPolicy, out Yubico.YubiKit.Piv.TouchPolicy TouchPolicy, out bool IsGenerated, out System.ReadOnlyMemory<byte> RawPublicKey) -> void
 Yubico.YubiKit.Piv.SlotMetadata.Equals(Yubico.YubiKit.Piv.SlotMetadata other) -> bool
 Yubico.YubiKit.Piv.SlotMetadata.IsGenerated.get -> bool
 Yubico.YubiKit.Piv.SlotMetadata.IsGenerated.init -> void
 Yubico.YubiKit.Piv.SlotMetadata.PinPolicy.get -> Yubico.YubiKit.Piv.PinPolicy
 Yubico.YubiKit.Piv.SlotMetadata.PinPolicy.init -> void
 Yubico.YubiKit.Piv.SlotMetadata.SlotMetadata() -> void
-Yubico.YubiKit.Piv.SlotMetadata.SlotMetadata(Yubico.YubiKit.Core.Cryptography.KeyType? KeyType, Yubico.YubiKit.Piv.PinPolicy PinPolicy, Yubico.YubiKit.Piv.TouchPolicy TouchPolicy, bool IsGenerated, System.ReadOnlyMemory<byte> PublicKey) -> void
-Yubico.YubiKit.Piv.SlotMetadata.PublicKey.get -> System.ReadOnlyMemory<byte>
-Yubico.YubiKit.Piv.SlotMetadata.PublicKey.init -> void
+Yubico.YubiKit.Piv.SlotMetadata.SlotMetadata(Yubico.YubiKit.Core.Cryptography.KeyType? KeyType, Yubico.YubiKit.Piv.PinPolicy PinPolicy, Yubico.YubiKit.Piv.TouchPolicy TouchPolicy, bool IsGenerated, System.ReadOnlyMemory<byte> RawPublicKey) -> void
+Yubico.YubiKit.Piv.SlotMetadata.GetPublicKey() -> Yubico.YubiKit.Core.Cryptography.IPublicKey!
 Yubico.YubiKit.Piv.SlotMetadata.TouchPolicy.get -> Yubico.YubiKit.Piv.TouchPolicy
 Yubico.YubiKit.Piv.SlotMetadata.TouchPolicy.init -> void
-Yubico.YubiKit.Piv.SlotMetadataExtensions
 Yubico.YubiKit.Piv.TouchPolicy
 Yubico.YubiKit.Piv.TouchPolicy.Always = 2 -> Yubico.YubiKit.Piv.TouchPolicy
 Yubico.YubiKit.Piv.TouchPolicy.Cached = 3 -> Yubico.YubiKit.Piv.TouchPolicy
@@ -351,8 +349,6 @@ static Yubico.YubiKit.Piv.PivSession.CreateAsync(Yubico.YubiKit.Core.Transports.
 static Yubico.YubiKit.Piv.PivSession.DefaultManagementKey.get -> System.ReadOnlySpan<byte>
 static Yubico.YubiKit.Piv.SlotMetadata.operator !=(Yubico.YubiKit.Piv.SlotMetadata left, Yubico.YubiKit.Piv.SlotMetadata right) -> bool
 static Yubico.YubiKit.Piv.SlotMetadata.operator ==(Yubico.YubiKit.Piv.SlotMetadata left, Yubico.YubiKit.Piv.SlotMetadata right) -> bool
-static Yubico.YubiKit.Piv.SlotMetadataExtensions.GetECDsaPublicKey(this Yubico.YubiKit.Piv.SlotMetadata metadata) -> System.Security.Cryptography.ECDsa!
-static Yubico.YubiKit.Piv.SlotMetadataExtensions.GetRsaPublicKey(this Yubico.YubiKit.Piv.SlotMetadata metadata) -> System.Security.Cryptography.RSA!
 ~override Yubico.YubiKit.Piv.DataObjects.AdminData.Equals(object obj) -> bool
 ~override Yubico.YubiKit.Piv.DataObjects.AdminData.ToString() -> string
 ~override Yubico.YubiKit.Piv.DataObjects.CardCapabilityContainer.Equals(object obj) -> bool
@@ -375,6 +371,8 @@ Yubico.YubiKit.Piv.SlotMetadata.RawAlgorithmId.get -> byte
 Yubico.YubiKit.Piv.SlotMetadata.RawAlgorithmId.init -> void
 Yubico.YubiKit.Piv.SlotMetadata.RawData.get -> System.ReadOnlyMemory<byte>
 Yubico.YubiKit.Piv.SlotMetadata.RawData.init -> void
+Yubico.YubiKit.Piv.SlotMetadata.RawPublicKey.get -> System.ReadOnlyMemory<byte>
+Yubico.YubiKit.Piv.SlotMetadata.RawPublicKey.init -> void
 Yubico.YubiKit.Piv.ManagementKeyMetadata.RawAlgorithmId.get -> byte
 Yubico.YubiKit.Piv.ManagementKeyMetadata.RawAlgorithmId.init -> void
 Yubico.YubiKit.Piv.ManagementKeyMetadata.RawData.get -> System.ReadOnlyMemory<byte>

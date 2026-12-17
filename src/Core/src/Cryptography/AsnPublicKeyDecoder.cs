@@ -22,9 +22,9 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// A class that converts ASN.1 DER encoded X.509 SubjectPublicKeyInfo to instances of IPublicKey.
 /// </summary>
 /// <remarks>
-/// AlgorithmIdentifier exhaustion is checked for supported algorithms. Outer SPKI, top-level, and
-/// nested RSA-reader exhaustion are separate and are not all checked here. Point framing and component
-/// widths do not establish full mathematical validity. Inputs remain borrowed and outputs own copies.
+/// The decoder rejects extra data after the SubjectPublicKeyInfo, inside its SEQUENCE, in the
+/// AlgorithmIdentifier of a supported algorithm, and in or after the RSA public-key SEQUENCE. Point framing
+/// and component widths do not establish full mathematical validity. Inputs remain borrowed and outputs own copies.
 /// </remarks>
 internal class AsnPublicKeyDecoder
 {
@@ -35,20 +35,31 @@ internal class AsnPublicKeyDecoder
     /// <param name="subjectPublicKeyInfo">
     /// The ASN.1 DER-encoded SubjectPublicKeyInfo.
     /// </param>
+    /// <param name="expectedAlgorithmOids">
+    /// The key algorithm OIDs a concrete factory accepts, or none to accept every modeled algorithm.
+    /// </param>
     /// <returns>
     /// A new instance of <see cref="IPublicKey"/>.
     /// </returns>
-    /// <exception cref="CryptographicException">Thrown if public key does not match expected format.</exception>
+    /// <exception cref="CryptographicException">
+    /// Thrown if public key does not match expected format, including an X25519 or Ed25519 value that is not
+    /// 32 bytes, or its algorithm is not one of <paramref name="expectedAlgorithmOids"/>.
+    /// </exception>
     /// <exception cref="AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
     /// <exception cref="NotSupportedException">The algorithm or named curve is not modeled.</exception>
-    public static IPublicKey CreatePublicKey(ReadOnlyMemory<byte> subjectPublicKeyInfo)
+    public static IPublicKey CreatePublicKey(
+        ReadOnlyMemory<byte> subjectPublicKeyInfo,
+        params ReadOnlySpan<string> expectedAlgorithmOids)
     {
         var reader = new AsnReader(subjectPublicKeyInfo, AsnEncodingRules.DER);
         var seqSubjectPublicKeyInfo = reader.ReadSequence();
+        reader.ThrowIfNotEmpty();
         var seqAlgorithmIdentifier = seqSubjectPublicKeyInfo.ReadSequence();
 
         var keyAlgorithmOid = seqAlgorithmIdentifier.ReadObjectIdentifier();
+        ThrowIfUnexpectedAlgorithm(keyAlgorithmOid, expectedAlgorithmOids);
         var subjectPublicKey = seqSubjectPublicKeyInfo.ReadBitString(out var unusedBitCount);
+        seqSubjectPublicKeyInfo.ThrowIfNotEmpty();
         if (unusedBitCount != 0)
         {
             throw new CryptographicException("Invalid subject public key encoding");
@@ -67,8 +78,8 @@ internal class AsnPublicKeyDecoder
         {
             Oids.Rsa => CreateRSAPublicKey(subjectPublicKey),
             Oids.EcPublicKey => CreateECPublicKey(curveOid, subjectPublicKey),
-            Oids.X25519 => Curve25519PublicKey.CreateFromValue(subjectPublicKey, KeyType.X25519),
-            Oids.Ed25519 => Curve25519PublicKey.CreateFromValue(subjectPublicKey, KeyType.Ed25519),
+            Oids.X25519 => CreateCurve25519PublicKey(subjectPublicKey, KeyType.X25519),
+            Oids.Ed25519 => CreateCurve25519PublicKey(subjectPublicKey, KeyType.Ed25519),
             _ => throw new NotSupportedException($"Unsupported public key algorithm OID '{keyAlgorithmOid}'.")
         };
 
@@ -77,10 +88,23 @@ internal class AsnPublicKeyDecoder
         return publicKey;
     }
 
+    private static void ThrowIfUnexpectedAlgorithm(string keyAlgorithmOid, ReadOnlySpan<string> expectedAlgorithmOids)
+    {
+        if (!expectedAlgorithmOids.IsEmpty && !expectedAlgorithmOids.Contains(keyAlgorithmOid))
+        {
+            throw new CryptographicException(
+                string.Format(
+                    CultureInfo.CurrentCulture,
+                    "The SubjectPublicKeyInfo holds a key of another algorithm (OID '{0}').",
+                    keyAlgorithmOid));
+        }
+    }
+
     private static RSAPublicKey CreateRSAPublicKey(byte[] subjectPublicKey)
     {
         var subjectPublicKeyReader = new AsnReader(subjectPublicKey, AsnEncodingRules.DER);
         var seqSubjectPublicKey = subjectPublicKeyReader.ReadSequence();
+        subjectPublicKeyReader.ThrowIfNotEmpty();
         var modulusBigInt = seqSubjectPublicKey.ReadIntegerBytes();
         var exponentBigInt = seqSubjectPublicKey.ReadIntegerBytes();
 
@@ -95,6 +119,19 @@ internal class AsnPublicKeyDecoder
         };
 
         return RSAPublicKey.CreateFromParameters(rsaParameters);
+    }
+
+    private static Curve25519PublicKey CreateCurve25519PublicKey(byte[] subjectPublicKey, KeyType keyType)
+    {
+        try
+        {
+            return Curve25519PublicKey.CreateFromValue(subjectPublicKey, keyType);
+        }
+        catch (ArgumentException e)
+        {
+            // The value came from encoded key material, not from the caller's arguments.
+            throw new CryptographicException("Invalid subject public key: the 25519 public value has the wrong length.", e);
+        }
     }
 
     private static ECPublicKey CreateECPublicKey(string curveOid, byte[] subjectPublicKey)

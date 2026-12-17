@@ -18,6 +18,7 @@ using System.Runtime.InteropServices;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.Fido.Hid;
+using Yubico.YubiKit.Core.Transports.Hid;
 
 namespace Yubico.YubiKit.Core.UnitTests.Protocols.Fido.Hid;
 
@@ -74,7 +75,64 @@ public class FidoHidProtocolTests
     }
 
     [Fact]
-    public async Task SendCommandAsync_ResponseWithWrongContinuationSequence_ThrowsInvalidOperationException()
+    public async Task InitializeAsync_InitResponseWithWrongNonce_ThrowsBadResponseException()
+    {
+        var connection = new FakeFidoHidConnection
+        {
+            InitPayloadTransform = payload =>
+            {
+                payload[0] ^= 0xFF;
+                return payload;
+            }
+        };
+        var protocol = new FidoHidProtocol(connection);
+
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
+            protocol.InitializeAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("nonce", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(protocol.IsChannelInitialized);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_InitResponseTooShort_ThrowsBadResponseException()
+    {
+        var connection = new FakeFidoHidConnection { InitPayloadTransform = payload => payload[..16] };
+        var protocol = new FidoHidProtocol(connection);
+
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
+            protocol.InitializeAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("too short", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(protocol.IsChannelInitialized);
+    }
+
+    [Fact]
+    public async Task SendCommandAsync_ResponseLengthAboveMaximumPayload_ThrowsBadResponseException()
+    {
+        var connection = new FakeFidoHidConnection();
+        var protocol = new FidoHidProtocol(connection);
+        var packet = CreateInitPacket(TestChannelId, CtapConstants.CtapVendorFirst, [0xAA]);
+        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(5), CtapConstants.MaxPayloadSize + 1);
+        connection.QueueResponsePackets(packet);
+
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
+            protocol.SendCommandAsync(CtapConstants.CtapVendorFirst, ReadOnlyMemory<byte>.Empty, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Contains("max payload size", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task FidoHidConnection_ReceiveAsync_ReportWithWrongSize_ThrowsBadResponseException()
+    {
+        using var connection = new FidoHidConnection(new FixedReportHidConnection(new byte[CtapConstants.PacketSize - 1]));
+
+        await Assert.ThrowsAsync<BadResponseException>(() =>
+            connection.ReceiveAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SendCommandAsync_ResponseWithWrongContinuationSequence_ThrowsBadResponseException()
     {
         var connection = new FakeFidoHidConnection();
         var protocol = new FidoHidProtocol(connection);
@@ -86,12 +144,12 @@ public class FidoHidProtocolTests
             CreateInitPacket(TestChannelId, CtapConstants.CtapVendorFirst, responsePayload),
             CreateContinuationPacket(TestChannelId, sequence: 1, responsePayload.AsSpan(CtapConstants.InitDataSize)));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<BadResponseException>(() =>
             protocol.SendCommandAsync(CtapConstants.CtapVendorFirst, ReadOnlyMemory<byte>.Empty, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task SendCommandAsync_ResponseWithWrongContinuationChannel_ThrowsInvalidOperationException()
+    public async Task SendCommandAsync_ResponseWithWrongContinuationChannel_ThrowsBadResponseException()
     {
         var connection = new FakeFidoHidConnection();
         var protocol = new FidoHidProtocol(connection);
@@ -103,14 +161,14 @@ public class FidoHidProtocolTests
             CreateInitPacket(TestChannelId, CtapConstants.CtapVendorFirst, responsePayload),
             CreateContinuationPacket(0x05060708, sequence: 0, responsePayload.AsSpan(CtapConstants.InitDataSize)));
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
             protocol.SendCommandAsync(CtapConstants.CtapVendorFirst, ReadOnlyMemory<byte>.Empty, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Contains("channel", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task SendCommandAsync_ResponseWithWrongInitChannel_ThrowsInvalidOperationException()
+    public async Task SendCommandAsync_ResponseWithWrongInitChannel_ThrowsBadResponseException()
     {
         var connection = new FakeFidoHidConnection();
         var protocol = new FidoHidProtocol(connection);
@@ -119,21 +177,21 @@ public class FidoHidProtocolTests
         connection.QueueResponsePackets(
             CreateInitPacket(0x05060708, CtapConstants.CtapVendorFirst, responsePayload));
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
             protocol.SendCommandAsync(CtapConstants.CtapVendorFirst, ReadOnlyMemory<byte>.Empty, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Contains("channel", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task SendCommandAsync_ResponseWithWrongCommand_ThrowsInvalidOperationException()
+    public async Task SendCommandAsync_ResponseWithWrongCommand_ThrowsBadResponseException()
     {
         var connection = new FakeFidoHidConnection();
         var protocol = new FidoHidProtocol(connection);
         connection.QueueResponsePackets(
             CreateInitPacket(TestChannelId, CtapConstants.CtapHidPing, [0xAA]));
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() =>
             protocol.SendCommandAsync(
                 CtapConstants.CtapVendorFirst,
                 ReadOnlyMemory<byte>.Empty,
@@ -276,21 +334,21 @@ public class FidoHidProtocolTests
     }
 
     [Fact]
-    public async Task SendCommandAsync_ResponseWithShortInitPacket_ThrowsInvalidOperationException()
+    public async Task SendCommandAsync_ResponseWithShortInitPacket_ThrowsBadResponseException()
     {
         var connection = new FakeFidoHidConnection();
         var protocol = new FidoHidProtocol(connection);
 
         connection.QueueResponsePackets([0x01, 0x02, 0x03]);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
             protocol.SendCommandAsync(CtapConstants.CtapVendorFirst, ReadOnlyMemory<byte>.Empty, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Contains("exactly", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task SendCommandAsync_ResponseWithPartialInitPacket_ThrowsInvalidOperationException()
+    public async Task SendCommandAsync_ResponseWithPartialInitPacket_ThrowsBadResponseException()
     {
         var connection = new FakeFidoHidConnection();
         var protocol = new FidoHidProtocol(connection);
@@ -298,14 +356,14 @@ public class FidoHidProtocolTests
         var packet = CreateInitPacket(TestChannelId, CtapConstants.CtapVendorFirst, [0xAA]);
         connection.QueueResponsePackets(packet[..CtapConstants.InitHeaderSize]);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
             protocol.SendCommandAsync(CtapConstants.CtapVendorFirst, ReadOnlyMemory<byte>.Empty, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Contains("exactly", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task SendCommandAsync_ResponseWithPartialContinuationPacket_ThrowsInvalidOperationException()
+    public async Task SendCommandAsync_ResponseWithPartialContinuationPacket_ThrowsBadResponseException()
     {
         var connection = new FakeFidoHidConnection();
         var protocol = new FidoHidProtocol(connection);
@@ -318,14 +376,14 @@ public class FidoHidProtocolTests
             CreateInitPacket(TestChannelId, CtapConstants.CtapVendorFirst, responsePayload),
             continuation[..CtapConstants.ContinuationHeaderSize]);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
             protocol.SendCommandAsync(CtapConstants.CtapVendorFirst, ReadOnlyMemory<byte>.Empty, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Contains("exactly", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task SendCommandAsync_ResponseWithWrongChannelKeepAlive_ThrowsInvalidOperationException()
+    public async Task SendCommandAsync_ResponseWithWrongChannelKeepAlive_ThrowsBadResponseException()
     {
         var connection = new FakeFidoHidConnection();
         var protocol = new FidoHidProtocol(connection);
@@ -334,14 +392,14 @@ public class FidoHidProtocolTests
             CreateInitPacket(0x05060708, CtapConstants.CtapHidKeepAlive, [0x01]),
             CreateInitPacket(TestChannelId, CtapConstants.CtapVendorFirst, [0xAA]));
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
             protocol.SendCommandAsync(CtapConstants.CtapVendorFirst, ReadOnlyMemory<byte>.Empty, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Contains("channel", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task SendCommandAsync_ResponseWithInitPacketAsContinuation_ThrowsInvalidOperationException()
+    public async Task SendCommandAsync_ResponseWithInitPacketAsContinuation_ThrowsBadResponseException()
     {
         var connection = new FakeFidoHidConnection();
         var protocol = new FidoHidProtocol(connection);
@@ -353,7 +411,7 @@ public class FidoHidProtocolTests
             CreateInitPacket(TestChannelId, CtapConstants.CtapVendorFirst, responsePayload),
             CreateInitPacket(TestChannelId, CtapConstants.CtapHidPing, responsePayload.AsSpan(CtapConstants.InitDataSize)));
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() =>
             protocol.SendCommandAsync(CtapConstants.CtapVendorFirst, ReadOnlyMemory<byte>.Empty, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Contains("continuation", ex.Message, StringComparison.OrdinalIgnoreCase);
@@ -381,7 +439,7 @@ public class FidoHidProtocolTests
     }
 
     [Fact]
-    public async Task SendCommandAsync_ResponseContinuationInInitPositionMatchingKeepAliveCommand_ThrowsInvalidOperationException()
+    public async Task SendCommandAsync_ResponseContinuationInInitPositionMatchingKeepAliveCommand_ThrowsBadResponseException()
     {
         var connection = new FakeFidoHidConnection();
         var protocol = new FidoHidProtocol(connection);
@@ -390,7 +448,7 @@ public class FidoHidProtocolTests
             CreateContinuationPacket(TestChannelId, CtapConstants.CtapHidKeepAlive, [0xAA]),
             CreateInitPacket(TestChannelId, CtapConstants.CtapVendorFirst, [0xBB]));
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => protocol.SendCommandAsync(
+        var ex = await Assert.ThrowsAsync<BadResponseException>(() => protocol.SendCommandAsync(
             CtapConstants.CtapVendorFirst,
             ReadOnlyMemory<byte>.Empty,
             cancellationToken: TestContext.Current.CancellationToken));
@@ -472,7 +530,7 @@ public class FidoHidProtocolTests
         byte[] rejected = CreateContinuationPacket(TestChannelId, sequence: 1, responsePayload.AsSpan(CtapConstants.InitDataSize));
         connection.QueueResponsePackets(first, rejected);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => protocol.SendCommandAsync(
+        await Assert.ThrowsAsync<BadResponseException>(() => protocol.SendCommandAsync(
             CtapConstants.CtapVendorFirst,
             ReadOnlyMemory<byte>.Empty,
             cancellationToken: TestContext.Current.CancellationToken));
@@ -677,7 +735,7 @@ public class FidoHidProtocolTests
             CreateInitPacket(TestChannelId, CtapConstants.CtapHidKeepAlive, [KeepAliveUpNeeded]),
             CreateInitPacket(TestChannelId, CtapConstants.CtapHidInit, [0xAA]));
 
-        InvalidOperationException actual = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        BadResponseException actual = await Assert.ThrowsAsync<BadResponseException>(() =>
             protocol.SendCommandAsync(
                 CtapConstants.CtapVendorFirst,
                 ReadOnlyMemory<byte>.Empty,
@@ -688,7 +746,7 @@ public class FidoHidProtocolTests
         Assert.NotEmpty(logger.Events);
         Assert.Contains(logger.Events, entry => entry.Contains("User-presence callback failed before CTAP HID terminal response validation also failed", StringComparison.Ordinal));
         Assert.Contains(logger.Events, entry => entry == $"ExceptionType={typeof(ArgumentException).FullName}");
-        Assert.DoesNotContain(logger.Events, entry => entry == $"ExceptionType={typeof(InvalidOperationException).FullName}");
+        Assert.DoesNotContain(logger.Events, entry => entry == $"ExceptionType={typeof(BadResponseException).FullName}");
         Assert.DoesNotContain(logger.Events, entry => entry.Contains(marker, StringComparison.Ordinal));
         Assert.DoesNotContain(logger.Exceptions, exception => exception is not null);
     }
@@ -909,6 +967,7 @@ public class FidoHidProtocolTests
         public bool HoldNextReceive { get; set; }
         public TaskCompletionSource PendingReceive { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool ThrowOnNextSend { get; set; }
+        public Func<byte[], byte[]>? InitPayloadTransform { get; set; }
 
         /// <summary>
         /// Invoked as each queued packet is handed to the protocol, letting a test act at a
@@ -1005,8 +1064,29 @@ public class FidoHidProtocolTests
             payload[14] = 8;
             payload[15] = 0;
             payload[16] = 0;
+            if (InitPayloadTransform is not null)
+                payload = InitPayloadTransform(payload);
             return CreateInitPacket(CtapConstants.BroadcastChannelId, CtapConstants.CtapHidInit, payload);
         }
+    }
+
+    private sealed class FixedReportHidConnection(byte[] inputReport) : IHidConnection
+    {
+        public ConnectionType Type => ConnectionType.Hid;
+        public int InputReportSize => CtapConstants.PacketSize;
+        public int OutputReportSize => CtapConstants.PacketSize;
+
+        public byte[] GetReport() => inputReport;
+
+        public void SetReport(byte[] report)
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class RecordingUserPresencePrompt(

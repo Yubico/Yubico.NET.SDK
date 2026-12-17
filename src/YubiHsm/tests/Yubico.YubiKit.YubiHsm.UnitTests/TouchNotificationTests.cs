@@ -54,7 +54,7 @@ public class TouchNotificationTests
         using var keys = await session.CalculateSessionKeysAsymmetricAsync(
             "cred",
             Sequence(0x40, 130),
-            HsmAuthSessionByteLevelTests.P256Point(),
+            HsmAuthSessionByteLevelTests.P256PublicKey(),
             password,
             Sequence(0x70, 8),
             TestContext.Current.CancellationToken);
@@ -223,7 +223,7 @@ public class TouchNotificationTests
         ApduException actual = await Assert.ThrowsAsync<ApduException>(() =>
             CalculateSymmetricAsync(session, TestContext.Current.CancellationToken));
 
-        Assert.Equal((short)0x6982, actual.SW);
+        Assert.Equal((short)0x6982, actual.StatusWord);
         Assert.Single(prompt.Resolutions);
     }
 

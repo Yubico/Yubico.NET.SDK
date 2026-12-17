@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Sessions;
@@ -23,14 +24,33 @@ namespace Yubico.YubiKit.YubiHsm.UnitTests;
 ///     password-change and calculation paths using recorded 0x63Cx responses.
 ///     GET_CHALLENGE uses the general APDU error path and is outside this suite's operation coverage.
 /// </summary>
-public class HsmAuthRetryExceptionTests
+public class HsmAuthAuthenticationExceptionTests
 {
     [Fact]
-    public void HsmAuthRetryException_IsApduException_ForBackwardCompatibleCatchSites()
+    public void HsmAuthAuthenticationException_IsApduException_ForBackwardCompatibleCatchSites()
     {
-        var exception = new HsmAuthRetryException(3, "test");
+        var exception = new HsmAuthAuthenticationException(unchecked((short)0x63C3), 3, "test");
 
         Assert.IsAssignableFrom<ApduException>(exception);
+    }
+
+    [Fact]
+    public void Constructor_CarriesStatusWordAndRetries()
+    {
+        var exception = new HsmAuthAuthenticationException(unchecked((short)0x63C3), 3, "test");
+
+        Assert.Equal(unchecked((short)0x63C3), exception.StatusWord);
+        Assert.Equal(3, exception.RetriesRemaining);
+        Assert.Equal("test", exception.Message);
+    }
+
+    [Fact]
+    public void Constructor_SuccessStatusWord_ThrowsArgumentOutOfRangeException()
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new HsmAuthAuthenticationException(SWConstants.Success, 3, "test"));
+
+        Assert.Equal("sw", error.ParamName);
     }
 
     [Fact]
@@ -45,7 +65,7 @@ public class HsmAuthRetryExceptionTests
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 4, 3) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.PutCredentialSymmetricAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.PutCredentialSymmetricAsync(
             Sequence(0x10, 16),
             "cred",
             Sequence(0x20, 16),
@@ -54,7 +74,7 @@ public class HsmAuthRetryExceptionTests
             cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(4, exception.RetriesRemaining);
-        Assert.Equal(unchecked((short)0x63C4), exception.SW);
+        Assert.Equal(unchecked((short)0x63C4), exception.StatusWord);
     }
 
     [Fact]
@@ -67,13 +87,13 @@ public class HsmAuthRetryExceptionTests
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 4, 3) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.PutManagementKeyAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.PutManagementKeyAsync(
             Sequence(0x10, 16),
             Sequence(0x20, 16),
             TestContext.Current.CancellationToken));
 
         Assert.Equal(1, exception.RetriesRemaining);
-        Assert.Equal(unchecked((short)0x63C1), exception.SW);
+        Assert.Equal(unchecked((short)0x63C1), exception.StatusWord);
     }
 
     [Fact]
@@ -88,14 +108,14 @@ public class HsmAuthRetryExceptionTests
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 4, 3) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.CalculateSessionKeysSymmetricAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.CalculateSessionKeysSymmetricAsync(
             "cred",
             Sequence(0x40, 16),
             password,
             cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(6, exception.RetriesRemaining);
-        Assert.Equal(unchecked((short)0x63C6), exception.SW);
+        Assert.Equal(unchecked((short)0x63C6), exception.StatusWord);
     }
 
     [Fact]
@@ -110,14 +130,14 @@ public class HsmAuthRetryExceptionTests
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 8, 0) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.ChangeCredentialPasswordAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.ChangeCredentialPasswordAsync(
             "cred",
             currentPassword,
             newPassword,
             TestContext.Current.CancellationToken));
 
         Assert.Equal(0, exception.RetriesRemaining);
-        Assert.Equal(unchecked((short)0x63C0), exception.SW);
+        Assert.Equal(unchecked((short)0x63C0), exception.StatusWord);
     }
 
     [Fact]
@@ -130,16 +150,17 @@ public class HsmAuthRetryExceptionTests
             connection,
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
             cancellationToken: TestContext.Current.CancellationToken);
+        using var privateKey = ECPrivateKey.CreateFromValue(Sequence(0x20, 32), KeyType.P256);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.PutCredentialAsymmetricAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.PutCredentialAsymmetricAsync(
             Sequence(0x10, 16),
             "cred",
-            Sequence(0x20, 32),
+            privateKey,
             password,
             cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(3, exception.RetriesRemaining);
-        Assert.Equal(unchecked((short)0x63C3), exception.SW);
+        Assert.Equal(unchecked((short)0x63C3), exception.StatusWord);
         Assert.Contains("Management key verification failed", exception.Message);
     }
 
@@ -154,14 +175,14 @@ public class HsmAuthRetryExceptionTests
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.GenerateCredentialAsymmetricAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.GenerateCredentialAsymmetricAsync(
             Sequence(0x10, 16),
             "cred",
             password,
             cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(7, exception.RetriesRemaining);
-        Assert.Equal(unchecked((short)0x63C7), exception.SW);
+        Assert.Equal(unchecked((short)0x63C7), exception.StatusWord);
         Assert.Contains("Management key verification failed", exception.Message);
     }
 
@@ -176,14 +197,14 @@ public class HsmAuthRetryExceptionTests
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 8, 0) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.ChangeCredentialPasswordAdminAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.ChangeCredentialPasswordAdminAsync(
             Sequence(0x10, 16),
             "cred",
             newPassword,
             TestContext.Current.CancellationToken));
 
         Assert.Equal(2, exception.RetriesRemaining);
-        Assert.Equal(unchecked((short)0x63C2), exception.SW);
+        Assert.Equal(unchecked((short)0x63C2), exception.StatusWord);
         Assert.Contains("Management key verification failed", exception.Message);
     }
 
@@ -199,16 +220,16 @@ public class HsmAuthRetryExceptionTests
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.CalculateSessionKeysAsymmetricAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.CalculateSessionKeysAsymmetricAsync(
             "cred",
             Sequence(0x40, 130),
-            HsmAuthSessionByteLevelTests.P256Point(),
+            HsmAuthSessionByteLevelTests.P256PublicKey(),
             password,
             Sequence(0x70, 8),
             TestContext.Current.CancellationToken));
 
         Assert.Equal(5, exception.RetriesRemaining);
-        Assert.Equal(unchecked((short)0x63C5), exception.SW);
+        Assert.Equal(unchecked((short)0x63C5), exception.StatusWord);
         Assert.Contains("Invalid credential password", exception.Message);
     }
 
@@ -225,7 +246,7 @@ public class HsmAuthRetryExceptionTests
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 4, 3) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.PutCredentialDerivedAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.PutCredentialDerivedAsync(
             Sequence(0x10, 16),
             "cred",
             "derivationPassword"u8.ToArray(),
@@ -233,7 +254,7 @@ public class HsmAuthRetryExceptionTests
             cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(9, exception.RetriesRemaining);
-        Assert.Equal(unchecked((short)0x63C9), exception.SW);
+        Assert.Equal(unchecked((short)0x63C9), exception.StatusWord);
         Assert.Contains("Management key verification failed", exception.Message);
     }
 

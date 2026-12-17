@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
+using Yubico.YubiKit.Ctap2.Cose;
 
 namespace Yubico.YubiKit.Ctap2.Credentials;
 
@@ -74,7 +75,8 @@ public abstract record AttestationStatement
 public sealed record PackedAttestationStatement : AttestationStatement
 {
     /// <summary>Gets the received COSE signature algorithm identifier.</summary>
-    public int Algorithm { get; }
+    /// <remarks>An algorithm the SDK does not name keeps its integer value.</remarks>
+    public CoseAlgorithm Algorithm { get; }
     /// <summary>Gets the attestation signature bytes, not a verified signature result.</summary>
     public ReadOnlyMemory<byte> Signature { get; }
     /// <summary>Gets the optional DER certificate chain, leaf first; trust is not checked here.</summary>
@@ -93,7 +95,7 @@ public sealed record PackedAttestationStatement : AttestationStatement
     /// <param name="ecdaaKeyId">Optional borrowed ECDAA identifier.</param>
     /// <param name="rawCbor">Borrowed encoded statement.</param>
     public PackedAttestationStatement(
-        int algorithm,
+        CoseAlgorithm algorithm,
         ReadOnlyMemory<byte> signature,
         IReadOnlyList<ReadOnlyMemory<byte>>? x5c,
         ReadOnlyMemory<byte>? ecdaaKeyId,
@@ -157,7 +159,7 @@ public sealed record PackedAttestationStatement : AttestationStatement
             : null;
 
         return new PackedAttestationStatement(
-            alg.Value,
+            new CoseAlgorithm(alg.Value),
             sig,
             x5c,
             ecdaaKeyIdMemory,

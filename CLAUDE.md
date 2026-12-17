@@ -111,6 +111,7 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 - ✅ Keep methods simple: cyclomatic complexity ≤ 10 and cognitive complexity ≤ 20, checked by `dotnet toolchain.cs -- complexity` (see Pre-Commit Checklist). Prefer the repo's existing conventions over clever code.
 - ❌ NEVER use `#region` (split large classes instead)
 - ❌ NEVER use exceptions for control flow
+- ✅ Follow the [exception contract](docs/SDK-HOUSE-STYLE.md#exception-contract) when defining, naming, throwing, catching or translating exceptions. Keep exception names and diagnostic properties consistent across applets.
 
 **Legacy Code Reference (Java/C# Implementations):**
 - ✅ ALWAYS do forensic byte-level analysis before implementing

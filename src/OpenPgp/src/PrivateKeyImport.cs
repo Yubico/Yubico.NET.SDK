@@ -158,8 +158,12 @@ internal sealed class PrivateKeyImport : IDisposable
         }
 
         var reversed = curve.PrivateKey.ToArray();
-        Array.Reverse(reversed);
         _ownedBuffers.Add(reversed);
+        // The card does not clamp an imported X25519 scalar (RFC 7748 section 5), so clamp it here.
+        reversed[0] &= 0xF8;
+        reversed[31] &= 0x7F;
+        reversed[31] |= 0x40;
+        Array.Reverse(reversed);
         return new EcKeyTemplate(reversed);
     }
 

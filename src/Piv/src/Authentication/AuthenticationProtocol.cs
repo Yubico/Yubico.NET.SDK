@@ -86,7 +86,8 @@ internal static class AuthenticationProtocol
     /// <param name="managementKey">The management key bytes. Length must match <paramref name="managementKeyType"/>.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <exception cref="ArgumentException">Thrown if the management key is the wrong length.</exception>
-    /// <exception cref="ApduException">Thrown if authentication fails.</exception>
+    /// <exception cref="ApduException">Thrown if the device rejects authentication.</exception>
+    /// <exception cref="BadResponseException">Thrown if a device response is malformed or does not prove knowledge of the key.</exception>
     /// <remarks>
     /// <para>
     /// Authentication uses mutual challenge-response to prove knowledge of the management key
@@ -173,7 +174,7 @@ internal static class AuthenticationProtocol
 
                 if (!CryptographicOperations.FixedTimeEquals(encryptedChallenge, expectedResponse.AsSpan(0, challengeLength)))
                 {
-                    throw new ApduException("Management key authentication failed - device response mismatch");
+                    throw new BadResponseException("Management key authentication failed: the YubiKey's response to the challenge does not match the management key.");
                 }
 
                 Logger.LogDebug("PIV: Management key authentication succeeded");
@@ -238,14 +239,14 @@ internal static class AuthenticationProtocol
             value = inner.ReadValue(expectedInnerTag);
             inner.ThrowIfNotEmpty();
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
-            throw new ApduException("Management key authentication failed - malformed device response", ex);
+            throw new BadResponseException("Management key authentication failed: the YubiKey's response is malformed.", ex);
         }
 
         if (value.Length != expectedLength)
         {
-            throw new ApduException($"Invalid auth response length - expected {expectedLength}, got {value.Length}");
+            throw new BadResponseException($"Management key authentication failed: expected a {expectedLength}-byte value from the YubiKey, got {value.Length} bytes.");
         }
 
         return value.ToArray();
@@ -369,7 +370,7 @@ internal static class AuthenticationProtocol
     /// </summary>
     /// <param name="pin">The caller-owned PIN as 6-8 UTF-8 encoded bytes.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    /// <exception cref="InvalidPinException">Thrown if PIN verification fails.</exception>
+    /// <exception cref="PivAuthenticationException">Thrown if PIN verification fails.</exception>
     /// <exception cref="ArgumentException">Thrown if PIN is invalid format.</exception>
     /// <remarks>
     /// <para>
@@ -414,13 +415,13 @@ internal static class AuthenticationProtocol
 
             if (SWConstants.ExtractRetryCount(response.SW) is { } retriesRemaining)
             {
-                throw new InvalidPinException(retriesRemaining);
+                throw new PivAuthenticationException(retriesRemaining);
             }
 
             // PIN is blocked
             if (response.SW == SWConstants.AuthenticationMethodBlocked)
             {
-                throw new InvalidPinException(0, "PIN is blocked. Use PUK to unblock.");
+                throw new PivAuthenticationException(0, "PIN is blocked. Use PUK to unblock.");
             }
 
             throw ApduException.FromStatusWord(response.SW, "PIN verification failed");
@@ -474,7 +475,7 @@ internal static class AuthenticationProtocol
     /// <param name="currentPin">The current PIN.</param>
     /// <param name="newPin">The caller-owned new PIN as 6-8 UTF-8 encoded bytes.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
-    /// <exception cref="InvalidPinException">Thrown if current PIN is incorrect.</exception>
+    /// <exception cref="PivAuthenticationException">Thrown if current PIN is incorrect.</exception>
     /// <exception cref="ArgumentException">Thrown if PIN format is invalid.</exception>
     /// <remarks>
     /// SDK-owned encoded working copies are cleared after use; caller input buffers are never cleared.
@@ -518,13 +519,13 @@ internal static class AuthenticationProtocol
 
             if (SWConstants.ExtractRetryCount(response.SW) is { } retriesRemaining)
             {
-                throw new InvalidPinException(retriesRemaining, "PIN change failed - current PIN incorrect");
+                throw new PivAuthenticationException(retriesRemaining, "PIN change failed - current PIN incorrect");
             }
 
             // PIN is blocked
             if (response.SW == SWConstants.AuthenticationMethodBlocked)
             {
-                throw new InvalidPinException(0, "PIN is blocked. Use PUK to unblock.");
+                throw new PivAuthenticationException(0, "PIN is blocked. Use PUK to unblock.");
             }
 
             throw ApduException.FromStatusWord(response.SW, "PIN change failed");
@@ -613,7 +614,7 @@ internal static class AuthenticationProtocol
                 int retriesRemaining = PinUtilities.GetRetriesFromStatusWord(response.SW);
                 if (retriesRemaining >= 0)
                 {
-                    throw new InvalidPinException(retriesRemaining, "Invalid PUK");
+                    throw new PivAuthenticationException(retriesRemaining, "Invalid PUK");
                 }
                 throw ApduException.FromStatusWord(response.SW, "Failed to change PUK");
             }
@@ -649,13 +650,13 @@ internal static class AuthenticationProtocol
                 // 0x6983 = PUK blocked
                 if (response.SW == SWConstants.AuthenticationMethodBlocked)
                 {
-                    throw new InvalidPinException(0, "PUK is blocked");
+                    throw new PivAuthenticationException(0, "PUK is blocked");
                 }
 
                 int retriesRemaining = PinUtilities.GetRetriesFromStatusWord(response.SW);
                 if (retriesRemaining >= 0)
                 {
-                    throw new InvalidPinException(retriesRemaining, "Invalid PUK");
+                    throw new PivAuthenticationException(retriesRemaining, "Invalid PUK");
                 }
                 throw ApduException.FromStatusWord(response.SW, "Failed to unblock PIN");
             }
@@ -691,6 +692,8 @@ internal static class AuthenticationProtocol
                 var pukCommand = new ApduCommand(Cla, InsResetRetry, 0, KeyReference.Pin, emptyPukPin);
                 var response = await backend.SendAsync(pukCommand, throwOnError: false, cancellationToken).ConfigureAwait(false);
 
+                if (response.IsOK())
+                    throw new InvalidOperationException("Could not block the PUK: the YubiKey accepted an empty PUK.");
                 retriesRemaining = PinUtilities.GetRetriesFromStatusWord(response.SW);
                 if (retriesRemaining < 0)
                 {
@@ -754,6 +757,8 @@ internal static class AuthenticationProtocol
                 var pinCommand = new ApduCommand(Cla, InsVerify, 0, KeyReference.Pin, emptyPin);
                 var response = await backend.SendAsync(pinCommand, throwOnError: false, cancellationToken).ConfigureAwait(false);
 
+                if (response.IsOK())
+                    throw new InvalidOperationException("Could not block the PIN: the YubiKey accepted an empty PIN.");
                 retriesRemaining = PinUtilities.GetRetriesFromStatusWord(response.SW);
                 if (retriesRemaining < 0)
                 {

@@ -26,6 +26,7 @@ public static class IPrivateKeyExtensions
     /// <typeparam name="T">The target type that implements <see cref="IPrivateKey"/>.</typeparam>
     /// <param name="key">The private key instance to cast.</param>
     /// <returns>The private key cast to the specified type <typeparamref name="T"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
     /// <exception cref="InvalidCastException">
     /// Thrown when the <paramref name="key"/> cannot be cast to type <typeparamref name="T"/>.
     /// The exception message includes both the source and target type names for debugging.
@@ -46,6 +47,9 @@ public static class IPrivateKeyExtensions
     /// This method provides a more explicit alternative to direct casting with clearer error messages.
     /// Like an ordinary checked reference cast, this neither converts the key nor creates a new owner.
     /// </remarks>
-    public static T Cast<T>(this IPrivateKey key) where T : class, IPrivateKey =>
-        key as T ?? throw new InvalidCastException($"Cannot cast {key.GetType()} to {typeof(T)}");
+    public static T Cast<T>(this IPrivateKey key) where T : class, IPrivateKey
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return key as T ?? throw new InvalidCastException($"Cannot cast {key.GetType()} to {typeof(T)}");
+    }
 }

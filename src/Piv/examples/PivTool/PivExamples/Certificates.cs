@@ -17,7 +17,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Piv.Examples.PivTool.PivExamples.Results;
-using PublicKey = System.Security.Cryptography.X509Certificates.PublicKey;
 
 namespace Yubico.YubiKit.Piv.Examples.PivTool.PivExamples;
 
@@ -245,20 +244,18 @@ public static class Certificates
             }
 
             var slotMetadata = metadata.Value;
-            if (slotMetadata.PublicKey.IsEmpty)
+            if (slotMetadata.RawPublicKey.IsEmpty)
             {
                 return CertificateResult.Failed($"Slot {slot} has no public key. Generate a key first.");
             }
 
             var keyType = slotMetadata.KeyType ?? throw new NotSupportedException($"Unknown PIV algorithm 0x{slotMetadata.RawAlgorithmId:X2}.");
-            using var publicKey = keyType.IsRsa()
-                ? (AsymmetricAlgorithm)slotMetadata.GetRsaPublicKey()
-                : slotMetadata.GetECDsaPublicKey();
-
-            if (publicKey is null)
+            using AsymmetricAlgorithm publicKey = slotMetadata.GetPublicKey() switch
             {
-                return CertificateResult.Failed("Failed to extract public key from slot metadata.");
-            }
+                RSAPublicKey rsaPublicKey => rsaPublicKey.ToRSA(),
+                ECPublicKey ecPublicKey => ecPublicKey.ToECDsa(),
+                var other => throw new NotSupportedException($"Certificates for {other.KeyType} keys are not supported.")
+            };
 
             var subjectName = new X500DistinguishedName(subject);
             var hashAlgorithm = slotMetadata.KeyType == KeyType.P384
@@ -273,14 +270,11 @@ public static class Certificates
                 request = new CertificateRequest(subjectName, rsa, hashAlgorithm, RSASignaturePadding.Pkcs1);
                 signatureGenerator = new YubiKeyRsaSignatureGenerator(session, slot, keyType, rsa, cancellationToken);
             }
-            else if (publicKey is ECDsa ecdsa)
-            {
-                request = new CertificateRequest(subjectName, ecdsa, hashAlgorithm);
-                signatureGenerator = new YubiKeyEcdsaSignatureGenerator(session, slot, keyType, ecdsa, cancellationToken);
-            }
             else
             {
-                return CertificateResult.Failed($"Unsupported key type: {publicKey.GetType().Name}");
+                var ecdsa = (ECDsa)publicKey;
+                request = new CertificateRequest(subjectName, ecdsa, hashAlgorithm);
+                signatureGenerator = new YubiKeyEcdsaSignatureGenerator(session, slot, keyType, ecdsa, cancellationToken);
             }
 
             // Add basic constraints extension (this is a self-signed cert, not a CA)
@@ -363,20 +357,18 @@ public static class Certificates
             }
 
             var slotMetadata = metadata.Value;
-            if (slotMetadata.PublicKey.IsEmpty)
+            if (slotMetadata.RawPublicKey.IsEmpty)
             {
                 return CertificateResult.Failed($"Slot {slot} has no public key. Generate a key first.");
             }
 
             var keyType = slotMetadata.KeyType ?? throw new NotSupportedException($"Unknown PIV algorithm 0x{slotMetadata.RawAlgorithmId:X2}.");
-            using var publicKey = keyType.IsRsa()
-                ? (AsymmetricAlgorithm)slotMetadata.GetRsaPublicKey()
-                : slotMetadata.GetECDsaPublicKey();
-
-            if (publicKey is null)
+            using AsymmetricAlgorithm publicKey = slotMetadata.GetPublicKey() switch
             {
-                return CertificateResult.Failed("Failed to extract public key from slot metadata.");
-            }
+                RSAPublicKey rsaPublicKey => rsaPublicKey.ToRSA(),
+                ECPublicKey ecPublicKey => ecPublicKey.ToECDsa(),
+                var other => throw new NotSupportedException($"Certificates for {other.KeyType} keys are not supported.")
+            };
 
             var subjectName = new X500DistinguishedName(subject);
             var hashAlgorithm = slotMetadata.KeyType == KeyType.P384
@@ -393,14 +385,11 @@ public static class Certificates
                 request = new CertificateRequest(subjectName, rsa, hashAlgorithm, RSASignaturePadding.Pkcs1);
                 signatureGenerator = new YubiKeyRsaSignatureGenerator(session, slot, keyType, rsa, cancellationToken);
             }
-            else if (publicKey is ECDsa ecdsa)
-            {
-                request = new CertificateRequest(subjectName, ecdsa, hashAlgorithm);
-                signatureGenerator = new YubiKeyEcdsaSignatureGenerator(session, slot, keyType, ecdsa, cancellationToken);
-            }
             else
             {
-                return CertificateResult.Failed($"Unsupported key type: {publicKey.GetType().Name}");
+                var ecdsa = (ECDsa)publicKey;
+                request = new CertificateRequest(subjectName, ecdsa, hashAlgorithm);
+                signatureGenerator = new YubiKeyEcdsaSignatureGenerator(session, slot, keyType, ecdsa, cancellationToken);
             }
 
             // CreateSigningRequest(X509SignatureGenerator) returns DER-encoded PKCS#10 bytes.

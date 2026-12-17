@@ -184,35 +184,42 @@ public readonly record struct AdminData
             return Empty;
         }
 
-        var fields = new TlvReader(new TlvReader(data).ReadValue(EncodingTag));
         byte bitField = 0;
         ReadOnlyMemory<byte>? salt = null;
         DateTimeOffset? pinLastUpdated = null;
-
-        // Reading in order rejects repeated and unrecognized fields.
-        int seenFields = 0;
-        while (fields.TryRead(out var field))
+        try
         {
-            int fieldBit = GetFieldBit(field.Tag, field.Value.Length);
-            if (fieldBit == 0 || (seenFields & fieldBit) != 0)
-            {
-                throw new BadResponseException(
-                    $"The ADMIN DATA object has an unrecognized, repeated or wrong-length field with tag 0x{field.Tag:X2}.");
-            }
+            var fields = new TlvReader(new TlvReader(data).ReadValue(EncodingTag));
 
-            seenFields |= fieldBit;
-            switch (field.Tag)
+            // Reading in order rejects repeated and unrecognized fields.
+            int seenFields = 0;
+            while (fields.TryRead(out var field))
             {
-                case BitFieldTag:
-                    bitField = field.Value[0];
-                    break;
-                case SaltTag:
-                    salt = field.Value.ToArray();
-                    break;
-                default:
-                    pinLastUpdated = ReadDate(field.Value);
-                    break;
+                int fieldBit = GetFieldBit(field.Tag, field.Value.Length);
+                if (fieldBit == 0 || (seenFields & fieldBit) != 0)
+                {
+                    throw new BadResponseException(
+                        $"The ADMIN DATA object has an unrecognized, repeated or wrong-length field with tag 0x{field.Tag:X2}.");
+                }
+
+                seenFields |= fieldBit;
+                switch (field.Tag)
+                {
+                    case BitFieldTag:
+                        bitField = field.Value[0];
+                        break;
+                    case SaltTag:
+                        salt = field.Value.ToArray();
+                        break;
+                    default:
+                        pinLastUpdated = ReadDate(field.Value);
+                        break;
+                }
             }
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The ADMIN DATA object is not valid BER-TLV or lacks its 0x80 wrapper.", ex);
         }
 
         return new AdminData((bitField & PukBlockedBit) != 0, (bitField & PinProtectedBit) != 0, salt, pinLastUpdated);

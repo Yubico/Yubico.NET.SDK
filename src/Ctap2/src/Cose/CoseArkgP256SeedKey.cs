@@ -14,6 +14,8 @@
 
 using System.Formats.Cbor;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core.Cryptography;
+using Yubico.YubiKit.Core.Cryptography.Cose;
 
 namespace Yubico.YubiKit.Ctap2.Cose;
 
@@ -65,9 +67,13 @@ public sealed record CoseArkgP256SeedKey(
     ReadOnlyMemory<byte> BlPublicKey) : CoseKey
 {
     /// <summary>
-    /// Gets the COSE key type (kty = 2, EC2 family).
+    /// Gets the COSE key type, which is always <see cref="CoseKeyType.Ec2"/>.
     /// </summary>
-    public override int KeyType => 2;
+    /// <remarks>
+    /// <see cref="CoseKey.Decode"/> selects this type by the -65700 algorithm marker and reports
+    /// <see cref="CoseKeyType.Ec2"/> whatever key type the encoded key carried. <see cref="Encode"/> writes kty 2.
+    /// </remarks>
+    public override CoseKeyType KeyType => CoseKeyType.Ec2;
 
     /// <summary>
     /// Gets the supplied seed-key algorithm identifier; this profile uses -65700.
@@ -125,27 +131,22 @@ public sealed record CoseArkgP256SeedKey(
     /// <returns>65-byte array: 0x04 || x (32 bytes) || y (32 bytes).</returns>
     private static byte[] ReconstructSec1Uncompressed(CoseEc2Key ec2, string keyName)
     {
-        if (ec2.Curve != 1 || ec2.X.Length != 32 || ec2.Y.Length != 32)
+        if (ec2.Curve != CoseEcCurve.P256 || ec2.X.Length != 32 || ec2.Y.Length != 32)
         {
             throw new InvalidOperationException($"ARKG {keyName} key requires P-256 and two 32-byte coordinates.");
         }
 
-        byte[] x = ec2.X.ToArray();
-        byte[] y = ec2.Y.ToArray();
+        byte[] point = [0x04, .. ec2.X.Span, .. ec2.Y.Span];
         try
         {
-            using var point = ECDsa.Create(new ECParameters
-            {
-                Curve = ECCurve.NamedCurves.nistP256,
-                Q = new ECPoint { X = x, Y = y },
-            });
+            _ = ECPublicKey.CreateFromValue(point, Core.Cryptography.KeyType.P256);
         }
         catch (CryptographicException ex)
         {
             throw new InvalidOperationException($"ARKG {keyName} key is not a valid P-256 point.", ex);
         }
 
-        return [0x04, .. x, .. y];
+        return point;
     }
 
     /// <summary>
@@ -177,7 +178,7 @@ public sealed record CoseArkgP256SeedKey(
         writer.WriteByteString(blKey.Encode());
 
         writer.WriteInt32(1);
-        writer.WriteInt32(KeyType);
+        writer.WriteInt32((int)KeyType);
 
         writer.WriteInt32(3);
         writer.WriteInt32(Algorithm.Value);
@@ -200,6 +201,6 @@ public sealed record CoseArkgP256SeedKey(
         byte[] x = sec1.Slice(1, 32).ToArray();
         byte[] y = sec1.Slice(33, 32).ToArray();
 
-        return new CoseEc2Key(alg, 1 /* P-256 curve ID */, x, y);
+        return new CoseEc2Key(alg, CoseEcCurve.P256, x, y);
     }
 }

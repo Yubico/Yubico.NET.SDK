@@ -76,6 +76,9 @@ public static class UifExtensions
     /// <summary>
     ///     Parses a UIF value from the first byte of the encoded data.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="encoded" /> is empty.</exception>
     public static Uif ParseUif(ReadOnlySpan<byte> encoded) =>
-        (Uif)encoded[0];
+        encoded.IsEmpty
+            ? throw new ArgumentException("UIF data must contain at least one byte.", nameof(encoded))
+            : (Uif)encoded[0];
 }

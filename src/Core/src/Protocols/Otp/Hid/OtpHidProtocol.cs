@@ -28,7 +28,6 @@ namespace Yubico.YubiKit.Core.Protocols.Otp.Hid;
 /// <summary>
 /// Implements OTP HID protocol for communication with YubiKey OTP/Keyboard interface.
 /// Uses 8-byte feature reports with outbound CRC generation. Inbound CRC validation remains command-specific.
-/// Based on the Java yubikit-android OtpProtocol implementation.
 /// </summary>
 /// <remarks>
 ///     Concurrency: a slot command is a 70-byte frame written as ten sequenced feature reports
@@ -525,6 +524,10 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
         try
         {
             _logger.LogTrace("Read feature report ({ByteCount} bytes)", report.Length);
+            if (report.Length != OtpConstants.FeatureReportSize)
+                throw new BadResponseException(
+                    $"Expected {OtpConstants.FeatureReportSize}-byte OTP HID feature report, got {report.Length} bytes.");
+
             return report;
         }
         catch

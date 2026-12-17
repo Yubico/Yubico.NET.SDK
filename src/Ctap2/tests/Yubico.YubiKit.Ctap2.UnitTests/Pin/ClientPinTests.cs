@@ -15,6 +15,7 @@
 using NSubstitute;
 using System.Formats.Cbor;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
@@ -129,6 +130,128 @@ public sealed class ClientPinTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
 
         await Assert.ThrowsAsync<BadResponseException>(() => uv ? (Task)clientPin.GetUvRetriesAsync(ct) : clientPin.GetPinRetriesAsync(ct));
+    }
+
+    [Theory]
+    [InlineData(false, "A1")] // Truncated map.
+    [InlineData(false, "80")] // An array instead of a map.
+    [InlineData(false, "A203030401")] // powerCycleState is an integer, not a boolean.
+    [InlineData(true, "A105")] // Truncated map.
+    public async Task RetryQueries_ReportMalformedCborAsBadResponse(bool uv, string wireHex)
+    {
+        using var clientPin = CreateClientPin();
+        SetupMockResponse(Convert.FromHexString(wireHex));
+        var ct = TestContext.Current.CancellationToken;
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(
+            () => uv ? (Task)clientPin.GetUvRetriesAsync(ct) : clientPin.GetPinRetriesAsync(ct));
+
+        Assert.True(exception.InnerException is CborContentException or InvalidOperationException);
+    }
+
+    [Theory]
+    [InlineData("A1")] // Truncated map.
+    [InlineData("A10101")] // keyAgreement is an integer, not a COSE key map.
+    [InlineData("A0")] // keyAgreement is missing.
+    public async Task TokenRequest_WithMalformedKeyAgreementResponse_ThrowsBadResponseBeforeSendingPin(string wireHex)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        SetupMockResponse(Convert.FromHexString(wireHex));
+        using var clientPin = CreateClientPin();
+
+        await Assert.ThrowsAsync<BadResponseException>(() => clientPin.GetPinTokenAsync("1234"u8.ToArray(), ct));
+
+        await _mockSession.ReceivedWithAnyArgs(1).SendCborRequestAsync(default, ct);
+    }
+
+    [Theory]
+    [InlineData("missing coordinates")]
+    [InlineData("wrong kty")]
+    [InlineData("wrong alg")]
+    [InlineData("wrong crv")]
+    [InlineData("short x")]
+    [InlineData("off curve")]
+    public async Task TokenRequest_WithInvalidAuthenticatorKey_ThrowsBadResponseBeforeSendingPin(string defect)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var key = CreateMockCoseKey();
+        switch (defect)
+        {
+            case "missing coordinates":
+                key.Remove(-2);
+                key.Remove(-3);
+                break;
+            case "wrong kty": key[1] = 1; break;
+            case "wrong alg": key[3] = -7; break;
+            case "wrong crv": key[-1] = 2; break;
+            case "short x": key[-2] = new byte[31]; break;
+            default: key[-2] = new byte[32]; key[-3] = new byte[32]; break;
+        }
+        SetupMockResponse(CreateKeyAgreementResponse(key));
+        // The fake protocol accepts any peer key, so the SDK's own device-boundary check must reject it.
+        using var clientPin = CreateClientPin();
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => clientPin.GetPinTokenAsync("1234"u8.ToArray(), ct));
+
+        if (defect == "off curve")
+            Assert.IsType<CryptographicException>(exception.InnerException);
+        await _mockSession.ReceivedWithAnyArgs(1).SendCborRequestAsync(default, ct);
+    }
+
+    [Theory]
+    [InlineData("A102")] // Truncated map.
+    [InlineData("A10243")] // Truncated token byte string.
+    [InlineData("A10205")] // pinUvAuthToken is an integer, not a byte string.
+    public async Task TokenRequest_WithMalformedTokenResponse_ThrowsBadResponse(string wireHex)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _mockSession.SendCborRequestAsync(default, ct).ReturnsForAnyArgs(
+            CreateKeyAgreementResponse(CreateMockCoseKey()), Convert.FromHexString(wireHex));
+        using var clientPin = CreateClientPin();
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => clientPin.GetPinTokenAsync("1234"u8.ToArray(), ct));
+
+        Assert.True(exception.InnerException is CborContentException or InvalidOperationException);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 15)]
+    [InlineData(2, 16)]
+    [InlineData(2, 33)]
+    public async Task TokenRequest_WithInvalidEncryptedTokenLength_ThrowsBadResponseBeforeDecrypting(int version, int length)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _fakeProtocol.Version = version;
+        _fakeProtocol.DecryptedOutput = new byte[32]; // A decrypt call would yield a valid token.
+        _mockSession.SendCborRequestAsync(default, ct).ReturnsForAnyArgs(
+            CreateKeyAgreementResponse(CreateMockCoseKey()), CreatePinTokenResponse(new byte[length]));
+        using var clientPin = CreateClientPin();
+
+        await Assert.ThrowsAsync<BadResponseException>(() => clientPin.GetPinTokenAsync("1234"u8.ToArray(), ct));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task TokenRequest_ProtocolFailuresSurfaceUnchanged(bool inDecrypt, bool isCryptographic)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Exception failure = isCryptographic ? new CryptographicException("provider failed") : new ArgumentException("protocol bug");
+        var protocol = new FakePinUvAuthProtocol
+        {
+            EncapsulateFailure = inDecrypt ? null : failure,
+            DecryptFailure = inDecrypt ? failure : null
+        };
+        _mockSession.SendCborRequestAsync(default, ct).ReturnsForAnyArgs(
+            CreateKeyAgreementResponse(CreateMockCoseKey()), CreatePinTokenResponse(new byte[48]));
+        using var clientPin = new ClientPin(_mockSession, protocol);
+
+        var actual = await Record.ExceptionAsync(() => clientPin.GetPinTokenAsync("1234"u8.ToArray(), ct));
+
+        Assert.Same(failure, actual);
     }
 
     [Fact]
@@ -778,8 +901,9 @@ public sealed class ClientPinTests : IDisposable
             [1] = 2,  // kty: EC2
             [3] = -25, // alg: ECDH-ES+HKDF-256
             [-1] = 1,  // crv: P-256
-            [-2] = new byte[32], // x
-            [-3] = new byte[32], // y
+            // SEC 2 v2.0 §2.4.2 P-256 generator G: an on-curve point the key-agreement check accepts.
+            [-2] = Convert.FromHexString("6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296"),
+            [-3] = Convert.FromHexString("4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5"),
         };
     }
 
@@ -831,6 +955,8 @@ internal sealed class FakePinUvAuthProtocol : IPinUvAuthProtocol
     public int Version { get; set; } = 2;
     public byte[]? DecryptedOutput { get; set; }
     public byte[]? LastEncryptionInput { get; private set; }
+    public Exception? EncapsulateFailure { get; init; }
+    public Exception? DecryptFailure { get; init; }
     public int AuthenticationTagLength => 32;
     public bool IsDisposed { get; private set; }
     public int DisposeCount { get; private set; }
@@ -838,6 +964,9 @@ internal sealed class FakePinUvAuthProtocol : IPinUvAuthProtocol
     public (Dictionary<int, object?> KeyAgreement, byte[] SharedSecret) Encapsulate(
         IReadOnlyDictionary<int, object?> peerCoseKey)
     {
+        if (EncapsulateFailure is not null)
+            throw EncapsulateFailure;
+
         var keyAgreement = new Dictionary<int, object?>
         {
             [1] = 2,
@@ -859,7 +988,7 @@ internal sealed class FakePinUvAuthProtocol : IPinUvAuthProtocol
     }
 
     public byte[] Decrypt(ReadOnlySpan<byte> key, ReadOnlySpan<byte> ciphertext)
-        => DecryptedOutput ?? ciphertext.ToArray();
+        => DecryptFailure is not null ? throw DecryptFailure : DecryptedOutput ?? ciphertext.ToArray();
 
     public byte[] Authenticate(ReadOnlySpan<byte> key, ReadOnlySpan<byte> message)
         => new byte[32];

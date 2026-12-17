@@ -4,7 +4,7 @@ name: Publish Alpha NuGet Feed (2.0)
 # GitHub Pages (served at https://yubico.github.io/Yubico.NET.SDK/alpha/).
 # Runs on every push to yubikit (typically a PR merge) and on manual dispatch.
 # Each run publishes a new monotonic alpha version (2.0.0-alpha.<run_number>),
-# so consumers installing with --prerelease immediately get the latest build.
+# shown in the installation commands on the feed page.
 #
 # Pages is deployed via GitHub Actions (Settings -> Pages -> Source: GitHub
 # Actions), not a branch build, so these deployments are the single source of

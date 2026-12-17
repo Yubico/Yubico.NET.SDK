@@ -23,7 +23,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// This sealed class encapsulates RSA public key parameters (Modulus and Exponent)
 /// and provides factory methods for creating instances from RSA parameters or DER-encoded data.
 /// </remarks>
-public sealed class RSAPublicKey : PublicKey
+public sealed class RSAPublicKey : AsymmetricPublicKey
 {
     /// <summary>
     /// Gets the RSA modulus and public exponent.
@@ -49,24 +49,14 @@ public sealed class RSAPublicKey : PublicKey
     /// <inheritdoc />
     public override KeyType KeyType => KeyInfo.KeyType;
 
-    private RSAPublicKey(RSAParameters parameters)
+    private RSAPublicKey(RSAParameters parameters, byte[] modulus)
     {
-        ArgumentNullException.ThrowIfNull(parameters.Modulus);
+        KeyInfo = CryptographicDefinitions.Keys.GetByRsaLength(modulus.Length * 8);
         Parameters = parameters.DeepCopy();
-        KeyInfo = CryptographicDefinitions.Keys.GetByRsaLength(parameters.Modulus.Length * 8);
     }
 
     /// <inheritdoc />
-    public override byte[] ExportSubjectPublicKeyInfo()
-    {
-        if (Parameters.Exponent is null ||
-            Parameters.Modulus is null)
-        {
-            throw new InvalidOperationException("Cannot export public key, missing required parameters");
-        }
-
-        return AsnPublicKeyEncoder.EncodeToSubjectPublicKeyInfo(Parameters);
-    }
+    public override byte[] ExportSubjectPublicKeyInfo() => AsnPublicKeyEncoder.EncodeToSubjectPublicKeyInfo(Parameters);
 
     /// <summary>
     /// Creates a new instance of <see cref="RSAPublicKey"/> from the given
@@ -79,10 +69,17 @@ public sealed class RSAPublicKey : PublicKey
     /// A new instance of <see cref="RSAPublicKey"/>.
     /// </returns>
     /// <exception cref="ArgumentException">
-    /// Thrown if the parameters contain private key data.
+    /// The parameters are missing the modulus or public exponent, or contain private key data.
     /// </exception>
+    /// <exception cref="NotSupportedException">The RSA modulus length is not supported.</exception>
     public static RSAPublicKey CreateFromParameters(RSAParameters parameters)
     {
+        if (parameters.Modulus is not { } modulus || parameters.Exponent is null)
+        {
+            throw new ArgumentException("RSA public key parameters must contain the modulus and public exponent.",
+                nameof(parameters));
+        }
+
         if (parameters.D is not null ||
             parameters.P is not null ||
             parameters.Q is not null ||
@@ -91,27 +88,36 @@ public sealed class RSAPublicKey : PublicKey
             parameters.InverseQ is not null
            )
         {
-            throw new ArgumentException("Parameters must not contain private key data");
+            throw new ArgumentException("RSA public key parameters must not contain private key data.", nameof(parameters));
         }
 
-        return new RSAPublicKey(parameters);
+        return new RSAPublicKey(parameters, modulus);
     }
 
     /// <summary>
-    /// Creates a new instance of <see cref="IPublicKey"/> from ASN.1 DER-encoded SubjectPublicKeyInfo.
+    /// Creates a new instance of <see cref="RSAPublicKey"/> from ASN.1 DER-encoded SubjectPublicKeyInfo.
     /// </summary>
     /// <param name="subjectPublicKeyInfo">The DER-encoded SubjectPublicKeyInfo.</param>
-    /// <returns>A new instance of <see cref="IPublicKey"/>.</returns>
+    /// <returns>A new instance of <see cref="RSAPublicKey"/>.</returns>
     /// <exception cref="CryptographicException">
-    /// Thrown if the public key is invalid.
+    /// The public key is invalid, or <paramref name="subjectPublicKeyInfo"/> holds a key of another algorithm.
     /// </exception>
+    /// <exception cref="NotSupportedException">The RSA modulus length is not supported.</exception>
     /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
     /// <remarks>
-    /// The shared decoder checks the RSA component sequence and AlgorithmIdentifier; it does not
-    /// uniformly check surrounding reader exhaustion or perform full RSA mathematical validation.
+    /// Extra data in or after the encoding is rejected as malformed. The SDK copies the modulus and exponent
+    /// without full RSA mathematical validation.
     /// </remarks>
-    public static RSAPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
-        AsnPublicKeyDecoder
-            .CreatePublicKey(subjectPublicKeyInfo)
-            .Cast<RSAPublicKey>();
+    public static new RSAPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
+        (RSAPublicKey)AsnPublicKeyDecoder.CreatePublicKey(subjectPublicKeyInfo, Oids.Rsa);
+
+    /// <summary>
+    /// Creates an <see cref="RSA"/> object that holds this public key, for verifying signatures or encrypting on the host.
+    /// </summary>
+    /// <returns>
+    /// A new <see cref="RSA"/> object containing only the modulus and public exponent. The caller owns it and disposes it.
+    /// </returns>
+    /// <remarks>Each call creates a separate object; this key does not track or dispose it.</remarks>
+    /// <exception cref="CryptographicException">The host provider rejects the key parameters.</exception>
+    public RSA ToRSA() => RSA.Create(Parameters);
 }

@@ -198,19 +198,28 @@ public readonly record struct CardCapabilityContainer
             return Empty;
         }
 
-        var reader = new TlvReader(data);
-        ReadOnlySpan<byte> uniqueCardId = reader.ReadValue(UniqueCardIdTag);
-        if (uniqueCardId.Length != UniqueCardIdLength || !uniqueCardId[..AidLength].SequenceEqual(FixedApplicationIdentifierBytes))
-            throw UnexpectedValue(UniqueCardIdTag);
-
-        foreach (var (tag, length, expectedValue) in FixedFields)
+        ReadOnlySpan<byte> uniqueCardId;
+        try
         {
-            ReadOnlySpan<byte> field = reader.ReadValue(tag);
-            if (field.Length != length || (length == 1 && field[0] != expectedValue))
-                throw UnexpectedValue(tag);
+            var reader = new TlvReader(data);
+            uniqueCardId = reader.ReadValue(UniqueCardIdTag);
+            if (uniqueCardId.Length != UniqueCardIdLength || !uniqueCardId[..AidLength].SequenceEqual(FixedApplicationIdentifierBytes))
+                throw UnexpectedValue(UniqueCardIdTag);
+
+            foreach (var (tag, length, expectedValue) in FixedFields)
+            {
+                ReadOnlySpan<byte> field = reader.ReadValue(tag);
+                if (field.Length != length || (length == 1 && field[0] != expectedValue))
+                    throw UnexpectedValue(tag);
+            }
+
+            reader.ThrowIfNotEmpty();
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The CCC object is not valid BER-TLV or has fields out of order.", ex);
         }
 
-        reader.ThrowIfNotEmpty();
         return Create(uniqueCardId[AidLength..].ToArray());
     }
 

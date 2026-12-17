@@ -20,12 +20,12 @@ namespace Yubico.YubiKit.Core.Cryptography;
 ///     Represents an Elliptic Curve (EC) public key.
 /// </summary>
 /// <remarks>
-///     This class stores parameters for modeled short-Weierstrass curves. Parameter and raw-point
-///     factories check coordinate widths and uncompressed-point framing, rather than on-curve validity.
-///     The SubjectPublicKeyInfo factory imports through the runtime provider and checks full input
-///     consumption. Provider acceptance and applet/profile requirements are separate from catalog membership.
+///     This class stores parameters for modeled short-Weierstrass curves. Every factory checks coordinate
+///     widths, uncompressed-point framing and that the point is on the key's curve, using the published curve
+///     parameters rather than the runtime provider. The SubjectPublicKeyInfo factory imports through the
+///     runtime provider and checks full input consumption. Provider acceptance and applet/profile requirements are separate from catalog membership.
 /// </remarks>
-public class ECPublicKey : PublicKey
+public sealed class ECPublicKey : AsymmetricPublicKey
 {
     private readonly byte[] _publicPointBytes;
 
@@ -39,6 +39,7 @@ public class ECPublicKey : PublicKey
     /// </remarks>
     /// <param name="parameters">The EC parameters containing the public key data.</param>
     /// <exception cref="ArgumentException">Thrown when the parameters contain private key data (D value).</exception>
+    /// <exception cref="CryptographicException">The point is not on the curve.</exception>
     private ECPublicKey(ECParameters parameters)
     {
         if (parameters.D is not null)
@@ -49,10 +50,11 @@ public class ECPublicKey : PublicKey
             throw new ArgumentException(
                 "Parameters must contain public key data (Q.X and Q.Y values)", nameof(parameters));
 
-        var curveInfo = CryptographicDefinitions.Curves.GetByOid(parameters.Curve.Oid.Value ?? string.Empty);
+        var curveInfo = CryptographicDefinitions.Curves.GetByOid(parameters.Curve.Oid?.Value ?? string.Empty);
         KeyInfo = CryptographicDefinitions.Keys.GetNamedEcByCurve(curveInfo);
-        _publicPointBytes = AsnUtilities.BuildUncompressedEcPoint(parameters.Q.X, parameters.Q.Y,
-            curveInfo.NamedCurveOid ?? throw new NotSupportedException("An ordinary EC key requires a named-curve OID."), nameof(parameters));
+        var curveOid = curveInfo.NamedCurveOid ?? throw new NotSupportedException("An ordinary EC key requires a named-curve OID.");
+        _publicPointBytes = AsnUtilities.BuildUncompressedEcPoint(parameters.Q.X, parameters.Q.Y, curveOid, nameof(parameters));
+        EcCurvePoint.ThrowIfNotOnCurve(curveOid, parameters.Q.X, parameters.Q.Y);
         Parameters = parameters.DeepCopy();
     }
 
@@ -94,6 +96,7 @@ public class ECPublicKey : PublicKey
     /// </summary>
     /// <param name="parameters">The parameters to create the key from.</param>
     /// <returns>An instance of <see cref="ECPublicKey" />.</returns>
+    /// <exception cref="CryptographicException">The point is not on the curve.</exception>
     public static ECPublicKey CreateFromParameters(ECParameters parameters) => new(parameters);
 
     /// <summary>
@@ -107,7 +110,7 @@ public class ECPublicKey : PublicKey
     ///     keys generated via <see cref="ECDiffieHellman.Create(ECCurve)" /> for protocols like SCP11.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="ecdh" /> is null.</exception>
-    public static ECPublicKey CreateFromEcdh(ECDiffieHellman ecdh)
+    public static ECPublicKey CreateFromECDiffieHellman(ECDiffieHellman ecdh)
     {
         ArgumentNullException.ThrowIfNull(ecdh);
         return CreateFromParameters(ecdh.PublicKey.ExportParameters());
@@ -124,7 +127,7 @@ public class ECPublicKey : PublicKey
     ///     from key agreement operations or certificate imports.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="publicKey" /> is null.</exception>
-    public static ECPublicKey CreateFromEcdh(ECDiffieHellmanPublicKey publicKey)
+    public static ECPublicKey CreateFromECDiffieHellman(ECDiffieHellmanPublicKey publicKey)
     {
         ArgumentNullException.ThrowIfNull(publicKey);
         return CreateFromParameters(publicKey.ExportParameters());
@@ -140,6 +143,7 @@ public class ECPublicKey : PublicKey
     /// <exception cref="ArgumentException">
     ///     Thrown if the key type is not a valid EC key.
     /// </exception>
+    /// <exception cref="CryptographicException">The point is not on the curve.</exception>
     public static ECPublicKey CreateFromValue(ReadOnlyMemory<byte> publicPoint, KeyType keyType)
     {
         var keyInfo = keyType.GetKeyInfo();
@@ -166,11 +170,11 @@ public class ECPublicKey : PublicKey
     ///     Creates an instance of <see cref="ECPublicKey" /> from a DER-encoded SubjectPublicKeyInfo.
     /// </summary>
     /// <param name="subjectPublicKeyInfo">The DER-encoded SubjectPublicKeyInfo.</param>
-    /// <returns>An instance of <see cref="IPublicKey" />.</returns>
+    /// <returns>An instance of <see cref="ECPublicKey" />.</returns>
     /// <exception cref="CryptographicException">
-    ///     Thrown if the subjectPublicKeyInfo is invalid.
+    ///     The SubjectPublicKeyInfo is invalid or holds a key of another algorithm, or the point is not on the curve.
     /// </exception>
-    public static ECPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo)
+    public static new ECPublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo)
     {
         using var ecdh = ECDiffieHellman.Create();
         ecdh.ImportSubjectPublicKeyInfo(subjectPublicKeyInfo.Span, out var bytesRead);
@@ -182,7 +186,10 @@ public class ECPublicKey : PublicKey
     /// <summary>
     ///     Converts this EC public key to an <see cref="ECDiffieHellmanPublicKey" /> for use in key agreement operations.
     /// </summary>
-    /// <returns>An <see cref="ECDiffieHellmanPublicKey" /> instance that can be used with <see cref="ECDiffieHellman" />.</returns>
+    /// <returns>
+    ///     A new <see cref="ECDiffieHellmanPublicKey" /> that can be used with <see cref="ECDiffieHellman" />.
+    ///     The caller owns it and disposes it.
+    /// </returns>
     /// <remarks>
     ///     This method creates a new <see cref="ECDiffieHellman" /> instance from the stored EC parameters
     ///     and returns its public key. This is useful for ECDH key agreement operations such as those
@@ -193,4 +200,18 @@ public class ECPublicKey : PublicKey
         using var ecdh = ECDiffieHellman.Create(Parameters);
         return ecdh.PublicKey;
     }
+
+    /// <summary>
+    ///     Creates an <see cref="ECDsa" /> object that holds this public key, for verifying ECDSA signatures on the host.
+    /// </summary>
+    /// <returns>
+    ///     A new <see cref="ECDsa" /> object containing only the public key. The caller owns it and disposes it.
+    /// </returns>
+    /// <remarks>
+    ///     Each call creates a separate object; this key does not track or dispose it. The host cryptography
+    ///     provider must support the key's curve.
+    /// </remarks>
+    /// <exception cref="CryptographicException">The host provider does not support the key's curve.</exception>
+    /// <exception cref="PlatformNotSupportedException">The platform has no ECDSA provider for the key's curve.</exception>
+    public ECDsa ToECDsa() => ECDsa.Create(Parameters);
 }

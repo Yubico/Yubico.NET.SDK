@@ -27,7 +27,7 @@ namespace Yubico.YubiKit.Ctap2.Examples.FidoTool.FidoExamples;
 /// <remarks>
 /// Actual support/authorization is separate from firmware metadata. Helpers select protocol 2 without
 /// negotiation, borrow PIN input and finally-clear tokens. CredentialManagement borrows the token and
-/// does not privately clone it; its Dispose currently does not prevent operations. General catches
+/// does not privately clone it; after Dispose its operations throw ObjectDisposedException. General catches
 /// flatten cancellation/transport/decode provenance and do not establish rollback. Coordinate complete
 /// eager enumeration sequences without interleaving other authenticator operations.
 /// </remarks>

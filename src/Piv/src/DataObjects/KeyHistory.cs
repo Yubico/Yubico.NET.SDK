@@ -185,11 +185,21 @@ public readonly record struct KeyHistory
             return Empty;
         }
 
-        var reader = new TlvReader(data);
-        byte onCard = ReadCount(ref reader, OnCardTag);
-        byte offCard = ReadCount(ref reader, OffCardTag);
-        string? urlText = ReadUrlThenUnused(ref reader);
-        reader.ThrowIfNotEmpty();
+        byte onCard;
+        byte offCard;
+        string? urlText;
+        try
+        {
+            var reader = new TlvReader(data);
+            onCard = ReadCount(ref reader, OnCardTag);
+            offCard = ReadCount(ref reader, OffCardTag);
+            urlText = ReadUrlThenUnused(ref reader);
+            reader.ThrowIfNotEmpty();
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The Key History object is not valid BER-TLV or has fields out of order.", ex);
+        }
 
         try
         {

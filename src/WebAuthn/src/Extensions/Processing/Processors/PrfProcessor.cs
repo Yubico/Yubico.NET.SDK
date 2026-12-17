@@ -63,7 +63,7 @@ internal sealed class PrfProcessor : IRegistrationExtensionProcessor, IAuthentic
     {
         if (input.EvalByCredential is not null)
         {
-            throw new WebAuthnClientError(
+            throw new WebAuthnClientException(
                 WebAuthnClientErrorCode.NotSupported,
                 "prf.evalByCredential is not allowed at registration (WebAuthn L3 §10.1.4)");
         }
@@ -89,7 +89,7 @@ internal sealed class PrfProcessor : IRegistrationExtensionProcessor, IAuthentic
         {
             if (allowCredentials is null || allowCredentials.Count == 0)
             {
-                throw new WebAuthnClientError(
+                throw new WebAuthnClientException(
                     WebAuthnClientErrorCode.NotSupported,
                     "prf.evalByCredential requires a non-empty allowCredentials (WebAuthn L3 §10.1.4)");
             }
@@ -99,7 +99,7 @@ internal sealed class PrfProcessor : IRegistrationExtensionProcessor, IAuthentic
                 if (!TryDecodeCredentialId(key, out var id)
                     || !allowCredentials.Any(descriptor => descriptor.Id.Span.SequenceEqual(id)))
                 {
-                    throw new WebAuthnClientError(
+                    throw new WebAuthnClientException(
                         WebAuthnClientErrorCode.InvalidRequest,
                         "prf.evalByCredential keys must be the base64url credential ids of allowCredentials entries (WebAuthn L3 §10.1.4)");
                 }

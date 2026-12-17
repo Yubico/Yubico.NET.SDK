@@ -89,7 +89,10 @@ public sealed partial class OpenPgpSession
 
             if (response.SW is SWConstants.AuthenticationMethodBlocked or unchecked((short)0x63C0))
                 return;
-            if (response.IsOK() || ((response.SW & 0xFFF0) != 0x63C0 && response.SW != SWConstants.SecurityStatusNotSatisfied))
+            if (response.IsOK())
+                throw new InvalidOperationException(
+                    "The OpenPGP applet accepted the PIN sent to block it; reset was not attempted.");
+            if ((response.SW & 0xFFF0) != 0x63C0 && response.SW != SWConstants.SecurityStatusNotSatisfied)
                 throw ApduException.FromResponse(response, command, "Blocking OpenPGP PIN for reset failed");
         }
 

@@ -14,6 +14,7 @@
 
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Credentials;
 using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
@@ -109,7 +110,7 @@ public class PrivateKeyOperationsTests
     public async Task SignOrDecryptAsync_RejectsSuffixAndClearsRawOwner(string encoded)
     {
         var backend = new CryptoCapturingBackend(Convert.FromHexString(encoded));
-        await Assert.ThrowsAsync<ApduException>(() => PrivateKeyOperations.SignOrDecryptAsync(
+        await Assert.ThrowsAsync<BadResponseException>(() => PrivateKeyOperations.SignOrDecryptAsync(
             backend, Slot.Authentication, KeyType.P256, new byte[32], UserPresenceNotification.None,
             TestContext.Current.CancellationToken));
 
@@ -267,11 +268,11 @@ public class PrivateKeyOperationsTests
     [InlineData("7C808208300602010102010200 00")] // indefinite length
     [InlineData("7D0A82083006020101020102")] // wrong outer tag
     [InlineData("7C0A81083006020101020102")] // wrong inner tag
-    public async Task SignOrDecryptAsync_MalformedResponse_ThrowsApduException(string hex)
+    public async Task SignOrDecryptAsync_MalformedResponse_ThrowsBadResponseException(string hex)
     {
         var backend = new ScriptedBackend([.. Convert.FromHexString(hex.Replace(" ", "")), 0x90, 0x00]);
 
-        await Assert.ThrowsAsync<ApduException>(() => PrivateKeyOperations.SignOrDecryptAsync(
+        await Assert.ThrowsAsync<BadResponseException>(() => PrivateKeyOperations.SignOrDecryptAsync(
             backend, Slot.Authentication, KeyType.P256, new byte[32], UserPresenceNotification.None,
             TestContext.Current.CancellationToken));
     }
@@ -343,7 +344,7 @@ public class PrivateKeyOperationsTests
             var notification = UserPresenceNotification.Create(prompt, CreateContext());
 
             // PivSession uses this production wrapper to resolve failures from the APDU helper.
-            var error = await Assert.ThrowsAsync<ApduException>(() => session.RunWithUserPresenceResolutionAsync(
+            var error = await Assert.ThrowsAsync<BadResponseException>(() => session.RunWithUserPresenceResolutionAsync(
                 notification, ct => operation(backend, notification, ct), token));
 
             Assert.Equal(message, error.Message);

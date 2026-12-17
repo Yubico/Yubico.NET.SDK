@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Reflection;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Piv.DataObjects;
 using Yubico.YubiKit.Tests.Shared;
 
@@ -224,6 +225,32 @@ public class PivDataObjectsTests
         Assert.True(adminData.IsEmpty);
     }
 
+    [Theory]
+    [InlineData("80")]          // length missing
+    [InlineData("8004810103")]  // value shorter than its length
+    [InlineData("80028180")]    // indefinite length inside the 80 element
+    public void TypedObjects_TryDecode_MalformedTlv_ReturnsFalse(string hex)
+    {
+        byte[] malformed = Convert.FromHexString(hex);
+
+        Assert.False(AdminData.TryDecode(malformed, out var adminData));
+        Assert.True(adminData.IsEmpty);
+        Assert.False(CardCapabilityContainer.TryDecode(malformed, out var ccc));
+        Assert.True(ccc.IsEmpty);
+        Assert.False(CardholderUniqueId.TryDecode(malformed, out var chuid));
+        Assert.True(chuid.IsEmpty);
+        Assert.False(KeyHistory.TryDecode(malformed, out var keyHistory));
+        Assert.True(keyHistory.IsEmpty);
+    }
+
+    [Fact]
+    public void AdminData_Decode_MalformedTlv_ThrowsBadResponseWithTlvError()
+    {
+        var exception = Assert.Throws<BadResponseException>(() => AdminData.Decode([0x80, 0x03, 0x81, 0x01]));
+
+        Assert.IsType<FormatException>(exception.InnerException);
+    }
+
     [Fact]
     public void AdminData_Create_WrongSaltLength_Throws()
     {
@@ -414,14 +441,16 @@ public class PivDataObjectsTests
     }
 
     [Fact]
-    public async Task GetKeyHistoryAsync_MalformedObject_ThrowsApduException()
+    public async Task GetKeyHistoryAsync_MalformedObject_ThrowsBadResponseException()
     {
         byte[] malformed = [0xC1, 0x01, 0x02, 0xC2, 0x01];
         var connection = CreateInitializedConnection([0x53, (byte)malformed.Length, .. malformed, 0x90, 0x00]);
         await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<Yubico.YubiKit.Core.Protocols.SmartCard.Apdu.ApduException>(() =>
+        var error = await Assert.ThrowsAsync<Yubico.YubiKit.Core.BadResponseException>(() =>
             session.GetKeyHistoryAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("Key History", error.Message, StringComparison.Ordinal);
+        Assert.IsType<FormatException>(error.InnerException);
     }
 
     [Fact]

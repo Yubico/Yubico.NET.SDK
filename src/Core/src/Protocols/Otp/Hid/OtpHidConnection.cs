@@ -56,7 +56,7 @@ internal class OtpHidConnection(IHidConnection connection) : IOtpHidConnection
 
         var report = connection.GetReport();
         if (report.Length != FeatureReportSize)
-            throw new InvalidOperationException(
+            throw new BadResponseException(
                 $"Expected {FeatureReportSize}-byte report, got {report.Length} bytes");
 
         // The report provider may reuse its array; transfer an independent copy to the caller.

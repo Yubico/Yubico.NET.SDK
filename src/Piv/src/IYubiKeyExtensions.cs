@@ -13,8 +13,6 @@
 // limitations under the License.
 
 using Yubico.YubiKit.Core.Abstractions;
-using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
-using Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Sessions;
 using Yubico.YubiKit.Core.Transports.SmartCard;
@@ -41,6 +39,7 @@ public static class IYubiKeyExtensions
         /// the caller-owned presence prompt remains alive through all session operations and callbacks.
         /// </remarks>
         /// <exception cref="NotSupportedException">If the YubiKey does not support PIV or SmartCard connections.</exception>
+        /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The PIV version or management key metadata response is malformed.</exception>
         public async Task<PivSession> CreatePivSessionAsync(
             SessionCreationOptions? options = null,
             CancellationToken cancellationToken = default)

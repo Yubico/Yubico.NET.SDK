@@ -123,7 +123,7 @@ public class PrfProcessorTests
         var ct = TestContext.Current.CancellationToken;
         if (applicable && !verified)
         {
-            var error = await Assert.ThrowsAsync<WebAuthnClientError>(() => client.GetAssertionAsync(requestOptions, cancellationToken: ct));
+            var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.GetAssertionAsync(requestOptions, cancellationToken: ct));
             Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
             Assert.Equal(1, assertions);
             Assert.Equal(1, probes);
@@ -527,7 +527,7 @@ public class PrfProcessorTests
         var context = Context("hmac-secret");
         var input = new PrfInput { EvalByCredential = new Dictionary<string, PrfInputValues> { ["AQ"] = new() { First = PrfEvalFirst } } };
 
-        var error = Assert.Throws<WebAuthnClientError>(() => RegistrationExtensionSession.Create(
+        var error = Assert.Throws<WebAuthnClientException>(() => RegistrationExtensionSession.Create(
             new RegistrationExtensionInputs(Prf: input), ExtensionSessionTests.CreateMockOptions(), requireResidentKey: false, context));
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
@@ -541,7 +541,7 @@ public class PrfProcessorTests
         var context = Context("hmac-secret");
         var input = new PrfInput { EvalByCredential = new Dictionary<string, PrfInputValues> { ["AQ"] = new() { First = PrfEvalFirst } } };
 
-        var error = Assert.Throws<WebAuthnClientError>(() => AuthenticationExtensionSession.Create(
+        var error = Assert.Throws<WebAuthnClientException>(() => AuthenticationExtensionSession.Create(
             new AuthenticationExtensionInputs(Prf: input), allowCredentials: null, context));
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
@@ -561,7 +561,7 @@ public class PrfProcessorTests
         var context = Context("hmac-secret");
         var input = new PrfInput { EvalByCredential = new Dictionary<string, PrfInputValues> { [key] = new() { First = PrfEvalFirst } } };
 
-        var error = Assert.Throws<WebAuthnClientError>(() => AuthenticationExtensionSession.Create(
+        var error = Assert.Throws<WebAuthnClientException>(() => AuthenticationExtensionSession.Create(
             new AuthenticationExtensionInputs(Prf: input), [new PublicKeyCredentialDescriptor(new byte[] { 0x01 })], context));
 
         Assert.Equal(WebAuthnClientErrorCode.InvalidRequest, error.Code);

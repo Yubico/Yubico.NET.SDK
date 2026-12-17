@@ -20,9 +20,11 @@ namespace Yubico.YubiKit.WebAuthn.Extensions.Outputs;
 /// Output from the credProtect extension during registration.
 /// </summary>
 /// <remarks>
-/// Reports the authenticator's actual policy, which can differ from the request. The client does not
-/// currently enforce <c>EnforceCredentialProtectionPolicy</c>. Inspecting this output can detect an
-/// unsatisfactory result after creation; it is not equivalent to preventing credential creation.
+/// Reports the authenticator's actual policy, which can differ from the request. When
+/// <c>EnforceCredentialProtectionPolicy</c> is set, the client fails the registration with
+/// <c>NotSupported</c> if the authenticator does not advertise credProtect. When the authenticator does
+/// advertise it, the client creates the credential without comparing the returned policy with the
+/// request, so check this output and discard the credential if the policy is lower than you need.
 /// </remarks>
 /// <param name="Policy">The credential protection policy that was set.</param>
 public sealed record class CredProtectOutput(CredProtectPolicy Policy);

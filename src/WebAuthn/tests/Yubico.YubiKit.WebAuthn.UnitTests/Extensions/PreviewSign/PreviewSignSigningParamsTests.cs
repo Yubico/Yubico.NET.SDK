@@ -66,7 +66,7 @@ public class PreviewSignSigningParamsTests
     [Fact]
     public void Constructor_EmptyTbs_ThrowsInvalidRequest()
     {
-        var ex = Assert.Throws<WebAuthnClientError>(
+        var ex = Assert.Throws<WebAuthnClientException>(
             () => new WebAuthnPreviewSign.PreviewSignSigningParams(
                 keyHandle: new byte[] { 0xAA },
                 tbs: ReadOnlyMemory<byte>.Empty));

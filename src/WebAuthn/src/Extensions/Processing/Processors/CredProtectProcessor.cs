@@ -23,8 +23,8 @@ namespace Yubico.YubiKit.WebAuthn.Extensions.Processing.Processors;
 
 /// <summary>credProtect (CTAP 2.1-2.3 §12.1): registration only.</summary>
 /// <remarks>
-/// Forwards the request and parses the actual policy. It does not implement client-side enforcement
-/// or compare the returned policy against an enforced request; that remains a current limitation.
+/// Forwards the request and parses the actual policy without comparing it with the request. The
+/// enforcement check (authenticator must advertise credProtect) is in RegistrationExtensionSession.
 /// </remarks>
 internal sealed class CredProtectProcessor(CredProtectInput input) : IRegistrationExtensionProcessor
 {

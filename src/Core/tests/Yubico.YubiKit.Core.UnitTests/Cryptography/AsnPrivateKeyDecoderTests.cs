@@ -130,19 +130,19 @@ public class AsnPrivateKeyDecoderTests
     }
 
     [Fact]
-    public void CreateECParameters_AlgorithmOidNotEcdsa_ThrowsInvalidOperationException()
+    public void CreateECParameters_AlgorithmOidNotEcdsa_ThrowsCryptographicException()
     {
         var pkcs8 = BuildEcPkcs8(Oids.Rsa, Oids.P256, ecVersion: 1, privateKeyValue: new byte[32]);
 
-        Assert.Throws<InvalidOperationException>(() => AsnPrivateKeyDecoder.CreateECParameters(pkcs8));
+        Assert.Throws<CryptographicException>(() => AsnPrivateKeyDecoder.CreateECParameters(pkcs8));
     }
 
     [Fact]
-    public void CreateECParameters_UnsupportedCurveOid_ThrowsInvalidOperationException()
+    public void CreateECParameters_UnsupportedCurveOid_ThrowsNotSupportedException()
     {
         var pkcs8 = BuildEcPkcs8(Oids.EcPublicKey, "1.2.3.4.5", ecVersion: 1, privateKeyValue: new byte[32]);
 
-        Assert.Throws<InvalidOperationException>(() => AsnPrivateKeyDecoder.CreateECParameters(pkcs8));
+        Assert.Throws<NotSupportedException>(() => AsnPrivateKeyDecoder.CreateECParameters(pkcs8));
     }
 
     [Fact]
@@ -340,11 +340,11 @@ public class AsnPrivateKeyDecoderTests
     }
 
     [Fact]
-    public void CreateRSAParameters_AlgorithmOidNotRsa_ThrowsInvalidOperationException()
+    public void CreateRSAParameters_AlgorithmOidNotRsa_ThrowsCryptographicException()
     {
         var pkcs8 = BuildRsaPkcs8WithAlgorithmOid(Oids.EcPublicKey);
 
-        Assert.Throws<InvalidOperationException>(() => AsnPrivateKeyDecoder.CreateRSAParameters(pkcs8));
+        Assert.Throws<CryptographicException>(() => AsnPrivateKeyDecoder.CreateRSAParameters(pkcs8));
     }
 
     #endregion
@@ -358,7 +358,7 @@ public class AsnPrivateKeyDecoderTests
         var pkcs8 = rsa.ExportPkcs8PrivateKey();
         var expected = rsa.ExportParameters(includePrivateParameters: true);
 
-        var key = AsnPrivateKeyDecoder.CreatePrivateKey(pkcs8);
+        using var key = AsnPrivateKeyDecoder.CreatePrivateKey(pkcs8);
 
         var rsaKey = Assert.IsType<RSAPrivateKey>(key);
         Assert.Equal(expected.Modulus, rsaKey.Parameters.Modulus);
@@ -372,7 +372,7 @@ public class AsnPrivateKeyDecoderTests
         var pkcs8 = bcl.ExportPkcs8PrivateKey();
         var expected = bcl.ExportParameters(includePrivateParameters: true);
 
-        var key = AsnPrivateKeyDecoder.CreatePrivateKey(pkcs8);
+        using var key = AsnPrivateKeyDecoder.CreatePrivateKey(pkcs8);
 
         var ecKey = Assert.IsType<ECPrivateKey>(key);
         Assert.Equal(expected.D, ecKey.Parameters.D);
@@ -382,7 +382,7 @@ public class AsnPrivateKeyDecoderTests
     [Fact]
     public void CreatePrivateKey_Ed25519Pkcs8_ReturnsCurve25519PrivateKeyWithRfc8410Value()
     {
-        var key = AsnPrivateKeyDecoder.CreatePrivateKey(Rfc8410Ed25519Pkcs8Der);
+        using var key = AsnPrivateKeyDecoder.CreatePrivateKey(Rfc8410Ed25519Pkcs8Der);
 
         var curveKey = Assert.IsType<Curve25519PrivateKey>(key);
         Assert.Equal(KeyType.Ed25519, curveKey.KeyType);
@@ -390,7 +390,7 @@ public class AsnPrivateKeyDecoderTests
     }
 
     [Fact]
-    public void CreatePrivateKey_UnsupportedAlgorithmOid_ThrowsInvalidOperationException()
+    public void CreatePrivateKey_UnsupportedAlgorithmOid_ThrowsNotSupportedException()
     {
         var writer = new AsnWriter(AsnEncodingRules.DER);
         writer.PushSequence();
@@ -401,7 +401,23 @@ public class AsnPrivateKeyDecoderTests
         writer.WriteOctetString([]);
         writer.PopSequence();
 
-        Assert.Throws<InvalidOperationException>(() => AsnPrivateKeyDecoder.CreatePrivateKey(writer.Encode()));
+        Assert.Throws<NotSupportedException>(() => AsnPrivateKeyDecoder.CreatePrivateKey(writer.Encode()));
+    }
+
+    [Fact]
+    public void CreatePrivateKey_EcPrivateValueWrongLength_ThrowsCryptographicException()
+    {
+        var privateKeyValue = new byte[31];
+        Array.Fill(privateKeyValue, (byte)0x07);
+        var pkcs8 = BuildEcPkcs8(Oids.EcPublicKey, Oids.P256, ecVersion: 1, privateKeyValue);
+
+        var exception = Assert.Throws<CryptographicException>(() => AsnPrivateKeyDecoder.CreatePrivateKey(pkcs8));
+        Assert.IsType<ArgumentException>(exception.InnerException);
+        Assert.Throws<CryptographicException>(() => ECPrivateKey.CreateFromPkcs8(pkcs8));
+
+        // The same value supplied directly is a caller argument error.
+        var parameters = new ECParameters { Curve = ECCurve.NamedCurves.nistP256, D = privateKeyValue };
+        Assert.Throws<ArgumentException>(() => ECPrivateKey.CreateFromParameters(parameters));
     }
 
     [Fact]
@@ -460,29 +476,29 @@ public class AsnPrivateKeyDecoderTests
     }
 
     [Fact]
-    public void CreateCurve25519Key_Rfc8410Ed25519Vector_ReturnsMatchingKey()
+    public void Curve25519PrivateKeyCreateFromPkcs8_Rfc8410Ed25519Vector_ReturnsMatchingKey()
     {
-        using var key = AsnPrivateKeyDecoder.CreateCurve25519Key(Rfc8410Ed25519Pkcs8Der);
+        using var key = Curve25519PrivateKey.CreateFromPkcs8(Rfc8410Ed25519Pkcs8Der);
 
         Assert.Equal(KeyType.Ed25519, key.KeyType);
         Assert.Equal(Rfc8410Ed25519RawPrivateKey, key.PrivateKey.ToArray());
     }
 
     [Fact]
-    public void CreateCurve25519Key_Rfc7748X25519AliceVector_ReturnsMatchingKey()
+    public void Curve25519PrivateKeyCreateFromPkcs8_Rfc7748X25519AliceVector_ReturnsMatchingKey()
     {
-        using var key = AsnPrivateKeyDecoder.CreateCurve25519Key(Rfc7748X25519AlicePkcs8Der);
+        using var key = Curve25519PrivateKey.CreateFromPkcs8(Rfc7748X25519AlicePkcs8Der);
 
         Assert.Equal(KeyType.X25519, key.KeyType);
         Assert.Equal(Rfc7748X25519AliceRawPrivateKey, key.PrivateKey.ToArray());
     }
 
     [Fact]
-    public void CreateCurve25519Key_Pkcs8VersionOne_ThrowsValidButUnsupportedCryptographicException()
+    public void Curve25519PrivateKeyCreateFromPkcs8_Pkcs8VersionOne_ThrowsValidButUnsupportedCryptographicException()
     {
         var pkcs8 = BuildCurve25519Pkcs8(Oids.Ed25519, new byte[32], pkcs8Version: 1);
 
-        var exception = Assert.Throws<CryptographicException>(() => AsnPrivateKeyDecoder.CreateCurve25519Key(pkcs8));
+        var exception = Assert.Throws<CryptographicException>(() => Curve25519PrivateKey.CreateFromPkcs8(pkcs8));
 
         Assert.Contains("valid but unsupported", exception.Message, StringComparison.Ordinal);
     }
@@ -490,8 +506,7 @@ public class AsnPrivateKeyDecoderTests
     [Fact]
     public void CreatePrivateKey_Rfc7748X25519AliceVector_ReturnsMatchingKey()
     {
-        var key = AsnPrivateKeyDecoder.CreatePrivateKey(Rfc7748X25519AlicePkcs8Der);
-        using var disposableKey = Assert.IsAssignableFrom<IDisposable>(key);
+        using var key = AsnPrivateKeyDecoder.CreatePrivateKey(Rfc7748X25519AlicePkcs8Der);
 
         var curveKey = Assert.IsType<Curve25519PrivateKey>(key);
         Assert.Equal(KeyType.X25519, curveKey.KeyType);
@@ -542,11 +557,11 @@ public class AsnPrivateKeyDecoderTests
     }
 
     [Fact]
-    public void GetCurve25519PrivateKeyData_UnsupportedAlgorithmOid_ThrowsArgumentException()
+    public void GetCurve25519PrivateKeyData_UnsupportedAlgorithmOid_ThrowsCryptographicException()
     {
         var pkcs8 = BuildCurve25519Pkcs8(Oids.Rsa, new byte[32]);
 
-        Assert.Throws<ArgumentException>(() => AsnPrivateKeyDecoder.GetCurve25519PrivateKeyData(pkcs8));
+        Assert.Throws<CryptographicException>(() => AsnPrivateKeyDecoder.GetCurve25519PrivateKeyData(pkcs8));
     }
 
     [Fact]

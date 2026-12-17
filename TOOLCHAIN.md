@@ -126,9 +126,32 @@ dotnet toolchain.cs -- clean build
 | `CoverageTargets.cs` | `coverage`, `crap`, `complexity` |
 | `BenchmarkTargets.cs` | `benchmark` |
 | `DocsTargets.cs` | `docs-qa`, `docs-inventory`, `docs-architecture` |
-| `PackageTargets.cs` | `pack`, `setup-feed`, `publish`, `publish-remote` |
+| `PackageTargets.cs` | `pack`, `pack-existing`, `setup-feed`, `publish`, `publish-remote` |
 
 Every target stays in one process so Bullseye can resolve dependencies across areas (`pack` depends on `build`).
+
+### Rehearse a beta locally
+
+Use a clean worktree with Python 3 and an empty `artifacts/packages` directory. Run from the root:
+
+```bash
+version=2.0.0-beta.1
+python3 -B scripts/beta/test_beta.py
+dotnet toolchain.cs -- docs-qa
+YubiKitBetaVersion="$version" dotnet toolchain.cs -- build --clean
+YubiKitBetaVersion="$version" dotnet toolchain.cs test
+python3 scripts/beta/beta.py pack "$version"
+python3 -B scripts/beta/consume.py "$version"
+```
+
+`pack-existing` skips the build so the packages contain the exact assemblies submitted for packing.
+The consumer check uses a fresh package cache, the staged packages and nuget.org. Neither script signs
+or publishes. The list of shipping assemblies lives in `.github/scribe/sdk-assemblies.yaml`.
+
+In `build.yml`, manually dispatch with `release` unchecked for the same unsigned rehearsal. Only select
+`release` on `yubikit` to request both Scribe rounds and the `nuget-org` deployment. Supply the full
+approved commit in `expected_commit` for publication. The workflow stops if the branch moved. If publication
+stops partway through, rerun the failed publish job in the original run to reuse the signed artifacts.
 
 - **New target:** call `TargetRegistry.Define(name, description, …)` in the matching `*Targets.cs` file. The description appears in `--help` and `--list-targets`.
 - **New option:** add it to the table in `Options.cs` and read it in `ToolchainContext.FromArgs`. It is then hidden from Bullseye and listed in `--help` automatically.
@@ -442,7 +465,7 @@ In a changed scope, each flagged method is compared with the same member in the 
 To justify a method instead of simplifying it, add a line to the commit message; the report prints a template for each method that needs action:
 
 ```
-Complexity-Justification: PivSession.ImportKeyAsync: <why this complexity is warranted>
+Complexity-Justification: PivSession.PutKeyAsync: <why this complexity is warranted>
 ```
 
 Full scans (`--all`, or `--module` without `--changed`) have no base to compare with and list every finding.

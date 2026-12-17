@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Formats.Cbor;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2;
 using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.Ctap2.Extensions;
@@ -30,7 +31,7 @@ internal sealed class AuthenticationExtensionSession : IDisposable
     private readonly IReadOnlyList<IAuthenticationExtensionProcessor> _processors;
     private readonly bool _isRequested;
 
-    private AuthenticationExtensionSession(IReadOnlyList<IAuthenticationExtensionProcessor> processors, bool isRequested)
+    internal AuthenticationExtensionSession(IReadOnlyList<IAuthenticationExtensionProcessor> processors, bool isRequested)
     {
         _processors = processors;
         _isRequested = isRequested;
@@ -122,8 +123,9 @@ internal sealed class AuthenticationExtensionSession : IDisposable
 
     /// <summary>
     /// Derives the client extension outputs for one assertion, or null when the relying party requested
-    /// no extensions. CborContentException or InvalidOperationException from a processor omits that
-    /// processor's output. A requested largeBlob read keeps its output present with a null Blob when
+    /// no extensions. CborContentException, BadResponseException or InvalidOperationException other than
+    /// ObjectDisposedException from a processor omits that processor's output. A requested largeBlob
+    /// read keeps its output present with a null Blob when
     /// the storage route is unsupported, the key or data is unavailable, or a known storage or inflation
     /// failure prevents the read. Cancellation and other unhandled errors propagate even when the
     /// assertion itself succeeded.
@@ -148,7 +150,7 @@ internal sealed class AuthenticationExtensionSession : IDisposable
                 {
                     await processor.PrepareOutputsAsync(response, authData, token, outputs, cancellationToken).ConfigureAwait(false);
                 }
-                catch (Exception ex) when (ex is CborContentException or InvalidOperationException)
+                catch (Exception ex) when (IsOptionalOutputFailure(ex))
                 {
                     // SDK policy: omit malformed optional processor output, not cancellation or explicit client errors.
                 }
@@ -164,6 +166,10 @@ internal sealed class AuthenticationExtensionSession : IDisposable
             throw;
         }
     }
+
+    private static bool IsOptionalOutputFailure(Exception ex) =>
+        ex is CborContentException or BadResponseException
+            or InvalidOperationException and not ObjectDisposedException;
 
     /// <summary>Releases per-attempt secrets held by processors (shared secrets).</summary>
     public void Dispose()

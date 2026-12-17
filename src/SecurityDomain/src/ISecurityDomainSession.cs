@@ -74,7 +74,7 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     descriptors are retained. Use GetDataAsync with object 0xE0 for the raw response bytes.
     /// </remarks>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The response has a malformed key-information entry.</exception>
-    Task<IReadOnlyList<KeyInfo>> ListKeyInformationAsync(
+    Task<IReadOnlyList<SecurityDomainKeyInfo>> ListKeyInformationAsync(
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -82,8 +82,9 @@ public interface ISecurityDomainSession : IApplicationSession
     /// </summary>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <returns>The value bytes of nested tag 0x73 from GET DATA 0x66, without its tag or length.</returns>
-    /// <exception cref="InvalidOperationException">The recognition value is absent or empty.</exception>
-    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The first TLV of the response is malformed.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The first TLV of the response is malformed, or it is not a nonempty recognition value (tag 0x73).
+    /// </exception>
     Task<ReadOnlyMemory<byte>> GetCardRecognitionDataAsync(
         CancellationToken cancellationToken = default);
 
@@ -101,11 +102,10 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     Loading does not sort certificates or validate signatures, trust, validity periods, chain
     ///     order, or association with the referenced key. Establish trust before using a retrieved public key.
     /// </remarks>
-    /// <exception cref="System.Security.Cryptography.CryptographicException">
-    ///     A certificate cannot be loaded. Already-loaded certificates are disposed and no partial bundle is returned.
-    /// </exception>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
-    ///     The response is not a sequence of well-formed TLVs. No certificate is loaded.
+    ///     The response is not a sequence of well-formed TLVs, in which case no certificate is loaded; or an
+    ///     entry is not an X.509 certificate, in which case the certificates already loaded are disposed and no
+    ///     partial bundle is returned. The original decoding error is the InnerException.
     /// </exception>
     Task<IReadOnlyList<X509Certificate2>> GetCertificatesAsync(
         KeyReference keyReference,
@@ -162,7 +162,11 @@ public interface ISecurityDomainSession : IApplicationSession
     /// </remarks>
     /// <exception cref="ArgumentNullException">The static key set is null.</exception>
     /// <exception cref="ArgumentException">The reference does not use KID 0x01.</exception>
-    /// <exception cref="InvalidOperationException">No data encryptor is available, or KCV validation fails.</exception>
+    /// <exception cref="InvalidOperationException">No data encryptor is available.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The response is not the requested KVN followed by three matching KCVs. The device received the
+    ///     keys and may already have stored them; check with <see cref="ListKeyInformationAsync"/> before retrying.
+    /// </exception>
     // The overloads represent distinct SCP03, EC public-key, and EC private-key payloads.
 #pragma warning disable RS0026
     Task PutKeyAsync(
@@ -183,8 +187,12 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     Device-accepted administrative authority is required; this overload does not check it locally.
     ///     The caller retains responsibility for the supplied key.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="publicKey"/> is null.</exception>
     /// <exception cref="ArgumentException">The public key is not NIST P-256.</exception>
-    /// <exception cref="InvalidOperationException">The response checksum does not match the requested version.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The response is not the requested key version. The device received the key and may already have
+    ///     stored it; check with <see cref="ListKeyInformationAsync"/> before retrying.
+    /// </exception>
     Task PutKeyAsync(
         KeyReference keyReference,
         ECPublicKey publicKey,
@@ -195,16 +203,24 @@ public interface ISecurityDomainSession : IApplicationSession
     ///     Puts an EC private key onto the YubiKey using the Security Domain.
     /// </summary>
     /// <param name="keyReference">The key reference identifying where to store the key.</param>
-    /// <param name="privateKey">The EC private key parameters to store.</param>
+    /// <param name="privateKey">
+    ///     The EC private key to store. The session borrows it: keep it alive until the task completes, then
+    ///     dispose it.
+    /// </param>
     /// <param name="replace"><see cref="KeyReplacement.New"/> to add, or <see cref="KeyReplacement.Of"/> to replace an existing version.</param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <remarks>
     ///     Imports a NIST P-256 Security Domain private key using the session's data encryptor.
-    ///     Device-accepted administrative authority is also required. The caller retains responsibility
-    ///     for the private key; keep it in a using scope.
+    ///     Device-accepted administrative authority is also required.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="privateKey"/> is null.</exception>
     /// <exception cref="ArgumentException">The private key is not NIST P-256.</exception>
-    /// <exception cref="InvalidOperationException">No data encryptor is available, or the response checksum does not match.</exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="privateKey"/> has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">No data encryptor is available.</exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The response is not the requested key version. The device received the key and may already have
+    ///     stored it; check with <see cref="ListKeyInformationAsync"/> before retrying.
+    /// </exception>
     Task PutKeyAsync(
         KeyReference keyReference,
         ECPrivateKey privateKey,
@@ -222,13 +238,14 @@ public interface ISecurityDomainSession : IApplicationSession
     /// <remarks>
     ///     Requires device-accepted administrative authority. Persist the public key through a trusted
     ///     provisioning path; the private key stays on the device. Only SCP11a (0x11), SCP11b (0x13)
-    ///     and SCP11c (0x15) KIDs are accepted. Unknown and prerelease firmware admit the attempt;
-    ///     known unsupported production firmware is rejected locally.
+    ///     and SCP11c (0x15) KIDs are accepted. When the firmware version is unknown, the request is sent and the
+    ///     YubiKey decides; firmware below 5.7.2 is rejected before anything is sent.
     /// </remarks>
-    /// <exception cref="NotSupportedException">The known production firmware version is below 5.7.2.</exception>
+    /// <exception cref="NotSupportedException">The firmware version is known and is below 5.7.2.</exception>
     /// <exception cref="ArgumentException">The key reference does not specify an SCP11 KID.</exception>
     /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
-    ///     The response is empty, malformed, or does not start with the public key (tag 0xB0).
+    ///     The response is empty, malformed, or does not start with the public key (tag 0xB0), or the key is not an
+    ///     uncompressed point on P-256.
     /// </exception>
     Task<ECPublicKey> GenerateKeyAsync(
         KeyReference keyReference,
@@ -243,8 +260,9 @@ public interface ISecurityDomainSession : IApplicationSession
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <remarks>
     ///     Requires device-accepted administrative authority. A filter may match multiple keys. SCP03
-    ///     component KIDs 0x01, 0x02 and 0x03 are normalized to a KVN-only filter, so supply a nonzero KVN:
-    ///     deletion affects the whole matching set, not just one component. The SDK rejects empty
+    ///     component KIDs 0x01, 0x02 and 0x03 are normalized to a KVN-only filter, so supply a nonzero KVN.
+    ///     The SDK then deletes every key with that KVN: the whole SCP03 key set, and any SCP11 or CA key
+    ///     that uses the same KVN. Give each SCP03 key set a KVN that no other key uses. The SDK rejects empty
     ///     filters before sending DELETE, including an SCP03 component with KVN 0.
     ///     Yubico documents last-SCP03-set deletion as restoring the default set. This is destructive,
     ///     not a way to leave the device protected with no keys.

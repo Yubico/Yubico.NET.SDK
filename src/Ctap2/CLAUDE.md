@@ -636,13 +636,17 @@ if (!Ctap2Session.Features.BioEnrollment.IsSupportedByFirmware(firmwareVersion))
 
 ### Shared key metadata
 
-Use Core `Cryptography.Cose.CoseKeyType` for readable known family constants, while retaining open `int`
-wire families in active `CoseKey` and `CoseOtherKey` raw preservation. Do not cast Core concrete `KeyType`
-values to wire IDs. `CoseAlgorithm` and unknown conversions remain open. Core `CoseAlgorithmIdentifier`
-names are PascalCase; `CryptographicDefinitions.Keys` exposes optional `Core.Cryptography.Cose.CoseKeyInfo`
+Active `CoseKey` models carry kty as Core `Cryptography.Cose.CoseKeyType` and crv as `CoseEcCurve`. Decode casts
+the wire integer, so values the enums do not name survive decode and encode; `CoseUnknownValueRoundTripTests`
+pins this. Use CTAP2's open `CoseAlgorithm` for every algorithm in the public API, including
+`PublicKeyCredentialParameters`; Core has no COSE algorithm type. Do not cast Core concrete `KeyType`
+values to wire IDs. `CryptographicDefinitions.Keys` exposes optional `Core.Cryptography.Cose.CoseKeyInfo`
 with kty/crv and no intrinsic algorithm. `Algorithms.FindForKey` is structural applicability, not CTAP2
 capability or a default. Never force decoded keys through the finite Core registry. Preserve unknown numeric
-kty/alg and opaque bytes, and strict PIN/UV P-256/-25 checks. See [Core catalog](../Core/README.md#cryptographic-metadata).
+kty/crv/alg and opaque bytes, and strict PIN/UV P-256/-25 checks. At the PIN/UV boundary the COSE key stays a
+public, deliberately untyped `int`-keyed dictionary: `IPinUvAuthProtocol.Encapsulate`, the
+`ExtensionBuilder.WithHmacSecret` and `WithHmacSecretMakeCredential` overloads that take a key agreement, and
+`HmacSecretInput.KeyAgreement`. See [Core catalog](../Core/README.md#cryptographic-metadata).
 
 - [CTAP 2.1 Specification](https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-errata-20220621.html)
 - [WebAuthn Level 2](https://www.w3.org/TR/webauthn-2/)

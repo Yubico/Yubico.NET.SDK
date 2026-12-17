@@ -64,7 +64,7 @@ public enum WebAuthnClientErrorCode
 /// <summary>
 /// Exception thrown by WebAuthn Client operations.
 /// </summary>
-public sealed class WebAuthnClientError : Exception
+public sealed class WebAuthnClientException : Exception
 {
     /// <summary>
     /// Gets the error code for this exception.
@@ -72,23 +72,23 @@ public sealed class WebAuthnClientError : Exception
     public WebAuthnClientErrorCode Code { get; }
 
     /// <summary>
-    /// Initializes a new instance of <see cref="WebAuthnClientError"/> with the specified error code and message.
+    /// Initializes a new instance of <see cref="WebAuthnClientException"/> with the specified error code and message.
     /// </summary>
     /// <param name="code">The error code.</param>
     /// <param name="message">The error message.</param>
-    public WebAuthnClientError(WebAuthnClientErrorCode code, string message)
+    public WebAuthnClientException(WebAuthnClientErrorCode code, string message)
         : base(message)
     {
         Code = code;
     }
 
     /// <summary>
-    /// Initializes a new instance of <see cref="WebAuthnClientError"/> with the specified error code, message, and inner exception.
+    /// Initializes a new instance of <see cref="WebAuthnClientException"/> with the specified error code, message, and inner exception.
     /// </summary>
     /// <param name="code">The error code.</param>
     /// <param name="message">The error message.</param>
     /// <param name="innerException">The inner exception.</param>
-    public WebAuthnClientError(WebAuthnClientErrorCode code, string message, Exception innerException)
+    public WebAuthnClientException(WebAuthnClientErrorCode code, string message, Exception innerException)
         : base(message, innerException)
     {
         Code = code;

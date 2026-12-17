@@ -40,7 +40,18 @@ public sealed class SecuritySupportTemplate
         var data = new TlvReader(encoded, new TlvReaderOptions { AllowDuplicateTags = true });
 
         var counter = 0;
-        if (data.TryGetValue((int)DataObject.SignatureCounter, out var span))
+        ReadOnlySpan<byte> span;
+        bool hasCounter;
+        try
+        {
+            hasCounter = data.TryGetValue((int)DataObject.SignatureCounter, out span);
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The OpenPGP security support template is not valid BER-TLV.", ex);
+        }
+
+        if (hasCounter)
         {
             // Counter is encoded as a 3-byte big-endian integer
             counter = span.Length switch

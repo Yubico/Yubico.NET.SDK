@@ -339,10 +339,10 @@ Yubico.YubiKit.WebAuthn.WebAuthnAuthenticatorData.RpIdHash.get -> System.ReadOnl
 Yubico.YubiKit.WebAuthn.WebAuthnAuthenticatorData.SignCount.get -> uint
 Yubico.YubiKit.WebAuthn.WebAuthnAuthenticatorData.UserPresent.get -> bool
 Yubico.YubiKit.WebAuthn.WebAuthnAuthenticatorData.UserVerified.get -> bool
-Yubico.YubiKit.WebAuthn.WebAuthnClientError
-Yubico.YubiKit.WebAuthn.WebAuthnClientError.Code.get -> Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode
-Yubico.YubiKit.WebAuthn.WebAuthnClientError.WebAuthnClientError(Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode code, string! message) -> void
-Yubico.YubiKit.WebAuthn.WebAuthnClientError.WebAuthnClientError(Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode code, string! message, System.Exception! innerException) -> void
+Yubico.YubiKit.WebAuthn.WebAuthnClientException
+Yubico.YubiKit.WebAuthn.WebAuthnClientException.Code.get -> Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode
+Yubico.YubiKit.WebAuthn.WebAuthnClientException.WebAuthnClientException(Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode code, string! message) -> void
+Yubico.YubiKit.WebAuthn.WebAuthnClientException.WebAuthnClientException(Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode code, string! message, System.Exception! innerException) -> void
 Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode
 Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode.Cancelled = 6 -> Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode
 Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode.Constraint = 3 -> Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode

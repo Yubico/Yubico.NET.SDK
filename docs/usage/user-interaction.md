@@ -228,7 +228,9 @@ The source of that certainty differs by applet and transport:
 - FIDO2, including WebAuthn ceremonies, can report `DeviceWaiting` over FIDO HID when the
   authenticator sends the user-presence-needed keep-alive. Smart-card FIDO paths use
   `PolicyRequires` for operations whose request requires user presence; they do not infer an
-  in-flight smart-card timeout. Selection and reset can remain uncertain until HID reports a wait.
+  in-flight smart-card timeout. CTAP2 Selection and Reset always require user presence. Over FIDO HID
+  the SDK reports `DeviceWaiting` when the authenticator sends the keep-alive; over the smart card
+  interface it reports no notification for them.
 - YubiOTP challenge-response can report `DeviceWaiting` over OTP HID. The smart-card path does not
   notify: cached keyboard-trigger status is not a read-back of challenge-response `RequireTouch`. No notification
   does not prove that the calculation needs no touch.

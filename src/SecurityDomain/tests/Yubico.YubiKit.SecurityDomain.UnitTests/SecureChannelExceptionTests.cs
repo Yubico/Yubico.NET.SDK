@@ -37,8 +37,7 @@ public class SecureChannelExceptionTests
     public async Task CreateAsync_Scp11bRejectsInvalidReceiptWithBadResponseCause()
     {
         // Standard P-256 generator point, not device material; the zero receipt is deliberately invalid.
-        var point = Convert.FromHexString("046B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296" +
-            "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5");
+        var point = EcCurveTestVectors.P256Generator;
         byte[] response = [0x5F, 0x49, 0x41, .. point, 0x86, 0x10, .. new byte[16], 0x90, 0x00];
         using var connection = new RecordingSmartCardConnection(OkResponse(), response, OkResponse());
         var publicKey = ECPublicKey.CreateFromValue(point, KeyType.P256);
@@ -85,8 +84,8 @@ public class SecureChannelExceptionTests
 
         var inner = Assert.IsType<NotSupportedException>(exception.InnerException);
         var apdu = Assert.IsType<ApduException>(inner.InnerException);
-        Assert.Equal(unchecked((short)0x6E00), apdu.SW);
-        Assert.Equal(apdu.SW, exception.StatusWord);
+        Assert.Equal(unchecked((short)0x6E00), apdu.StatusWord);
+        Assert.Equal(apdu.StatusWord, exception.StatusWord);
         Assert.Equal("Failed to establish a secure channel (SCP) with the Security Domain.", exception.Message);
     }
 
@@ -133,7 +132,7 @@ public class SecureChannelExceptionTests
 
         Assert.Equal(unchecked((short)0x6982), ex.StatusWord);
         var inner = Assert.IsType<ApduException>(ex.InnerException);
-        Assert.Equal(unchecked((short)0x6982), inner.SW);
+        Assert.Equal(unchecked((short)0x6982), inner.StatusWord);
         Assert.Contains("INITIALIZE UPDATE", inner.Message);
     }
 
@@ -263,7 +262,7 @@ public class SecureChannelExceptionTests
 
         Assert.Equal(connection.ReinitRejectionStatusWord, ex.StatusWord);
         var inner = Assert.IsType<ApduException>(ex.InnerException);
-        Assert.Equal(connection.ReinitRejectionStatusWord, inner.SW);
+        Assert.Equal(connection.ReinitRejectionStatusWord, inner.StatusWord);
         Assert.Contains("INITIALIZE UPDATE", inner.Message);
         Assert.False(session.IsInitialized);
         Assert.False(session.IsAuthenticated);

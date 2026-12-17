@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 
 using System.Security.Cryptography;
+using Yubico.YubiKit.Core.Cryptography;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Tests.Shared;
@@ -31,29 +32,20 @@ public class HsmAuthAsymmetricTests
             async session =>
             {
                 using var password = CredentialPassword.FromUtf8("password"u8);
-                // Generate an EC P-256 key pair
-                using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-                var parameters = ecdsa.ExportParameters(includePrivateParameters: true);
-                var privateKey = parameters.D!;
+                using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+                using var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
 
-                try
-                {
-                    await session.PutCredentialAsymmetricAsync(
-                        DefaultManagementKey,
-                        TestLabel,
-                        privateKey,
-                        password,
-                        cancellationToken: NewToken());
+                await session.PutCredentialAsymmetricAsync(
+                    DefaultManagementKey,
+                    TestLabel,
+                    privateKey,
+                    password,
+                    cancellationToken: NewToken());
 
-                    var credentials = await session.ListCredentialsAsync(NewToken());
-                    Assert.Single(credentials);
-                    Assert.Equal(TestLabel, credentials[0].Label);
-                    Assert.Equal(HsmAuthAlgorithm.EcP256YubicoAuthentication, credentials[0].Algorithm);
-                }
-                finally
-                {
-                    CryptographicOperations.ZeroMemory(privateKey);
-                }
+                var credentials = await session.ListCredentialsAsync(NewToken());
+                Assert.Single(credentials);
+                Assert.Equal(TestLabel, credentials[0].Label);
+                Assert.Equal(HsmAuthAlgorithm.EcP256YubicoAuthentication, credentials[0].Algorithm);
             },
             resetBeforeUse: true,
             cancellationToken: NewToken());
@@ -104,7 +96,7 @@ public class HsmAuthAsymmetricTests
 
                 // Get the credential's public key (PK-OCE, 65-byte uncompressed EC point)
                 var publicKey = await session.GetPublicKeyAsync(TestLabel, NewToken());
-                Assert.Equal(65, publicKey.Length);
+                Assert.Equal(65, publicKey.PublicPoint.Length);
 
                 // Get EPK-OCE from the YubiKey (ephemeral public key, 65 bytes)
                 var epkOce = await session.GetChallengeAsync(
@@ -151,7 +143,7 @@ public class HsmAuthAsymmetricTests
 
                     // A nonzero status is the only status-word constraint asserted here; an absent
                     // instruction or another invalid input could also account for the rejection.
-                    Assert.NotEqual((short)0, ex.SW);
+                    Assert.NotEqual((short)0, ex.StatusWord);
                 }
                 finally
                 {
@@ -174,28 +166,20 @@ public class HsmAuthAsymmetricTests
             async session =>
             {
                 using var password = CredentialPassword.FromUtf8("password"u8);
-                using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-                var parameters = ecdsa.ExportParameters(includePrivateParameters: true);
-                var privateKey = parameters.D!;
+                using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+                using var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
 
-                try
-                {
-                    await session.PutCredentialAsymmetricAsync(
-                        DefaultManagementKey,
-                        TestLabel,
-                        privateKey,
-                        password,
-                        requireTouch: true,
-                        cancellationToken: NewToken());
+                await session.PutCredentialAsymmetricAsync(
+                    DefaultManagementKey,
+                    TestLabel,
+                    privateKey,
+                    password,
+                    requireTouch: true,
+                    cancellationToken: NewToken());
 
-                    var credentials = await session.ListCredentialsAsync(NewToken());
-                    Assert.Single(credentials);
-                    Assert.True(credentials[0].IsTouchRequired);
-                }
-                finally
-                {
-                    CryptographicOperations.ZeroMemory(privateKey);
-                }
+                var credentials = await session.ListCredentialsAsync(NewToken());
+                Assert.Single(credentials);
+                Assert.True(credentials[0].IsTouchRequired);
             },
             resetBeforeUse: true,
             cancellationToken: NewToken());

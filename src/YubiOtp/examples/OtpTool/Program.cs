@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using Yubico.YubiKit.Cli.Shared.Cli;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.YubiOtp.Examples.OtpTool;
 using Yubico.YubiKit.YubiOtp.Examples.OtpTool.Commands;
 
@@ -30,6 +31,11 @@ catch (ArgumentException ex)
     return 1;
 }
 catch (InvalidOperationException ex)
+{
+    OutputHelper.WriteError(ex.Message);
+    return 1;
+}
+catch (BadResponseException ex)
 {
     OutputHelper.WriteError(ex.Message);
     return 1;

@@ -17,7 +17,7 @@ namespace Yubico.YubiKit.Core.Utilities;
 ///         Tags are 1 to 4 bytes. Lengths are definite: one byte from 0x00 to 0x7F, or 0x81 to 0x84 followed by
 ///         1 to 4 big-endian length bytes. Longer-than-needed long-form lengths, such as 0x81 0x05, are accepted.
 ///         Indefinite lengths (0x80), length bytes 0x85 to 0xFF, lengths over <see cref="int.MaxValue"/>, and
-///         truncated tags, lengths or values throw <see cref="BadResponseException"/>. Exception messages name the
+///         truncated tags, lengths or values throw <see cref="FormatException"/>. Exception messages name the
 ///         tag and byte offset, never value bytes.
 ///     </para>
 ///     <para>
@@ -50,7 +50,7 @@ public ref struct TlvReader
     /// <param name="element">The element read, or <see langword="default"/> when no data remains.</param>
     /// <returns><see langword="true"/> if an element was read; <see langword="false"/> at the end of the data.</returns>
     /// <remarks>Repeated tags are returned as they occur. The position does not move when this method throws.</remarks>
-    /// <exception cref="BadResponseException">The element at the current position is malformed.</exception>
+    /// <exception cref="FormatException">The element at the current position is malformed.</exception>
     public bool TryRead(out TlvElement element)
     {
         if (_position == _data.Length)
@@ -68,14 +68,14 @@ public ref struct TlvReader
     /// <param name="expectedTag">The tag the element must have, as raw big-endian bytes.</param>
     /// <returns>The element's value, a slice of the input.</returns>
     /// <remarks>The position does not move when this method throws.</remarks>
-    /// <exception cref="BadResponseException">
+    /// <exception cref="FormatException">
     ///     No data remains, the element has a different tag, or the element is malformed.
     /// </exception>
     public ReadOnlySpan<byte> ReadValue(int expectedTag)
     {
         if (_position == _data.Length)
         {
-            throw new BadResponseException(string.Create(
+            throw new FormatException(string.Create(
                 CultureInfo.InvariantCulture,
                 $"The TLV data ended at offset {_position}, before the expected tag {TlvEncoding.FormatTag(expectedTag)}."));
         }
@@ -83,7 +83,7 @@ public ref struct TlvReader
         TlvElement element = ReadAt(_data, _position, out int end);
         if (element.Tag != expectedTag)
         {
-            throw new BadResponseException(string.Create(
+            throw new FormatException(string.Create(
                 CultureInfo.InvariantCulture,
                 $"The TLV data has tag {TlvEncoding.FormatTag(element.Tag)} at offset {_position} where tag {TlvEncoding.FormatTag(expectedTag)} was expected."));
         }
@@ -93,12 +93,12 @@ public ref struct TlvReader
     }
 
     /// <summary>Checks that every byte of the input has been read.</summary>
-    /// <exception cref="BadResponseException">Bytes remain after the current position.</exception>
+    /// <exception cref="FormatException">Bytes remain after the current position.</exception>
     public readonly void ThrowIfNotEmpty()
     {
         if (_position != _data.Length)
         {
-            throw new BadResponseException(string.Create(
+            throw new FormatException(string.Create(
                 CultureInfo.InvariantCulture,
                 $"The TLV data has {_data.Length - _position} unexpected bytes at offset {_position}."));
         }
@@ -116,7 +116,7 @@ public ref struct TlvReader
     ///     set, in which case the last occurrence is returned. Repeats of other tags are not checked. The position does
     ///     not move.
     /// </remarks>
-    /// <exception cref="BadResponseException">
+    /// <exception cref="FormatException">
     ///     The input is malformed, or the tag occurs more than once and duplicates are not allowed.
     /// </exception>
     public readonly bool TryGetValue(int tag, out ReadOnlySpan<byte> value)
@@ -131,7 +131,7 @@ public ref struct TlvReader
             {
                 if (isFound && !_allowDuplicateTags)
                 {
-                    throw new BadResponseException(string.Create(
+                    throw new FormatException(string.Create(
                         CultureInfo.InvariantCulture,
                         $"The TLV data has tag {TlvEncoding.FormatTag(tag)} more than once; it occurs again at offset {offset}."));
                 }
@@ -152,14 +152,14 @@ public ref struct TlvReader
     /// <remarks>
     ///     The rules of <see cref="TryGetValue(int, out ReadOnlySpan{byte})"/> apply. The position does not move.
     /// </remarks>
-    /// <exception cref="BadResponseException">
+    /// <exception cref="FormatException">
     ///     The tag does not occur, the input is malformed, or the tag occurs more than once and duplicates are not
     ///     allowed.
     /// </exception>
     public readonly ReadOnlySpan<byte> GetValue(int tag) =>
         TryGetValue(tag, out ReadOnlySpan<byte> value)
             ? value
-            : throw new BadResponseException(
+            : throw new FormatException(
                 $"The TLV data does not have the required tag {TlvEncoding.FormatTag(tag)}.");
 
     private static TlvElement ReadAt(ReadOnlySpan<byte> data, int offset, out int end)

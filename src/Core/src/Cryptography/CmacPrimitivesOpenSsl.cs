@@ -273,7 +273,7 @@ public static class CmacBlockCipherAlgorithmExtensions
         CmacBlockCipherAlgorithm.Aes128 => 16,
         CmacBlockCipherAlgorithm.Aes192 => 24,
         CmacBlockCipherAlgorithm.Aes256 => 32,
-        _ => throw new ArgumentOutOfRangeException("ExceptionMessages.InvalidCmacInput")
+        _ => throw new ArgumentOutOfRangeException(nameof(algorithm), "Unsupported CMAC block cipher algorithm.")
     };
 
     /// <summary>
@@ -292,6 +292,6 @@ public static class CmacBlockCipherAlgorithmExtensions
         CmacBlockCipherAlgorithm.Aes128 => 16,
         CmacBlockCipherAlgorithm.Aes192 => 16,
         CmacBlockCipherAlgorithm.Aes256 => 16,
-        _ => throw new ArgumentOutOfRangeException("ExceptionMessages.InvalidCmacInput")
+        _ => throw new ArgumentOutOfRangeException(nameof(algorithm), "Unsupported CMAC block cipher algorithm.")
     };
 }

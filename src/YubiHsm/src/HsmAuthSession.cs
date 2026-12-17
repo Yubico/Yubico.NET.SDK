@@ -94,7 +94,6 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     internal const int ManagementKeyLength = 16;
 
     // EC P256 key lengths
-    internal const int EcP256PrivateKeyLength = 32;
     internal const int EcP256PublicKeyLength = 65; // 0x04 + x[32] + y[32]
 
     internal const int SymmetricContextLength = 16; // host challenge[8] + HSM challenge[8]
@@ -261,29 +260,36 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     private static List<HsmAuthCredential> ParseCredentialList(ReadOnlySpan<byte> data)
     {
         var credentials = new List<HsmAuthCredential>();
-        var reader = new TlvReader(data);
-        while (reader.TryRead(out var element))
+        try
         {
-            if (element.Tag != TagLabelList)
-                continue;
-
-            var value = element.Value;
-            if (value.Length is < (MinLabelLength + 3) or > (MaxLabelLength + 3))
-                throw new BadResponseException("LIST returned a credential record with an invalid label length.");
-
-            var algorithm = (HsmAuthAlgorithm)value[0];
-            var touchByte = value[1];
-            bool? isTouchRequired = touchByte switch
+            var reader = new TlvReader(data);
+            while (reader.TryRead(out var element))
             {
-                0x00 => false,
-                0x01 => true,
-                _ => null
-            };
-            var labelBytes = value[2..^1]; // Everything except algorithm, touch, and retries-remaining
-            var retriesRemaining = value[^1];
-            var label = DecodeListedLabel(labelBytes);
+                if (element.Tag != TagLabelList)
+                    continue;
 
-            credentials.Add(new HsmAuthCredential(label, algorithm, retriesRemaining, isTouchRequired));
+                var value = element.Value;
+                if (value.Length is < (MinLabelLength + 3) or > (MaxLabelLength + 3))
+                    throw new BadResponseException("LIST returned a credential record with an invalid label length.");
+
+                var algorithm = (HsmAuthAlgorithm)value[0];
+                var touchByte = value[1];
+                bool? isTouchRequired = touchByte switch
+                {
+                    0x00 => false,
+                    0x01 => true,
+                    _ => null
+                };
+                var labelBytes = value[2..^1]; // Everything except algorithm, touch, and retries-remaining
+                var retriesRemaining = value[^1];
+                var label = DecodeListedLabel(labelBytes);
+
+                credentials.Add(new HsmAuthCredential(label, algorithm, retriesRemaining, isTouchRequired));
+            }
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("LIST returned malformed TLV data.", ex);
         }
 
         return credentials;
@@ -442,8 +448,8 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         {
             1 => data[0],
             2 => BinaryPrimitives.ReadUInt16BigEndian(data),
-            _ => throw new InvalidOperationException(
-                $"Unexpected response length {data.Length} for GET_MANAGEMENT_KEY_RETRIES.")
+            _ => throw new BadResponseException(
+                $"GET MANAGEMENT KEY RETRIES returned {data.Length} data bytes; expected 1 or 2.")
         };
     }
 
@@ -527,7 +533,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     public async Task<SessionKeys> CalculateSessionKeysAsymmetricAsync(
         string label,
         ReadOnlyMemory<byte> context,
-        ReadOnlyMemory<byte> publicKey,
+        ECPublicKey publicKey,
         CredentialPassword credentialPassword,
         ReadOnlyMemory<byte> cardCryptogram,
         CancellationToken cancellationToken = default)
@@ -535,14 +541,10 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         ThrowIfDisposed();
         EnsureSupports(Features.Asymmetric);
         ValidateContextLength(context, AsymmetricContextLength);
-        try
-        {
-            ValidateP256Point(publicKey.Span);
-        }
-        catch (CryptographicException ex)
-        {
-            throw new ArgumentException("The HSM public key must be an uncompressed P-256 point.", nameof(publicKey), ex);
-        }
+        ArgumentNullException.ThrowIfNull(publicKey);
+        if (publicKey.KeyType != KeyType.P256)
+            throw new ArgumentException("The HSM public key must be a P-256 key.", nameof(publicKey));
+
         var labelBytes = ValidateAndEncodeLabel(label);
 
         UserPresenceNotification userPresenceNotification = CreateUserPresenceNotification(
@@ -555,7 +557,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         using var writer = new TlvWriter();
         writer.Write(TagLabel, labelBytes);
         writer.Write(TagContext, context.Span);
-        writer.Write(TagPublicKey, publicKey.Span);
+        writer.Write(TagPublicKey, publicKey.PublicPoint.Span);
         writer.Write(TagResponse, cardCryptogram.Span);
         writer.Write(TagCredentialPassword, credentialPassword.Bytes);
 
@@ -605,7 +607,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     public async Task PutCredentialAsymmetricAsync(
         ReadOnlyMemory<byte> managementKey,
         string label,
-        ReadOnlyMemory<byte> privateKey,
+        ECPrivateKey privateKey,
         CredentialPassword credentialPassword,
         bool requireTouch = false,
         CancellationToken cancellationToken = default)
@@ -614,18 +616,17 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         EnsureSupports(Features.Asymmetric);
         ValidateManagementKey(managementKey.Span);
         var labelBytes = ValidateAndEncodeLabel(label);
-
-        if (privateKey.Length != EcP256PrivateKeyLength)
-            throw new ArgumentException(
-                $"EC P256 private key must be exactly {EcP256PrivateKeyLength} bytes.",
-                nameof(privateKey));
+        ArgumentNullException.ThrowIfNull(privateKey);
+        if (privateKey.KeyType != KeyType.P256)
+            throw new ArgumentException("The private key must be a P-256 key.", nameof(privateKey));
 
         ArgumentNullException.ThrowIfNull(credentialPassword);
+        // The writer copies the scalar out of the borrowed key and clears that copy when disposed.
         using var writer = new TlvWriter();
         writer.Write(TagManagementKey, managementKey.Span);
         writer.Write(TagLabel, labelBytes);
         writer.Write(TagAlgorithm, [(byte)HsmAuthAlgorithm.EcP256YubicoAuthentication]);
-        writer.Write(TagPrivateKey, privateKey.Span);
+        writer.Write(TagPrivateKey, privateKey.Parameters.D);
         writer.Write(TagCredentialPassword, credentialPassword.Bytes);
         writer.Write(TagTouch, [requireTouch ? (byte)0x01 : (byte)0x00]);
 
@@ -664,7 +665,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
     }
 
     /// <inheritdoc />
-    public async Task<ReadOnlyMemory<byte>> GetPublicKeyAsync(
+    public async Task<ECPublicKey> GetPublicKeyAsync(
         string label,
         CancellationToken cancellationToken = default)
     {
@@ -679,28 +680,14 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
                 command, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
-        var publicKey = response.Data;
         try
         {
-            ValidateP256Point(publicKey.Span);
+            return ECPublicKey.CreateFromValue(response.Data, KeyType.P256);
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException)
         {
-            throw new BadResponseException("GET PUBLIC KEY did not return an uncompressed P-256 point.");
+            throw new BadResponseException("GET PUBLIC KEY did not return an uncompressed P-256 point.", ex);
         }
-
-        return publicKey;
-    }
-
-    private static void ValidateP256Point(ReadOnlySpan<byte> point)
-    {
-        const int coordinateLength = (EcP256PublicKeyLength - 1) / 2;
-        AsnUtilities.ValidateDecodedEcPoint(point, "1.2.840.10045.3.1.7");
-        using var key = ECDiffieHellman.Create(new ECParameters
-        {
-            Curve = ECCurve.NamedCurves.nistP256,
-            Q = new ECPoint { X = point.Slice(1, coordinateLength).ToArray(), Y = point[(1 + coordinateLength)..].ToArray() }
-        });
     }
 
     /// <inheritdoc />
@@ -900,7 +887,7 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 
     /// <summary>
     ///     Checks an APDU response for the 0x63Cx retry failure pattern and throws
-    ///     <see cref="HsmAuthRetryException" /> with retry information if detected.
+    ///     <see cref="HsmAuthAuthenticationException" /> with retry information if detected.
     /// </summary>
     private static void ThrowOnRetryFailure(ApduResponse response, ApduCommand command, string errorContext)
     {
@@ -908,11 +895,11 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
         if (retries is null)
             return;
 
-        throw new HsmAuthRetryException(
+        throw new HsmAuthAuthenticationException(
+            response.SW,
             retries.Value,
             $"{errorContext}, {retries} attempt(s) remaining (SW=0x{response.SW:X4})")
         {
-            SW = response.SW,
             Cla = command.Cla,
             Ins = command.Ins,
             P1 = command.P1,
@@ -922,14 +909,14 @@ public sealed class HsmAuthSession : ApplicationSession, IHsmAuthSession
 
     /// <summary>
     ///     Checks an APDU response for the 0x63Cx management key verification failure pattern.
-    ///     Throws <see cref="HsmAuthRetryException" /> with retry information if detected.
+    ///     Throws <see cref="HsmAuthAuthenticationException" /> with retry information if detected.
     /// </summary>
     private static void ThrowOnManagementKeyFailure(ApduResponse response, ApduCommand command) =>
         ThrowOnRetryFailure(response, command, "Management key verification failed");
 
     /// <summary>
     ///     Checks an APDU response for the 0x63Cx credential password verification failure pattern.
-    ///     Throws <see cref="HsmAuthRetryException" /> with retry information if detected.
+    ///     Throws <see cref="HsmAuthAuthenticationException" /> with retry information if detected.
     /// </summary>
     private static void ThrowOnCredentialPasswordFailure(ApduResponse response, ApduCommand command) =>
         ThrowOnRetryFailure(response, command, "Invalid credential password");

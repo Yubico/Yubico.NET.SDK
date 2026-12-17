@@ -34,7 +34,7 @@ public class OpenPgpMultiCurveTests
 
                 // Read back the public key
                 var pubKey = await session.GetPublicKeyAsync(KeyRef.Sig);
-                Assert.True(pubKey.Length > 0);
+                Assert.Equal(KeyType.P384, pubKey.KeyType);
 
                 // Sign with P-384 key using SHA-384
                 var message = "Hello P-384 OpenPGP"u8.ToArray();
@@ -61,7 +61,7 @@ public class OpenPgpMultiCurveTests
                 Assert.Equal(KeyType.BrainpoolP256r1, ((EcAttributes)attrs).KeyType);
 
                 var pubKey = await session.GetPublicKeyAsync(KeyRef.Sig);
-                Assert.True(pubKey.Length > 0);
+                Assert.Equal(KeyType.BrainpoolP256r1, pubKey.KeyType);
 
                 // Verify key information shows generated status
                 var keyInfo = await session.ListKeyInformationAsync();

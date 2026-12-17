@@ -25,7 +25,7 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// little-endian Montgomery u-coordinate. These are distinct constructions, not interchangeable points.
 /// It also provides factory methods for creating instances from public point values or DER-encoded data.
 /// </remarks>
-public sealed class Curve25519PublicKey : PublicKey
+public sealed class Curve25519PublicKey : AsymmetricPublicKey
 {
     private readonly Memory<byte> _publicPoint;
 
@@ -79,14 +79,12 @@ public sealed class Curve25519PublicKey : PublicKey
     /// A new instance of <see cref="Curve25519PublicKey"/>.
     /// </returns>
     /// <exception cref="CryptographicException">
-    /// Thrown if the subjectPublicKeyInfo is invalid.
+    /// The SubjectPublicKeyInfo is invalid, or holds a key of an algorithm other than X25519 or Ed25519.
     /// </exception>
     /// <exception cref="System.Formats.Asn1.AsnContentException">The ASN.1 structure or algorithm parameters are malformed.</exception>
-    /// <remarks>The shared decoder checks AlgorithmIdentifier fields, rather than complete outer-input exhaustion.</remarks>
-    public static Curve25519PublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
-        AsnPublicKeyDecoder
-            .CreatePublicKey(subjectPublicKeyInfo)
-            .Cast<Curve25519PublicKey>();
+    /// <remarks>Extra data in or after the encoding is rejected as malformed.</remarks>
+    public static new Curve25519PublicKey CreateFromSubjectPublicKeyInfo(ReadOnlyMemory<byte> subjectPublicKeyInfo) =>
+        (Curve25519PublicKey)AsnPublicKeyDecoder.CreatePublicKey(subjectPublicKeyInfo, Oids.X25519, Oids.Ed25519);
 
     /// <summary>
     /// Creates an instance of <see cref="Curve25519PublicKey"/> from the given

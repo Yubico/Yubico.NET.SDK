@@ -26,8 +26,9 @@ namespace Yubico.YubiKit.Core.Cryptography;
 /// leading zero bytes, before checking selected RSA algebraic relations. CRT component storage widths
 /// do not determine the key size; these checks are not a complete RSA key-validation procedure.
 /// </remarks>
-public sealed class RSAPrivateKey : PrivateKey
+public sealed class RSAPrivateKey : AsymmetricPrivateKey
 {
+    private readonly RSAParameters _parameters;
 
     /// <summary>
     /// Gets the RSA cryptographic parameters required for the private key operations.
@@ -40,7 +41,15 @@ public sealed class RSAPrivateKey : PrivateKey
     /// This property provides access to the fundamental mathematical components needed for RSA private key operations.
     /// The parameters are used in cryptographic operations such as decryption and digital signature creation.
     /// </remarks>
-    public RSAParameters Parameters { get; }
+    /// <exception cref="ObjectDisposedException">This object has been disposed.</exception>
+    public RSAParameters Parameters
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return _parameters;
+        }
+    }
 
     /// <summary>
     /// Gets the metadata associated with this RSA private key.
@@ -53,19 +62,28 @@ public sealed class RSAPrivateKey : PrivateKey
     /// <inheritdoc />
     public override KeyType KeyType => KeyInfo.KeyType;
 
+    /// <exception cref="ArgumentException">A component is missing.</exception>
     /// <exception cref="CryptographicException">
-    ///     Thrown when a component is missing or the RFC 8017 relations between <c>n, e, d, p, q, dP, dQ, qInv</c>
-    ///     do not hold.
+    ///     Thrown when the RFC 8017 relations between <c>n, e, d, p, q, dP, dQ, qInv</c> do not hold.
     /// </exception>
     private RSAPrivateKey(
         RSAParameters parameters,
         Action<RSAParameters>? parametersCopied = null)
     {
+        if (parameters.Modulus is null || parameters.Exponent is null || parameters.D is null ||
+            parameters.P is null || parameters.Q is null || parameters.DP is null ||
+            parameters.DQ is null || parameters.InverseQ is null)
+        {
+            throw new ArgumentException(
+                "RSA private key parameters must contain the modulus, public exponent and every private component.",
+                nameof(parameters));
+        }
+
         var keyLengthBits = AsnUtilities.TrimLeadingZeroes(parameters.Modulus.AsSpan()).Length * 8;
 
         KeyInfo = CryptographicDefinitions.Keys.GetByRsaLength(keyLengthBits); // cheap gate first: unsupported sizes never reach arithmetic
         PrivateKeyConsistency.ThrowIfInconsistent(parameters);
-        Parameters = parameters.NormalizeParameters(parametersCopied);
+        _parameters = parameters.NormalizeParameters(parametersCopied);
     }
 
     /// <summary>
@@ -75,22 +93,19 @@ public sealed class RSAPrivateKey : PrivateKey
     public override byte[] ExportPkcs8PrivateKey()
     {
         ThrowIfDisposed();
-        return AsnPrivateKeyEncoder.EncodeToPkcs8(Parameters);
+        return AsnPrivateKeyEncoder.EncodeToPkcs8(_parameters);
     }
 
-    /// <summary>
-    /// Securely clears the RSA private key by zeroing out all parameters.
-    /// </summary>
-    public override void Clear()
+    private protected override void ClearKeyMaterial()
     {
-        CryptographicOperations.ZeroMemory(Parameters.Modulus);
-        CryptographicOperations.ZeroMemory(Parameters.Exponent);
-        CryptographicOperations.ZeroMemory(Parameters.P);
-        CryptographicOperations.ZeroMemory(Parameters.Q);
-        CryptographicOperations.ZeroMemory(Parameters.D);
-        CryptographicOperations.ZeroMemory(Parameters.DP);
-        CryptographicOperations.ZeroMemory(Parameters.DQ);
-        CryptographicOperations.ZeroMemory(Parameters.InverseQ);
+        CryptographicOperations.ZeroMemory(_parameters.Modulus);
+        CryptographicOperations.ZeroMemory(_parameters.Exponent);
+        CryptographicOperations.ZeroMemory(_parameters.P);
+        CryptographicOperations.ZeroMemory(_parameters.Q);
+        CryptographicOperations.ZeroMemory(_parameters.D);
+        CryptographicOperations.ZeroMemory(_parameters.DP);
+        CryptographicOperations.ZeroMemory(_parameters.DQ);
+        CryptographicOperations.ZeroMemory(_parameters.InverseQ);
     }
 
     /// <summary>
@@ -105,7 +120,7 @@ public sealed class RSAPrivateKey : PrivateKey
     /// A new disposable key that owns and clears its copied private-key material.
     /// </returns>
     /// <exception cref="CryptographicException">
-    /// Thrown if the private key is invalid.
+    /// The private key is invalid, or <paramref name="encodedKey"/> holds a key of another algorithm.
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// When the RSA key length is not supported.
@@ -116,7 +131,7 @@ public sealed class RSAPrivateKey : PrivateKey
     /// AlgorithmIdentifier consumption and selected algebraic relations are distinct from complete
     /// outer/nested input exhaustion and full mathematical key validation.
     /// </remarks>
-    public static RSAPrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> encodedKey)
+    public static new RSAPrivateKey CreateFromPkcs8(ReadOnlyMemory<byte> encodedKey)
         => CreateFromPkcs8(encodedKey, parametersDecoded: null);
 
     // Test-only observers may retain aliases to inspect clearing after the owner exits; never mutate live arrays.
@@ -155,9 +170,13 @@ public sealed class RSAPrivateKey : PrivateKey
     /// <returns>
     /// A new disposable key that owns and clears its copied private-key material.
     /// </returns>
-    /// <exception cref="CryptographicException">
-    /// A component is missing or the RFC 8017 relations between the components do not hold.
+    /// <exception cref="ArgumentException">
+    /// The modulus, public exponent or a private component is missing.
     /// </exception>
+    /// <exception cref="CryptographicException">
+    /// The RFC 8017 relations between the components do not hold.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The RSA key length is not supported.</exception>
     public static RSAPrivateKey CreateFromParameters(RSAParameters parameters) => new(parameters);
 
     // Test-only observers may retain aliases to inspect clearing after the owner exits; never mutate live arrays.
@@ -165,4 +184,50 @@ public sealed class RSAPrivateKey : PrivateKey
         RSAParameters parameters,
         Action<RSAParameters>? parametersCopied) =>
         new(parameters, parametersCopied);
+
+    /// <summary>
+    /// Creates a new instance of <see cref="RSAPrivateKey"/> from an <see cref="RSA"/> instance.
+    /// </summary>
+    /// <param name="rsa">
+    /// The borrowed <see cref="RSA"/> instance containing the private key. This method does not dispose it;
+    /// the caller still owns it and disposes it.
+    /// </param>
+    /// <returns>
+    /// A new disposable key that owns and clears its copied private-key material.
+    /// </returns>
+    /// <remarks>
+    /// This method exports the private key parameters from <paramref name="rsa"/>, copies them into the new
+    /// key, and clears the exported private components, including when construction fails.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="rsa"/> is null.</exception>
+    /// <exception cref="CryptographicException">
+    /// The key cannot be exported with its private components, or the RFC 8017 relations between the
+    /// components do not hold.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The RSA key length is not supported.</exception>
+    public static RSAPrivateKey CreateFromRSA(RSA rsa)
+        => CreateFromRSA(rsa, parametersExported: null);
+
+    // Test-only observers may retain aliases to inspect clearing after the owner exits; never mutate live arrays.
+    internal static RSAPrivateKey CreateFromRSA(
+        RSA rsa,
+        Action<RSAParameters>? parametersExported)
+    {
+        ArgumentNullException.ThrowIfNull(rsa);
+        var parameters = rsa.ExportParameters(includePrivateParameters: true);
+        try
+        {
+            parametersExported?.Invoke(parameters);
+            return new RSAPrivateKey(parameters);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(parameters.D);
+            CryptographicOperations.ZeroMemory(parameters.P);
+            CryptographicOperations.ZeroMemory(parameters.Q);
+            CryptographicOperations.ZeroMemory(parameters.DP);
+            CryptographicOperations.ZeroMemory(parameters.DQ);
+            CryptographicOperations.ZeroMemory(parameters.InverseQ);
+        }
+    }
 }

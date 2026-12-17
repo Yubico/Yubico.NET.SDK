@@ -1,6 +1,6 @@
 using FluentAssertions;
 using System.Formats.Cbor;
-using Yubico.YubiKit.Core.Cryptography.Cose;
+using Yubico.YubiKit.Ctap2.Cose;
 
 namespace Yubico.YubiKit.Ctap2.UnitTests;
 
@@ -288,7 +288,7 @@ public class AuthenticatorInfoTests
 
         // Assert
         info.Algorithms.Should().HaveCount(1);
-        info.Algorithms[0].Algorithm.Should().Be(CoseAlgorithmIdentifier.Es256);
+        info.Algorithms[0].Algorithm.Should().Be(CoseAlgorithm.Es256);
         info.Algorithms[0].Type.Should().Be("public-key");
     }
 

@@ -14,6 +14,7 @@
 
 using NSubstitute;
 using System.Formats.Cbor;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2.CredentialManagement;
 using Yubico.YubiKit.Ctap2.Credentials;
 using Yubico.YubiKit.Ctap2.Pin;
@@ -194,6 +195,7 @@ public sealed class CredentialManagementWireTests
     [InlineData(null)]
     [InlineData(0)]
     [InlineData(-1)]
+    [InlineData(65536)]
     [InlineData(int.MaxValue)]
     public async Task Enumerations_WithInvalidBeginTotal_StopWithoutContinuation(int? reportedTotal)
     {
@@ -207,9 +209,9 @@ public sealed class CredentialManagementWireTests
             _protocol,
             _pinUvAuthToken);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<BadResponseException>(
             () => credentialManagement.EnumerateCredentialsAsync(new byte[32], ct));
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<BadResponseException>(
             () => credentialManagement.EnumerateRelyingPartiesAsync(ct));
 
         await _session.Received(2).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), ct);
@@ -285,9 +287,11 @@ public sealed class CredentialManagementWireTests
             _protocol,
             _pinUvAuthToken);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => credentialManagement.EnumerateCredentialsAsync(
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => credentialManagement.EnumerateCredentialsAsync(
             new byte[32],
             TestContext.Current.CancellationToken));
+
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
 
         Assert.Equal(expectedFirstResponse, firstResponse.ToArray());
         Assert.Equal(expectedMalformedResponse, malformedResponse.ToArray());

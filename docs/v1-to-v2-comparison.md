@@ -124,7 +124,7 @@ factories, and similar niche removals — are catalogued in full in
   dedicated `OathException`.
 - The cross-applet `IUserPresencePrompt` touch contract covers PIV, YubiHSM Auth,
   FIDO2/WebAuthn, OATH, OpenPGP, and YubiOTP.
-- YubiHSM Auth's `HsmAuthRetryException` for enrollment, deletion, management-key changes, CALCULATE and
+- YubiHSM Auth's `HsmAuthAuthenticationException` for enrollment, deletion, management-key changes, CALCULATE and
   password changes. `GetChallengeAsync` uses general APDU errors; applications own retry decisions for
   both paths. The credential list reports `RetriesRemaining` as a snapshot.
 - V2 YubiHSM Auth uses disposable `CredentialPassword` for credential passwords. Its separate
@@ -143,7 +143,7 @@ v2 can detect and recover an existing PIN-derived configuration.
 - **WebAuthn** (`Yubico.YubiKit.WebAuthn`) — client-side registration and authentication
   orchestration over CTAP2; the RP still supplies options and verifies responses.
 - **OpenPGP** (`Yubico.YubiKit.OpenPgp`) — typed applet operations, including PIN failures reported as
-  `OpenPgpInvalidPinException` where applicable. V1 exposed only raw selection through
+  `OpenPgpAuthenticationException` where applicable. V1 exposed only raw selection through
   `YubiKeyApplication.OpenPgp` or its AID. See the [OpenPGP guide](../src/OpenPgp/README.md).
 
 [What's new in v2](v2-highlights.md) covers additional capabilities.

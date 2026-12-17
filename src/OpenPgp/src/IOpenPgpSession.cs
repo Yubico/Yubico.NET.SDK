@@ -49,6 +49,10 @@ public interface IOpenPgpSession : IApplicationSession
     ///     Credential operations read F9 separately. Well-formed unmodeled algorithm attributes and
     ///     raw application data remain available for inspection.
     /// </remarks>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's application-related data is malformed or lacks a required data object. The inner
+    ///     exception, when present, describes the malformed field.
+    /// </exception>
     Task<ApplicationRelatedData> GetApplicationRelatedDataAsync(
         CancellationToken cancellationToken = default);
 
@@ -98,6 +102,9 @@ public interface IOpenPgpSession : IApplicationSession
     ///     The card resets this counter on application reset and Signature key generation or import.
     ///     Read it as operational metadata rather than independent evidence of key provenance.
     /// </remarks>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's security support template (DO 7A) is malformed.
+    /// </exception>
     Task<int> GetSignatureCounterAsync(
         CancellationToken cancellationToken = default);
 
@@ -105,6 +112,7 @@ public interface IOpenPgpSession : IApplicationSession
     ///     Gets the current PIN status (attempts remaining, max lengths, policy).
     /// </summary>
     /// <remarks>Reads DO C4 without PIN verification. User PIN modes share the User retry counter.</remarks>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The card's PIN status (DO C4) is malformed.</exception>
     Task<PwStatus> GetPinStatusAsync(
         CancellationToken cancellationToken = default);
 
@@ -126,10 +134,13 @@ public interface IOpenPgpSession : IApplicationSession
     ///     If <c>false</c>, verifies for signature operations (P2=0x81). Defaults to <c>false</c>.
     /// </param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
-    /// <exception cref="OpenPgpInvalidPinException">
+    /// <exception cref="OpenPgpAuthenticationException">
     ///     Thrown for recognized credential statuses. Other failures retain their APDU error.
-    ///     <see cref="OpenPgpInvalidPinException.RetriesRemaining" /> reports the available extracted or
+    ///     <see cref="OpenPgpAuthenticationException.RetriesRemaining" /> reports the available extracted or
     ///     queried User PIN count, or <c>null</c> when unavailable. Diagnose the failure before retrying.
+    /// </exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's KDF configuration (DO F9) is malformed. The session sends no credential to the card.
     /// </exception>
     Task VerifyPinAsync(
         ReadOnlyMemory<byte> pin,
@@ -143,11 +154,14 @@ public interface IOpenPgpSession : IApplicationSession
     ///     The borrowed UTF-8 encoded Admin PIN. The caller owns the buffer and must clear it after use.
     /// </param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
-    /// <exception cref="OpenPgpInvalidPinException">
+    /// <exception cref="OpenPgpAuthenticationException">
     ///     Thrown for recognized credential statuses. Other failures retain their APDU error.
-    ///     <see cref="OpenPgpInvalidPinException.RetriesRemaining" /> reports the remaining
+    ///     <see cref="OpenPgpAuthenticationException.RetriesRemaining" /> reports the remaining
     ///     attempts (<c>0</c> if the PIN is now blocked), or <c>null</c> if the count could not
     ///     be determined.
+    /// </exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's KDF configuration (DO F9) is malformed. The session sends no credential to the card.
     /// </exception>
     Task VerifyAdminAsync(
         ReadOnlyMemory<byte> pin,
@@ -168,8 +182,7 @@ public interface IOpenPgpSession : IApplicationSession
     /// </summary>
     /// <remarks>
     ///     The card checks the current PIN; prior verification is unnecessary. The session derives both
-    ///     inputs with its current KDF. This is a persistent credential change; a rejected command propagates
-    ///     an APDU exception rather than the retry-aware VERIFY exception.
+    ///     inputs with its current KDF. This is a persistent credential change.
     /// </remarks>
     /// <param name="currentPin">
     ///     The borrowed UTF-8 encoded current User PIN. The caller owns the buffer and must clear it after use.
@@ -178,6 +191,14 @@ public interface IOpenPgpSession : IApplicationSession
     ///     The borrowed UTF-8 encoded new User PIN. The caller owns the buffer and must clear it after use.
     /// </param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's KDF configuration (DO F9) is malformed. The session sends no credential to the card.
+    /// </exception>
+    /// <exception cref="OpenPgpAuthenticationException">
+    ///     The card rejected the current User PIN. <see cref="OpenPgpAuthenticationException.RetriesRemaining" />
+    ///     holds the attempts left, when available.
+    /// </exception>
+    /// <exception cref="ApduException">The card rejected the command with another status.</exception>
     Task ChangePinAsync(
         ReadOnlyMemory<byte> currentPin,
         ReadOnlyMemory<byte> newPin,
@@ -188,7 +209,7 @@ public interface IOpenPgpSession : IApplicationSession
     /// </summary>
     /// <remarks>
     ///     The card checks the current PIN; prior verification is unnecessary. The session derives both
-    ///     inputs with its current KDF. Rejection propagates an APDU exception. Retain a recovery plan before
+    ///     inputs with its current KDF. Retain a recovery plan before
     ///     changing administrator credentials; a blocked Admin PIN requires application reset for recovery.
     /// </remarks>
     /// <param name="currentPin">
@@ -198,6 +219,14 @@ public interface IOpenPgpSession : IApplicationSession
     ///     The borrowed UTF-8 encoded new Admin PIN. The caller owns the buffer and must clear it after use.
     /// </param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's KDF configuration (DO F9) is malformed. The session sends no credential to the card.
+    /// </exception>
+    /// <exception cref="OpenPgpAuthenticationException">
+    ///     The card rejected the current Admin PIN. <see cref="OpenPgpAuthenticationException.RetriesRemaining" />
+    ///     holds the attempts left, when available.
+    /// </exception>
+    /// <exception cref="ApduException">The card rejected the command with another status.</exception>
     Task ChangeAdminAsync(
         ReadOnlyMemory<byte> currentPin,
         ReadOnlyMemory<byte> newPin,
@@ -215,6 +244,9 @@ public interface IOpenPgpSession : IApplicationSession
     ///     The borrowed UTF-8 encoded Reset Code. The caller owns the buffer and must clear it after use.
     /// </param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's KDF configuration (DO F9) is malformed. The session sends no credential to the card.
+    /// </exception>
     Task SetResetCodeAsync(
         ReadOnlyMemory<byte> resetCode,
         CancellationToken cancellationToken = default);
@@ -223,7 +255,7 @@ public interface IOpenPgpSession : IApplicationSession
     /// <remarks>
     ///     Recovers a blocked User PIN and restores its retry counter. The card checks the Reset Code;
     ///     failed attempts can block that recovery route. The session derives each credential using its
-    ///     own KDF salt. Rejection propagates an APDU exception; inspect status before another attempt.
+    ///     own KDF salt. Inspect the Reset Code retry counter before another attempt.
     /// </remarks>
     /// <param name="resetCode">
     ///     The borrowed UTF-8 encoded Reset Code. The caller owns the buffer and must clear it after use.
@@ -232,6 +264,14 @@ public interface IOpenPgpSession : IApplicationSession
     ///     The borrowed UTF-8 encoded new User PIN. The caller owns the buffer and must clear it after use.
     /// </param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's KDF configuration (DO F9) is malformed. The session sends no credential to the card.
+    /// </exception>
+    /// <exception cref="OpenPgpAuthenticationException">
+    ///     The card rejected the Reset Code. <see cref="OpenPgpAuthenticationException.RetriesRemaining" />
+    ///     holds the attempts left, when available.
+    /// </exception>
+    /// <exception cref="ApduException">The card rejected the command with another status.</exception>
     Task ResetPinUsingResetCodeAsync(
         ReadOnlyMemory<byte> resetCode,
         ReadOnlyMemory<byte> newPin,
@@ -248,6 +288,9 @@ public interface IOpenPgpSession : IApplicationSession
     ///     The borrowed UTF-8 encoded new User PIN. The caller owns the buffer and must clear it after use.
     /// </param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's KDF configuration (DO F9) is malformed. The session sends no credential to the card.
+    /// </exception>
     Task ResetPinUsingAdminAuthenticationAsync(
         ReadOnlyMemory<byte> newPin,
         CancellationToken cancellationToken = default);
@@ -290,7 +333,20 @@ public interface IOpenPgpSession : IApplicationSession
     ///     EC generation uses the SDK's 5.2.0 check.
     ///     Replacing the factory ATT key irreversibly loses manufacturer attestation provenance.
     /// </remarks>
-    Task GenerateKeyAsync(
+    /// <returns>
+    ///     The public key of the generated pair: an <see cref="RSAPublicKey" />, <see cref="ECPublicKey" /> or
+    ///     <see cref="Curve25519PublicKey" /> matching <paramref name="attributes" />.
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    ///     The SDK does not model <paramref name="attributes" />, or the firmware or card does not support
+    ///     generating them. These checks occur before any command that changes the card.
+    /// </exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's response is not a public key for <paramref name="attributes" />. The key has been generated
+    ///     and the cached application data refreshed; read the card's template with
+    ///     <see cref="GetRawPublicKeyAsync" />.
+    /// </exception>
+    Task<IPublicKey> GenerateKeyAsync(
         KeyRef keyRef,
         AlgorithmAttributes attributes,
         CancellationToken cancellationToken = default);
@@ -304,22 +360,24 @@ public interface IOpenPgpSession : IApplicationSession
     ///     allows changing them; otherwise only RSA 2048 can be imported). Modeled representations include
     ///     RSA 2048, 3072 and 4096 with public exponent 65537; P-256, P-384, P-521, secp256k1,
     ///     Brainpool P256r1/P384r1/P512r1, Ed25519 and X25519. Check host-provider, card and slot support
-    ///     separately: catalog representation alone establishes none of them. The private key is not cleared
-    ///     by this method.
-    ///     The caller retains and disposes <paramref name="privateKey" />. Attribute writes can invalidate the
-    ///     previous key before import succeeds; cancellation or refresh failure can follow a persistent change.
+    ///     separately: catalog representation alone establishes none of them. Attribute writes can invalidate
+    ///     the previous key before import succeeds; cancellation or refresh failure can follow a persistent change.
     ///     Inspect a fresh read before retrying. Certificates and fingerprint/time metadata are separate.
     ///     EC uses the SDK's 5.2.0 check.
     ///     Replacing the factory ATT key irreversibly loses manufacturer attestation provenance.
     /// </remarks>
     /// <param name="keyRef">The target key slot.</param>
-    /// <param name="privateKey">The private key to import.</param>
+    /// <param name="privateKey">
+    ///     The private key to import. The session borrows it: keep it alive until the task completes, then
+    ///     dispose it.
+    /// </param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <exception cref="NotSupportedException">
     ///     The SDK rejects the key type, size, exponent or EC firmware threshold, or a card with fixed
     ///     attributes accepts only RSA 2048. These checks occur before an attribute/import command;
     ///     other failures can occur after persistent mutation.
     /// </exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="privateKey"/> has been disposed.</exception>
     Task PutKeyAsync(
         KeyRef keyRef,
         IPrivateKey privateKey,
@@ -341,14 +399,45 @@ public interface IOpenPgpSession : IApplicationSession
     ///     Reads the public key from the specified slot via GENERATE ASYMMETRIC KEY PAIR (read mode).
     /// </summary>
     /// <returns>
-    ///     The card public-key template (7F49): RSA fields 81 modulus/82 exponent or EC field 86 point.
-    ///     Decode the template before importing it into a host cryptography API; it is not SubjectPublicKeyInfo.
+    ///     An <see cref="RSAPublicKey" />, <see cref="ECPublicKey" /> or <see cref="Curve25519PublicKey" /> matching
+    ///     the slot's algorithm attributes. Each call returns a new object.
     /// </returns>
     /// <remarks>
-    ///     Ordinary-slot reads need no PIN verification. ATT reads use the Yubico extension's nested CRT;
-    ///     generating a target-key attestation certificate is a separate operation.
+    ///     The session first reads the slot's algorithm attributes with <see cref="GetAlgorithmAttributesAsync" />,
+    ///     which refreshes the cached application data, then reads the key. Ordinary-slot reads need no PIN
+    ///     verification. ATT reads use the Yubico extension's nested CRT; generating a target-key attestation
+    ///     certificate is a separate operation. To verify signatures with .NET cryptography, cast the result and call
+    ///     <see cref="ECPublicKey.ToECDsa" /> or <see cref="RSAPublicKey.ToRSA" />; the caller disposes the object
+    ///     those methods return.
     /// </remarks>
-    Task<ReadOnlyMemory<byte>> GetPublicKeyAsync(
+    /// <exception cref="NotSupportedException">
+    ///     The SDK does not model the slot's algorithm attributes, or <paramref name="keyRef" /> is
+    ///     <see cref="KeyRef.Att" /> and the device has no Attestation key slot. For an algorithm the SDK does not
+    ///     model, read the card's template with <see cref="GetRawPublicKeyAsync" /> and the slot's attributes with
+    ///     <see cref="GetAlgorithmAttributesAsync" />.
+    /// </exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's response is not a public key for the slot's algorithm attributes.
+    /// </exception>
+    Task<IPublicKey> GetPublicKeyAsync(
+        KeyRef keyRef,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Reads the public-key template from the specified slot exactly as the card returns it.
+    /// </summary>
+    /// <returns>
+    ///     The complete template, starting with tag 7F49: RSA fields 81 modulus and 82 exponent, or field 86 with
+    ///     the EC or Curve25519 point. It is not SubjectPublicKeyInfo. The caller owns the returned storage.
+    /// </returns>
+    /// <remarks>
+    ///     Use <see cref="GetPublicKeyAsync" /> unless the SDK does not model the slot's algorithm; this method
+    ///     neither reads the algorithm attributes nor decodes the response. Read the slot's attributes with
+    ///     <see cref="GetAlgorithmAttributesAsync" /> to interpret the template. The session sends the same
+    ///     GENERATE ASYMMETRIC KEY PAIR read command as <see cref="GetPublicKeyAsync" />. Ordinary-slot reads need
+    ///     no PIN verification; ATT reads use the Yubico extension's nested CRT.
+    /// </remarks>
+    Task<ReadOnlyMemory<byte>> GetRawPublicKeyAsync(
         KeyRef keyRef,
         CancellationToken cancellationToken = default);
 
@@ -380,6 +469,10 @@ public interface IOpenPgpSession : IApplicationSession
     ///     <paramref name="keyRef" /> after a successful GET_ATTESTATION, indicating unexpected
     ///     device behavior rather than a caller input error.
     /// </exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The attestation certificate the card returned is not a valid X.509 certificate. The inner exception
+    ///     holds the decoding error.
+    /// </exception>
     Task<X509Certificate2> AttestKeyAsync(
         KeyRef keyRef,
         CancellationToken cancellationToken = default);
@@ -388,6 +481,9 @@ public interface IOpenPgpSession : IApplicationSession
     ///     Refreshes application data and gets key status information (none/generated/imported) for reported slots.
     /// </summary>
     /// <remarks>Slot presence varies by card profile. Use these statuses rather than fingerprint length to inspect keys.</remarks>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's application-related data is malformed or lacks a required data object.
+    /// </exception>
     Task<KeyInformation> ListKeyInformationAsync(
         CancellationToken cancellationToken = default);
 
@@ -395,6 +491,9 @@ public interface IOpenPgpSession : IApplicationSession
     ///     Refreshes application data and gets the card's stored 20-byte fingerprints for reported slots.
     /// </summary>
     /// <remarks>Zero-filled fingerprints can represent unset metadata even when a key exists.</remarks>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's application-related data is malformed or lacks a required data object.
+    /// </exception>
     Task<KeyFingerprints> GetKeyFingerprintsAsync(
         CancellationToken cancellationToken = default);
 
@@ -404,6 +503,9 @@ public interface IOpenPgpSession : IApplicationSession
     /// <remarks>
     ///     Values are unsigned four-byte seconds since 1970-01-01 UTC. Zero denotes an unspecified time.
     /// </remarks>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's application-related data is malformed or lacks a required data object.
+    /// </exception>
     Task<GenerationTimes> GetGenerationTimesAsync(
         CancellationToken cancellationToken = default);
 
@@ -460,8 +562,9 @@ public interface IOpenPgpSession : IApplicationSession
     ///     Certificate-slot selection failed, or the certificate read failed with a status other than
     ///     the cardholder-slot absence response described above.
     /// </exception>
-    /// <exception cref="CryptographicException">
-    ///     The returned non-empty data cannot be decoded as an X.509 certificate.
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card returned non-empty data that is not a valid X.509 certificate. The inner exception holds
+    ///     the decoding error.
     /// </exception>
     Task<X509Certificate2?> GetCertificateAsync(
         KeyRef keyRef,
@@ -500,6 +603,7 @@ public interface IOpenPgpSession : IApplicationSession
     ///     Gets the User Interaction Flag for the specified key slot.
     /// </summary>
     /// <remarks>Reads the UIF from the card on each call. Card support varies by slot and policy.</remarks>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The card returned an empty UIF data object.</exception>
     Task<Uif> GetUifAsync(
         KeyRef keyRef,
         CancellationToken cancellationToken = default);
@@ -534,6 +638,9 @@ public interface IOpenPgpSession : IApplicationSession
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Thrown when <paramref name="keyRef" /> is not a defined value.
     /// </exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's application-related data is malformed or lacks a required data object.
+    /// </exception>
     Task<AlgorithmAttributes> GetAlgorithmAttributesAsync(
         KeyRef keyRef,
         CancellationToken cancellationToken = default);
@@ -560,6 +667,9 @@ public interface IOpenPgpSession : IApplicationSession
     ///     unmodeled algorithms for known slots are preserved, and malformed modeled fields are rejected.
     ///     Known Curve25519 entries receive a pre-5.6.1 workaround. Use raw FA bytes to inspect omitted entries.
     /// </remarks>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">
+    ///     The card's algorithm information (DO FA) is malformed, including a malformed modeled field.
+    /// </exception>
     Task<IReadOnlyList<SupportedAlgorithm>> GetSupportedAlgorithmsAsync(
         CancellationToken cancellationToken = default);
 
@@ -570,6 +680,11 @@ public interface IOpenPgpSession : IApplicationSession
     ///     Reads F9 on each call when advertised; propagates read and parse errors. The caller owns and
     ///     disposes the returned object. Credential operations read and dispose their own independent configuration.
     /// </remarks>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The card's KDF configuration (DO F9) is malformed.</exception>
+    /// <exception cref="NotSupportedException">
+    ///     The card's KDF configuration uses an algorithm or hash algorithm that the SDK does not support. Use
+    ///     <see cref="GetDataAsync" /> with <see cref="DataObject.Kdf" /> to inspect it.
+    /// </exception>
     Task<Kdf> GetKdfAsync(
         CancellationToken cancellationToken = default);
 
@@ -668,6 +783,16 @@ public interface IOpenPgpSession : IApplicationSession
     ///     Keep caller-owned SCP parameters alive through session disposal; they are used again after reset.
     ///     After uncertain reset/recovery, dispose and reopen, then inspect persistent state before retrying.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    ///     The session could not confirm that a PIN is blocked, including when the card accepted the PIN sent
+    ///     to block it; the session sends no TERMINATE. Also thrown when the device reset succeeded but the
+    ///     session refresh failed; the session has ended, so reopen it.
+    /// </exception>
+    /// <exception cref="ApduException">
+    ///     The card rejected PIN blocking, TERMINATE or ACTIVATE with an unexpected status, or the PIN status
+    ///     read failed.
+    /// </exception>
+    /// <exception cref="Yubico.YubiKit.Core.BadResponseException">The card's PIN status (DO C4) is malformed.</exception>
     Task ResetAsync(
         CancellationToken cancellationToken = default);
 }

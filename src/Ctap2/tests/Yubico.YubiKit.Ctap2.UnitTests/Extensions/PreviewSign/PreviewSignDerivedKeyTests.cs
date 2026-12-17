@@ -40,4 +40,20 @@ public class PreviewSignDerivedKeyTests
         withExtraComponent[1] += 3;
         Assert.False(derived.VerifySignature(message, withExtraComponent));
     }
+
+    [Theory]
+    [InlineData(64, 0x04)] // one byte short of an uncompressed P-256 point
+    [InlineData(65, 0x05)] // wrong point-format prefix
+    [InlineData(65, 0x04)] // (0, 0) is not on P-256
+    public void VerifySignature_WhenPublicKeyIsMalformedOrNotOnP256_ReturnsFalse(int length, byte prefix)
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var message = "previewSign test message"u8;
+        byte[] signature = ecdsa.SignData(message, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        byte[] publicKey = new byte[length];
+        publicKey[0] = prefix;
+        var derived = new PreviewSignDerivedKey(publicKey, default, default, default);
+
+        Assert.False(derived.VerifySignature(message, signature));
+    }
 }

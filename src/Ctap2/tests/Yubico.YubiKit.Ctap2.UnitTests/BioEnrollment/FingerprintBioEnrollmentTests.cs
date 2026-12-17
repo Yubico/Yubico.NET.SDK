@@ -14,6 +14,7 @@
 
 using NSubstitute;
 using System.Formats.Cbor;
+using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Ctap2.BioEnrollment;
 using Yubico.YubiKit.Ctap2.Pin;
 
@@ -288,7 +289,9 @@ public class FingerprintBioEnrollmentTests
         _mockSession.SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), ct)
             .Returns((ReadOnlyMemory<byte>)Convert.FromHexString(hex));
 
-        await Assert.ThrowsAsync<CborContentException>(() => CreateBioEnrollment().EnumerateEnrollmentsAsync(ct));
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => CreateBioEnrollment().EnumerateEnrollmentsAsync(ct));
+
+        Assert.IsType<CborContentException>(exception.InnerException);
     }
 
     [Fact]

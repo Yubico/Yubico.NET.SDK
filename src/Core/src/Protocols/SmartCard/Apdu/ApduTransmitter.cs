@@ -37,6 +37,10 @@ internal class ApduTransmitter(ISmartCardConnection connection, IApduFormatter f
                 command.Le);
 
             var responseBytes = await connection.TransmitAndReceiveAsync(payload, cancellationToken).ConfigureAwait(false);
+            if (responseBytes.Length < 2)
+                throw new BadResponseException(
+                    $"The APDU response has {responseBytes.Length} bytes; a response must contain at least the 2-byte status word.");
+
             return new ApduResponse(responseBytes);
         }
         finally

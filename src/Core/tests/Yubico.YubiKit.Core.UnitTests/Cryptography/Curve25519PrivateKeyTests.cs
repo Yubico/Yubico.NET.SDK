@@ -64,12 +64,12 @@ public class Curve25519PrivateKeyTests
     [InlineData(KeyType.X25519, 33)]
     [InlineData(KeyType.Ed25519, 31)]
     [InlineData(KeyType.Ed25519, 33)]
-    public void CreateFromValue_WrongLength_ThrowsArgumentExceptionWithPrivateKeyParamName(KeyType keyType, int length)
+    public void CreateFromValue_WrongLength_ThrowsArgumentExceptionWithPrivateValueParamName(KeyType keyType, int length)
     {
         var exception = Assert.Throws<ArgumentException>(() =>
             Curve25519PrivateKey.CreateFromValue(new byte[length], keyType));
 
-        Assert.Equal("privateKey", exception.ParamName);
+        Assert.Equal("privateValue", exception.ParamName);
     }
 
     [Fact]

@@ -48,7 +48,7 @@ public sealed partial class WebAuthnClient
         {
             if (_options.CredentialPrompt is null)
             {
-                throw new WebAuthnClientError(
+                throw new WebAuthnClientException(
                     WebAuthnClientErrorCode.NotAllowed,
                     "A PIN is required for this operation, but none was supplied and no credential prompt is configured.");
             }
@@ -155,7 +155,7 @@ public sealed partial class WebAuthnClient
 
             if (secret is null)
             {
-                throw new WebAuthnClientError(
+                throw new WebAuthnClientException(
                     WebAuthnClientErrorCode.NotAllowed,
                     "PIN required but declined");
             }
@@ -194,7 +194,7 @@ public sealed partial class WebAuthnClient
             }
         }
 
-        throw new WebAuthnClientError(
+        throw new WebAuthnClientException(
             WebAuthnClientErrorCode.NotAllowed,
             "PIN authentication did not complete within the prompt-attempt limit.");
     }
@@ -227,8 +227,8 @@ public sealed partial class WebAuthnClient
     /// </summary>
     /// <remarks>
     /// Purely informational: a failure to read the counter must not replace the PIN rejection
-    /// the caller is actually dealing with, so failures collapse to <c>null</c>. Caller cancellation
-    /// still propagates.
+    /// the caller is actually dealing with, so failures collapse to <c>null</c>. Cancellation
+    /// propagates whichever token raised it.
     /// </remarks>
     private async Task<int?> TryGetPinRetriesAsync(CancellationToken cancellationToken)
     {
@@ -236,11 +236,7 @@ public sealed partial class WebAuthnClient
         {
             return await _backend.GetPinRetriesAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return null;
         }
@@ -256,17 +252,17 @@ public sealed partial class WebAuthnClient
     /// Maps the PIN rejection statuses recognized by IsPinRejection onto the client's error vocabulary,
     /// retaining the CTAP exception as the cause. Other token-acquisition failures are not mapped here.
     /// </summary>
-    private static WebAuthnClientError MapPinRejection(CtapException ex) => ex.Status switch
+    private static WebAuthnClientException MapPinRejection(CtapException ex) => ex.Status switch
     {
-        CtapStatus.PinInvalid => new WebAuthnClientError(
+        CtapStatus.PinInvalid => new WebAuthnClientException(
             WebAuthnClientErrorCode.NotAllowed, "PIN was incorrect.", ex),
-        CtapStatus.PinBlocked => new WebAuthnClientError(
+        CtapStatus.PinBlocked => new WebAuthnClientException(
             WebAuthnClientErrorCode.NotAllowed,
             "PIN is blocked. The authenticator must be reset before it can be used again.", ex),
-        CtapStatus.PinAuthBlocked => new WebAuthnClientError(
+        CtapStatus.PinAuthBlocked => new WebAuthnClientException(
             WebAuthnClientErrorCode.NotAllowed,
             "PIN authentication is blocked until the authenticator is power-cycled.", ex),
-        _ => new WebAuthnClientError(
+        _ => new WebAuthnClientException(
             WebAuthnClientErrorCode.NotAllowed, "PIN authentication failed.", ex)
     };
 }

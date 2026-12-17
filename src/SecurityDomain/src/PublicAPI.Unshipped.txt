@@ -21,7 +21,7 @@ Yubico.YubiKit.SecurityDomain.ISecurityDomainSession.GetCaIdentifiersAsync(Yubic
 Yubico.YubiKit.SecurityDomain.ISecurityDomainSession.GetCardRecognitionDataAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.ReadOnlyMemory<byte>>!
 Yubico.YubiKit.SecurityDomain.ISecurityDomainSession.GetCertificatesAsync(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2!>!>!
 Yubico.YubiKit.SecurityDomain.ISecurityDomainSession.GetDataAsync(int dataObject, System.ReadOnlyMemory<byte> requestData = default(System.ReadOnlyMemory<byte>), int expectedResponseLength = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.ReadOnlyMemory<byte>>!
-Yubico.YubiKit.SecurityDomain.ISecurityDomainSession.ListKeyInformationAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.KeyInfo!>!>!
+Yubico.YubiKit.SecurityDomain.ISecurityDomainSession.ListKeyInformationAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo!>!>!
 Yubico.YubiKit.SecurityDomain.ISecurityDomainSession.PutKeyAsync(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, Yubico.YubiKit.Core.Cryptography.ECPrivateKey! privateKey, Yubico.YubiKit.SecurityDomain.KeyReplacement replace, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.SecurityDomain.ISecurityDomainSession.PutKeyAsync(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, Yubico.YubiKit.Core.Cryptography.ECPublicKey! publicKey, Yubico.YubiKit.SecurityDomain.KeyReplacement replace, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.SecurityDomain.ISecurityDomainSession.PutKeyAsync(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, Yubico.YubiKit.Core.Protocols.SmartCard.Scp.StaticKeys! staticKeys, Yubico.YubiKit.SecurityDomain.KeyReplacement replace, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
@@ -33,16 +33,7 @@ Yubico.YubiKit.SecurityDomain.ISecurityDomainSession.StoreDataAsync(System.ReadO
 Yubico.YubiKit.SecurityDomain.IYubiKeyExtensions
 Yubico.YubiKit.SecurityDomain.IYubiKeyExtensions.extension(Yubico.YubiKit.Core.Abstractions.IYubiKey!)
 Yubico.YubiKit.SecurityDomain.IYubiKeyExtensions.extension(Yubico.YubiKit.Core.Abstractions.IYubiKey!).CreateSecurityDomainSessionAsync(Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.SecurityDomain.SecurityDomainSession!>!
-Yubico.YubiKit.SecurityDomain.IYubiKeyExtensions.extension(Yubico.YubiKit.Core.Abstractions.IYubiKey!).ListKeyInformationAsync(Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.KeyInfo!>!>!
-Yubico.YubiKit.SecurityDomain.KeyInfo
-Yubico.YubiKit.SecurityDomain.KeyInfo.<Clone>$() -> Yubico.YubiKit.SecurityDomain.KeyInfo!
-Yubico.YubiKit.SecurityDomain.KeyInfo.Components.get -> System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent>!
-Yubico.YubiKit.SecurityDomain.KeyInfo.Components.init -> void
-Yubico.YubiKit.SecurityDomain.KeyInfo.Deconstruct(out Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference KeyReference, out System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent>! Components) -> void
-Yubico.YubiKit.SecurityDomain.KeyInfo.Equals(Yubico.YubiKit.SecurityDomain.KeyInfo? other) -> bool
-Yubico.YubiKit.SecurityDomain.KeyInfo.KeyInfo(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference KeyReference, System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent>! Components) -> void
-Yubico.YubiKit.SecurityDomain.KeyInfo.KeyReference.get -> Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference
-Yubico.YubiKit.SecurityDomain.KeyInfo.KeyReference.init -> void
+Yubico.YubiKit.SecurityDomain.IYubiKeyExtensions.extension(Yubico.YubiKit.Core.Abstractions.IYubiKey!).ListKeyInformationAsync(Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo!>!>!
 Yubico.YubiKit.SecurityDomain.KeyReplacement
 Yubico.YubiKit.SecurityDomain.KeyReplacement.Equals(Yubico.YubiKit.SecurityDomain.KeyReplacement other) -> bool
 Yubico.YubiKit.SecurityDomain.KeyReplacement.IsNew.get -> bool
@@ -51,6 +42,15 @@ Yubico.YubiKit.SecurityDomain.SecureChannelException
 Yubico.YubiKit.SecurityDomain.SecureChannelException.SecureChannelException(System.Exception! innerException) -> void
 Yubico.YubiKit.SecurityDomain.SecureChannelException.SecureChannelException(string! message, System.Exception! innerException) -> void
 Yubico.YubiKit.SecurityDomain.SecureChannelException.StatusWord.get -> short?
+Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo
+Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.<Clone>$() -> Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo!
+Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.Components.get -> System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent>!
+Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.Components.init -> void
+Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.Deconstruct(out Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference KeyReference, out System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent>! Components) -> void
+Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.Equals(Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo? other) -> bool
+Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.SecurityDomainKeyInfo(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference KeyReference, System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent>! Components) -> void
+Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.KeyReference.get -> Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference
+Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.KeyReference.init -> void
 Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent
 Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent.Deconstruct(out byte Tag, out byte Value) -> void
 Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent.Equals(Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent other) -> bool
@@ -69,7 +69,7 @@ Yubico.YubiKit.SecurityDomain.SecurityDomainSession.GetCaIdentifiersAsync(Yubico
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession.GetCardRecognitionDataAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.ReadOnlyMemory<byte>>!
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession.GetCertificatesAsync(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2!>!>!
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession.GetDataAsync(int dataObject, System.ReadOnlyMemory<byte> requestData = default(System.ReadOnlyMemory<byte>), int expectedResponseLength = 0, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.ReadOnlyMemory<byte>>!
-Yubico.YubiKit.SecurityDomain.SecurityDomainSession.ListKeyInformationAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.KeyInfo!>!>!
+Yubico.YubiKit.SecurityDomain.SecurityDomainSession.ListKeyInformationAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo!>!>!
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession.PutKeyAsync(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, Yubico.YubiKit.Core.Cryptography.ECPrivateKey! privateKey, Yubico.YubiKit.SecurityDomain.KeyReplacement replace, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession.PutKeyAsync(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, Yubico.YubiKit.Core.Cryptography.ECPublicKey! publicKey, Yubico.YubiKit.SecurityDomain.KeyReplacement replace, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Yubico.YubiKit.SecurityDomain.SecurityDomainSession.PutKeyAsync(Yubico.YubiKit.Core.Protocols.SmartCard.Scp.KeyReference keyReference, Yubico.YubiKit.Core.Protocols.SmartCard.Scp.StaticKeys! staticKeys, Yubico.YubiKit.SecurityDomain.KeyReplacement replace, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
@@ -81,16 +81,14 @@ Yubico.YubiKit.SecurityDomain.SecurityDomainSession.StoreDataAsync(System.ReadOn
 override Yubico.YubiKit.SecurityDomain.CaIdentifier.Equals(object? obj) -> bool
 override Yubico.YubiKit.SecurityDomain.CaIdentifier.GetHashCode() -> int
 override Yubico.YubiKit.SecurityDomain.CaIdentifier.ToString() -> string!
-override Yubico.YubiKit.SecurityDomain.KeyInfo.Equals(object? obj) -> bool
-override Yubico.YubiKit.SecurityDomain.KeyInfo.GetHashCode() -> int
-override Yubico.YubiKit.SecurityDomain.KeyInfo.ToString() -> string!
+override Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.Equals(object? obj) -> bool
+override Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.GetHashCode() -> int
+override Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.ToString() -> string!
 override Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent.GetHashCode() -> int
 static Yubico.YubiKit.SecurityDomain.CaIdentifier.operator !=(Yubico.YubiKit.SecurityDomain.CaIdentifier? left, Yubico.YubiKit.SecurityDomain.CaIdentifier? right) -> bool
 static Yubico.YubiKit.SecurityDomain.CaIdentifier.operator ==(Yubico.YubiKit.SecurityDomain.CaIdentifier? left, Yubico.YubiKit.SecurityDomain.CaIdentifier? right) -> bool
 static Yubico.YubiKit.SecurityDomain.IYubiKeyExtensions.CreateSecurityDomainSessionAsync(this Yubico.YubiKit.Core.Abstractions.IYubiKey! yubiKey, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.SecurityDomain.SecurityDomainSession!>!
-static Yubico.YubiKit.SecurityDomain.IYubiKeyExtensions.ListKeyInformationAsync(this Yubico.YubiKit.Core.Abstractions.IYubiKey! yubiKey, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.KeyInfo!>!>!
-static Yubico.YubiKit.SecurityDomain.KeyInfo.operator !=(Yubico.YubiKit.SecurityDomain.KeyInfo? left, Yubico.YubiKit.SecurityDomain.KeyInfo? right) -> bool
-static Yubico.YubiKit.SecurityDomain.KeyInfo.operator ==(Yubico.YubiKit.SecurityDomain.KeyInfo? left, Yubico.YubiKit.SecurityDomain.KeyInfo? right) -> bool
+static Yubico.YubiKit.SecurityDomain.IYubiKeyExtensions.ListKeyInformationAsync(this Yubico.YubiKit.Core.Abstractions.IYubiKey! yubiKey, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo!>!>!
 static Yubico.YubiKit.SecurityDomain.KeyReplacement.New.get -> Yubico.YubiKit.SecurityDomain.KeyReplacement
 static Yubico.YubiKit.SecurityDomain.KeyReplacement.Of(byte existingKvn) -> Yubico.YubiKit.SecurityDomain.KeyReplacement
 static Yubico.YubiKit.SecurityDomain.KeyReplacement.operator !=(Yubico.YubiKit.SecurityDomain.KeyReplacement left, Yubico.YubiKit.SecurityDomain.KeyReplacement right) -> bool
@@ -98,6 +96,8 @@ static Yubico.YubiKit.SecurityDomain.KeyReplacement.operator ==(Yubico.YubiKit.S
 override Yubico.YubiKit.SecurityDomain.KeyReplacement.GetHashCode() -> int
 ~override Yubico.YubiKit.SecurityDomain.KeyReplacement.Equals(object obj) -> bool
 ~override Yubico.YubiKit.SecurityDomain.KeyReplacement.ToString() -> string
+static Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.operator !=(Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo? left, Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo? right) -> bool
+static Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo.operator ==(Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo? left, Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfo? right) -> bool
 static Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent.operator !=(Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent left, Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent right) -> bool
 static Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent.operator ==(Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent left, Yubico.YubiKit.SecurityDomain.SecurityDomainKeyInfoComponent right) -> bool
 static Yubico.YubiKit.SecurityDomain.SecurityDomainSession.CreateAsync(Yubico.YubiKit.Core.Transports.SmartCard.ISmartCardConnection! connection, Yubico.YubiKit.Core.Sessions.SessionCreationOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Yubico.YubiKit.SecurityDomain.SecurityDomainSession!>!

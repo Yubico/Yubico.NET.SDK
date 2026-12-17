@@ -25,14 +25,14 @@ public class CatalogCapabilityBoundaryTests
 
         await Assert.ThrowsAsync<NotSupportedException>(() => session.GenerateKeyAsync(
             Slot.Authentication, keyType, cancellationToken: TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<NotSupportedException>(() => session.ImportKeyAsync(
+        await Assert.ThrowsAsync<NotSupportedException>(() => session.PutKeyAsync(
             Slot.Authentication, catalogKey, cancellationToken: TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<NotSupportedException>(() => session.CalculateSecretAsync(
             Slot.KeyManagement, catalogKey, TestContext.Current.CancellationToken));
 
         Assert.Equal(initializationCommands, connection.TransmittedCommands.Count);
         Assert.Equal(0, catalogKey.ExportCalls);
-        Assert.Equal(0, catalogKey.ClearCalls);
+        Assert.Equal(0, catalogKey.DisposeCalls);
     }
 
     // Catalog-backed carriers avoid a host-provider dependency: protocol policy must reject these
@@ -42,10 +42,10 @@ public class CatalogCapabilityBoundaryTests
         public KeyInfo KeyInfo => keyType.GetKeyInfo();
         public KeyType KeyType => keyType;
         public int ExportCalls { get; private set; }
-        public int ClearCalls { get; private set; }
+        public int DisposeCalls { get; private set; }
         public byte[] ExportPkcs8PrivateKey() => UnexpectedExport();
         public byte[] ExportSubjectPublicKeyInfo() => UnexpectedExport();
-        public void Clear() => ClearCalls++;
+        public void Dispose() => DisposeCalls++;
 
         private byte[] UnexpectedExport()
         {

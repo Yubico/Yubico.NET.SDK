@@ -70,9 +70,22 @@ public sealed class ApplicationRelatedData
     ///     When a data object occurs more than once, the last occurrence is used. Unknown data objects are ignored.
     /// </remarks>
     /// <exception cref="BadResponseException">
-    ///     The data is not exactly one 0x6E element, a TLV is malformed, or a required data object is missing.
+    ///     The data is not exactly one 0x6E element, a TLV is malformed, a required data object is missing, or a
+    ///     modeled field is malformed. For a malformed field, the inner exception describes it.
     /// </exception>
     public static ApplicationRelatedData Parse(ReadOnlySpan<byte> encoded)
+    {
+        try
+        {
+            return ParseElements(encoded);
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The OpenPGP application related data is malformed or lacks a required data object.", ex);
+        }
+    }
+
+    private static ApplicationRelatedData ParseElements(ReadOnlySpan<byte> encoded)
     {
         var lastWins = new TlvReaderOptions { AllowDuplicateTags = true };
 
@@ -107,7 +120,7 @@ public sealed class ApplicationRelatedData
         return new ApplicationRelatedData
         {
             Raw = encoded.ToArray(),
-            Aid = OpenPgpAid.Parse(outer.GetValue((int)DataObject.Aid)),
+            Aid = ParseAid(outer.GetValue((int)DataObject.Aid)),
             HistoricalBytes = outer.TryGetValue((int)DataObject.HistoricalBytes, out var hb)
                 ? hb.ToArray()
                 : ReadOnlyMemory<byte>.Empty,
@@ -115,5 +128,17 @@ public sealed class ApplicationRelatedData
             GeneralFeatures = generalFeatures,
             Discretionary = DiscretionaryDataObjects.Parse(discretionaryBytes),
         };
+    }
+
+    private static OpenPgpAid ParseAid(ReadOnlySpan<byte> encoded)
+    {
+        try
+        {
+            return OpenPgpAid.Parse(encoded);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new BadResponseException("The OpenPGP application identifier is malformed.", ex);
+        }
     }
 }

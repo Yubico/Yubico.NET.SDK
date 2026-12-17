@@ -89,7 +89,7 @@ callback completes matching HSM enrollment and recovery storage before that buff
 
 ### Management Key Verification
 - Failed management key attempts return SW 0x63Cx (x = remaining retries)
-- `ThrowOnManagementKeyFailure()` extracts retry count and throws `HsmAuthRetryException`, an `ApduException`
+- `ThrowOnManagementKeyFailure()` extracts retry count and throws `HsmAuthAuthenticationException`, an `ApduException`
 - Always call with `throwOnError: false` to allow retry extraction
 - Enrollment, DELETE, management-key/password changes and CALCULATE use the retry helper.
   GET_CHALLENGE uses ordinary backend error handling, including when a password is transmitted.
@@ -133,8 +133,14 @@ on-curve P-256 points; point validation does not establish key provenance. Optio
 applet verification step. GET_CHALLENGE response shape and asymmetric point/cryptogram validation remain
 partly delegated to the integration layer/device; preserve that distinction in public contracts.
 
-### EC Private Key Handling
-- `PutCredentialAsymmetricAsync` clears its request copies; the caller clears imported private-key storage
+### EC Key Handling
+- `PutCredentialAsymmetricAsync` borrows a P-256 `ECPrivateKey` and writes `Parameters.D` straight into the
+  request writer, which clears its copy; the caller disposes the key. `ECPrivateKey.Parameters` throws
+  `ObjectDisposedException` after `Dispose()`, so a disposed key fails before any APDU is sent.
+  `SecurityDomainSession.PutKeyAsync(ECPrivateKey)` behaves the same way.
+- `GetPublicKeyAsync` and `CalculateSessionKeysAsymmetricAsync` use `ECPublicKey`, whose construction checks
+  point framing, coordinate widths and that the point is on P-256. `GetPublicKeyAsync` maps a rejected response
+  point to `BadResponseException`; an off-curve HSM key fails when the caller creates the `ECPublicKey`.
 - `GenerateCredentialAsymmetricAsync` generates on-device — private key never leaves the YubiKey
 
 ## PBKDF2 Key Derivation
@@ -160,9 +166,9 @@ Located in `tests/Yubico.YubiKit.YubiHsm.UnitTests/`. Pure helpers and recording
 - `RetryExtractionTests` — Status word 0x63Cx parsing
 - `HsmAuthCredentialTests` — Label ordering and all-property record equality
 - `Pbkdf2DerivationTests` — Derivation parameters, split shape and repeatability
-- `HsmAuthSessionByteLevelTests` — Headers, selected TLV bytes/order, context guards and reset override policy
+- `HsmAuthSessionByteLevelTests` — Headers, selected TLV bytes/order, context and EC key guards, GET PUBLIC KEY parsing, management-key retry response lengths and reset override policy
 - `HsmAuthCommandBytesTests` — Complete command data for every TLV command, clearing of secret-carrying commands, LIST and SELECT-version parsing
-- `HsmAuthRetryExceptionTests` — Typed retry translation for nine operation paths, excluding GET_CHALLENGE
+- `HsmAuthAuthenticationExceptionTests` — Typed retry translation for nine operation paths, excluding GET_CHALLENGE
 - `TouchNotificationTests` — Recording-prompt policy mapping, request/resolution lifecycle, and no-hardware CALCULATE ordering
 
 ### Integration Tests

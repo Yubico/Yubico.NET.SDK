@@ -1,0 +1,22 @@
+# Scribe job: Authenticode-sign the SDK assemblies between `dotnet build` and `dotnet pack --no-build`.
+# Paths are relative to the repository root.
+stub: yubico-net-sdk
+releaseType: public
+jobs:
+  - name: sdk-assemblies
+    platform: linux
+    steps:
+      - id: 1
+        action: windows
+        description: Yubico .NET SDK
+        files:
+          - src/Core/src/bin/Release/net10.0/Yubico.YubiKit.Core.dll
+          - src/Ctap2/src/bin/Release/net10.0/Yubico.YubiKit.Ctap2.dll
+          - src/Management/src/bin/Release/net10.0/Yubico.YubiKit.Management.dll
+          - src/Oath/src/bin/Release/net10.0/Yubico.YubiKit.Oath.dll
+          - src/OpenPgp/src/bin/Release/net10.0/Yubico.YubiKit.OpenPgp.dll
+          - src/Piv/src/bin/Release/net10.0/Yubico.YubiKit.Piv.dll
+          - src/SecurityDomain/src/bin/Release/net10.0/Yubico.YubiKit.SecurityDomain.dll
+          - src/WebAuthn/src/bin/Release/net10.0/Yubico.YubiKit.WebAuthn.dll
+          - src/YubiHsm/src/bin/Release/net10.0/Yubico.YubiKit.YubiHsm.dll
+          - src/YubiOtp/src/bin/Release/net10.0/Yubico.YubiKit.YubiOtp.dll

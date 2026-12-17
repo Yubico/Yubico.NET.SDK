@@ -41,6 +41,6 @@ public static class GenerateAsymmetricCredential
         // Export the credential's PK-OCE for enrollment in the HSM authentication object.
         // Obtain the HSM's trusted static public key separately for asymmetric calculation.
         var publicKey = await session.GetPublicKeyAsync(label, cancellationToken);
-        OutputHelpers.WriteHex("Public key", publicKey.Span);
+        OutputHelpers.WriteHex("Public key", publicKey.PublicPoint.Span);
     }
 }

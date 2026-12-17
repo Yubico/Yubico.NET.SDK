@@ -69,7 +69,7 @@ public class PivPinRetryTests
         try
         {
             // First wrong attempt: 3 -> 2
-            var ex1 = await Assert.ThrowsAsync<InvalidPinException>(
+            var ex1 = await Assert.ThrowsAsync<PivAuthenticationException>(
                 () => session.VerifyPinAsync(wrongPin));
             Assert.Equal(2, ex1.RetriesRemaining);
 
@@ -81,7 +81,7 @@ public class PivPinRetryTests
             Assert.Equal(2, metadataAfter1.RetriesRemaining);
 
             // Second wrong attempt: 2 -> 1
-            var ex2 = await Assert.ThrowsAsync<InvalidPinException>(
+            var ex2 = await Assert.ThrowsAsync<PivAuthenticationException>(
                 () => session.VerifyPinAsync(wrongPin));
             Assert.Equal(1, ex2.RetriesRemaining);
 
@@ -139,7 +139,7 @@ public class PivPinRetryTests
             // Same limits the card already has, PIN verified: runs, and resets both credentials.
             await session.SetPinAttemptsAsync(before.TotalRetries, before.TotalRetries);
 
-            await Assert.ThrowsAsync<InvalidPinException>(() => session.VerifyPinAsync(customPin));
+            await Assert.ThrowsAsync<PivAuthenticationException>(() => session.VerifyPinAsync(customPin));
             await session.VerifyPinAsync(DefaultPin);
             await session.ChangePukAsync(defaultPuk, customPuk); // succeeds only if the PUK is back to default
         }
@@ -180,7 +180,7 @@ public class PivPinRetryTests
             // Fail 4 times: 5 -> 4 -> 3 -> 2 -> 1
             for (var i = 0; i < 4; i++)
             {
-                var ex = await Assert.ThrowsAsync<InvalidPinException>(
+                var ex = await Assert.ThrowsAsync<PivAuthenticationException>(
                     () => session.VerifyPinAsync(wrongPin));
                 Assert.Equal(5 - i - 1, ex.RetriesRemaining);
             }

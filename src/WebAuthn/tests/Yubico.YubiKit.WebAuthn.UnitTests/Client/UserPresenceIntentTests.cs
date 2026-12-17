@@ -42,7 +42,7 @@ public sealed class UserPresenceIntentTests
 
         using (UserPresenceIntent.BeginScope("register your work passkey"))
         {
-            _ = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+            _ = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
                 client.MakeCredentialAsync(CreateRegistration(), pinBytes: null, TestContext.Current.CancellationToken));
         }
 
@@ -58,7 +58,7 @@ public sealed class UserPresenceIntentTests
         var prompt = new RecordingPrompt();
         await using var client = await CreateClientAsync(prompt);
 
-        _ = await Assert.ThrowsAsync<WebAuthnClientError>(() =>
+        _ = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(CreateRegistration(), pinBytes: null, TestContext.Current.CancellationToken));
 
         UserPresenceContext requested = Assert.Single(prompt.Requested);

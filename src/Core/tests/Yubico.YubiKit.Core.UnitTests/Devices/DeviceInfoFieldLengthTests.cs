@@ -40,6 +40,7 @@ public class DeviceInfoFieldLengthTests
         var ex = Assert.Throws<BadResponseException>(() => DeviceInfo.Decode(data, new FirmwareVersion(5, 7, 0)));
 
         Assert.Contains("0x1B", ex.Message);
+        Assert.IsType<FormatException>(ex.InnerException);
     }
 
     [Fact]

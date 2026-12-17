@@ -74,8 +74,7 @@ public class PivFullWorkflowTests
         Assert.NotEmpty(signature.ToArray());
 
         // 5. Verify signature using the YubiKey's public key
-        using var ecdsa = ECDsa.Create();
-        ecdsa.ImportSubjectPublicKeyInfo(((ECPublicKey)publicKey).ExportSubjectPublicKeyInfo(), out _);
+        using var ecdsa = ((ECPublicKey)publicKey).ToECDsa();
         // PIV returns DER-encoded signatures (RFC 3279 format)
         Assert.True(ecdsa.VerifyHash(hash, signature.Span, DSASignatureFormat.Rfc3279DerSequence));
     }

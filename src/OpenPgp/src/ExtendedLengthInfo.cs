@@ -43,7 +43,7 @@ public sealed class ExtendedLengthInfo
     ///     The first 0x02 element is the request size and the last later one is the response size. Other
     ///     elements are ignored.
     /// </remarks>
-    /// <exception cref="BadResponseException">A TLV is malformed.</exception>
+    /// <exception cref="BadResponseException">A TLV is malformed, or a 0x02 element is shorter than two bytes.</exception>
     public static ExtendedLengthInfo Parse(ReadOnlySpan<byte> encoded)
     {
         var reader = new TlvReader(encoded);
@@ -52,22 +52,32 @@ public sealed class ExtendedLengthInfo
         var responseMax = 0;
         var index = 0;
 
-        while (reader.TryRead(out var element))
+        try
         {
-            if (element.Tag == 0x02)
+            while (reader.TryRead(out var element))
             {
-                var value = BinaryPrimitives.ReadUInt16BigEndian(element.Value);
-                if (index == 0)
+                if (element.Tag == 0x02)
                 {
-                    requestMax = value;
-                }
-                else
-                {
-                    responseMax = value;
-                }
+                    if (element.Value.Length < 2)
+                        throw new BadResponseException("An OpenPGP extended length size is shorter than two bytes.");
 
-                index++;
+                    var value = BinaryPrimitives.ReadUInt16BigEndian(element.Value);
+                    if (index == 0)
+                    {
+                        requestMax = value;
+                    }
+                    else
+                    {
+                        responseMax = value;
+                    }
+
+                    index++;
+                }
             }
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The OpenPGP extended length information is not valid BER-TLV.", ex);
         }
 
         return new ExtendedLengthInfo

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using System.Reflection;
+using System.Security.Cryptography;
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Cryptography;
@@ -110,7 +111,7 @@ public class HsmAuthSessionByteLevelTests
         var error = await Assert.ThrowsAsync<ApduException>(() => HsmAuthSession.CreateAsync(connection, options,
             () => cached, TestContext.Current.CancellationToken));
 
-        Assert.Equal(0x6A88, (ushort)error.SW.GetValueOrDefault());
+        Assert.Equal(0x6A88, (ushort)error.StatusWord);
         Assert.Collection(connection.Recorder.TransmittedCommands,
             select => Assert.Equal(0xA4, select[1]),
             authenticate =>
@@ -152,46 +153,115 @@ public class HsmAuthSessionByteLevelTests
     }
 
     private static Scp11KeyParameters CreateScp11Parameters() =>
-        new(new KeyReference(0x13, 0xFF), ECPublicKey.CreateFromValue(P256Point(), KeyType.P256));
+        new(new KeyReference(0x13, 0xFF), P256PublicKey());
 
-    // P-256 base point (SEC 2, section 2.4.2), encoded as 04 || X || Y.
-    internal static byte[] P256Point() => Convert.FromHexString(
-        "046B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296" +
-        "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5");
+    internal static ECPublicKey P256PublicKey() =>
+        ECPublicKey.CreateFromValue(EcCurveTestVectors.P256Generator, KeyType.P256);
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task GetPublicKeyAsync_RequiresAnOnCurvePoint(bool onCurve)
+    private const string Zeros32 = "0000000000000000000000000000000000000000000000000000000000000000";
+
+    [Fact]
+    public async Task GetPublicKeyAsync_ReturnsTheResponsePoint()
     {
-        byte[] point = onCurve ? P256Point() : [0x04, .. new byte[64]];
+        byte[] point = EcCurveTestVectors.P256Generator;
         using var connection = CreateInitializedConnection([.. point, 0x90, 0x00]);
         await using var session = await HsmAuthSession.CreateAsync(connection,
             new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        if (onCurve)
-            Assert.Equal(point, (await session.GetPublicKeyAsync("cred", TestContext.Current.CancellationToken)).ToArray());
-        else
-            await Assert.ThrowsAsync<BadResponseException>(() => session.GetPublicKeyAsync("cred", TestContext.Current.CancellationToken));
+        var publicKey = await session.GetPublicKeyAsync("cred", TestContext.Current.CancellationToken);
+
+        Assert.Equal(KeyType.P256, publicKey.KeyType);
+        Assert.Equal(point, publicKey.PublicPoint.ToArray());
+    }
+
+    public static TheoryData<string> MalformedP256Responses
+    {
+        get
+        {
+            byte[] generator = EcCurveTestVectors.P256Generator;
+            string x = Convert.ToHexString(generator[1..33]);
+            string y = Convert.ToHexString(generator[33..]);
+            return new()
+            {
+                "",
+                "03" + x, // Compressed encoding of the base point.
+                "05" + x + y, // Unknown point format.
+                "04" + x, // Truncated.
+                "04" + x + y + "00", // Trailing byte.
+                "04" + Zeros32 + Zeros32, // Not on the curve.
+            };
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(MalformedP256Responses))]
+    public async Task GetPublicKeyAsync_ResponseIsNotAnUncompressedP256Point_ThrowsBadResponseException(string responseHex)
+    {
+        using var connection = CreateInitializedConnection([.. Convert.FromHexString(responseHex), 0x90, 0x00]);
+        await using var session = await HsmAuthSession.CreateAsync(connection,
+            new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<BadResponseException>(() => session.GetPublicKeyAsync("cred", TestContext.Current.CancellationToken));
+
+        Assert.NotNull(exception.InnerException);
     }
 
     [Fact]
-    public async Task CalculateSessionKeysAsymmetricAsync_RejectsOffCurveHsmKeyBeforeAnyAppletCommand()
+    public async Task CalculateSessionKeysAsymmetricAsync_HsmKeyIsNotP256_ThrowsBeforeAnyAppletCommand()
     {
-        using var connection = CreateInitializedConnection();
+        using var connection = CreateInitializedConnection(SessionKeyResponse());
         await using var session = await HsmAuthSession.CreateAsync(connection,
             new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
             cancellationToken: TestContext.Current.CancellationToken);
         using var password = CredentialPassword.FromUtf8("pass"u8);
-        byte[] offCurve = [0x04, .. new byte[64]];
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP384);
+        var p384 = ECPublicKey.CreateFromECDiffieHellman(ecdh);
 
         var exception = await Assert.ThrowsAsync<ArgumentException>(() => session.CalculateSessionKeysAsymmetricAsync(
-            "cred", new byte[130], offCurve, password, new byte[8], TestContext.Current.CancellationToken));
+            "cred", new byte[130], p384, password, new byte[8], TestContext.Current.CancellationToken));
 
         Assert.Equal("publicKey", exception.ParamName);
         Assert.Single(connection.TransmittedCommands);
     }
+
+    [Fact]
+    public async Task PutCredentialAsymmetricAsync_KeyIsNotP256_ThrowsBeforeAnyAppletCommand()
+    {
+        using var connection = CreateInitializedConnection(OkResponse());
+        await using var session = await HsmAuthSession.CreateAsync(connection,
+            new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
+            cancellationToken: TestContext.Current.CancellationToken);
+        using var password = CredentialPassword.FromUtf8("pass"u8);
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP384);
+        using var p384 = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => session.PutCredentialAsymmetricAsync(
+            new byte[16], "cred", p384, password, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal("privateKey", exception.ParamName);
+        Assert.Single(connection.TransmittedCommands);
+    }
+
+    [Fact]
+    public async Task PutCredentialAsymmetricAsync_DisposedKey_ThrowsObjectDisposedExceptionBeforeAnyAppletCommand()
+    {
+        using var connection = CreateInitializedConnection(OkResponse());
+        await using var session = await HsmAuthSession.CreateAsync(connection,
+            new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 6, 0) },
+            cancellationToken: TestContext.Current.CancellationToken);
+        using var password = CredentialPassword.FromUtf8("pass"u8);
+        using var ecdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var privateKey = ECPrivateKey.CreateFromECDiffieHellman(ecdh);
+        privateKey.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => session.PutCredentialAsymmetricAsync(
+            new byte[16], "cred", privateKey, password, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Single(connection.TransmittedCommands);
+    }
+
     [Fact]
     public async Task ListCredentialsAsync_PreservesUnknownAlgorithmAndTouchPolicy()
     {
@@ -221,6 +291,32 @@ public class HsmAuthSessionByteLevelTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<BadResponseException>(() => session.ListCredentialsAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("08", 8)]
+    [InlineData("0102", 0x0102)]
+    public async Task GetManagementKeyRetriesAsync_DecodesOneAndTwoByteResponses(string responseHex, int expected)
+    {
+        using var connection = CreateInitializedConnection([.. Convert.FromHexString(responseHex), 0x90, 0x00]);
+        await using var session = await HsmAuthSession.CreateAsync(connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, await session.GetManagementKeyRetriesAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(HsmAuthSession.InsGetManagementKeyRetries, LastCommand(connection)[1]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("000008")]
+    public async Task GetManagementKeyRetriesAsync_ResponseIsNotOneOrTwoBytes_ThrowsBadResponseException(string responseHex)
+    {
+        using var connection = CreateInitializedConnection([.. Convert.FromHexString(responseHex), 0x90, 0x00]);
+        await using var session = await HsmAuthSession.CreateAsync(connection,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<BadResponseException>(() =>
+            session.GetManagementKeyRetriesAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -363,7 +459,7 @@ public class HsmAuthSessionByteLevelTests
         using var rejected = CredentialPassword.FromUtf8("wrong"u8);
         using var accepted = CredentialPassword.FromUtf8("right"u8);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.CalculateSessionKeysSymmetricAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.CalculateSessionKeysSymmetricAsync(
             "cred", new byte[16], rejected, cancellationToken: token));
 
         Assert.Equal(7, exception.RetriesRemaining);
@@ -415,7 +511,7 @@ public class HsmAuthSessionByteLevelTests
             session.CalculateSessionKeysAsymmetricAsync(
                 "cred",
                 new byte[length],
-                Sequence(0x60, 65),
+                P256PublicKey(),
                 password,
                 Sequence(0x70, 8),
                 TestContext.Current.CancellationToken));
@@ -495,12 +591,12 @@ public class HsmAuthSessionByteLevelTests
 
         var failure = await Assert.ThrowsAsync<ApduException>(() => session.GetChallengeAsync("cred", password, token));
 
-        Assert.Equal(unchecked((short)0x63C7), failure.SW);
+        Assert.Equal(unchecked((short)0x63C7), failure.StatusWord);
         Assert.Equal(0x04, connection.TransmittedCommands[^1][1]);
     }
 
     [Fact]
-    public async Task DeleteCredentialAsync_WhenManagementKeyRetryFailure_ThrowsHsmAuthRetryException()
+    public async Task DeleteCredentialAsync_WhenManagementKeyRetryFailure_ThrowsHsmAuthAuthenticationException()
     {
         // SW 63C2 is the YubiHSM Auth retry-counter failure response with 2 attempts left.
         var connection = CreateInitializedConnection([0x63, 0xC2]);
@@ -509,12 +605,12 @@ public class HsmAuthSessionByteLevelTests
             options: new SessionCreationOptions { FirmwareVersionOverride = new FirmwareVersion(5, 4, 3) },
             cancellationToken: TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<HsmAuthRetryException>(() => session.DeleteCredentialAsync(
+        var exception = await Assert.ThrowsAsync<HsmAuthAuthenticationException>(() => session.DeleteCredentialAsync(
             Sequence(0x10, 16),
             "cred",
             TestContext.Current.CancellationToken));
 
-        Assert.Equal(unchecked((short)0x63C2), exception.SW);
+        Assert.Equal(unchecked((short)0x63C2), exception.StatusWord);
         Assert.Equal(2, exception.RetriesRemaining);
         Assert.Equal((byte)0x02, exception.Ins.GetValueOrDefault());
         Assert.Contains("2 attempt(s) remaining", exception.Message);
@@ -657,7 +753,7 @@ public class HsmAuthSessionByteLevelTests
 
         var error = await Assert.ThrowsAsync<ApduException>(() => session.ResetAsync(token));
 
-        Assert.Equal(resetConfirmed ? 0x6A82 : 0x6985, (ushort)error.SW.GetValueOrDefault());
+        Assert.Equal(resetConfirmed ? 0x6A82 : 0x6985, (ushort)error.StatusWord);
         Assert.Equal(!resetConfirmed, session.IsInitialized);
         if (resetConfirmed)
             await Assert.ThrowsAsync<ObjectDisposedException>(() => session.GetManagementKeyRetriesAsync(token));
@@ -679,7 +775,7 @@ public class HsmAuthSessionByteLevelTests
             await session.ResetAsync(token);
         });
 
-        Assert.Equal(0x6A82, (ushort)error.SW.GetValueOrDefault());
+        Assert.Equal(0x6A82, (ushort)error.StatusWord);
         Assert.Equal(1, connection.DisposeCalls);
     }
 

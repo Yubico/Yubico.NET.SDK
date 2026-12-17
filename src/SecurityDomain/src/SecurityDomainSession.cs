@@ -288,7 +288,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<KeyInfo>> ListKeyInformationAsync(
+    public async Task<IReadOnlyList<SecurityDomainKeyInfo>> ListKeyInformationAsync(
         CancellationToken cancellationToken = default)
     {
         var response = await GetDataAsync(TagKeyInformationTemplate, cancellationToken: cancellationToken)
@@ -300,9 +300,9 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         return ParseKeyInformation(response.Span);
     }
 
-    private static List<KeyInfo> ParseKeyInformation(ReadOnlySpan<byte> response)
+    private static List<SecurityDomainKeyInfo> ParseKeyInformation(ReadOnlySpan<byte> response)
     {
-        var keyInformation = new List<KeyInfo>();
+        var keyInformation = new List<SecurityDomainKeyInfo>();
         var reader = new TlvReader(response);
         while (TryReadListingElement(ref reader, out var element))
         {
@@ -320,7 +320,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
                 currentValue = currentValue[2..];
             }
 
-            keyInformation.Add(new KeyInfo(keyRef, components));
+            keyInformation.Add(new SecurityDomainKeyInfo(keyRef, components));
         }
 
         return keyInformation;
@@ -342,9 +342,20 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     private static byte[] ReadCardRecognitionData(ReadOnlySpan<byte> response)
     {
         // Only the first element is read; anything after it is ignored.
-        var reader = new TlvReader(response);
-        if (!reader.TryRead(out var element) || element.Tag != TagCardRecognitionData || element.Value.IsEmpty)
-            throw new InvalidOperationException("Card recognition data not found in response");
+        TlvElement element;
+        bool hasElement;
+        try
+        {
+            var reader = new TlvReader(response);
+            hasElement = reader.TryRead(out element);
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The card recognition data is not valid BER-TLV.", ex);
+        }
+
+        if (!hasElement || element.Tag != TagCardRecognitionData || element.Value.IsEmpty)
+            throw new BadResponseException("The card data does not start with nonempty card recognition data (tag 0x73).");
 
         return element.Value.ToArray();
     }
@@ -381,10 +392,17 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
     {
         // Check the whole bundle and reserve capacity before loading, so a malformed bundle loads nothing
         // and adding a certificate cannot require another allocation.
-        var counter = new TlvReader(certificateTlvData);
         var count = 0;
-        while (counter.TryRead(out _))
-            count++;
+        try
+        {
+            var counter = new TlvReader(certificateTlvData);
+            while (counter.TryRead(out _))
+                count++;
+        }
+        catch (FormatException ex)
+        {
+            throw new BadResponseException("The certificate store is not valid BER-TLV.", ex);
+        }
 
         var certificates = new List<X509Certificate2>(count);
         try
@@ -392,7 +410,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
             var reader = new TlvReader(certificateTlvData);
             while (reader.TryRead(out var element))
             {
-                var certificate = X509CertificateLoader.LoadCertificate(element.EncodedValue);
+                var certificate = LoadStoredCertificate(element.EncodedValue);
                 certificates.Add(certificate);
                 CertificateLoadedObserver?.Invoke(certificate);
             }
@@ -405,6 +423,19 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
                 certificate.Dispose();
 
             throw;
+        }
+    }
+
+    private static X509Certificate2 LoadStoredCertificate(ReadOnlySpan<byte> encodedCertificate)
+    {
+        try
+        {
+            return X509CertificateLoader.LoadCertificate(encodedCertificate);
+        }
+        catch (CryptographicException ex)
+        {
+            throw new BadResponseException("The certificate store contains an entry that is not an X.509 certificate.",
+                ex);
         }
     }
 
@@ -429,7 +460,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
                     .ConfigureAwait(false);
                 AppendCaIdentifiers(kloc.Span, caIdentifiers);
             }
-            catch (ApduException e) when (e.SW == SWConstants.DataNotFound) // A kloc might not be present
+            catch (ApduException e) when (e.StatusWord == SWConstants.DataNotFound) // A kloc might not be present
             {
             }
 
@@ -440,7 +471,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
                     .ConfigureAwait(false);
                 AppendCaIdentifiers(klcc.Span, caIdentifiers);
             }
-            catch (ApduException e) when (e.SW == SWConstants.DataNotFound) // A klcc might not be present
+            catch (ApduException e) when (e.StatusWord == SWConstants.DataNotFound) // A klcc might not be present
             {
             }
 
@@ -472,7 +503,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         {
             return reader.TryRead(out element);
         }
-        catch (BadResponseException ex)
+        catch (FormatException ex)
         {
             throw new BadResponseException("Malformed TLV in Security Domain listing.", ex);
         }
@@ -679,14 +710,22 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         if (response.IsEmpty)
             throw new BadResponseException("Generate EC key response was empty.");
 
-        return ECPublicKey.CreateFromValue(ReadGeneratedPublicPoint(response.Span), KeyType.P256);
+        return ReadGeneratedPublicKey(response.Span);
     }
 
-    private static byte[] ReadGeneratedPublicPoint(ReadOnlySpan<byte> response)
+    private static ECPublicKey ReadGeneratedPublicKey(ReadOnlySpan<byte> response)
     {
         // Only the first element is read; anything after it is ignored.
-        var reader = new TlvReader(response);
-        return reader.ReadValue(KeyTypeEccPublicKey).ToArray();
+        try
+        {
+            var reader = new TlvReader(response);
+            byte[] point = reader.ReadValue(KeyTypeEccPublicKey).ToArray();
+            return ECPublicKey.CreateFromValue(point, KeyType.P256);
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or CryptographicException)
+        {
+            throw new BadResponseException("Generate EC key did not return an uncompressed P-256 point.", ex);
+        }
     }
 
     /// <inheritdoc />
@@ -696,10 +735,10 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(publicKey);
 
-        var pkParams = publicKey.Parameters;
-        if (pkParams.Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value)
-            throw new ArgumentException("Public key must be of type NIST P-256");
+        if (publicKey.KeyType != KeyType.P256)
+            throw new ArgumentException("Public key must be of type NIST P-256", nameof(publicKey));
 
         await PutEcKeyAsync(keyReference, KeyTypeEccPublicKey, publicKey.PublicPoint, replace,
             cancellationToken).ConfigureAwait(false);
@@ -716,11 +755,12 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(privateKey);
+
+        if (privateKey.KeyType != KeyType.P256)
+            throw new ArgumentException("Private key must be of type NIST P-256", nameof(privateKey));
 
         var parameters = privateKey.Parameters;
-        if (parameters.Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value)
-            throw new ArgumentException("Private key must be of type NIST P-256");
-
         var encryptedKey = EncryptData(parameters.D.AsSpan());
         // Do not clear the supplied key's private parameters here. The caller retains responsibility
         // for the ECPrivateKey and should keep it in a using scope.
@@ -920,7 +960,7 @@ public sealed class SecurityDomainSession : ApplicationSession, ISecurityDomainS
         }
     }
 
-    private async Task BlockResetReferencesAsync(IReadOnlyList<KeyInfo> keyInfo, CancellationToken cancellationToken)
+    private async Task BlockResetReferencesAsync(IReadOnlyList<SecurityDomainKeyInfo> keyInfo, CancellationToken cancellationToken)
     {
         var outcomes = new List<string>(keyInfo.Count);
         var failures = new List<Exception>();

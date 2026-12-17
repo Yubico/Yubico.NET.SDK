@@ -41,7 +41,10 @@ public sealed class Scp11KeyParameters : ScpKeyParameters
     /// </summary>
     /// <param name="keyReference">The key reference (KID must be 0x11, 0x13, or 0x15).</param>
     /// <param name="pkSdEcka">The Security Domain public key.</param>
-    /// <param name="skOceEcka">The Off-Card Entity private key (required for SCP11a/c).</param>
+    /// <param name="skOceEcka">
+    ///     The Off-Card Entity private key (required for SCP11a/c). These parameters take ownership of it and
+    ///     dispose it when they are disposed. If this constructor throws, the caller still owns the key.
+    /// </param>
     /// <param name="oceKeyRef">The provisioned Off-Card Entity reference for SCP11a/c; null currently sends 00/00.</param>
     /// <param name="certificates">The certificate chain (required for SCP11a/c).</param>
     /// <exception cref="ArgumentException">Thrown if KID is invalid or required parameters are missing.</exception>

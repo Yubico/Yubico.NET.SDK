@@ -146,20 +146,21 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
         IConnection connection,
         SessionCreationOptions? options = null,
         CancellationToken cancellationToken = default) =>
-        CreateWithCachedDeviceInfoAsync(connection, options, null, cancellationToken);
+        CreateWithCachedDeviceInfoAsync(connection, options, null, null, cancellationToken);
 
     internal static Task<ManagementSession> CreateWithCachedDeviceInfoAsync(
         IConnection connection, SessionCreationOptions? options, DeviceInfo? cachedDeviceInfo,
-        CancellationToken cancellationToken) =>
+        DeviceInfo? verifiedInfo, CancellationToken cancellationToken) =>
         ConstructInitializedAsync(
             connection,
             options,
             () => new ManagementSession(connection, options),
-            (session, token) => session.InitializeAsync(token, cachedDeviceInfo),
+            (session, token) => session.InitializeAsync(token, cachedDeviceInfo, verifiedInfo),
             cancellationToken);
 
     private async Task InitializeAsync(
-        CancellationToken cancellationToken, DeviceInfo? cachedDeviceInfo = null, bool isAfterReset = false)
+        CancellationToken cancellationToken, DeviceInfo? cachedDeviceInfo = null,
+        DeviceInfo? verifiedInfo = null, bool isAfterReset = false)
     {
         if (IsInitialized)
             return;
@@ -177,7 +178,7 @@ public sealed class ManagementSession : ApplicationSession, IManagementSession
 
         var liveInfo = isAfterReset
             ? await DeviceInfoReader.ReadAsync(protocol, null, cancellationToken).ConfigureAwait(false)
-            : await TryReadInitialDeviceInfoAsync(protocol, cancellationToken).ConfigureAwait(false);
+            : verifiedInfo ?? await TryReadInitialDeviceInfoAsync(protocol, cancellationToken).ConfigureAwait(false);
         _version = liveInfo?.FirmwareVersion ?? fallbackVersion;
         var featureFirmware = GetFeatureFirmware(cachedDeviceInfo ?? liveInfo, fallbackVersion);
         var effectiveProtocol = await ConfigureProtocolAsync(

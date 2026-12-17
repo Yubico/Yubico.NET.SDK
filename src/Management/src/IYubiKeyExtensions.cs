@@ -150,15 +150,16 @@ public static class IYubiKeyExtensions
             var sessionOptions = (options ?? new SessionCreationOptions())
                 .WithPreferredConnectionType(transport);
 
-            return await yubiKey.CreateSessionOverTransportAsync(
+            return await yubiKey.CreateVerifiedSessionAsync(
                     transport,
-                    async (connection, ct) =>
+                    async (connection, verified, ct) =>
                     {
                         var session = await ManagementSession
                             .CreateWithCachedDeviceInfoAsync(
                                 connection,
                                 sessionOptions,
                                 yubiKey.CachedDeviceInfo,
+                                verified,
                                 ct)
                             .ConfigureAwait(false);
 

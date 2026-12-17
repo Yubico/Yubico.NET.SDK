@@ -7,11 +7,12 @@ keys. One package per YubiKey application, all on a shared core.
 This is v2, developed on the `yubikit` branch (and `yubikit-*` branches). v1 lives on `develop` and `main`; see the
 [migration guide](docs/migration/v1-to-v2.md) if you are coming from it.
 
+<!-- release-notice:start -->
 > ## Beta - not for production
 >
 > Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
-> the stable release. YubiKit for .NET has **not yet completed Yubico's formal security audit**.
-> Yubico makes no security guarantees until the audit is complete.
+> the stable release.
+<!-- release-notice:end -->
 
 ## Requirements
 
@@ -24,12 +25,41 @@ This is v2, developed on the `yubikit` branch (and `yubikit-*` branches). v1 liv
 Install the beta from nuget.org. Choose a package from the table below. NuGet installs
 `Yubico.YubiKit.Core` and the native shims as dependencies.
 
+Before using `--prerelease`, disable any nightly or alpha source. With either source enabled,
+NuGet can select an unsigned nightly instead of the signed beta. Use the same beta version for
+all `Yubico.YubiKit.*` references.
+
 ```bash
 dotnet add package Yubico.YubiKit.Piv --prerelease
 ```
 
-If you used the [development feed](scripts/alpha/RELEASE_NOTES.md), remove the `yubikit-alpha` source
-from your NuGet configuration and update all `Yubico.YubiKit.*` references to the same beta version.
+### Nightly development builds
+
+For changes merged into `yubikit` but not yet in a beta, use the unsigned nightly packages for
+development and evaluation only. Get the exact version from [latest.json](https://yubico.github.io/Yubico.NET.SDK/nightly/latest.json)
+and replace `VERSION` below. Keep nuget.org enabled for dependencies such as `Yubico.NativeShims`,
+and use the same exact nightly version for all `Yubico.YubiKit.*` packages.
+
+```bash
+dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/nightly/index.json -n yubikit-nightly
+dotnet add package Yubico.YubiKit.Piv --version VERSION
+```
+
+If your configuration already has a `yubikit-alpha` source, update it instead of adding a second
+source. The `/alpha/index.json` address serves the nightly feed for six months after deployment.
+The last alpha build can leave the feed much sooner. Update your source and replace any pinned
+alpha versions with the same nightly version from `latest.json`:
+
+```bash
+dotnet nuget update source yubikit-alpha --source https://yubico.github.io/Yubico.NET.SDK/nightly/index.json
+```
+
+If you use package source mapping, map `Yubico.YubiKit.*` to the nightly source and keep other
+dependencies on nuget.org. Use a beta if your environment requires signed packages.
+
+Nightly versions use `MAJOR.MINOR.PATCH-nightly.RUN_ID.ATTEMPT`. The feed keeps up to 14 recent builds,
+subject to available storage; use [latest.json](https://yubico.github.io/Yubico.NET.SDK/nightly/latest.json)
+if your pinned development version is no longer available.
 
 ## Getting started
 

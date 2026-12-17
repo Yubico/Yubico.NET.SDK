@@ -1,7 +1,5 @@
 // Part of toolchain.cs, pulled in through #:include. See TOOLCHAIN.md.
 
-using System.Text.RegularExpressions;
-
 /// <summary>A test project path and which runner it uses (xUnit v3 on MTP, or xUnit v2 on VSTest).</summary>
 sealed record TestProject(string Path, bool UsesTestingPlatformRunner);
 
@@ -16,15 +14,6 @@ static class ProjectDiscovery
             .Select(p => Path.GetRelativePath(repoRoot, p))
             .OrderBy(p => p)
             .ToArray();
-
-    public static bool IsPackableProject(string repoRoot, string projectPath)
-    {
-        var projectXml = File.ReadAllText(Path.Combine(repoRoot, projectPath));
-        return !Regex.IsMatch(
-            projectXml,
-            @"<IsPackable(?:\s+[^>]*)?>\s*false\s*</IsPackable>",
-            RegexOptions.IgnoreCase);
-    }
 
     public static TestProject[] ToTestProjects(string repoRoot, IEnumerable<string> projectPaths) =>
         projectPaths

@@ -30,7 +30,7 @@ jobs:
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: './global.json'
 
       - name: Install pinned Node tools
         shell: bash
@@ -139,7 +139,7 @@ jobs:
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: './global.json'
 
       - name: Validate architecture documentation
         run: dotnet toolchain.cs -- docs-architecture

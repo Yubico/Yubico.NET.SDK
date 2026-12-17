@@ -3,17 +3,20 @@
 OpenPGP card support for YubiKey devices: manage the signature, decryption, and authentication keys and
 their certificates, sign, decrypt, and authenticate on the device, and administer PINs and touch policy.
 
+<!-- release-notice:start -->
 > ## Beta - not for production
 >
 > Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
-> the stable release. YubiKit for .NET has **not yet completed Yubico's formal security audit**.
-> Yubico makes no security guarantees until the audit is complete.
+> the stable release.
+<!-- release-notice:end -->
 
 ## Installation
 
+<!-- install-command:start -->
 ```bash
 dotnet add package Yubico.YubiKit.OpenPgp --prerelease
 ```
+<!-- install-command:end -->
 
 `Yubico.YubiKit.Core` is installed transitively.
 

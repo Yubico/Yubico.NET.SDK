@@ -1,13 +1,13 @@
 ---
 name: domain-build
-description: Use when building, restoring, packing or publishing .NET code - wraps `dotnet toolchain.cs`; never run `dotnet build` directly
+description: Use when building, restoring or packing .NET code - wraps `dotnet toolchain.cs`; never run `dotnet build` directly
 ---
 
 # Building .NET Projects
 
 ## Overview
 
-Build, restore, pack and publish through `dotnet toolchain.cs`, the repository's Bullseye script. Its
+Build, restore and pack through `dotnet toolchain.cs`, the repository's Bullseye script. Its
 reference is [`TOOLCHAIN.md`](../../../TOOLCHAIN.md).
 
 **Core principle:** Always use `dotnet toolchain.cs -- build`, never `dotnet build`, `dotnet restore` or
@@ -19,7 +19,7 @@ reference is [`TOOLCHAIN.md`](../../../TOOLCHAIN.md).
 - Building the solution or specific projects
 - Restoring NuGet dependencies
 - Cleaning build artifacts
-- Creating or publishing NuGet packages
+- Creating NuGet packages
 
 **Don't use when:**
 - Running tests or collecting coverage (use `domain-test`)
@@ -50,9 +50,8 @@ The build options you need most:
 | `--project <name>` | Build only projects whose name contains `<name>` (case-insensitive, e.g. `Piv`) |
 | `--clean` | With `build`: clean, then rebuild from scratch (`--no-incremental`), only the `--project` matches when one is given. With `clean`: also run `dotnet clean` |
 | `--verbose` | Stream the build output; it is always saved in the step log |
-| `--package-version <version>` | Override the NuGet package version for `pack` and `publish` |
+| `--package-version <version>` | Override the NuGet package version for `pack` |
 | `--include-docs` | Include XML documentation in packages |
-| `--dry-run` | With `publish`: show what would be published without publishing |
 
 ## Common Workflows
 
@@ -69,10 +68,6 @@ dotnet toolchain.cs -- build --clean
 # Create packages
 dotnet toolchain.cs -- pack
 dotnet toolchain.cs -- pack --include-docs
-
-# Publish to the local feed, with a custom version or as a dry run
-dotnet toolchain.cs -- publish --package-version 1.0.0-preview.1
-dotnet toolchain.cs -- publish --dry-run
 
 # Empty artifacts/ (keeps run logs), then build
 dotnet toolchain.cs -- clean build
@@ -93,7 +88,6 @@ only by a full `build`. Project discovery is described in
 | Output | Location |
 |--------|----------|
 | Packages | `artifacts/packages/*.nupkg` |
-| Local NuGet feed | `artifacts/nuget-feed/` |
 | Run logs (5 newest) | `artifacts/toolchain/runs/<time>-<targets>/`, newest at `artifacts/toolchain/latest/` |
 
 A full solution build can take a minute or more; give the command a timeout that allows for it.

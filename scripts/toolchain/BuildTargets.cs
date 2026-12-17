@@ -119,7 +119,7 @@ static class BuildTargets
 
         TargetRegistry.Define("windows-hid-verification-publish", "Windows-only win-x64 JIT/AOT native fixture publish with source/package/artifact hashes", PublishWindowsHidVerifier);
         TargetRegistry.Define("windows-hid-verification-evidence-test", "Portable Windows verifier evidence gate self-tests; no native APIs", ["windows-hid-verification-build"], () =>
-            Dotnet.Run("verification/WindowsHidRouteVerification/bin/Release/net10.0/WindowsHidRouteVerification.dll --evidence-self-test", "windows-hid-evidence-test"));
+            Dotnet.Run("run --project verification/WindowsHidRouteVerification/WindowsHidRouteVerification.csproj -c Release --no-build -p:PublishAot=false -- --evidence-self-test", "windows-hid-evidence-test"));
         // One target invocation publishes AND executes both runtimes. Runner clients must not
         // concatenate separate target names with '+'. Hardware acceptance is a separate phase.
         TargetRegistry.Define("windows-hid-verification-nohardware", "Windows-only publish and run isolated native pipe checks under JIT and AOT", ["windows-hid-verification-publish"], RunWindowsHidVerifier);

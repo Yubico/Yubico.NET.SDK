@@ -63,7 +63,7 @@ jobs:
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: './global.json'
 
       - name: Cache NuGet packages
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
@@ -122,7 +122,7 @@ jobs:
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: './global.json'
 
       - name: Cache NuGet packages
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
@@ -163,14 +163,14 @@ jobs:
         #    tooling cannot measure itself.
         run: |
           mkdir -p "$RUNNER_TEMP/head-coverage" "$RUNNER_TEMP/tooling"
-          cp -r artifacts/coverage/. "$RUNNER_TEMP/head-coverage/"
+          cp -R artifacts/coverage/. "$RUNNER_TEMP/head-coverage/"
           cp artifacts/crap/head.json "$RUNNER_TEMP/head.json"
           cp crap.cs toolchain.cs coverlet.runsettings.xml "$RUNNER_TEMP/tooling/"
           cp .config/dotnet-tools.json "$RUNNER_TEMP/tooling/dotnet-tools.json"
           # crap.cs pulls its shared code in with #:include, so it travels with it.
-          cp -r scripts/code-metrics "$RUNNER_TEMP/tooling/code-metrics"
+          cp -R scripts/code-metrics "$RUNNER_TEMP/tooling/code-metrics"
           # toolchain.cs likewise pulls its targets in from scripts/toolchain.
-          cp -r scripts/toolchain "$RUNNER_TEMP/tooling/toolchain"
+          cp -R scripts/toolchain "$RUNNER_TEMP/tooling/toolchain"
 
       - name: Cache base measurement
         id: base-cache
@@ -198,9 +198,9 @@ jobs:
           cp "$RUNNER_TEMP/tooling/dotnet-tools.json" .config/dotnet-tools.json
           rm -rf scripts/code-metrics
           mkdir -p scripts
-          cp -r "$RUNNER_TEMP/tooling/code-metrics" scripts/code-metrics
+          cp -R "$RUNNER_TEMP/tooling/code-metrics" scripts/code-metrics
           rm -rf scripts/toolchain
-          cp -r "$RUNNER_TEMP/tooling/toolchain" scripts/toolchain
+          cp -R "$RUNNER_TEMP/tooling/toolchain" scripts/toolchain
 
           rm -rf artifacts/coverage
           dotnet toolchain.cs coverage
@@ -225,7 +225,7 @@ jobs:
         run: |
           rm -rf artifacts/coverage
           mkdir -p artifacts/coverage
-          cp -r "$RUNNER_TEMP/head-coverage/." artifacts/coverage/
+          cp -R "$RUNNER_TEMP/head-coverage/." artifacts/coverage/
           dotnet crap.cs --baseline "$RUNNER_TEMP/base.json" --markdown > "$RUNNER_TEMP/report.md"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
 

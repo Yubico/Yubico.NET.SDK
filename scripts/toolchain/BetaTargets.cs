@@ -8,35 +8,38 @@ static class BetaTargets
     public static void Register(ToolchainContext ctx)
     {
         var stageDir = Path.Combine(ctx.ArtifactsDir, "beta");
-        TargetRegistry.Define("beta-list", "Write beta package names to artifacts/beta/packages.txt", () =>
-            WriteInventory("packages.txt", writePaths: false));
-        TargetRegistry.Define("beta-paths", "Write beta signing paths to artifacts/beta/assemblies.txt", () =>
-            WriteInventory("assemblies.txt", writePaths: true));
+        TargetRegistry.Define("beta-list", "Write beta package IDs and target framework to artifacts/beta", () =>
+        {
+            BetaManifest.RequireVersion(ctx.PackageVersion);
+            ctx.Inventory.Write(stageDir);
+        });
+        TargetRegistry.Define("beta-paths", "Validate and write beta signing paths to artifacts/beta/assemblies.txt", () =>
+        {
+            BetaManifest.RequireVersion(ctx.PackageVersion);
+            var inventory = ctx.Inventory;
+            BetaManifest.Validate(ctx.RepoRoot, inventory);
+            Directory.CreateDirectory(stageDir);
+            File.WriteAllLines(Path.Combine(stageDir, "assemblies.txt"), inventory.Assemblies.Values);
+        });
         TargetRegistry.Define("beta-pack", "Pack and check the staged beta binaries without rebuilding", () => Pack(ctx, stageDir));
         TargetRegistry.Define("beta-consume", "Restore and load the staged beta packages", () => BetaConsumer.Run(ctx, usePublicFeed: false));
         TargetRegistry.Define("beta-consume-public", "Restore and load the beta packages from NuGet.org", () => BetaConsumer.Run(ctx, usePublicFeed: true));
         TargetRegistry.Define("beta-test", "Test beta release checks without packing or publishing", BetaTests.Run);
-
-        void WriteInventory(string fileName, bool writePaths)
-        {
-            BetaManifest.RequireVersion(ctx.PackageVersion);
-            var assemblies = BetaManifest.Read(ctx.RepoRoot);
-            BetaManifest.WriteInventory(stageDir, fileName, writePaths ? assemblies.Values : assemblies.Keys);
-        }
     }
 
     static void Pack(ToolchainContext ctx, string stageDir)
     {
         var version = BetaManifest.RequireVersion(ctx.PackageVersion);
-        var assemblies = BetaManifest.Read(ctx.RepoRoot);
-        BetaPackages.Stage(ctx.RepoRoot, stageDir, assemblies.Values);
+        var inventory = ctx.Inventory;
+        BetaPackages.Stage(ctx.RepoRoot, stageDir, inventory.PackInputs);
         RunDotnet(ctx.RepoRoot, "YubiKitBetaVersion", version, "toolchain.cs", "--", "pack-existing", "--include-docs");
-        BetaPackages.CheckSet(ctx.PackagesDir, assemblies.Keys, version);
+        BetaPackages.CheckSet(ctx.PackagesDir, inventory.Assemblies.Keys, version);
 
         var commit = Exec.RunOrFail("git", "rev-parse HEAD", Exec.Display.ErrorsOnly, workingDirectory: ctx.RepoRoot).Output.Trim();
-        foreach (var (name, path) in assemblies)
+        var notice = ReleasePages.ReadBetaNotice(ctx.RepoRoot);
+        foreach (var (name, path) in inventory.Assemblies)
         {
-            BetaPackages.CheckPackage(ctx.PackagesDir, stageDir, name, Path.Combine(ctx.RepoRoot, path), version, commit);
+            BetaPackages.CheckPackage(ctx.PackagesDir, stageDir, name, Path.Combine(ctx.RepoRoot, path), version, commit, inventory.Framework, notice);
             PrintInfo($"Checked {name}.{version} and symbols");
         }
     }

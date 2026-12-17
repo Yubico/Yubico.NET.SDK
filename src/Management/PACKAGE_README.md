@@ -4,16 +4,20 @@ Management application support for YubiKey devices: read device information and 
 applications are enabled per transport, timeouts, device flags, NFC restriction, and the configuration
 lock code.
 
+<!-- release-notice:start -->
 > ## Beta - not for production
 >
 > Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
 > the stable release.
+<!-- release-notice:end -->
 
 ## Installation
 
+<!-- install-command:start -->
 ```bash
 dotnet add package Yubico.YubiKit.Management --prerelease
 ```
+<!-- install-command:end -->
 
 `Yubico.YubiKit.Core` is installed transitively.
 

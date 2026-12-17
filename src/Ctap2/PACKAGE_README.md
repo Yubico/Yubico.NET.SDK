@@ -13,16 +13,20 @@ conveniences, not ready for production or production cryptographic guidance.
 The authenticator retains its FIDO application identity and FIDO2 PIN. CTAPHID is the shared USB
 transport; this package supplies CTAP2 operations, not a replacement identity for the transport.
 
+<!-- release-notice:start -->
 > ## Beta - not for production
 >
 > Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
 > the stable release.
+<!-- release-notice:end -->
 
 ## Installation
 
+<!-- install-command:start -->
 ```bash
 dotnet add package Yubico.YubiKit.Ctap2 --prerelease
 ```
+<!-- install-command:end -->
 
 `Yubico.YubiKit.Core` is installed transitively.
 

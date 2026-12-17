@@ -174,9 +174,10 @@ Follow [`src/Oath/PACKAGE_README.md`](../src/Oath/PACKAGE_README.md):
 
 1. The package name as the title.
 2. One paragraph: what the package does, and which package to use for adjacent tasks.
-3. The shared beta banner, verbatim.
+3. The shared beta notice. Edit the `release-notice` block in the root `PACKAGE_README.md` and run
+   `dotnet toolchain.cs -- sync-package-pages` to refresh the marked blocks on every module page.
 4. **Installation:** `dotnet add package <PackageId> --prerelease`, with a line on
-   transitive dependencies where useful.
+   transitive dependencies where useful. Keep explanatory text outside the `install-command` markers.
 5. **Documentation:** links to the module README and the repository.
 
 Requirements, code, and constraints live in the module README, which the page links to, so the two never

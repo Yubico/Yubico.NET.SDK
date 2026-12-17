@@ -22,7 +22,7 @@ sealed class ToolchainContext
     public required string ComplexityArgs { get; init; }
 
     public required string[] BuildableProjects { get; init; }
-    public required string[] PackableProjects { get; init; }
+    public ReleaseInventory Inventory => field ??= ReleaseInventory.Discover(RepoRoot, BuildableProjects);
     public required string[] UnitTestProjects { get; init; }
     public required string[] IntegrationTestProjects { get; init; }
     public required string[] ActiveDocumentationFiles { get; init; }
@@ -69,9 +69,6 @@ sealed class ToolchainContext
             CrapArgs = args.Get(Options.CrapArgs) ?? "",
             ComplexityArgs = args.Get(Options.ComplexityArgs) ?? "",
             BuildableProjects = buildableProjects,
-            PackableProjects = buildableProjects
-                .Where(p => ProjectDiscovery.IsPackableProject(repoRoot, p))
-                .ToArray(),
             UnitTestProjects = unitTestProjects,
             IntegrationTestProjects = integrationTestProjects,
             ActiveDocumentationFiles = ProjectDiscovery.DiscoverActiveDocumentationFiles(repoRoot),

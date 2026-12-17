@@ -220,7 +220,8 @@ class RestoreContextTests(unittest.TestCase):
         self.assets = []
         projects = [publish_contract.PROJECT] + [f"src/{name}/src/Yubico.YubiKit.{name}.csproj" for name in ("Core", "Ctap2", "Management")]
         for project in projects:
-            value = {"libraries": {"Fixture/1.0": {"type": "package", "path": "fixture/1.0"}},
+            value = {"project": {"version": "2.1.0-dev"},
+                     "libraries": {"Fixture/1.0": {"type": "package", "path": "fixture/1.0"}},
                      "packageFolders": {str(self.root / "packages"): {}}, "targets": {"fixture": {}}}
             for kind in ("jit", "aot"):
                 path = self.root / f"artifacts/linux-hid-verification/build/{kind}/obj/{Path(project).stem}/project.assets.json"
@@ -233,6 +234,7 @@ class RestoreContextTests(unittest.TestCase):
 
     def test_both_prepared_restore_contexts_are_bound(self):
         actual = publish_contract.package_inputs()
+        self.assertEqual("2.1.0-dev", actual["sdkPackageVersion"])
         self.assertEqual({"jit", "aot"}, set(actual["resolvedClosure"]))
         self.assertEqual(4, len(actual["resolvedClosure"]["jit"]))
         self.assertEqual(4, len(actual["resolvedClosure"]["aot"]))
@@ -282,6 +284,7 @@ class ReferencedProjectImportTests(unittest.TestCase):
                 obj = self.root / f"artifacts/linux-hid-verification/build/{kind}/obj/{path.stem}"
                 obj.mkdir(parents=True)
                 (obj / "project.assets.json").write_text(json.dumps({
+                    "project": {"version": "fixture"},
                     "libraries": {"Fixture/1.0": {"type": "package", "path": "fixture/1.0"}},
                     "packageFolders": {str(self.root / "packages"): {}}, "targets": {"fixture": {}}}))
                 for suffix in ("props", "targets"):

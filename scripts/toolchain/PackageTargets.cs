@@ -21,18 +21,23 @@ static class PackageTargets
             Directory.CreateDirectory(ctx.PackagesDir);
 
             var beta = Environment.GetEnvironmentVariable("YubiKitBetaVersion");
-            var isNightly = ctx.PackageVersion?.StartsWith("2.0.0-nightly.", StringComparison.Ordinal) == true;
+            var isBeta = !string.IsNullOrEmpty(beta);
+            var isNightly = ReleaseVersion.IsNightly(ctx.PackageVersion);
+            var inventory = ctx.Inventory;
             var revision = isNightly
-                ? Exec.RunOrFail("git", "rev-parse HEAD", Exec.Display.ErrorsOnly, "nightly-commit").Output.Trim()
-                : beta;
+                ? Exec.RunOrFail("git", "rev-parse HEAD", Exec.Display.ErrorsOnly, "nightly-commit", workingDirectory: ctx.RepoRoot).Output.Trim()
+                : isBeta ? beta : null;
             var docsArg = isNightly ? $"-p:YubiKitDocsBranch={revision}" : ctx.IncludeDocs ? "" : "-p:GenerateDocumentationFile=false";
+            var edition = new ReleasePages.Edition(isBeta ? beta : ctx.PackageVersion, revision,
+                isBeta ? ReleasePages.ReadBetaNotice(ctx.RepoRoot) : ReleasePages.DevelopmentNotice(isNightly),
+                IsNightly: isNightly && !isBeta);
 
             // Sleet has no symbol server. Embedding debug symbols requires recompilation.
             var symbolsArg = ctx.EmbedSymbols ? "/p:DebugType=embedded /p:IncludeSymbols=false" : "";
 
-            foreach (var project in ctx.PackableProjects)
+            foreach (var (project, packageId) in inventory.Projects)
             {
-                StageReadme(ctx, project, beta, revision, isNightly);
+                StageReadme(ctx, project, packageId, edition);
                 Dotnet.Run($"pack {project} -c {Conventions.Configuration} --no-build -o {ctx.PackagesDir}{ctx.VersionArgument} {docsArg} {symbolsArg}", $"pack-{ProjectDiscovery.ShortName(project)}");
                 PrintInfo($"Packed {ProjectDiscovery.ShortName(project)}");
             }
@@ -73,31 +78,10 @@ static class PackageTargets
         });
     }
 
-    static void StageReadme(ToolchainContext ctx, string project, string? beta, string? revision, bool isNightly)
+    static void StageReadme(ToolchainContext ctx, string project, string packageId, ReleasePages.Edition edition)
     {
-        var module = new FileInfo(Path.Combine(ctx.RepoRoot, project)).Directory?.Parent
-            ?? throw new ToolchainException($"Cannot locate the module directory for {project}");
-        var page = File.ReadAllText(Path.Combine(module.FullName, "PACKAGE_README.md"));
-        if (!string.IsNullOrEmpty(revision))
-            page = page.Replace("/blob/yubikit/", $"/blob/{revision}/", StringComparison.Ordinal)
-                .Replace("/tree/yubikit", $"/tree/{revision}", StringComparison.Ordinal);
-        var version = string.IsNullOrEmpty(beta) ? ctx.PackageVersion : beta;
-        if (!string.IsNullOrEmpty(version))
-            page = page.Replace("--prerelease", $"--version {version}", StringComparison.Ordinal);
-        if (string.IsNullOrEmpty(beta))
-        {
-            var start = page.IndexOf("> ## Beta", StringComparison.Ordinal);
-            var end = page.IndexOf("## Installation", StringComparison.Ordinal);
-            if (start < 0 || end < start)
-                throw new ToolchainException($"Check the banner and installation heading in {module.Name}/PACKAGE_README.md");
-            var label = isNightly ? "Nightly" : "Development build";
-            page = page[..start] + $"> ## {label} - not for production\n>\n" +
-                "> Unsigned development build for evaluation only.\n\n" + page[end..];
-            if (isNightly)
-                page = page.Replace("dotnet add package ",
-                    "dotnet nuget add source https://yubico.github.io/Yubico.NET.SDK/nightly/index.json -n yubikit-nightly\ndotnet add package ",
-                    StringComparison.Ordinal);
-        }
+        var source = ReleasePages.ModuleReadmePath(ctx.RepoRoot, project);
+        var page = ReleasePages.Render(ProjectDiscovery.RepoRelative(ctx.RepoRoot, source), File.ReadAllText(source), packageId, ctx.Inventory.DocsBranch, edition);
         var directory = Directory.CreateDirectory(Path.Combine(ctx.ArtifactsDir, "package-pages"));
         File.WriteAllText(Path.Combine(directory.FullName, Path.GetFileNameWithoutExtension(project) + ".md"), page);
     }

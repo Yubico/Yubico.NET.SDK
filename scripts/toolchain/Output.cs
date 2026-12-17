@@ -142,7 +142,8 @@ static class Output
               dotnet toolchain.cs -- complexity --complexity-args "--module Piv"
               dotnet toolchain.cs -- benchmark --benchmark-args "--list flat"
               dotnet toolchain.cs -- publish --package-version 1.0.0-preview.1
-              dotnet toolchain.cs -- pack --package-version 2.0.0-nightly.123.1 --embed-symbols --include-docs
+              dotnet toolchain.cs -- beta-next
+              dotnet toolchain.cs -- release-inventory
 
             FILTER SYNTAX (for --filter):
               FullyQualifiedName~MyClass     Tests containing 'MyClass' in full name
@@ -193,8 +194,8 @@ static class Output
               symlinks are unavailable). The 5 newest runs are kept; `clean` does not remove them.
             """);
 
-        PrintColored($"Discovered {ctx.PackableProjects.Length} packable projects:", ConsoleColor.Cyan);
-        PrintProjectList(ctx.PackableProjects);
+        PrintColored($"Discovered {ctx.Inventory.Projects.Count} packable projects:", ConsoleColor.Cyan);
+        PrintProjectList(ctx.Inventory.Projects.Keys);
 
         PrintColored($"\nDiscovered {ctx.TestProjects.Length} test projects:", ConsoleColor.Cyan);
         PrintProjectList(ctx.TestProjects.Select(p => p.Path));

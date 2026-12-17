@@ -12,7 +12,10 @@ static class BetaTests
 
     public static void Run()
     {
-        Action[] tests = [NumberedBetasOnly, ManifestInventory, StageCopiesSelectedAssembly,
+        ReleaseInventoryTests.Run();
+        ReleasePageTests.Run();
+        Action[] tests = [NumberedBetasOnly, NextBetaUsesOnlyCurrentTags, CurrentNightliesOnly, HistoricalFeedVersions, NumericFeedOrder,
+            ManifestInventory, StageCopiesSelectedAssembly,
             PackageSetMustMatch, PackageMustMatchSelectedBuild, PublicRestoreUsesOnlyNugetOrg];
         foreach (var test in tests)
         {
@@ -25,12 +28,62 @@ static class BetaTests
 
     static void NumberedBetasOnly()
     {
-        Expect(BetaManifest.RequireVersion(Version) == Version, "Accept a numbered beta.");
-        foreach (var invalid in new[] { null, "2.0.0", "2.0.0-alpha.1", "2.0.0-beta.0", "2.0.0-beta.01",
-                     "2.0.0-beta.1/other", "2.0.0-beta.1\n" })
+        var prefix = ReleaseVersion.Prefix;
+        var beta = $"{prefix}-beta.1";
+        Expect(BetaManifest.RequireVersion(beta) == beta, "Accept a numbered beta for the current prefix.");
+        foreach (var invalid in new[] { null, prefix, $"{prefix}-dev", $"{prefix}-alpha.1", $"{prefix}-nightly.1.1",
+                     $"{prefix}-beta.0", $"{prefix}-beta.01", $"{beta}/other", $"{beta}\n", $"{OtherPrefix}-beta.1" })
         {
-            Reject(() => BetaManifest.RequireVersion(invalid), "2.0.0-beta.N");
+            Reject(() => BetaManifest.RequireVersion(invalid), $"{prefix}-beta.N");
         }
+    }
+
+    static string OtherPrefix => ReleaseVersion.Prefix == "1.2.3" ? "1.2.4" : "1.2.3";
+
+    static void NextBetaUsesOnlyCurrentTags()
+    {
+        var prefix = ReleaseVersion.Prefix;
+        Expect(ReleaseVersion.NextBeta([]) == $"{prefix}-beta.1", "Start each product version at beta.1.");
+        string[] tags = [$"{prefix}-beta.9", $"{prefix}-beta.10", $"{OtherPrefix}-beta.99", $"{prefix}-beta.012", $"{prefix}-rc.20"];
+        Expect(ReleaseVersion.NextBeta(tags) == $"{prefix}-beta.11", "Select the next numbered beta numerically.");
+    }
+
+    static void CurrentNightliesOnly()
+    {
+        var prefix = ReleaseVersion.Prefix;
+        Expect(ReleaseVersion.IsNightly($"{prefix}-nightly.90000000015.2"), "Accept a current nightly.");
+        foreach (var invalid in new[] { null, $"{prefix}-nightly.1", $"{prefix}-nightly.1.0",
+                     $"{prefix}-nightly.01.1", $"{prefix}-nightly.1.1\n", $"{OtherPrefix}-nightly.1.1" })
+            Expect(!ReleaseVersion.IsNightly(invalid), $"Reject {invalid} as a current nightly.");
+    }
+
+    static void HistoricalFeedVersions()
+    {
+        var alpha = $"{OtherPrefix}-alpha.149";
+        var nightly = $"{OtherPrefix}-nightly.90000000015.1";
+        Expect(ReleaseVersion.IsFeedVersion(alpha) && !ReleaseVersion.IsHistoricalNightly(alpha),
+            "Keep historical alpha packages distinct from nightlies.");
+        Expect(ReleaseVersion.IsFeedVersion(nightly) && ReleaseVersion.IsHistoricalNightly(nightly),
+            "Keep nightly packages after the product prefix changes.");
+        foreach (var invalid in new[] { "01.2.3-alpha.1", "1.2-alpha.1", "1.2.3.4-alpha.1", "1.2.3-alpha.1.1",
+                     "1.2.3-nightly.1.01", "1.2.3-nightly.1.1+meta", "1.2.3-beta.1", "1.2.3-dev" })
+            Expect(!ReleaseVersion.IsFeedVersion(invalid) && !ReleaseVersion.IsHistoricalNightly(invalid),
+                $"Reject {invalid} from feed history.");
+    }
+
+    static void NumericFeedOrder()
+    {
+        string[] ordered = ["1.2.99-nightly.99.1", "1.10.0-alpha.9", "1.10.0-alpha.10", "1.10.0-nightly.9.1",
+            "1.10.0-nightly.10.2", "1.10.0-nightly.10.10", "1.10.0-nightly.9223372036854775807.1",
+            "1.10.0-nightly.9223372036854775808.1", "9.0.0-nightly.1.1", "10.0.0-alpha.1"];
+        for (var i = 1; i < ordered.Length; i++)
+        {
+            Expect(ReleaseVersion.Compare(ordered[i - 1], ordered[i]) < 0 &&
+                ReleaseVersion.Compare(ordered[i], ordered[i - 1]) > 0,
+                $"Order {ordered[i - 1]} before {ordered[i]}.");
+        }
+
+        Expect(ReleaseVersion.Compare(ordered[^1], ordered[^1]) == 0, "Equal feed versions compare equal.");
     }
 
     static void ManifestInventory() => InTemp(root =>
@@ -38,13 +91,7 @@ static class BetaTests
         var manifest = Path.Combine(root, ".github", "scribe", "sdk-assemblies.yaml");
         Directory.CreateDirectory(Path.GetDirectoryName(manifest) ?? throw new InvalidOperationException());
         File.WriteAllText(manifest, $"files:\n  - {AssemblyPath}\n");
-        var assemblies = BetaManifest.Read(root);
-        BetaManifest.WriteInventory(root, "packages.txt", assemblies.Keys);
-        BetaManifest.WriteInventory(root, "assemblies.txt", assemblies.Values);
-        Expect(File.ReadAllLines(Path.Combine(root, "packages.txt")).SequenceEqual([Name]),
-            "Write package names for preflight.");
-        Expect(File.ReadAllLines(Path.Combine(root, "assemblies.txt")).SequenceEqual([AssemblyPath]),
-            "Write the exact relative signing paths.");
+        Expect(BetaManifest.Read(root).SequenceEqual([AssemblyPath]), "Read the exact relative signing paths.");
 
         File.AppendAllText(manifest, $"  - {AssemblyPath}\n");
         Reject(() => BetaManifest.Read(root), "distinct assemblies");
@@ -61,7 +108,7 @@ static class BetaTests
         File.WriteAllText(assembly, "signed");
         File.WriteAllText(intermediateFile, "unsigned");
 
-        BetaPackages.Stage(root, stage, [AssemblyPath]);
+        BetaPackages.Stage(root, stage, [(AssemblyPath, Path.GetRelativePath(root, intermediateFile))]);
 
         Expect(File.ReadAllText(assembly) == "signed", "Leave the signing output unchanged.");
         Expect(File.ReadAllText(intermediateFile) == "signed", "Replace the unsigned packing input.");
@@ -98,7 +145,8 @@ static class BetaTests
               </metadata>
             </package>
             """;
-        var page = $"Beta - not for production\ndotnet add package {Name} --version {Version}\n/blob/{Version}/";
+        const string notice = "Beta - evaluation only";
+        var page = $"<!-- release-notice:start -->\n{notice}\n<!-- release-notice:end -->\ndotnet add package {Name} --version {Version}\n/blob/{Version}/";
         var entries = new Dictionary<string, string>
         {
             [Name + ".nuspec"] = spec,
@@ -119,7 +167,7 @@ static class BetaTests
             var prefix = Path.Combine(root, $"{Name}.{Version}");
             WriteArchive(prefix + ".nupkg", payload.Where(e => e.Key != Library + ".pdb"));
             WriteArchive(prefix + ".snupkg", payload.Where(e => e.Key == Library + ".pdb" || e.Key == Name + ".nuspec"));
-            BetaPackages.CheckPackage(root, root, Name, dll, Version, "selected");
+            BetaPackages.CheckPackage(root, root, Name, dll, Version, "selected", "net10.0", notice);
         }
 
         Verify();
@@ -140,20 +188,20 @@ static class BetaTests
     static void PublicRestoreUsesOnlyNugetOrg() => InTemp(root =>
     {
         var localFeed = Path.Combine(root, "local & beta");
-        var config = BetaConsumer.Sources(localFeed, usePublicFeed: true);
+        var config = ConsumerProject.Sources(null, [Name]);
         Expect(Values(config, "packageSources", "add", "value").SequenceEqual(["https://api.nuget.org/v3/index.json"]),
             "Public consumption must not fall back to staged packages.");
         Expect(Values(config, "packageSourceMapping", "packageSource", "key").SequenceEqual(["nuget.org"]),
             "Public consumption maps only to NuGet.org.");
 
-        config = BetaConsumer.Sources(localFeed, usePublicFeed: false);
+        config = ConsumerProject.Sources(localFeed, [Name]);
         Expect(Values(config, "packageSources", "add", "value").Contains(localFeed),
             "Local consumption restores from the staged package directory.");
-        Expect(config.Descendants("packageSource").Single(e => (string?)e.Attribute("key") == "beta")
-            .Elements("package").Any(e => (string?)e.Attribute("pattern") == "Yubico.YubiKit.*"),
+        Expect(config.Descendants("packageSource").Single(e => (string?)e.Attribute("key") == "candidate")
+            .Elements("package").Any(e => (string?)e.Attribute("pattern") == Name),
             "Local consumption must use the staged feed for YubiKit packages.");
 
-        var project = BetaConsumer.Project(Path.Combine(root, "NuGet.Config"), [Name], Version);
+        var project = ConsumerProject.Create(Path.Combine(root, "NuGet.Config"), [Name], Version, "net10.0");
         Expect(Values(project, "ItemGroup", "PackageReference", "Version").SequenceEqual([$"[{Version}]"]),
             "Consumers must restore the exact beta version.");
     });

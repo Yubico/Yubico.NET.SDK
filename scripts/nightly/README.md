@@ -12,14 +12,24 @@ dotnet tool restore
 dotnet scripts/nightly/feed-tests.cs
 ```
 
-The publisher stages a replacement site without changing the live site. It
-rebuilds the Sleet feed from the new build and the newest 13 complete versions
-on Pages. The first run reads the legacy alpha feed. Later runs stop if the
-live index, metadata or any package needed for retention is missing or invalid.
+Run the publisher from the repository root. Both `prepare` and `verify` read
+`artifacts/release/packages.txt` (one package ID per line) and
+`artifacts/release/framework.txt` (one target framework). The fixtures supply
+their own inventory instead of reading these files.
+
+The publisher stages a replacement site with the new build and the newest 13
+complete builds on Pages. Each build keeps the package IDs it shipped, even
+if a module is renamed or removed. The first run uses the legacy alpha index
+and requires all alpha versions to list the same packages. After migration,
+`/nightly/builds.json` records the inventory for each retained version. The
+publisher checks it against the live package index and checks the identity and
+version of each retained package it downloads. Fix missing or inconsistent live
+files before retrying. A failed staging step leaves the live site unchanged.
+
 The publisher rejects a staged site over 900 MiB rather than removing extra
-builds to make it fit. After deployment, the workflow restores every module
-from each public address using a separate empty package cache and compares the
-bytes to the packages it attested.
+builds to make it fit. After deployment, the workflow restores the new build's
+packages for its target framework from each public address, using separate
+empty caches, and compares them byte for byte with the attested packages.
 
 Review the `/alpha/` browser redirect and `/alpha/index.json` package-source
 alias six calendar months after the first nightly deployment. The migration run

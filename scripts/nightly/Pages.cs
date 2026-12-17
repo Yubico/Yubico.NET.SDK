@@ -1,14 +1,14 @@
 internal static class Pages
 {
     public static string Landing(Uri site, Uri feed, string version, string commit, string[] packages, string reviewDate) => Page("YubiKit for .NET nightly builds", $"""
-        <p><code>{version}</code> · <a href="https://github.com/Yubico/Yubico.NET.SDK/tree/{commit}">Source and documentation at {commit[..8]}</a></p>
+        <p><code>{version}</code> · <a href="{ReleaseSettings.RepositoryUrl}/tree/{commit}">Source and documentation at {commit[..8]}</a></p>
         <p>Use nightly builds to evaluate YubiKit for .NET. The packages are unsigned and are not for production.</p>
-        <p>For signed betas, use <a href="https://www.nuget.org/packages/Yubico.YubiKit.Core">nuget.org</a>.
+        <p>For signed betas, use <a href="https://www.nuget.org/packages?q=Yubico.YubiKit">nuget.org</a>.
         Disable the nightly and alpha sources first so <code>--prerelease</code> doesn't select a nightly.</p>
         <h2>Install the latest build</h2>
         <p>Keep nuget.org enabled for dependencies. Pin the same version for every YubiKit module:</p>
         <pre><code>dotnet nuget add source {feed.AbsoluteUri} --name yubikit-nightly
-        dotnet add package Yubico.YubiKit.Core --version {version}</code></pre>
+        dotnet add package {packages[0]} --version {version}</code></pre>
         <p>Already using the alpha feed? Update your source before the alias review on {reviewDate}.
         Switch pinned alpha packages to the nightly version above. The alias keeps the address working,
         but older builds leave the feed as new ones arrive.</p>
@@ -18,7 +18,7 @@ internal static class Pages
         <p>The feed retains up to 14 complete builds. Read <a href="{new Uri(site, "nightly/latest.json").AbsoluteUri}">latest.json</a>
         for the version, source commit, publication time, and list of packages.</p>
         <p>To verify provenance for a downloaded package, run:</p>
-        <pre><code>gh attestation verify &lt;package&gt;.nupkg --repo Yubico/Yubico.NET.SDK</code></pre>
+        <pre><code>gh attestation verify &lt;package&gt;.nupkg --repo {new Uri(ReleaseSettings.RepositoryUrl).AbsolutePath.Trim('/')}</code></pre>
         """);
 
     public static string Redirect(Uri site, string reviewDate) => Page("The YubiKit alpha feed moved", $"""

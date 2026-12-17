@@ -41,8 +41,9 @@
         <Copyright>Copyright © Yubico $([System.DateTime]::Now.Year)</Copyright>
         <!-- Source pages link to the v2 branch. A beta points to its own release tag. -->
         <YubiKitDocsBranch>yubikit</YubiKitDocsBranch>
-        <PackageProjectUrl>https://github.com/Yubico/Yubico.NET.SDK/tree/$(YubiKitDocsBranch)</PackageProjectUrl>
         <RepositoryUrl>https://github.com/Yubico/Yubico.NET.SDK</RepositoryUrl>
+        <YubiKitPagesUrl>https://yubico.github.io/Yubico.NET.SDK/</YubiKitPagesUrl>
+        <PackageProjectUrl>$(RepositoryUrl)/tree/$(YubiKitDocsBranch)</PackageProjectUrl>
         <RepositoryType>git</RepositoryType>
         <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
         <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>

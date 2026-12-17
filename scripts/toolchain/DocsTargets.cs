@@ -7,12 +7,29 @@ static class DocsTargets
 {
     public static void Register(ToolchainContext ctx)
     {
+        TargetRegistry.Define("sync-package-pages", "Refresh the marked notice and install blocks in module readmes", () =>
+        {
+            var edition = new ReleasePages.Edition(null, null, ReleasePages.ReadBetaNotice(ctx.RepoRoot));
+            var readme = Path.Combine(ctx.RepoRoot, "README.md");
+            var text = File.ReadAllText(readme);
+            if (ReleasePages.ReadNotice(readme, text) != edition.Notice)
+                File.WriteAllText(readme, ReleasePages.NoticeBlock(readme, text, edition.Notice));
+            foreach (var (project, packageId) in ctx.Inventory.Projects)
+            {
+                var path = ReleasePages.ModuleReadmePath(ctx.RepoRoot, project);
+                var source = File.ReadAllText(path);
+                var rendered = ReleasePages.Render(path, source, packageId, ctx.Inventory.DocsBranch, edition);
+                if (source.ReplaceLineEndings("\n") != rendered)
+                    File.WriteAllText(path, rendered);
+            }
+        });
+
         TargetRegistry.Define("docs-qa", "Validate active documentation hygiene and package readmes", () =>
         {
             PrintHeader("Validating active documentation");
 
             var failures = ValidateActiveDocumentation(ctx, ctx.ActiveDocumentationFiles);
-            failures.AddRange(ValidatePackageReadmes(ctx, ctx.PackableProjects));
+            failures.AddRange(ValidatePackageReadmes(ctx));
 
             failures.AddRange(ValidateShippingSourceComments(ctx, ctx.ShippingSourceFiles));
             failures.AddRange(ValidateAgentGuidance(ctx));
@@ -20,7 +37,7 @@ static class DocsTargets
             Gates.FailIfAny(failures, "Documentation validation");
 
             PrintInfo($"Validated {ctx.ActiveDocumentationFiles.Length} active documentation file(s)");
-            PrintInfo($"Validated {ctx.PackableProjects.Length} package readme(s)");
+            PrintInfo($"Validated {ctx.Inventory.Projects.Count} package readme(s)");
             PrintInfo($"Validated comments in {ctx.ShippingSourceFiles.Length} shipping source file(s)");
             PrintInfo($"Validated {ctx.AgentGuidanceFiles.Length} agent guidance file(s) and {ctx.SkillIds.Length} skill(s)");
         });
@@ -208,142 +225,41 @@ static class DocsTargets
         }
     }
 
-    static List<string> ValidatePackageReadmes(ToolchainContext ctx, string[] packableProjectPaths)
+    static List<string> ValidatePackageReadmes(ToolchainContext ctx)
     {
-        const string betaBanner = """
-            > ## Beta - not for production
-            >
-            > Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
-            > the stable release.
-            """;
-
         var failures = new List<string>();
-        if (packableProjectPaths.Length == 0)
-            return failures;
+        var docsBranch = ctx.Inventory.DocsBranch;
+        var rootReadmePath = Path.Combine(ctx.RepoRoot, ReleasePages.ReadmeName);
+        var notice = ReleasePages.ReadBetaNotice(ctx.RepoRoot);
+        if (ReleasePages.ReadNotice("README.md", File.ReadAllText(Path.Combine(ctx.RepoRoot, "README.md"))) != notice)
+            failures.Add("README.md: run `dotnet toolchain.cs -- sync-package-pages` to copy the root release notice.");
+        Validate(rootReadmePath, ReleasePages.RootPackageId, checkProvenance: false);
 
-        var docsBranch = ReadDocsBranch(ctx, packableProjectPaths[0]);
-
-        foreach (var projectPath in packableProjectPaths)
+        foreach (var (projectPath, packageId) in ctx.Inventory.Projects)
         {
-            // src/<Module>/src/<PackageId>.csproj -> src/<Module>/PACKAGE_README.md
-            var packageId = Path.GetFileNameWithoutExtension(projectPath);
-            var projectDir = Path.GetDirectoryName(Path.Combine(ctx.RepoRoot, projectPath))!;
-            var readmePath = Path.Combine(Path.GetDirectoryName(projectDir)!, "PACKAGE_README.md");
+            // Module package readmes are outside the active set and get the provenance check here.
+            Validate(ReleasePages.ModuleReadmePath(ctx.RepoRoot, projectPath), packageId, checkProvenance: true);
+        }
+
+        return failures;
+
+        void Validate(string readmePath, string packageId, bool checkProvenance)
+        {
             var relativePath = ProjectDiscovery.RepoRelative(ctx.RepoRoot, readmePath);
 
             if (!File.Exists(readmePath))
             {
                 failures.Add($"{relativePath}: missing package readme for {packageId}; see the package page section in docs/WRITING-STYLE.md");
-                continue;
+                return;
             }
 
-            var text = File.ReadAllText(readmePath).Replace("\r\n", "\n", StringComparison.Ordinal);
-
-            var installCommand = $"dotnet add package {packageId} --prerelease";
-            if (!text.Contains(installCommand, StringComparison.Ordinal))
-                failures.Add($"{relativePath}: install command must read '{installCommand}'");
-
-            if (!text.Contains(betaBanner, StringComparison.Ordinal) || text.Contains("yubikit-alpha", StringComparison.Ordinal))
-                failures.Add($"{relativePath}: use the beta banner from ValidatePackageReadmes and install from nuget.org");
-
-            ValidatePackageReadmeLinks(relativePath, text, docsBranch, failures);
-
-            // Module package readmes are outside the active set, so they get the provenance check here.
-            // The root PACKAGE_README.md is in the active set and is checked there.
-            ValidateNoInternalProvenance(ctx, relativePath, readmePath, text.Split('\n'), failures);
-        }
-
-        // The GitHub release also links to the package documentation.
-        var rootReadmePath = Path.Combine(ctx.RepoRoot, "PACKAGE_README.md");
-        if (File.Exists(rootReadmePath))
-        {
-            var rootText = File.ReadAllText(rootReadmePath).Replace("\r\n", "\n", StringComparison.Ordinal);
-            if (!rootText.Contains(betaBanner, StringComparison.Ordinal))
-                failures.Add("PACKAGE_README.md: use the same beta banner as the module pages");
-            ValidatePackageReadmeLinks("PACKAGE_README.md", rootText, docsBranch, failures);
-        }
-
-        return failures;
-    }
-
-    // Validate source links against the branch before packing replaces it with the beta tag.
-    static string ReadDocsBranch(ToolchainContext ctx, string anyPackableProjectPath)
-    {
-        // Ask MSBuild for the evaluated value rather than regexing Directory.Build.props. Pack uses the
-        // evaluated value, so this is the only reading that cannot drift from it if the property is ever
-        // moved behind a Condition, overridden in Directory.Build.targets, or passed on the command line.
-        // Evaluating one project is enough: the property is defined once, repo-wide.
-        var (exitCode, output) = Dotnet.Capture(
-        [
-            "msbuild", Path.Combine(ctx.RepoRoot, anyPackableProjectPath),
-            "-getProperty:YubiKitDocsBranch",
-            "-property:YubiKitBetaVersion=",
-            "-getProperty:PackageProjectUrl",
-            "-nologo"
-        ]);
-        if (exitCode != 0)
-            throw new ToolchainException($"MSBuild evaluation of {anyPackableProjectPath} failed; cannot read YubiKitDocsBranch:\n{output}");
-
-        using var json = System.Text.Json.JsonDocument.Parse(output);
-        var properties = json.RootElement.GetProperty("Properties");
-        var branch = properties.GetProperty("YubiKitDocsBranch").GetString()?.Trim();
-        var projectUrl = properties.GetProperty("PackageProjectUrl").GetString()?.Trim();
-
-        if (string.IsNullOrEmpty(branch))
-            throw new ToolchainException("YubiKitDocsBranch evaluates to empty; package readme links cannot be checked against it");
-
-        // The same property must have produced the project URL nuget.org shows, or the two can disagree.
-        var expectedProjectUrl = $"https://github.com/Yubico/Yubico.NET.SDK/tree/{branch}";
-        if (projectUrl != expectedProjectUrl)
-            throw new ToolchainException($"PackageProjectUrl evaluates to '{projectUrl}' but YubiKitDocsBranch is '{branch}'; expected '{expectedProjectUrl}'. Derive PackageProjectUrl from the property.");
-
-        return branch;
-    }
-
-    static void ValidatePackageReadmeLinks(string relativePath, string text, string docsBranch, List<string> failures)
-    {
-        var lines = text.Split('\n');
-        string? openFence = null;
-        for (var i = 0; i < lines.Length; i++)
-        {
-            // Code fences are not prose; `handlers[i](arg)` is not a broken link.
-            if (IsInCodeFence(lines[i], ref openFence))
-                continue;
-
-            // Inline links, reference definitions, and autolinks all reach the package page.
-            var targets = Regex.Matches(lines[i], @"\]\(([^)\s]+)")
-                .Concat(Regex.Matches(lines[i], @"^\s*\[[^\]]+\]:\s*(\S+)"))
-                .Concat(Regex.Matches(lines[i], @"<((?:https?|ftp)://[^>\s]+)>"))
-                .Select(match => match.Groups[1].Value);
-
-            foreach (var target in targets)
-            {
-                if (!target.StartsWith("https://", StringComparison.Ordinal))
-                {
-                    failures.Add($"{relativePath}:{i + 1}: package readme links must be absolute https, because nuget.org does not resolve '{target}'");
-                    continue;
-                }
-
-                if (!Regex.IsMatch(target, @"^https://github\.com/Yubico/Yubico\.NET\.SDK(/|$)"))
-                    continue;
-
-                // The repository default branch is v1. An unqualified repository link silently lands
-                // a v2 package-page reader on the wrong SDK, which is worse than a broken link.
-                var branchMatch = Regex.Match(target, @"^https://github\.com/Yubico/Yubico\.NET\.SDK/(?:tree|blob)/([^/#?]+)");
-                if (!branchMatch.Success)
-                {
-                    failures.Add($"{relativePath}:{i + 1}: repository link '{target}' must name the v2 branch (/tree/<branch> or /blob/<branch>/...); the default branch is v1");
-                    continue;
-                }
-
-                // Every readme link must name the same branch as $(YubiKitDocsBranch), so flipping the
-                // branch is one property edit plus whatever this check reports.
-                var linkBranch = branchMatch.Groups[1].Value;
-                if (!string.Equals(linkBranch, docsBranch, StringComparison.Ordinal))
-                {
-                    failures.Add($"{relativePath}:{i + 1}: repository link '{target}' names branch '{linkBranch}', expected '{docsBranch}' (YubiKitDocsBranch in Directory.Build.props)");
-                }
-            }
+            var text = File.ReadAllText(readmePath);
+            var problems = ReleasePages.ValidateSource(relativePath, text, packageId, docsBranch);
+            failures.AddRange(problems);
+            if (problems.Count == 0 && ReleasePages.ReadNotice(relativePath, text) != notice)
+                failures.Add($"{relativePath}: run `dotnet toolchain.cs -- sync-package-pages` to copy the root release notice.");
+            if (checkProvenance)
+                ValidateNoInternalProvenance(ctx, relativePath, readmePath, text.ReplaceLineEndings("\n").Split('\n'), failures);
         }
     }
 
@@ -774,7 +690,7 @@ static class DocsTargets
     // character, is at least as long and has only whitespace after it, so ``` inside a ~~~ block is
     // content. Returns true when the line is a fence or inside a fenced block (not prose); openFence
     // holds the open fence's run, or null outside a block.
-    static bool IsInCodeFence(string line, ref string? openFence)
+    internal static bool IsInCodeFence(string line, ref string? openFence)
     {
         var match = Regex.Match(line, @"^\s*(`{3,}|~{3,})(.*)$");
         if (openFence is null)

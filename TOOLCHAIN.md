@@ -66,6 +66,9 @@ It checks fences, local links, stale patterns, provenance in package-facing text
 code comments, package readme URLs, and skill metadata and references. It does not compile snippets.
 Historical and planning directories are excluded from the active documentation scan.
 
+Edit the beta notice in the root `PACKAGE_README.md`, then run `dotnet toolchain.cs -- sync-package-pages`.
+It refreshes the marked notice in `README.md` and the notice and installation blocks on module pages.
+
 Use `dotnet toolchain.cs -- docs-list-active` to see the exact file set and
 `dotnet toolchain.cs -- docs-inventory` to regenerate the report-only inventory. See
 [live documentation governance](docs/live-documentation-governance.md) for the architecture and
@@ -73,8 +76,14 @@ migration checks.
 
 ## Package distribution
 
+Set `YubiKitVersionPrefix` in `Directory.Packages.props` to start a new version line. `global.json`
+selects the build tools. `TargetFramework` in `Directory.Build.props` selects the target for the
+shipping libraries and consumer tests. Run `dotnet toolchain.cs -- release-inventory` to inspect
+the evaluated packages and framework in `artifacts/release/`. When changing frameworks or modules,
+check the independent Scribe signing list with `beta-paths` before requesting signatures.
+
 - **Unmerged builds:** retrieve `yubikit-dev-packages-RUN_ID-ATTEMPT` from the build run's artifacts.
-  These packages use `2.0.0-dev.RUN_ID.ATTEMPT` and are not published to a feed.
+  These packages use the suffix `-dev.RUN_ID.ATTEMPT` and are not published to a feed.
 - **Nightly:** a successful build for a push to `yubikit` triggers publication to the public Sleet feed.
   The feed keeps up to 14 recent builds, subject to storage. See
   [nightly installation](README.md#nightly-development-builds) for the feed URL, version format, and
@@ -97,8 +106,10 @@ Run from a clean worktree with an empty `artifacts/packages/` directory. Set `ve
 candidate beta version:
 
 ```bash
-version=2.0.0-beta.N
+dotnet toolchain.cs -- beta-next
+version=$(cat artifacts/release/next-beta.txt)
 dotnet toolchain.cs -- beta-test
+dotnet toolchain.cs -- beta-list beta-paths beta-notes --package-version "$version"
 dotnet toolchain.cs -- docs-qa
 YubiKitBetaVersion="$version" dotnet toolchain.cs -- build --clean
 YubiKitBetaVersion="$version" dotnet toolchain.cs -- test
@@ -113,7 +124,8 @@ None of these targets signs or publishes packages.
 | Command | Output or purpose |
 |---|---|
 | `dotnet toolchain.cs -- beta-list --package-version VERSION` | Write package IDs to `artifacts/beta/packages.txt`. |
-| `dotnet toolchain.cs -- beta-paths --package-version VERSION` | Write assembly paths to `artifacts/beta/assemblies.txt` from the [Scribe assembly manifest](.github/scribe/sdk-assemblies.yaml). |
+| `dotnet toolchain.cs -- beta-paths --package-version VERSION` | Check the [Scribe assembly manifest](.github/scribe/sdk-assemblies.yaml) against the evaluated projects and write `artifacts/beta/assemblies.txt`. |
+| `dotnet toolchain.cs -- beta-notes --package-version VERSION` | Render `PACKAGE_README.md` with pinned links and installation instructions in `artifacts/release/release-notes.md`. |
 | `dotnet toolchain.cs -- beta-consume-public --package-version VERSION` | Test the published packages at the release commit. For a historical beta, use the verifier from that commit. |
 
 For a hosted rehearsal, dispatch [`build.yml`](.github/workflows/build.yml) with `release` unchecked.

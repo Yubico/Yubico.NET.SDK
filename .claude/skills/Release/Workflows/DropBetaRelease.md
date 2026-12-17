@@ -8,13 +8,13 @@ commands. On resume start at **Resume**, not **Prepare**.
 
 1. Check GitHub access and resolve `refs/heads/yubikit` with `git ls-remote origin`. Check open pull
    requests targeting `yubikit`. Show the commit and ask whether any changes need to land first.
-2. List remote tags matching `2.0.0-beta.*`. Select the next positive integer numerically, starting at
-   `2.0.0-beta.1`. Confirm the version. Run `dotnet toolchain.cs -- beta-list --package-version "$version"`
+2. Run `dotnet toolchain.cs -- beta-next` and confirm the version in `artifacts/release/next-beta.txt`.
+   Run `dotnet toolchain.cs -- beta-list beta-paths beta-notes --package-version "$version"`
    and show the package list from `artifacts/beta/packages.txt`. If any already have this version on
    nuget.org, or the tag exists, stop and offer resume.
 3. For a dry run skip approvals. For publication confirm the hardware test status and
-   release notes in `PACKAGE_README.md` with the operator. Show the exact version in place of
-   `--prerelease` and the tag in place of the branch. If edits are needed, submit them to `yubikit`
+   rendered notes in `artifacts/release/release-notes.md` with the operator. If edits are needed,
+   update `PACKAGE_README.md`, submit the changes to `yubikit`
    and wait for merge before refreshing the commit. Confirm the NuGet owner can create the package
    names. Get explicit approval to sign and publish this version from this commit.
 4. Use `~/Releases/<version>/.state.json` for publication and `~/Releases/dry-run-<version>/.state.json`

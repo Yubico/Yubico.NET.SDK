@@ -4,16 +4,20 @@ OATH support for YubiKey devices: store TOTP and HOTP credentials on the device,
 and manage the optional password. The two programmable OTP slots are a different application; use
 `Yubico.YubiKit.YubiOtp` for those.
 
+<!-- release-notice:start -->
 > ## Beta - not for production
 >
 > Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
 > the stable release.
+<!-- release-notice:end -->
 
 ## Installation
 
+<!-- install-command:start -->
 ```bash
 dotnet add package Yubico.YubiKit.Oath --prerelease
 ```
+<!-- install-command:end -->
 
 `Yubico.YubiKit.Core` is installed transitively.
 

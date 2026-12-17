@@ -11,16 +11,20 @@ options and independently verifies responses before completing registration or s
 direct authenticator operations, including credential administration; FIDO2 remains the application
 identity. See the module guide for supported origins and current extension/protocol limitations.
 
+<!-- release-notice:start -->
 > ## Beta - not for production
 >
 > Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
 > the stable release.
+<!-- release-notice:end -->
 
 ## Installation
 
+<!-- install-command:start -->
 ```bash
 dotnet add package Yubico.YubiKit.WebAuthn --prerelease
 ```
+<!-- install-command:end -->
 
 `Yubico.YubiKit.Core` and `Yubico.YubiKit.Ctap2` are installed transitively.
 

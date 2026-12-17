@@ -40,7 +40,7 @@ jobs:
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: './global.json'
 
       - name: Install Linux native dependencies
         if: runner.os == 'Linux'
@@ -56,21 +56,24 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nuget-
 
-      - name: Publish Native AOT verification host (${{ matrix.rid }})
+      - name: Discover the expected module count
+        run: dotnet toolchain.cs -- release-inventory
+
+      - name: Compile the native host (${{ matrix.rid }})
         run: >
           dotnet publish verification/NativeAotVerification/Yubico.YubiKit.NativeAotVerification.csproj
-          -c Release -r ${{ matrix.rid }} --self-contained -p:PublishAot=true
+          -c Release -r ${{ matrix.rid }} --self-contained -p:PublishAot=true -o artifacts/native-host
 
       - name: Run published Native AOT binary (Core discovery entry point)
         timeout-minutes: 5
         shell: bash
-        working-directory: verification/NativeAotVerification/bin/Release/net10.0/${{ matrix.rid }}/publish
+        working-directory: artifacts/native-host
         run: |
           BIN="./Yubico.YubiKit.NativeAotVerification${{ runner.os == 'Windows' && '.exe' || '' }}"
           chmod +x "$BIN"
           output="$("$BIN" | tr -d '\r')"
           printf '%s\n' "$output"
-          test "$(printf '%s\n' "$output" | grep -c '^  Linked module entry type: ')" -eq 10
+          test "$(printf '%s\n' "$output" | grep -c '^  Linked module entry type: ')" -eq "$(wc -l < ../release/packages.txt)"
           printf '%s\n' "$output" | grep -Fx 'Found 0 YubiKey(s).'
 
       - name: Publish Linux native HID contract host (no hardware)

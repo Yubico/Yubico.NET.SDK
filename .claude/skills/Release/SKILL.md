@@ -13,7 +13,7 @@ Choose the product from the request, never from the current checkout. For `/Rele
 | `/Release v2`, next beta | [Beta workflow](Workflows/DropBetaRelease.md). Ask whether to rehearse or publish. Default to rehearsal. |
 | `/Release v2 --dry-run` | Beta workflow, rehearsal only. Never upgrade this request to publication. |
 | `/Release v1`, NativeShims or both | Use the v1 procedure below. |
-| `/Release resume <version>` | `2.0.0-beta.N` resumes the beta workflow. `1.x.y` and `nativeshims-<version>` resume v1. Ask for the run link if the version alone is ambiguous. |
+| `/Release resume <version>` | A numbered v2 beta resumes the beta workflow. `1.x.y` and `nativeshims-<version>` resume v1. Ask for the run link if the version alone is ambiguous. |
 
 Stop on a conflicting version, an unsupported mode or a stable v2 request. Never interpret a dry run as a v1 release.
 

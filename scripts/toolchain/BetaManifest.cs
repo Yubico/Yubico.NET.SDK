@@ -4,31 +4,58 @@ using System.Text.RegularExpressions;
 
 static class BetaManifest
 {
-    static readonly Regex s_version = new(@"\A2\.0\.0-beta\.[1-9][0-9]*\z", RegexOptions.CultureInvariant);
     static readonly Regex s_assemblyPath = new(@"^[ \t]*- (src/\S+\.dll)\r?$", RegexOptions.Multiline);
 
-    public static string RequireVersion(string? version) => version is not null && s_version.IsMatch(version)
-        ? version
-        : throw new ToolchainException("Pass --package-version 2.0.0-beta.N with a positive integer N.");
-
-    public static IReadOnlyDictionary<string, string> Read(string repoRoot)
+    public static string RequireVersion(string? version)
     {
-        var manifest = File.ReadAllText(Path.Combine(repoRoot, ".github", "scribe", "sdk-assemblies.yaml"));
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (Match match in s_assemblyPath.Matches(manifest))
+        try
         {
+            return ReleaseVersion.RequireBeta(version);
+        }
+        catch (FormatException ex)
+        {
+            throw new ToolchainException(ex.Message);
+        }
+    }
+
+    public static IReadOnlyList<string> Read(string repoRoot)
+    {
+        var manifest = File.ReadAllLines(Path.Combine(repoRoot, ".github", "scribe", "sdk-assemblies.yaml"));
+        var headers = Enumerable.Range(0, manifest.Length)
+            .Where(index => Regex.IsMatch(manifest[index], "^ *files[ \\t]*:"))
+            .ToArray();
+        if (headers.Length != 1 || manifest[headers[0]].Trim() != "files:")
+            throw new ToolchainException("Use one block-style files list in sdk-assemblies.yaml.");
+
+        var header = headers[0];
+        var indentation = manifest[header].Length - manifest[header].TrimStart().Length;
+        var entries = manifest.Skip(header + 1)
+            .Where(line => !string.IsNullOrWhiteSpace(line) && !line.TrimStart().StartsWith('#'))
+            .TakeWhile(line => line.Length - line.TrimStart().Length > indentation);
+        var paths = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            var match = s_assemblyPath.Match(entry.TrimEnd());
+            if (!match.Success)
+                throw new ToolchainException($"Expected a relative assembly path in sdk-assemblies.yaml: {entry.Trim()}.");
+
             var path = match.Groups[1].Value;
-            if (!result.TryAdd(Path.GetFileNameWithoutExtension(path), path))
+            if (!seen.Add(path))
                 throw new ToolchainException("Expected distinct assemblies in sdk-assemblies.yaml.");
+            paths.Add(path);
         }
 
-        return result.Count > 0 ? result
+        return paths.Count > 0 ? paths
             : throw new ToolchainException("Expected at least one assembly in sdk-assemblies.yaml.");
     }
 
-    public static void WriteInventory(string directory, string fileName, IEnumerable<string> entries)
+    public static void Validate(string repoRoot, ReleaseInventory inventory)
     {
-        Directory.CreateDirectory(directory);
-        File.WriteAllLines(Path.Combine(directory, fileName), entries);
+        var paths = Read(repoRoot);
+        var missing = inventory.Assemblies.Values.Except(paths, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var unexpected = paths.Except(inventory.Assemblies.Values, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (missing.Length > 0 || unexpected.Length > 0)
+            throw new ToolchainException($"Update sdk-assemblies.yaml. Missing signing paths: [{string.Join(", ", missing)}]; unexpected signing paths: [{string.Join(", ", unexpected)}].");
     }
 }

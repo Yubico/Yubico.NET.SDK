@@ -89,8 +89,8 @@ jobs:
           DISABLE_AUTOUPDATER: '1'
         run: |
           printf '%s\n' \
-            'Read and follow `.github/prompts/migration-docs-post-merge.md`.' \
-            'The generated context is in `.migration-context/`.' \
+            'Read and follow .github/prompts/migration-docs-post-merge.md.' \
+            'The generated context is in .migration-context/.' \
             'Update only the allowed migration documentation files.' \
             | claude -p --model sonnet --allowedTools Read,Grep,Glob,Edit,Write
       - name: Record no-impact migration analysis
@@ -126,7 +126,7 @@ jobs:
         if: ${{ steps.impact.outputs.has_range == 'true' }}
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: './global.json'
       - name: Validate migration documentation
         if: ${{ steps.impact.outputs.has_range == 'true' }}
         run: dotnet toolchain.cs -- docs-qa
@@ -161,7 +161,7 @@ jobs:
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: './global.json'
       - name: Install pinned Node tools
         shell: bash
         run: |
@@ -197,8 +197,8 @@ jobs:
           DISABLE_AUTOUPDATER: '1'
         run: |
           printf '%s\n' \
-            'Read and follow `.github/prompts/architecture-docs-post-merge.md`.' \
-            'The generated context is in `.architecture-context/`.' \
+            'Read and follow .github/prompts/architecture-docs-post-merge.md.' \
+            'The generated context is in .architecture-context/.' \
             'Update only the allowed architecture documentation files.' \
             | claude -p --model sonnet --allowedTools Read,Grep,Glob,Edit,Write,Bash
       - name: Enforce architecture-only edits
@@ -294,7 +294,7 @@ jobs:
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: './global.json'
       - name: Validate documentation
         run: |
           dotnet toolchain.cs -- docs-qa

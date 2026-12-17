@@ -7,10 +7,12 @@ keys. One package per YubiKey application, all on a shared core.
 This is v2, developed on the `yubikit` branch (and `yubikit-*` branches). v1 lives on `develop` and `main`; see the
 [migration guide](docs/migration/v1-to-v2.md) if you are coming from it.
 
+<!-- release-notice:start -->
 > ## Beta - not for production
 >
 > Use this beta for evaluation and feedback only. Public interfaces and behavior may change before
 > the stable release.
+<!-- release-notice:end -->
 
 ## Requirements
 
@@ -55,7 +57,7 @@ dotnet nuget update source yubikit-alpha --source https://yubico.github.io/Yubic
 If you use package source mapping, map `Yubico.YubiKit.*` to the nightly source and keep other
 dependencies on nuget.org. Use a beta if your environment requires signed packages.
 
-Nightly versions use `2.0.0-nightly.RUN_ID.ATTEMPT`. The feed keeps up to 14 recent builds,
+Nightly versions use `MAJOR.MINOR.PATCH-nightly.RUN_ID.ATTEMPT`. The feed keeps up to 14 recent builds,
 subject to available storage; use [latest.json](https://yubico.github.io/Yubico.NET.SDK/nightly/latest.json)
 if your pinned development version is no longer available.
 

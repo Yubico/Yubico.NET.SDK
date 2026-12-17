@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Beta version (2.0.0-beta.N). Leave blank for nightly.'
+        description: 'Beta version (use beta-next). Leave blank for nightly.'
         type: string
         required: false
       expected_commit:
@@ -74,7 +74,7 @@ jobs:
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: './global.json'
 
       - name: Cache NuGet packages
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
@@ -123,7 +123,9 @@ jobs:
 
       - name: Pack NuGet packages
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/yubikit')
-        run: dotnet toolchain.cs -- pack --package-version 2.0.0-dev.${{ github.run_id }}.${{ github.run_attempt }} --include-docs
+        run: |
+          dotnet toolchain.cs -- release-inventory
+          dotnet toolchain.cs -- pack --package-version "$(cat artifacts/release/dev-version.txt)" --include-docs
 
       - name: Attest build provenance for packages
         if: github.event_name == 'push' && github.ref != 'refs/heads/yubikit'
@@ -210,6 +212,7 @@ jobs:
       cancel-in-progress: false
     outputs:
       packages: ${{ steps.manifest.outputs.packages }}
+      prefix: ${{ steps.manifest.outputs.prefix }}
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -222,7 +225,7 @@ jobs:
       - name: Require beta version
         run: |
           if [[ -z "$VERSION" ]]; then
-            echo '::error::Enter a beta version (2.0.0-beta.N) when nightly is unchecked.'
+            echo '::error::Enter the version from beta-next when nightly is unchecked.'
             exit 1
           fi
       - name: Check the selected commit
@@ -241,11 +244,19 @@ jobs:
         id: manifest
         run: |
           dotnet toolchain.cs -- beta-test
-          dotnet toolchain.cs -- beta-list --package-version "$VERSION"
+          dotnet toolchain.cs -- beta-list beta-paths beta-notes --package-version "$VERSION"
+          echo "prefix=$(cat artifacts/release/prefix.txt)" >> "$GITHUB_OUTPUT"
           count=$(wc -l < artifacts/beta/packages.txt)
           test "$count" -gt 0
           echo "count=$count" >> "$GITHUB_OUTPUT"
           echo "packages=$((2 * count))" >> "$GITHUB_OUTPUT"
+      - name: Save the release notes for publication
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: beta-notes
+          path: artifacts/release/release-notes.md
+          overwrite: true
+          if-no-files-found: error
       - name: Check release branch, tag and package versions
         if: inputs.release
         env:
@@ -399,17 +410,15 @@ jobs:
         with:
           name: signed-beta
           path: release
-      - name: Pin release notes to this beta
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          sed -e "s|/tree/yubikit|/tree/$VERSION|g" -e "s|--prerelease|--version $VERSION|g" \
-            PACKAGE_README.md > "$RUNNER_TEMP/release-notes.md"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: beta-notes
+          path: notes
       - uses: ./.github/actions/publish-nuget-release
         with:
           tag: ${{ inputs.version }}
           title: YubiKit for .NET ${{ inputs.version }}
-          notes-file: ${{ runner.temp }}/release-notes.md
+          notes-file: notes/release-notes.md
           packages-directory: release
           latest: 'false'
           prerelease: 'true'
@@ -418,7 +427,7 @@ jobs:
 
   announce-beta:
     if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/yubikit'
-    needs: publish-nuget
+    needs: [beta, publish-nuget]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -432,6 +441,7 @@ jobs:
           persist-credentials: false
       - name: Announce the beta in GitHub Discussions
         env:
+          YUBIKIT_VERSION_PREFIX: ${{ needs.beta.outputs.prefix }}
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: bash .github/scripts/sdk-announce-discussion.sh "$VERSION"

@@ -17,11 +17,16 @@
 
 # A retry after publication must not create another announcement for the same beta.
 # Usage: sdk-announce-discussion.sh <version>
-# Requires GH_TOKEN and GITHUB_REPOSITORY.
+# Requires GH_TOKEN, GITHUB_REPOSITORY, and YUBIKIT_VERSION_PREFIX.
 set -euo pipefail
 
-version=$1
-[[ "$version" =~ ^2\.0\.0-beta\.[1-9][0-9]*$ ]] || { echo 'Expected 2.0.0-beta.N' >&2; exit 1; }
+version=${1:-}
+prefix=${YUBIKIT_VERSION_PREFIX:-}
+if ! [[ "$prefix" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+  echo 'Set YUBIKIT_VERSION_PREFIX to the repository version prefix (major.minor.patch).' >&2
+  exit 1
+fi
+[[ "$version" =~ ^"$prefix"-beta\.[1-9][0-9]*$ ]] || { echo "Expected $prefix-beta.N" >&2; exit 1; }
 category=announcements
 owner=${GITHUB_REPOSITORY%/*}
 name=${GITHUB_REPOSITORY#*/}
@@ -54,18 +59,15 @@ if [ -n "$existing" ]; then
   exit 0
 fi
 
-title="YubiKit for .NET 2.0 ($version)"
+title="YubiKit for .NET ${prefix%.*} ($version)"
+notes=$(gh release view "$version" --repo "$GITHUB_REPOSITORY" --json body --jq '.body')
+[[ -n "$notes" ]] || { echo 'The published release has no notes.' >&2; exit 1; }
 body=$(cat <<EOF
 YubiKit for .NET \`$version\` is available on [nuget.org](https://www.nuget.org/packages?q=Yubico.YubiKit).
-Install the modules you need and use the same version for each one. For example:
 
-\`\`\`bash
-dotnet add package Yubico.YubiKit.Piv --version $version
-\`\`\`
+$notes
 
-Use this beta for evaluation and feedback only. Public interfaces and behavior may change before the stable release.
-
-[Release notes](https://github.com/$GITHUB_REPOSITORY/releases/tag/$version) · [Documentation](https://github.com/$GITHUB_REPOSITORY/tree/$version) · [Migration guide](https://github.com/$GITHUB_REPOSITORY/blob/$version/docs/migration/v1-to-v2.md)
+[Release notes](https://github.com/$GITHUB_REPOSITORY/releases/tag/$version) · [Migration guide](https://github.com/$GITHUB_REPOSITORY/blob/$version/docs/migration/v1-to-v2.md)
 
 Please share your feedback and questions in this discussion.
 EOF

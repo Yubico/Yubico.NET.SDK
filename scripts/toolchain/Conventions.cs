@@ -7,9 +7,6 @@ static class Conventions
     public const string SolutionFile = "Yubico.YubiKit.sln";
     public const string Configuration = "Release";
 
-    // Matches <TargetFramework> in Directory.Build.props; used to locate MTP test executables.
-    public const string TestTargetFramework = "net10.0";
-
     public const string DefaultNugetFeedName = "Yubico.YubiKit-LocalNuGet";
     public const string CoverletRunsettings = "coverlet.runsettings.xml";
     public const string MtpRunnerOptIn = "<UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>";

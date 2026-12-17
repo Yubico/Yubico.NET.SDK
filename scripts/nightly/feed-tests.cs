@@ -1,6 +1,8 @@
 #:include FeedBuilder.cs
 #:include Restore.cs
 #:include Pages.cs
+#:include ../toolchain/ReleaseVersion.cs
+#:include ../toolchain/ConsumerProject.cs
 #:property DebugType=embedded
 #:property PublishAot=false
 
@@ -9,52 +11,81 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 const string Commit = "0123456789abcdef0123456789abcdef01234567";
-const string NewVersion = "2.0.0-nightly.90000000015.2";
+const string AlphaVersion = "2.0.0-alpha.149";
+const string FirstVersion = "2.0.0-nightly.22.10";
+const string NewVersion = "2.1.0-nightly.2.1";
 await using var fixture = new FeedFixture();
 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 var token = timeout.Token;
 
-await fixture.SeedAsync("alpha", ["2.0.0-alpha.149"], token);
-var input = fixture.Pack(NewVersion);
+var old = new Feed.Inventory([..Enumerable.Range(1, 10).Select(i => $"Fixture.Module{i}")], "net10.0");
+var current = new Feed.Inventory(["Fixture.Renamed", ..old.PackageIds.Skip(2), "Fixture.NewA", "Fixture.NewB"], "net10.0-windows");
+await fixture.SeedAsync("alpha", [new(AlphaVersion, old)], token);
+var firstInput = fixture.Pack(FirstVersion, current);
 var first = Path.Combine(fixture.Root, "first");
-await Feed.BuildAsync(fixture.Site, input, first, NewVersion, Commit, token);
-Expect(fixture.Versions(first).SetEquals(["2.0.0-alpha.149", NewVersion]), "Migration dropped the legacy alpha build.");
+await Feed.BuildAsync(fixture.Site, firstInput, first, FirstVersion, Commit, current, token);
+Expect(fixture.Versions(first).SetEquals([AlphaVersion, FirstVersion]), "Migration dropped the legacy alpha build.");
+Expect(fixture.PackagesFor(first, AlphaVersion).SetEquals(old.PackageIds), "Migration changed the alpha package inventory.");
+Expect(fixture.PackagesFor(first, FirstVersion).SetEquals(current.PackageIds), "The new build does not have its own inventory.");
 Expect(File.ReadAllBytes(Path.Combine(first, "alpha/index.json"))
     .SequenceEqual(File.ReadAllBytes(Path.Combine(first, "nightly/index.json"))), "The alias differs from the canonical index.");
 Directory.Move(fixture.Live, Path.Combine(fixture.Root, "legacy"));
 Directory.Move(first, fixture.Live);
-await Feed.VerifyAsync(fixture.Site, input, NewVersion, Commit, token);
-Console.WriteLine("PASS: Migrates legacy alpha packages and restores all ten exact packages from each address.");
+await Feed.VerifyAsync(fixture.Site, firstInput, FirstVersion, Commit, current, token);
+Console.WriteLine("PASS: Migrates a ten-package alpha build to an eleven-package nightly build and restores the exact new packages from each address.");
 
-var previousVersion = "2.0.0-nightly.90000000015.1";
-var previous = Enumerable.Range(1, 14).Select(i => $"2.0.0-nightly.{90000000000L + i}.1")
-    .Append(previousVersion).ToArray();
+var previousVersion = "2.0.0-nightly.22.1";
+SeedBuild[] previous = [..Enumerable.Range(9, 14).Select(i => new SeedBuild($"2.0.0-nightly.{i}.1", old)),
+    new(FirstVersion, current)];
+Directory.Delete(fixture.Live, recursive: true);
 await fixture.SeedAsync("nightly", previous, token);
+var input = fixture.Pack(NewVersion, current);
 var next = Path.Combine(fixture.Root, "next");
-await Feed.BuildAsync(fixture.Site, input, next, NewVersion, Commit, token);
-Expect(fixture.Versions(next).SetEquals(previous.Skip(2).Append(NewVersion)), "Retention did not keep the newest 14 complete builds.");
+await Feed.BuildAsync(fixture.Site, input, next, NewVersion, Commit, current, token);
+Expect(fixture.Versions(next).SetEquals(previous.Skip(2).Select(build => build.Version).Append(NewVersion)),
+    "Retention did not keep the newest 14 complete builds across version prefixes.");
+Expect(fixture.PackagesFor(next, previousVersion).SetEquals(old.PackageIds), "Retention lost a removed or renamed package.");
+Expect(fixture.PackagesFor(next, FirstVersion).SetEquals(current.PackageIds), "Retention changed the inventory of a previous nightly build.");
 Expect(File.ReadAllText(Path.Combine(next, "nightly/alias-started-on.txt")) == "2026-01-31", "The review clock reset.");
 Expect(File.ReadAllText(Path.Combine(next, "alpha/index.html")).Contains("2026-07-31", StringComparison.Ordinal), "The review date is not six months after migration.");
-Console.WriteLine("PASS: Retains 14 complete builds in numeric run/attempt order without resetting the alias review clock.");
+Console.WriteLine("PASS: Retains each build's inventory in numeric version/run/attempt order across 2.0.0 and 2.1.0 without resetting the alias review clock.");
 
 var failed = Path.Combine(fixture.Root, "failed");
-await RejectAsync(() => Feed.BuildAsync(fixture.Site, input, failed, NewVersion, Commit, token, sizeLimit: 1), "size");
-var missing = Feed.PackagePath(Path.Combine(fixture.Live, "nightly"), fixture.Ids[0], previousVersion);
+Task PrepareAsync() => Feed.BuildAsync(fixture.Site, input, failed, NewVersion, Commit, current, token);
+
+await RejectAsync(() => Feed.BuildAsync(fixture.Site, input, failed, NewVersion, Commit, current, token, sizeLimit: 1), "size");
+var liveIndex = Path.Combine(fixture.Live, "nightly/sleet.packageindex.json");
+var indexJson = await File.ReadAllTextAsync(liveIndex, token);
+var altered = JsonNode.Parse(indexJson) ?? throw new InvalidDataException();
+altered["packages"]?.AsObject().Remove(old.PackageIds[0]);
+await File.WriteAllTextAsync(liveIndex, altered.ToJsonString(), token);
+await RejectAsync(PrepareAsync, "disagrees with builds.json");
+await File.WriteAllTextAsync(liveIndex, indexJson, token);
+
+var missing = Feed.PackagePath(Path.Combine(fixture.Live, "nightly"), old.PackageIds[0], previousVersion);
 var preserved = File.ReadAllBytes(missing);
 File.Delete(missing);
-await RejectAsync(() => Feed.BuildAsync(fixture.Site, input, failed, NewVersion, Commit, token), "404");
+await RejectAsync(PrepareAsync, "404");
+File.Copy(Feed.PackagePath(Path.Combine(fixture.Live, "nightly"), old.PackageIds[1], previousVersion), missing);
+await RejectAsync(PrepareAsync, $"Expected {old.PackageIds[0]} {previousVersion}");
 await File.WriteAllBytesAsync(missing, preserved, token);
-await RejectAsync(() => Feed.BuildAsync(fixture.Site, fixture.Pack(NewVersion, count: 9), failed, NewVersion, Commit, token), "10");
-await RejectAsync(() => Feed.BuildAsync(fixture.Site, fixture.Pack(NewVersion, embedSymbols: false), failed, NewVersion, Commit, token), "PDB");
-await RejectAsync(() => Feed.BuildAsync(fixture.Site, input, failed, NewVersion, new string('a', 40), token), "commit");
-await RejectAsync(() => Feed.BuildAsync(fixture.Site, fixture.Pack(previousVersion), failed, previousVersion, Commit, token), "newer");
+await RejectAsync(() => Feed.BuildAsync(fixture.Site, fixture.Pack(NewVersion, old), failed, NewVersion, Commit, current, token), "listed package ID");
+await RejectAsync(() => Feed.BuildAsync(fixture.Site, fixture.Pack(NewVersion, current, embedSymbols: false), failed, NewVersion, Commit, current, token), "PDB");
+await RejectAsync(() => Feed.BuildAsync(fixture.Site, input, failed, NewVersion, new string('a', 40), current, token), "commit");
+await RejectAsync(() => Feed.BuildAsync(fixture.Site, input, failed, NewVersion, Commit, current with { Framework = old.Framework }, token), "library assembly");
+await RejectAsync(() => Feed.BuildAsync(fixture.Site, firstInput, failed, FirstVersion, Commit, current, token), "newer");
+var liveManifest = Path.Combine(fixture.Live, "nightly/builds.json");
+File.Move(liveManifest, liveManifest + ".bak");
+await RejectAsync(PrepareAsync, "404 for nightly/builds.json");
+File.Move(liveManifest + ".bak", liveManifest);
 File.Delete(Path.Combine(fixture.Live, "nightly/latest.json"));
 File.Delete(Path.Combine(fixture.Live, "nightly/index.json"));
-await RejectAsync(() => Feed.BuildAsync(fixture.Site, input, failed, NewVersion, Commit, token), "legacy");
+await RejectAsync(PrepareAsync, "legacy");
 Expect(!Directory.Exists(failed), "A failed build left a publishable output directory.");
-Expect(fixture.Versions(fixture.Live).SetEquals(previous), "A failed build changed the current package index.");
+Expect(fixture.Versions(fixture.Live).SetEquals(previous.Select(build => build.Version)), "A failed build changed the current package index.");
 Console.WriteLine("PASS: Failed size, history, package, stale-run and partial-site checks leave the live feed unchanged.");
 Console.WriteLine("3 passed, 0 failed");
 
@@ -77,6 +108,8 @@ static async Task RejectAsync(Func<Task> action, string message)
     throw new InvalidOperationException($"Expected the build to fail with a message containing '{message}'.");
 }
 
+sealed record SeedBuild(string Version, Feed.Inventory Inventory);
+
 sealed class FeedFixture : IAsyncDisposable
 {
     private readonly HttpListener _listener = new();
@@ -85,8 +118,6 @@ sealed class FeedFixture : IAsyncDisposable
     public string Root { get; } = Directory.CreateTempSubdirectory("nightly-tests-").FullName;
     public string Live => Path.Combine(Root, "live");
     public Uri Site { get; }
-    public string[] Ids { get; } = new[] { "Core", "Ctap2", "Management", "Oath", "OpenPgp", "Piv",
-        "SecurityDomain", "WebAuthn", "YubiHsm", "YubiOtp" }.Select(x => $"Yubico.YubiKit.{x}").ToArray();
 
     public FeedFixture()
     {
@@ -99,7 +130,7 @@ sealed class FeedFixture : IAsyncDisposable
         _server = ServeAsync();
     }
 
-    public async Task SeedAsync(string channel, string[] versions, CancellationToken token)
+    public async Task SeedAsync(string channel, SeedBuild[] builds, CancellationToken token)
     {
         var folder = Directory.CreateDirectory(Path.Combine(Live, channel)).FullName;
         var index = JsonSerializer.Serialize(new { resources = new[]
@@ -108,39 +139,50 @@ sealed class FeedFixture : IAsyncDisposable
                 ["@id"] = new Uri(Site, $"{channel}/sleet.packageindex.json").AbsoluteUri }
         }});
         await File.WriteAllTextAsync(Path.Combine(folder, "index.json"), index, token);
-        await File.WriteAllTextAsync(Path.Combine(folder, "sleet.packageindex.json"),
-            JsonSerializer.Serialize(new { packages = Ids.ToDictionary(id => id, _ => versions) }), token);
-        foreach (var version in versions)
-            foreach (var id in Ids)
-                CreatePackage(Feed.PackagePath(folder, id, version), id, version, embedSymbols: true);
+        var packages = builds.SelectMany(build => build.Inventory.PackageIds.Select(id => (id, build.Version)))
+            .GroupBy(package => package.id).ToDictionary(group => group.Key, group => group.Select(package => package.Version));
+        await File.WriteAllTextAsync(Path.Combine(folder, "sleet.packageindex.json"), JsonSerializer.Serialize(new { packages }), token);
+        foreach (var build in builds)
+            foreach (var id in build.Inventory.PackageIds)
+                CreatePackage(Feed.PackagePath(folder, id, build.Version), id, build.Version, build.Inventory.Framework, embedSymbols: true);
         if (channel == "nightly")
         {
+            await File.WriteAllTextAsync(Path.Combine(folder, "builds.json"), JsonSerializer.Serialize(builds.Select(build => new
+            {
+                version = build.Version, packages = build.Inventory.PackageIds
+            })), token);
+            Directory.CreateDirectory(Path.Combine(Live, "alpha"));
             await File.WriteAllTextAsync(Path.Combine(Live, "alpha/index.json"), index, token);
             await File.WriteAllTextAsync(Path.Combine(folder, "alias-started-on.txt"), "2026-01-31", token);
             await File.WriteAllTextAsync(Path.Combine(folder, "latest.json"), JsonSerializer.Serialize(new
             {
-                version = versions[^1], commit = "0123456789abcdef0123456789abcdef01234567",
-                publishedAt = "2026-01-31T00:00:00Z", feedUrl = new Uri(Site, "nightly/index.json"), packages = Ids
+                version = builds[^1].Version, commit = "0123456789abcdef0123456789abcdef01234567",
+                publishedAt = "2026-01-31T00:00:00Z", feedUrl = new Uri(Site, "nightly/index.json"), packages = builds[^1].Inventory.PackageIds
             }), token);
         }
     }
 
-    public string Pack(string version, int count = 10, bool embedSymbols = true)
+    public string Pack(string version, Feed.Inventory inventory, bool embedSymbols = true)
     {
         var folder = Directory.CreateDirectory(Path.Combine(Root, $"input-{++_packageSet}")).FullName;
-        foreach (var id in Ids.Take(count))
-            CreatePackage(Path.Combine(folder, $"{id}.{version}.nupkg"), id, version, embedSymbols);
+        foreach (var id in inventory.PackageIds)
+            CreatePackage(Path.Combine(folder, $"{id}.{version}.nupkg"), id, version, inventory.Framework, embedSymbols);
         return folder;
     }
 
-    public HashSet<string> Versions(string root)
+    public HashSet<string> Versions(string root) => ReadIndex(root).Values.SelectMany(versions => versions).ToHashSet(StringComparer.Ordinal);
+
+    public HashSet<string> PackagesFor(string root, string version) => ReadIndex(root)
+        .Where(package => package.Value.Contains(version, StringComparer.Ordinal)).Select(package => package.Key)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static Dictionary<string, string[]> ReadIndex(string root)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "nightly/sleet.packageindex.json")));
-        return doc.RootElement.GetProperty("packages").GetProperty(Ids[0]).EnumerateArray()
-            .Select(x => x.GetString() ?? throw new InvalidDataException()).ToHashSet(StringComparer.Ordinal);
+        return doc.RootElement.GetProperty("packages").Deserialize<Dictionary<string, string[]>>() ?? throw new InvalidDataException();
     }
 
-    private static void CreatePackage(string path, string id, string version, bool embedSymbols)
+    private static void CreatePackage(string path, string id, string version, string framework, bool embedSymbols)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path) ?? throw new InvalidDataException());
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
@@ -151,7 +193,7 @@ sealed class FeedFixture : IAsyncDisposable
                 </metadata></package>
                 """);
         if (embedSymbols)
-            zip.CreateEntryFromFile(Assembly.GetExecutingAssembly().Location, $"lib/net10.0/{id}.dll");
+            zip.CreateEntryFromFile(Assembly.GetExecutingAssembly().Location, $"lib/{framework}/Fixture.Library.dll");
     }
 
     private async Task ServeAsync()

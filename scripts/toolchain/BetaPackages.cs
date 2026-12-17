@@ -8,16 +8,15 @@ static class BetaPackages
 {
     static readonly Regex s_coreProperties = new(@"\Apackage/services/metadata/core-properties/[a-zA-Z0-9-]+\.psmdcp\z");
 
-    public static void Stage(string repoRoot, string stageDir, IEnumerable<string> assemblies)
+    public static void Stage(string repoRoot, string stageDir, IEnumerable<(string Assembly, string IntermediateAssembly)> assemblies)
     {
         Directory.CreateDirectory(stageDir);
-        foreach (var path in assemblies)
+        foreach (var (path, intermediatePath) in assemblies)
         {
             var assembly = new FileInfo(Path.Combine(repoRoot, path));
-            var project = assembly.Directory?.Parent?.Parent?.Parent
-                ?? throw new ToolchainException($"Cannot locate the project directory for {path}.");
             // Pack can read either build output. Keep a separate copy for the later byte comparison.
-            assembly.CopyTo(Path.Combine(project.FullName, "obj", "Release", "net10.0", assembly.Name), overwrite: true);
+            if (path != intermediatePath)
+                assembly.CopyTo(Path.Combine(repoRoot, intermediatePath), overwrite: true);
             assembly.CopyTo(Path.Combine(stageDir, assembly.Name), overwrite: true);
         }
     }
@@ -32,18 +31,18 @@ static class BetaPackages
             throw new ToolchainException($"Missing packages: [{string.Join(", ", missing)}]; unexpected packages: [{string.Join(", ", unexpected)}].");
     }
 
-    public static void CheckPackage(string packagesDir, string stageDir, string name, string assemblyPath, string version, string commit)
+    public static void CheckPackage(string packagesDir, string stageDir, string name, string assemblyPath, string version, string commit, string framework, string notice)
     {
         var prefix = Path.Combine(packagesDir, $"{name}.{version}");
         var spec = name + ".nuspec";
-        var library = $"lib/net10.0/{name}";
+        var library = $"lib/{framework}/{Path.GetFileNameWithoutExtension(assemblyPath)}";
         using (var package = ZipFile.OpenRead(prefix + ".nupkg"))
         {
             CheckContents(package, prefix + ".nupkg", [spec, "README.md", library + ".dll", library + ".xml"]);
             using var manifest = OpenEntry(package, spec);
             CheckMetadata(XDocument.Load(manifest), name, version, commit);
             using var readme = new StreamReader(OpenEntry(package, "README.md"));
-            CheckReadme(readme.ReadToEnd(), name, version);
+            CheckReadme(readme.ReadToEnd(), name, version, notice);
 
             var assembly = Path.Combine(stageDir, Path.GetFileName(assemblyPath));
             if (!MatchesFile(package, library + ".dll", assembly))
@@ -74,7 +73,7 @@ static class BetaPackages
         (string Key, string Value)[] expected =
         [
             ("id", name), ("version", version), ("authors", "Yubico"), ("license", "Apache-2.0"),
-            ("projectUrl", $"https://github.com/Yubico/Yubico.NET.SDK/tree/{version}"), ("readme", "README.md"),
+            ("projectUrl", $"{ReleaseSettings.RepositoryUrl}/tree/{version}"), ("readme", "README.md"),
         ];
         foreach (var (key, value) in expected)
         {
@@ -99,12 +98,12 @@ static class BetaPackages
             throw new ToolchainException($"{id} requires {actual}, expected {version}.");
     }
 
-    static void CheckReadme(string page, string name, string version)
+    static void CheckReadme(string page, string name, string version, string notice)
     {
-        if (page.Contains("alpha", StringComparison.OrdinalIgnoreCase) ||
-            !page.Contains($"package {name} --version {version}", StringComparison.Ordinal) ||
+        if (ReleasePages.MentionsDevelopmentFeed(page) ||
+            !page.Contains(ReleasePages.InstallCommand(name, version), StringComparison.Ordinal) ||
             !page.Contains($"/blob/{version}/", StringComparison.Ordinal) ||
-            !page.Contains("Beta - not for production", StringComparison.Ordinal))
+            ReleasePages.ReadNotice(name, page) != notice)
             throw new ToolchainException($"{name}: check the beta disclaimer, links and install command.");
     }
 

@@ -3,7 +3,8 @@
     <!-- Enable Central Package Management -->
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- SDK Version - ALL packages ship with same version -->
-    <YubiKitVersion>2.0.0-dev</YubiKitVersion>
+    <YubiKitVersionPrefix>2.0.0</YubiKitVersionPrefix>
+    <YubiKitVersion>$(YubiKitVersionPrefix)-dev</YubiKitVersion>
   </PropertyGroup>
   <ItemGroup>
     <!-- Microsoft Dependencies -->

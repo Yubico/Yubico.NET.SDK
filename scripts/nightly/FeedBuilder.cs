@@ -14,24 +14,24 @@ internal static partial class Feed
     private const int RetainedBuilds = 14;
     private const long PagesSizeLimit = 900 * 1024 * 1024;
     private const string PackageIndexType = "http://schema.emgarten.com/sleet#PackageIndex/1.0.0";
-    private static readonly string[] PackageIds = ["Yubico.YubiKit.Core", "Yubico.YubiKit.Ctap2", "Yubico.YubiKit.Management",
-        "Yubico.YubiKit.Oath", "Yubico.YubiKit.OpenPgp", "Yubico.YubiKit.Piv", "Yubico.YubiKit.SecurityDomain",
-        "Yubico.YubiKit.WebAuthn", "Yubico.YubiKit.YubiHsm", "Yubico.YubiKit.YubiOtp"];
+    private const string BuildManifest = "nightly/builds.json";
+    private static readonly Comparer<string> VersionOrder = Comparer<string>.Create(ReleaseVersion.Compare);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    public static async Task BuildAsync(Uri site, string packages, string output, string version, string commit,
+    public static async Task BuildAsync(Uri site, string packages, string output, string version, string commit, Inventory inventory,
         CancellationToken token, long sizeLimit = PagesSizeLimit)
     {
         CheckBuild(version, commit);
-        var inputs = CheckPackages(packages, version, commit);
+        var inputs = CheckPackages(packages, version, commit, inventory);
         output = Path.GetFullPath(output);
         if (Path.Exists(output))
             throw new IOException($"Output already exists: {output}. Choose a new staging path.");
 
         using var client = CreateClient(site);
         var history = await ReadHistoryAsync(client, token);
-        if (history.Versions.Length > 0 && VersionKey(version).CompareTo(VersionKey(history.Versions[0])) <= 0)
-            throw new InvalidDataException($"Build {version} must be newer than {history.Versions[0]}.");
+        var newest = history.Builds[0].Version;
+        if (ReleaseVersion.Compare(version, newest) <= 0)
+            throw new InvalidDataException($"Build {version} must be newer than {newest}.");
 
         var parent = Path.GetDirectoryName(output) ?? throw new IOException("Choose a staging path below the filesystem root.");
         Directory.CreateDirectory(parent);
@@ -39,11 +39,12 @@ internal static partial class Feed
         try
         {
             var incoming = Directory.CreateDirectory(Path.Combine(stage, "packages")).FullName;
-            var retained = history.Versions.Take(RetainedBuilds - 1).ToArray();
+            var retained = history.Builds.Take(RetainedBuilds - 1).ToArray();
             await StagePackagesAsync(client, history.Channel, retained, inputs, incoming, sizeLimit, token);
             var pages = Path.Combine(stage, "pages");
-            await GenerateFeedAsync(site, stage, pages, incoming, [version, ..retained], token);
-            await WritePagesAsync(site, pages, version, commit, history.AliasStartedOn, token);
+            Build[] builds = [new(version, inventory.PackageIds), ..retained];
+            await GenerateFeedAsync(site, stage, pages, incoming, builds, token);
+            await WritePagesAsync(site, pages, builds, commit, history.AliasStartedOn, token);
             var bytes = Directory.EnumerateFiles(pages, "*", SearchOption.AllDirectories).Sum(path => new FileInfo(path).Length);
             if (bytes > sizeLimit)
                 throw SizeError(sizeLimit);
@@ -66,12 +67,18 @@ internal static partial class Feed
         if (latest is null || index is null || !HasPackageIndex(index, new Uri(BaseUri(client), "nightly/sleet.packageindex.json")))
             throw new InvalidDataException("The live nightly feed is incomplete. Check Pages before retrying.");
         var live = ReadLatest(latest, BaseUri(client));
+        var manifest = await ReadRequiredAsync(client, BuildManifest, token);
+        var recorded = JsonSerializer.Deserialize<Build[]>(manifest, Json)
+            ?? throw new InvalidDataException("Missing build inventories in builds.json.");
         var json = await ReadRequiredAsync(client, "nightly/sleet.packageindex.json", token);
-        var versions = ReadVersions(json);
-        if (versions.FirstOrDefault() != live.Version)
-            throw new InvalidDataException("The newest live package build disagrees with latest.json. Retry after Pages has settled.");
+        var builds = ReadBuilds(json);
+        CheckBuilds(builds, recorded);
+        var newest = builds.FirstOrDefault();
+        if (newest is null || newest.Version != live.Version || !SamePackages(newest.Packages, live.Packages))
+            throw new InvalidDataException("The newest live build disagrees with latest.json. Retry after Pages has settled.");
         var aliasDate = await ReadRequiredAsync(client, "nightly/alias-started-on.txt", token);
-        return new History("nightly", versions, DateOnly.ParseExact(aliasDate, "yyyy-MM-dd", CultureInfo.InvariantCulture));
+        return new History("nightly", [..recorded.OrderByDescending(build => build.Version, VersionOrder)],
+            DateOnly.ParseExact(aliasDate, "yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
     private static async Task<History> ReadLegacyHistoryAsync(HttpClient client, CancellationToken token)
@@ -80,27 +87,49 @@ internal static partial class Feed
         if (legacy is null || !HasPackageIndex(legacy, new Uri(BaseUri(client), "alpha/sleet.packageindex.json")))
             throw new InvalidDataException("Cannot bootstrap without the legacy alpha feed. Check Pages before retrying.");
         var json = await ReadRequiredAsync(client, "alpha/sleet.packageindex.json", token);
-        var migrated = ReadVersions(json);
-        if (migrated.Length == 0 || migrated.Any(v => VersionKey(v).IsNightly))
+        var migrated = ReadBuilds(json);
+        if (migrated.Length == 0 || migrated.Any(build => ReleaseVersion.IsHistoricalNightly(build.Version) ||
+            !SamePackages(build.Packages, migrated[0].Packages)))
             throw new InvalidDataException("The legacy alpha feed must list complete alpha builds before migration.");
         return new History("alpha", migrated, DateOnly.FromDateTime(DateTime.UtcNow));
     }
 
-    private static string[] ReadVersions(string json)
+    private static Build[] ReadBuilds(string json)
     {
         using var doc = JsonDocument.Parse(json);
-        var sets = doc.RootElement.GetProperty("packages").EnumerateObject()
-            .ToDictionary(p => p.Name, p => p.Value.EnumerateArray().Select(v => v.GetString()
-                ?? throw new InvalidDataException("Found a missing package version.")).ToHashSet(StringComparer.Ordinal),
-                StringComparer.OrdinalIgnoreCase);
-        var versions = sets.GetValueOrDefault(PackageIds[0]);
-        if (versions is null || sets.Count != PackageIds.Length ||
-            PackageIds.Any(id => !sets.TryGetValue(id, out var packageVersions) || !versions.SetEquals(packageVersions)))
-            throw new InvalidDataException("The feed does not contain the same complete builds for all ten packages.");
-        return [..versions.OrderByDescending(VersionKey)];
+        var packages = doc.RootElement.GetProperty("packages").EnumerateObject().ToArray();
+        CheckPackageIds([..packages.Select(p => p.Name)]);
+        var builds = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var package in packages)
+        {
+            var versions = package.Value.EnumerateArray().Select(value => value.GetString()).ToArray();
+            if (versions.Length == 0 || versions.Distinct(StringComparer.Ordinal).Count() != versions.Length)
+                throw new InvalidDataException($"Missing or duplicate versions for {package.Name} in the feed index.");
+            foreach (var version in versions)
+            {
+                if (version is null || !ReleaseVersion.IsFeedVersion(version))
+                    throw new InvalidDataException($"Unexpected feed version: {version}.");
+                if (!builds.TryGetValue(version, out var ids))
+                    builds.Add(version, ids = []);
+                ids.Add(package.Name);
+            }
+        }
+        return [..builds.OrderByDescending(pair => pair.Key, VersionOrder).Select(pair => new Build(pair.Key, [..pair.Value]))];
     }
 
-    private static async Task StagePackagesAsync(HttpClient client, string channel, string[] retained, string[] inputs,
+    private static void CheckBuilds(Build[] indexed, Build[] recorded)
+    {
+        var expected = recorded.ToDictionary(build => build.Version, build => build.Packages, StringComparer.Ordinal);
+        if (indexed.Length != expected.Count)
+            throw new InvalidDataException("The package index and builds.json list different versions.");
+        foreach (var build in indexed)
+        {
+            if (!expected.TryGetValue(build.Version, out var ids) || !SamePackages(build.Packages, ids))
+                throw new InvalidDataException($"The package index disagrees with builds.json for {build.Version}.");
+        }
+    }
+
+    private static async Task StagePackagesAsync(HttpClient client, string channel, Build[] retained, string[] inputs,
         string incoming, long sizeLimit, CancellationToken token)
     {
         var remaining = sizeLimit - inputs.Sum(path => new FileInfo(path).Length);
@@ -108,13 +137,13 @@ internal static partial class Feed
             throw SizeError(sizeLimit);
         foreach (var path in inputs)
             File.Copy(path, Path.Combine(incoming, Path.GetFileName(path)));
-        foreach (var version in retained)
-        foreach (var id in PackageIds)
+        foreach (var build in retained)
+        foreach (var id in build.Packages)
         {
-            var path = Path.Combine(incoming, $"{id}.{version}.nupkg");
-            var remotePath = $"{channel}/{PackagePath("", id, version).Replace('\\', '/')}";
+            var path = Path.Combine(incoming, $"{id}.{build.Version}.nupkg");
+            var remotePath = $"{channel}/{PackagePath("", id, build.Version).Replace('\\', '/')}";
             remaining -= await DownloadAsync(client, remotePath, path, remaining, sizeLimit, token);
-            CheckPackage(path, id, version);
+            CheckPackage(path, id, build.Version);
         }
     }
 
@@ -146,7 +175,7 @@ internal static partial class Feed
         }
     }
 
-    private static async Task GenerateFeedAsync(Uri site, string stage, string pages, string incoming, string[] versions,
+    private static async Task GenerateFeedAsync(Uri site, string stage, string pages, string incoming, Build[] builds,
         CancellationToken token)
     {
         var feed = Path.Combine(pages, "nightly");
@@ -158,40 +187,44 @@ internal static partial class Feed
         await DotnetAsync(["sleet", "push", incoming, "--config", config, "--source", "nightly"], token);
         await DotnetAsync(["sleet", "validate", "--config", config, "--source", "nightly"], token);
         var generated = await File.ReadAllTextAsync(Path.Combine(feed, "sleet.packageindex.json"), token);
-        if (!ReadVersions(generated).SequenceEqual(versions))
-            throw new InvalidDataException("Sleet did not generate every retained build.");
+        CheckBuilds(ReadBuilds(generated), builds);
     }
 
-    private static async Task WritePagesAsync(Uri site, string pages, string version, string commit, DateOnly aliasStartedOn,
+    private static async Task WritePagesAsync(Uri site, string pages, Build[] builds, string commit, DateOnly aliasStartedOn,
         CancellationToken token)
     {
         var feed = Path.Combine(pages, "nightly");
         var alias = Directory.CreateDirectory(Path.Combine(pages, "alpha")).FullName;
         File.Copy(Path.Combine(feed, "index.json"), Path.Combine(alias, "index.json"));
-        var latest = new Latest(version, commit, DateTimeOffset.UtcNow, new Uri(site, "nightly/index.json"), PackageIds);
+        var current = builds[0];
+        var latest = new Latest(current.Version, commit, DateTimeOffset.UtcNow, new Uri(site, "nightly/index.json"), current.Packages);
         await File.WriteAllTextAsync(Path.Combine(feed, "latest.json"), JsonSerializer.Serialize(latest, Json), token);
+        await File.WriteAllTextAsync(Path.Combine(pages, BuildManifest), JsonSerializer.Serialize(builds, Json), token);
         await File.WriteAllTextAsync(Path.Combine(feed, "alias-started-on.txt"), IsoDate(aliasStartedOn), token);
-        var landing = Pages.Landing(site, latest.FeedUrl, version, commit, PackageIds, IsoDate(aliasStartedOn.AddMonths(6)));
+        var landing = Pages.Landing(site, latest.FeedUrl, current.Version, commit, current.Packages, IsoDate(aliasStartedOn.AddMonths(6)));
         await File.WriteAllTextAsync(Path.Combine(pages, "index.html"), landing, token);
         await File.WriteAllTextAsync(Path.Combine(feed, "index.html"), landing, token);
         await File.WriteAllTextAsync(Path.Combine(alias, "index.html"), Pages.Redirect(site, IsoDate(aliasStartedOn.AddMonths(6))), token);
         await File.WriteAllTextAsync(Path.Combine(pages, "404.html"), Pages.NotFound(site), token);
     }
 
-    private static string[] CheckPackages(string folder, string version, string commit)
+    private static string[] CheckPackages(string folder, string version, string commit, Inventory inventory)
     {
+        CheckPackageIds(inventory.PackageIds);
+        if (!FrameworkPattern().IsMatch(inventory.Framework))
+            throw new InvalidDataException("Expected one target framework in framework.txt.");
         var inputs = Directory.GetFiles(folder, "*.nupkg");
-        if (inputs.Length != PackageIds.Length || Directory.EnumerateFiles(folder, "*.snupkg").Any())
-            throw new InvalidDataException("Pack exactly 10 .nupkg files with embedded symbols and no .snupkg files.");
-        return [..PackageIds.Select(id =>
+        if (inputs.Length != inventory.PackageIds.Length || Directory.EnumerateFiles(folder, "*.snupkg").Any())
+            throw new InvalidDataException("Pack one .nupkg per listed package ID, with embedded symbols and no .snupkg files.");
+        return [..inventory.PackageIds.Select(id =>
         {
             var path = Path.Combine(folder, $"{id}.{version}.nupkg");
-            CheckPackage(path, id, version, commit);
+            CheckPackage(path, id, version, commit, inventory.Framework);
             return path;
         })];
     }
 
-    private static void CheckPackage(string path, string id, string version, string? expectedCommit = null)
+    private static void CheckPackage(string path, string id, string version, string? expectedCommit = null, string? framework = null)
     {
         using var package = ZipFile.OpenRead(path);
         var nuspec = package.Entries.Single(e => e.Name.EndsWith(".nuspec", StringComparison.Ordinal));
@@ -199,20 +232,21 @@ internal static partial class Feed
         var root = XDocument.Load(spec).Root ?? throw new InvalidDataException($"Missing nuspec root in {path}.");
         var ns = root.Name.Namespace;
         var metadata = root.Element(ns + "metadata");
-        if ((string?)metadata?.Element(ns + "id") != id || (string?)metadata?.Element(ns + "version") != version)
+        if (!string.Equals((string?)metadata?.Element(ns + "id"), id, StringComparison.OrdinalIgnoreCase) ||
+            (string?)metadata?.Element(ns + "version") != version)
             throw new InvalidDataException($"Expected {id} {version} in {path}.");
-        if (expectedCommit is null)
-            return;
-        if ((string?)metadata?.Element(ns + "repository")?.Attribute("commit") != expectedCommit)
+        if (expectedCommit is not null && (string?)metadata?.Element(ns + "repository")?.Attribute("commit") != expectedCommit)
             throw new InvalidDataException($"Expected repository commit {expectedCommit} in {path}.");
-        CheckSymbols(package, id);
+        if (framework is not null)
+            CheckSymbols(package, id, framework);
     }
 
-    private static void CheckSymbols(ZipArchive package, string id)
+    private static void CheckSymbols(ZipArchive package, string id, string framework)
     {
-        var entries = package.Entries.Where(e => e.FullName.StartsWith("lib/", StringComparison.Ordinal) && e.Name == $"{id}.dll").ToArray();
-        if (entries.Length == 0)
-            throw new InvalidDataException($"Cannot check embedded PDB: {id} has no library assembly.");
+        var entries = package.Entries.Where(entry => entry.FullName.StartsWith("lib/", StringComparison.Ordinal) &&
+            entry.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (!entries.Any(entry => entry.FullName == $"lib/{framework}/{entry.Name}"))
+            throw new InvalidDataException($"Cannot check embedded PDB: {id} has no library assembly for {framework}.");
         foreach (var entry in entries)
         {
             using var source = entry.Open();
@@ -229,9 +263,9 @@ internal static partial class Feed
     {
         var latest = JsonSerializer.Deserialize<Latest>(json, Json) ?? throw new InvalidDataException("Missing latest.json metadata.");
         CheckBuild(latest.Version, latest.Commit);
-        if (latest.PublishedAt == default || latest.FeedUrl != new Uri(site, "nightly/index.json") ||
-            latest.Packages is null || !PackageIds.SequenceEqual(latest.Packages))
-            throw new InvalidDataException("latest.json has an unexpected publish time, feed URL, or package list.");
+        if (latest.PublishedAt == default || latest.FeedUrl != new Uri(site, "nightly/index.json"))
+            throw new InvalidDataException("latest.json has an unexpected publish time or feed URL.");
+        CheckPackageIds(latest.Packages);
         return latest;
     }
 
@@ -244,21 +278,19 @@ internal static partial class Feed
 
     private static void CheckBuild(string? version, string? commit)
     {
-        if (version is null || !VersionKey(version).IsNightly || commit is null || !CommitPattern().IsMatch(commit))
+        if (version is null || !ReleaseVersion.IsHistoricalNightly(version) || commit is null || !CommitPattern().IsMatch(commit))
             throw new InvalidDataException("Expected a nightly version and a full lowercase commit hash.");
     }
 
-    private static (bool IsNightly, long Build, int Attempt) VersionKey(string version)
+    private static void CheckPackageIds(string[]? ids)
     {
-        var match = VersionPattern().Match(version);
-        if (!match.Success)
-            throw new InvalidDataException($"Unexpected feed version: {version}.");
-        var isNightly = match.Groups[1].Value == "nightly";
-        if (isNightly != match.Groups[3].Success)
-            throw new InvalidDataException($"Unexpected run attempt in feed version: {version}.");
-        return (isNightly, long.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture),
-            isNightly ? int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture) : 0);
+        if (ids is null || ids.Length == 0 || ids.Any(id => id is null || !PackageIdPattern().IsMatch(id)) ||
+            ids.Distinct(StringComparer.OrdinalIgnoreCase).Count() != ids.Length)
+            throw new InvalidDataException("Expected a nonempty list of unique package IDs.");
     }
+
+    private static bool SamePackages(string[] left, string[]? right) => right is not null && left.Length == right.Length &&
+        new HashSet<string>(left, StringComparer.OrdinalIgnoreCase).SetEquals(right);
 
     public static string PackagePath(string folder, string id, string version)
     {
@@ -304,11 +336,27 @@ internal static partial class Feed
     private static Exception SizeError(long limit) => new InvalidDataException(
         $"The Pages site exceeds the {limit.ToString("N0", CultureInfo.InvariantCulture)}-byte size limit. No site was staged.");
     private static string IsoDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    private sealed record Latest(string Version, string Commit, DateTimeOffset PublishedAt, Uri FeedUrl, string[] Packages);
-    private sealed record History(string Channel, string[] Versions, DateOnly AliasStartedOn);
+    public sealed record Inventory(string[] PackageIds, string Framework)
+    {
+        public static Inventory Read(string folder)
+        {
+            var ids = File.ReadAllLines(Path.Combine(folder, "packages.txt"));
+            var frameworks = File.ReadAllLines(Path.Combine(folder, "framework.txt"));
+            if (frameworks is not [var framework])
+                throw new InvalidDataException("Expected one target framework in framework.txt.");
+            return new Inventory(ids, framework);
+        }
+    }
 
-    [GeneratedRegex(@"\A2\.0\.0-(alpha|nightly)\.([1-9][0-9]*)(?:\.([1-9][0-9]*))?\z", RegexOptions.CultureInvariant)]
-    private static partial Regex VersionPattern();
+    private sealed record Latest(string Version, string Commit, DateTimeOffset PublishedAt, Uri FeedUrl, string[] Packages);
+    private sealed record Build(string Version, string[] Packages);
+    private sealed record History(string Channel, Build[] Builds, DateOnly AliasStartedOn);
+
+    [GeneratedRegex(@"\A[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex PackageIdPattern();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9.-]*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex FrameworkPattern();
 
     [GeneratedRegex(@"\A[0-9a-f]{40}\z", RegexOptions.CultureInvariant)]
     private static partial Regex CommitPattern();

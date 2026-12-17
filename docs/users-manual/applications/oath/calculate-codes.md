@@ -10,12 +10,7 @@ counter-based accounts for the person to request so their counters advance only 
 
 You need:
 
-- .NET 10 and the `Yubico.YubiKit.Oath` package, which brings `Yubico.YubiKit.Core` with it:
-
-  ```bash
-  dotnet add package Yubico.YubiKit.Oath --prerelease
-  ```
-
+- .NET 10 and the `Yubico.YubiKit.Oath` package. See [How to install](../../getting-started/how-to-install.md).
   On Linux, also set up [PC/SC and reader support](../../../linux-setup.md#pcsc-for-smartcard-access).
 - A YubiKey with firmware 5.0 or later and the OATH application enabled. The SDK reaches OATH only through
   the YubiKey's smart card interface, over USB or an NFC reader.

@@ -35,13 +35,8 @@ credential management or reset; for those, dispose the client and open a CTAP2 s
 
 ## What you need
 
-- .NET 10 and the package for your layer:
-
-  ```bash
-  dotnet add package Yubico.YubiKit.WebAuthn --prerelease
-  ```
-
-  Use `Yubico.YubiKit.Ctap2` in the second command if you need only the CTAP2 layer.
+- .NET 10 and `Yubico.YubiKit.WebAuthn` for sign-in, or `Yubico.YubiKit.Ctap2` if you only need to manage
+  the authenticator. WebAuthn brings in CTAP2. See [How to install](../../getting-started/how-to-install.md).
 - A YubiKey or Security Key with firmware 5.0 or later and FIDO2 enabled. Some features need later
   firmware: credential management and fingerprint enrollment need 5.2, authenticator configuration 5.4. The pages
   that use them say so, and explain how to check what the YubiKey you are talking to supports.

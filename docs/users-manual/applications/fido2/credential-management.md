@@ -10,12 +10,7 @@ an `ICtap2Session` and the `CredentialManagement` helper; the WebAuthn client ha
 
 You need:
 
-- .NET 10 and the `Yubico.YubiKit.Ctap2` package, which brings `Yubico.YubiKit.Core` with it:
-
-  ```bash
-  dotnet add package Yubico.YubiKit.Ctap2 --prerelease
-  ```
-
+- .NET 10 and the `Yubico.YubiKit.Ctap2` package. See [How to install](../../getting-started/how-to-install.md).
   On Linux, also set up [udev rules for HID access](../../../linux-setup.md#udev-rules-for-hid-device-access).
 - A YubiKey with firmware 5.2 or later that supports one of the credential-management commands below.
 - A FIDO2 PIN set on the YubiKey, and the person who knows it. Every credential-management operation needs a PIN/UV

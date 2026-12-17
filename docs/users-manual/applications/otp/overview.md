@@ -39,12 +39,7 @@ On a YubiKey with NFC, the [NFC tag](ndef.md) can read out a Yubico OTP or HOTP 
 
 ## What you need
 
-- .NET 10 and the `Yubico.YubiKit.YubiOtp` package, which brings `Yubico.YubiKit.Core` with it:
-
-  ```bash
-  dotnet add package Yubico.YubiKit.YubiOtp --prerelease
-  ```
-
+- .NET 10 and the `Yubico.YubiKit.YubiOtp` package. See [How to install](../../getting-started/how-to-install.md).
 - A YubiKey with firmware 5.0 or later and the OTP application enabled over the interface you use.
 - One of two interfaces. Over USB, the YubiKey offers its smart card interface and its OTP keyboard interface;
   over NFC, only the smart card interface. [USB and NFC interfaces](../../yubikey-reference/transports.md)

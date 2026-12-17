@@ -25,12 +25,7 @@ Two other applications overlap with PIV:
 
 ## What you need
 
-- .NET 10 and the `Yubico.YubiKit.Piv` package, which brings `Yubico.YubiKit.Core` with it:
-
-  ```bash
-  dotnet add package Yubico.YubiKit.Piv --prerelease
-  ```
-
+- .NET 10 and the `Yubico.YubiKit.Piv` package. See [How to install](../../getting-started/how-to-install.md).
   On Linux, also set up [PC/SC and reader support](../../../linux-setup.md#pcsc-for-smartcard-access).
 - A YubiKey with firmware 5.0 or later and the PIV application enabled. The SDK reaches PIV only through the
   YubiKey's smart card interface, over USB or an NFC reader.

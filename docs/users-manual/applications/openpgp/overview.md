@@ -26,12 +26,7 @@ Two other applications overlap:
 
 ## What you need
 
-- .NET 10 and the `Yubico.YubiKit.OpenPgp` package, which brings `Yubico.YubiKit.Core` with it:
-
-  ```bash
-  dotnet add package Yubico.YubiKit.OpenPgp --prerelease
-  ```
-
+- .NET 10 and the `Yubico.YubiKit.OpenPgp` package. See [How to install](../../getting-started/how-to-install.md).
   On Linux, also set up [PC/SC and reader support](../../../linux-setup.md#pcsc-for-smartcard-access).
 - A YubiKey with firmware 5.0 or later and the OpenPGP application enabled. The SDK reaches it only through the
   YubiKey's smart card interface, over USB or an NFC reader.

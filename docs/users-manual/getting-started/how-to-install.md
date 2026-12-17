@@ -1,8 +1,7 @@
 # How to install the SDK
 
-This page adds the SDK packages your application needs to a .NET project. The SDK is split into one NuGet package
-per YubiKey application, so you install only the packages for the applications you use. The packages are
-published on nuget.org as prerelease versions, so NuGet installs them only when you ask for prereleases.
+Install the NuGet packages for the YubiKey applications you use. This manual follows the `yubikit` branch,
+so an example can use an API that isn't in the latest package on nuget.org yet.
 
 ## Before you start
 
@@ -16,6 +15,17 @@ You need:
   firmware; each package README lists what it needs.
 - Access to nuget.org, where the SDK packages and the packages they depend on, such as `Yubico.NativeShims` and
   `Microsoft.Extensions.Logging`, are published.
+
+## Choose a version
+
+Use the same version for every `Yubico.YubiKit.*` package in your project.
+
+- **For the signed packages from nuget.org**, disable any YubiKit nightly or alpha feed before using
+  `--prerelease`. Otherwise NuGet can select an unsigned nightly build instead.
+- **For a newer API**, follow the [nightly build instructions](../../../README.md#nightly-development-builds).
+  Use the exact `version` from [latest.json](https://yubico.github.io/Yubico.NET.SDK/nightly/latest.json).
+  The `commit` field tells you which revision the build contains. If the change you need came later, wait for
+  a build that includes it. Nightly packages are unsigned and intended for development and evaluation.
 
 ## Choose your packages
 
@@ -42,11 +52,13 @@ the YubiKey.
 
 ## Install with the .NET CLI
 
-1. In the directory of your project, add each package you chose, with `--prerelease`:
+1. In your project directory, add each package you chose. For example, to install PIV from nuget.org:
 
    ```bash
    dotnet add package Yubico.YubiKit.Piv --prerelease
    ```
+
+   For a specific build, replace `--prerelease` with `--version VERSION`, substituting the exact version number.
 
 2. Build the project. To check that everything works, replace `Program.cs` with the
    [first program](overview-of-sdk.md#a-first-program), add `Yubico.YubiKit.Management`, insert a YubiKey and
@@ -55,12 +67,13 @@ the YubiKey.
 ## Install in Visual Studio
 
 In **Manage NuGet Packages** for your project, check **Include prerelease**, search nuget.org for the package you
-chose, for example `Yubico.YubiKit.Piv`, and install it. Repeat for each package.
+chose, for example `Yubico.YubiKit.Piv`, and select the version to install. Repeat for each package.
 
 ## When it fails
 
 | Situation | What you see | What to do |
 | --- | --- | --- |
+| An example uses a type or method the compiler cannot find | The package is installed, but the API is missing | Check the package and namespace, then [compare your version with the example](#choose-a-version). |
 | `--prerelease` is missing | NuGet reports that it finds no stable version of the package | Add `--prerelease`, or check **Include prerelease** in Visual Studio. |
 | nuget.org is disabled or cleared from your configuration | `dotnet add package` or restore cannot find the package or its dependencies, such as `Yubico.NativeShims` | Keep nuget.org as a package source. |
 | The project targets an earlier framework | Restore reports that the package is not compatible with your target framework | Target `net10.0`. |

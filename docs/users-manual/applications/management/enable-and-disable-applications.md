@@ -11,12 +11,7 @@ settings that are written the same way: timeouts, touch-eject and NFC restrictio
 
 You need:
 
-- .NET 10 and the `Yubico.YubiKit.Management` package, which brings `Yubico.YubiKit.Core` with it:
-
-  ```bash
-  dotnet add package Yubico.YubiKit.Management --prerelease
-  ```
-
+- .NET 10 and the `Yubico.YubiKit.Management` package. See [How to install](../../getting-started/how-to-install.md).
   On Linux, also set up [PC/SC and HID access](../../../linux-setup.md).
 - A YubiKey with firmware 5.0 or later. The Management session works over the smart card, FIDO HID or OTP HID
   interface, so any of them will do.

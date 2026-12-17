@@ -10,12 +10,7 @@ the `AuthenticatorConfig` helper; the WebAuthn client cannot change configuratio
 
 You need:
 
-- .NET 10 and the `Yubico.YubiKit.Ctap2` package, which brings `Yubico.YubiKit.Core` with it:
-
-  ```bash
-  dotnet add package Yubico.YubiKit.Ctap2 --prerelease
-  ```
-
+- .NET 10 and the `Yubico.YubiKit.Ctap2` package. See [How to install](../../getting-started/how-to-install.md).
   On Linux, also set up [udev rules for HID access](../../../linux-setup.md#udev-rules-for-hid-device-access).
 - A YubiKey with firmware 5.4 or later that reports the `authnrCfg` option as `true`, and, for each setting, the
   option that advertises it: `setMinPINLength`, `alwaysUv` or `ep`. A YubiKey can support configuration in general

@@ -11,12 +11,7 @@ list and remove enrolled fingerprints. It works at the CTAP2 layer, with `Ctap2S
 
 You need:
 
-- .NET 10 and the `Yubico.YubiKit.Ctap2` package, which brings `Yubico.YubiKit.Core` with it:
-
-  ```bash
-  dotnet add package Yubico.YubiKit.Ctap2 --prerelease
-  ```
-
+- .NET 10 and the `Yubico.YubiKit.Ctap2` package. See [How to install](../../getting-started/how-to-install.md).
   On Linux, also set up [udev rules for HID access](../../../linux-setup.md#udev-rules-for-hid-device-access).
 - A YubiKey Bio. The YubiKey reports a fingerprint sensor in its capabilities with the `bioEnroll` option: present
   means it can enroll fingerprints, `true` means at least one is already enrolled, and `false` means none is.

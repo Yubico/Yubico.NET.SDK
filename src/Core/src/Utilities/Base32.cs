@@ -8,7 +8,9 @@ namespace Yubico.YubiKit.Core.Utilities;
 
 /// <summary>Encodes and decodes RFC 4648 Base32 text.</summary>
 /// <remarks>
-///     Use the destination overloads to avoid allocations on success and to clear sensitive output after use.
+///     After initialization, successful string and array calls allocate only their result. The destination overloads
+///     allocate nothing on success, and <see cref="TryDecode" /> also allocates nothing when it returns
+///     <see langword="false" />. Use a destination buffer to clear sensitive output after use.
 ///     Encoding writes uppercase letters with zero unused bits and, by default, '=' padding.
 ///     Decoding accepts ASCII upper/lower case, ignores literal ASCII spaces, and accepts either complete padding
 ///     or no padding. Unused bits in the last symbol are ignored, not required to be zero. Empty text is valid.

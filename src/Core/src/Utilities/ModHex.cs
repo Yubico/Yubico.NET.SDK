@@ -8,7 +8,9 @@ namespace Yubico.YubiKit.Core.Utilities;
 
 /// <summary>Encodes and decodes ModHex, the hexadecimal alphabet used by Yubico OTP.</summary>
 /// <remarks>
-///     Use the destination overloads to avoid allocations on success and to clear sensitive output after use.
+///     After initialization, successful string and array calls allocate only their result. The destination overloads
+///     allocate nothing on success, and <see cref="TryDecode" /> also allocates nothing when it returns
+///     <see langword="false" />. Use a destination buffer to clear sensitive output after use.
 ///     ModHex replaces the hexadecimal digits 0-F with <c>cbdefghijklnrtuv</c> and writes each byte's high
 ///     nibble first. Encoding writes lowercase text. Decoding accepts ASCII upper and lower case; it rejects
 ///     an odd character count and every other character, including spaces. Empty text is valid.
@@ -63,7 +65,9 @@ public static class ModHex
     ///     Clear sensitive output after use.
     /// </remarks>
     /// <exception cref="ArgumentException">The spans overlap, or the destination is too small.</exception>
-    /// <exception cref="OverflowException">The destination's length in bytes exceeds <see cref="int.MaxValue" />.</exception>
+    /// <exception cref="OverflowException">
+    ///     The encoded character count or the destination's length in bytes exceeds <see cref="int.MaxValue" />.
+    /// </exception>
     public static int Encode(ReadOnlySpan<byte> data, Span<char> destination)
     {
         if (data.Overlaps(MemoryMarshal.AsBytes(destination)))
@@ -71,13 +75,17 @@ public static class ModHex
             throw new ArgumentException("ModHex destination must not overlap the data.", nameof(destination));
         }
 
-        if ((long)data.Length * 2 > destination.Length)
+        EnsureEncodingCapacity(data.Length, destination);
+        return EncodeCore(data, destination);
+    }
+
+    internal static void EnsureEncodingCapacity(int byteCount, Span<char> destination)
+    {
+        if (GetEncodedLength(byteCount) > destination.Length)
         {
             destination.Clear();
             throw new ArgumentException("ModHex destination is too small.", nameof(destination));
         }
-
-        return EncodeCore(data, destination);
     }
 
     /// <summary>Decodes ModHex text into independently owned storage.</summary>

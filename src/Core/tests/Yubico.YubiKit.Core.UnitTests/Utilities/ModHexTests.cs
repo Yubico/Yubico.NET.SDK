@@ -106,6 +106,7 @@ public sealed class ModHexTests
 
         Assert.Equal("destination", exception.ParamName);
         Assert.Equal(0, destination[0]);
+        destination[0] = 0xA5;
         Assert.False(ModHex.TryDecode("cbcb", destination, out int count));
         Assert.Equal(0, count);
         Assert.Equal(0, destination[0]);
@@ -141,6 +142,16 @@ public sealed class ModHexTests
     }
 
     [Fact]
+    public void Encode_OverflowPreservesDestinationButRepresentableShortfallClearsIt()
+    {
+        char[] destination = ['#', '#'];
+        Assert.Throws<OverflowException>(() => ModHex.EnsureEncodingCapacity((int.MaxValue / 2) + 1, destination));
+        Assert.Equal(['#', '#'], destination);
+        Assert.Throws<ArgumentException>("destination", () => ModHex.EnsureEncodingCapacity(int.MaxValue / 2, destination));
+        Assert.Equal(new char[2], destination);
+    }
+
+    [Fact]
     public void SpanOperations_AfterWarmup_AllocateNothing()
     {
         int checksum = RoundTrip();
@@ -160,7 +171,10 @@ public sealed class ModHexTests
             Span<byte> bytes = stackalloc byte[2];
             int length = ModHex.Encode("fo"u8, text);
             int decoded = ModHex.Decode(text, bytes);
-            return ModHex.TryDecode(text, bytes, out int written) ? length + decoded + written : 0;
+            bool succeeded = ModHex.TryDecode(text, bytes, out int written);
+            bool acceptedInvalid = ModHex.TryDecode("cbv!", bytes, out _);
+            bool acceptedShort = ModHex.TryDecode(text, bytes[..1], out _);
+            return succeeded && !acceptedInvalid && !acceptedShort ? length + decoded + written : 0;
         }
     }
 

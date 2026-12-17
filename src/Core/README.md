@@ -388,8 +388,9 @@ empty text and ASCII letters of either case from the ModHex alphabet. It throws 
 an odd character count or any other character, including spaces. `TryDecode` follows the same buffer rules
 as Base32: malformed text or a short buffer clears the entire destination and returns `false` with zero
 bytes written. A short buffer also causes `Encode` and `Decode` to clear the entire destination before
-throwing `ArgumentException`. Success preserves the unused tail. Overlap or a character span whose byte
-length exceeds `Int32.MaxValue` throws before either span changes. Clear sensitive output after use.
+throwing `ArgumentException`. Success preserves the unused tail. Overlap throws `ArgumentException` before
+either span changes. If the encoded character count or a character span's byte length exceeds `Int32.MaxValue`,
+the operation throws `OverflowException` before writing or clearing. Clear sensitive output after use.
 
 ### Read and write TLV data
 

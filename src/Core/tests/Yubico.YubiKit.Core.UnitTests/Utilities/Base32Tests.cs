@@ -90,6 +90,7 @@ public sealed class Base32Tests
         var exception = Assert.Throws<ArgumentException>(() => Base32.Decode("MZXW6YTB".AsSpan(), destination));
         Assert.Equal("destination", exception.ParamName);
         Assert.True(destination.AsSpan().IndexOfAnyExcept((byte)0) < 0);
+        Array.Fill(destination, (byte)0xA5);
         Assert.False(Base32.TryDecode("MZXW6YTB", destination, out int count));
         Assert.Equal(0, count);
         Assert.Equal(new byte[2], destination);
@@ -251,7 +252,10 @@ public sealed class Base32Tests
             Span<byte> bytes = stackalloc byte[2];
             int length = Base32.Encode("fo"u8, text);
             int decoded = Base32.Decode(text, bytes);
-            return Base32.TryDecode(text, bytes, out int written) ? length + decoded + written : 0;
+            bool succeeded = Base32.TryDecode(text, bytes, out int written);
+            bool acceptedInvalid = Base32.TryDecode("MZX!", bytes, out _);
+            bool acceptedShort = Base32.TryDecode(text, bytes[..1], out _);
+            return succeeded && !acceptedInvalid && !acceptedShort ? length + decoded + written : 0;
         }
     }
 }

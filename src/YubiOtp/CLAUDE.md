@@ -158,8 +158,8 @@ guarantee; prefer 1–63 bytes in short mode and verify empty/64-byte boundaries
 
 Await complete workflows before disposal: write/status fallback, CRC/sequence checks, cached publication
 and terminal callbacks extend beyond guarded exchanges. Borrowed configurations/services remain alive
-through actual completion, not an outer cancelled wait. Grouped connection exclusion is process-local
-and limited to overlapping known member IDs.
+through actual completion, not an outer cancelled wait. Grouped connection exclusion is process-local;
+it covers overlapping known member IDs and conflicting managed USB views of the same key.
 
 - Updates send complete masked values, not patches. Defaults are SerialApiVisible/AllowUpdate, other update
   flags clear. New code omission sends zeros; repeat current code in both code arguments to retain protection.

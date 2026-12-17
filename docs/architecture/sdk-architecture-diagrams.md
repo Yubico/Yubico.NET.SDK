@@ -310,35 +310,39 @@ flowchart TD
 
     FPcsc["IFindPcscDevices<br/>(PC/SC readers)"]
     FHid["IFindHidInterfaces<br/>(FIDO + OTP HID)"]
-    Merge{"Conservatively merge interfaces<br/>using topology, serial and PID evidence"}
+    Merge{"SequentialDiscovery<br/>link by USB parent, location or serial<br/>reject conflicting groups"}
+    Read["Read missing information<br/>SmartCard → FIDO → OTP"]
 
     Slot["PcscConnectionSlot / HidConnectionSlot<br/><i>raw live interface candidate</i>"]
     Flat["YubiKeyDevice<br/>optional SmartCard · FIDO · OTP slots"]
 
-    Result(["IReadOnlyList&lt;IYubiKey&gt;<br/>one per physical key normally;<br/>conservative splits when ambiguous"])
+    Result(["IReadOnlyList&lt;IYubiKey&gt;<br/>one view per compatible group"])
 
     Start -->|fresh scoped call| Find
     Watch -->|private monitor per enumeration| Owner
     Create -->|await first published scan| Owner
     Owner --> Signals
+    Signals -->|invalidate evidence immediately| Feed
     Signals -->|hint| Sched
     Sched -->|trigger| Owner
-    Owner -->|invalidate evidence on hotplug, then scan All| Find
+    Owner -->|scan All| Find
     Find --> FPcsc
     Find --> FHid
     FPcsc --> Slot
     FHid --> Slot
     Slot --> Merge
-    Merge --> Flat
+    Merge -->|unresolved and within budget| Read
+    Read -->|new evidence| Merge
+    Merge -->|publish compatible groups| Flat
     Flat --> Result
-    Owner -->|"Apply(scan)"| Feed
+    Owner -->|"TryPublish if still current"| Feed
     Feed -->|atomic snapshot + tail per subscriber| Views
 ```
 
-One-shot Find retires its read scope on exit. A monitor has one lifetime: create, run, dispose; there is no
+One-shot Find keeps no answer history. A monitor has one lifetime: create, run, dispose; there is no
 pause, restart or manual rescan. Disposal attempts listener cleanup before canceling and awaiting the
-loop, retiring discovery, and completing the feed. Later stages depend on preceding calls returning;
-a throwing logger during listener cleanup can prevent cancellation/join, retirement, or feed completion.
+loop and completing the feed. Later stages depend on preceding calls returning;
+a throwing logger during listener cleanup can prevent cancellation/join or feed completion.
 The loop-await stage has no separate drain timeout; discovery budgets bound individual waits, not
 total disposal. If cleanup reaches feed completion, healthy uncanceled tails can drain and end normally,
 existing terminal/overflow errors remain observable, and later enumerations end empty. These diagrams
@@ -369,9 +373,11 @@ flowchart TD
     end
 
     Select["ResolveSessionTransport:<br/>select exactly one transport"]
-    Attempt["claim all known member interface IDs<br/>and open selected connection"]
+    Attempt["claim all member IDs and selected route scope"]
     Refuse["ConnectionInUseException<br/>before physical open"]
-    Conn["open IConnection"]
+    Verify["open selected connection<br/>check attachment and any known serial"]
+    Cleanup["dispose connection and propagate failure"]
+    Conn["verified IConnection"]
     Caller["direct caller owns/disposes IConnection"]
     Session["ApplicationSession<br/>holds/disposes IProtocol<br/>borrows caller connection"]
     Own{"convenience API opened<br/>hidden connection?"}
@@ -389,8 +395,10 @@ flowchart TD
     M & O & F & S --> Select
     Select --> Typed
     Typed --> Attempt
-    Attempt -->|held| Refuse
-    Attempt -->|available| Conn
+    Attempt -->|live connection conflict| Refuse
+    Attempt -->|admitted| Verify
+    Verify -->|verification failed| Cleanup
+    Verify -->|selection still current| Conn
     Conn -->|direct typed call returns| Caller
     Conn -->|applet extension continues| Session --> Own
     Own -->|yes: internal OwnConnection| Ready
@@ -402,12 +410,14 @@ flowchart TD
   (`SmartCard | HidFido | HidOtp` flags). Discovery publishes one internal production implementation,
   `YubiKeyDevice`. Before merging, each live PC/SC or HID handle is a raw `PcscConnectionSlot` or `HidConnectionSlot`,
   not an `IYubiKey`.
-- **Merge logic** uses topology, serial, PID-completeness, and pigeonhole evidence; NFC stays separate
-  from USB. Ambiguity often splits results, but complementary partial same-PID observations can form
-  a cross-key composite. The schematic labels above omit that bound; use the
+- **Grouping** requires compatible topology or serial links. NFC stays separate from USB. Matching
+  product IDs and a complete set of interfaces cannot prove a common physical key. See the
   [current guarantees](device-discovery-guarantees.md#g2-the-epistemic-bound) when teaching identity-sensitive selection.
 - **Connection ownership:** a grouped physical key admits one live connection across CCID, FIDO HID,
-  and OTP HID. One live session is allowed per connection. A direct session factory borrows
+  and OTP HID. On Windows and macOS, a managed USB open excludes all other managed USB opens.
+  On Linux, an integrated reader has the same scope, while HID routes can qualify for
+  [independent access](device-discovery-guarantees.md#desktop-usb).
+  One live session is allowed per connection. A direct session factory borrows
   the caller's connection; only convenience entry points own the hidden connection they create.
 - **Transport selection is single-shot:** each applet selects one supported transport from its default order
   or explicit override. Held and platform errors propagate without trying another interface.
@@ -425,7 +435,7 @@ If your audience remembers only six names, make it these:
 | Type | Layer | Why it matters |
 |---|---|---|
 | `YubiKeyManager` | discovery | static entry point — how you find keys |
-| `IYubiKey` | device model | one physical key; `ConnectAsync<T>()` |
+| `IYubiKey` | device model | one discovered view; `ConnectAsync<T>()` |
 | `IConnection` | transport | base for SmartCard / FIDO-HID / OTP-HID connections |
 | `ApplicationSession` | session base | firmware, init, auth, protocol lifetime, optional hidden-connection ownership |
 | `RawSmartCardSession` | raw session | supported explicit SELECT and APDU exchange path |

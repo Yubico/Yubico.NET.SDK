@@ -275,7 +275,7 @@ the cancellation request as a device-interruption guarantee.
 
 - Requesting a non-SmartCard transport through `SessionCreationOptions { PreferredConnectionType = ... }` throws.
 - Within this process, grouped views admit one live connection across known member IDs, and each connection
-  admits one session. Disjoint scoped views remain uncoordinated. Whoever creates a connection disposes
+  admits one session. Disjoint managed USB views of the same key can also conflict. Whoever creates a connection disposes
   it with `await using`; a session from `CreateHsmAuthSessionAsync` owns the one it opened.
   See [connection ownership](../../docs/architecture/connection-ownership-and-contention.md).
 - Concurrent use of one session is unsupported. Await the entire public workflow before another operation

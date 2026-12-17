@@ -13,7 +13,8 @@ from it. The library is not published as a package.
 ## What's in it
 
 - **Device selection.** `DeviceSelector` finds YubiKeys over the transports a tool supports, filters by
-  serial number, and selects one or prompts for a choice. `NonInteractiveSelection` sets what happens with
+  serial number, and selects one or prompts for a choice. An explicit serial must match exactly one
+  eligible device's `SerialNumber`. Display-only metadata cannot establish that match. Otherwise, `NonInteractiveSelection` sets what happens with
   several devices when there is no terminal to prompt on. The result is a `DeviceSelection` with display
   details.
 - **Output.** `OutputHelpers` writes headers, messages, key-value pairs, hex and tables with

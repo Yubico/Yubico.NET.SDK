@@ -1,9 +1,9 @@
 # Device identity and physical-device correlation
 
-The current identity contract retains monitor objects while their interface and connection sets stay
-unchanged and no known serial contradicts them. The stage D' decision and hardware observations below
-are historical evidence. Current caching retries failed reads, but can retain a successful serial-less
-metadata result; the old retry-every-scan description is not a promise for that case.
+The monitor matches views by their complete interface sets. Even at the same paths, a changed HID
+instance or conflicting USB or serial evidence can require a new object. The stage D' decision and
+hardware observations below are historical evidence. A monitor can reuse successful serial-less
+metadata across unchanged observations.
 
 ## Context
 
@@ -23,8 +23,8 @@ These values answer different questions:
 
 The physical identity key is not intrinsic hardware identity. It is a length-prefixed encoding of sorted
 PC/SC reader names and HID paths. Moving a key to another port may change it. A fully enumerated composite
-also encodes a different interface set from a temporarily single-interface record published by merger rule
-G6. Publishing this encoding would expose driver strings as API and would not satisfy a durable identity
+also encodes a different interface set from a view of just one of its interfaces.
+Publishing this encoding would expose driver strings as API and would not satisfy a durable identity
 contract.
 
 ## Canonical yubikit evidence
@@ -103,18 +103,15 @@ metadata. This extends the earlier serial-only decision without changing its ide
 
 ### D3: instance retention and republication are contract
 
-Within one owned monitor, an attached physical key whose interface and connection sets are unchanged
-and whose known serial is not contradicted is represented by exactly one retained `IYubiKey` object across
-scans (stage D', R1). Reference-keyed collections — `Dictionary<IYubiKey, T>`, `HashSet<IYubiKey>` — are
+Within one monitor, the same `IYubiKey` object represents a published view until removal or replacement.
+Reference-keyed collections — `Dictionary<IYubiKey, T>`, `HashSet<IYubiKey>` — are
 therefore a supported in-process pattern
 (`SnapshotDiffTests.Apply_UncontradictedSerialAndSameInterfaces_RetainsOriginallyPublishedObject`).
 
-A device is instead republished as `Removed` + `Added` — delivering a **new object** that inherits
-nothing from its predecessor — in exactly four cases, each pinned in
-`SnapshotDiffTests`:
+The monitor emits `DeviceRemoved` for the old object and `DeviceAdded` for a new object in these cases:
 
-1. **Interface-set change** — an interface appears or disappears, including merger rule G6 partial
-   enumeration (`Apply_SameDeviceIdDifferentInterfaceSet_Republishes`).
+1. **Interface-set change** — the published group gains or loses an interface
+   (`Apply_SameDeviceIdDifferentInterfaceSet_Republishes`).
 2. **Connection-set change** over an unchanged interface set (ISC-17;
    `Apply_ConnectionSetChangedWithSameInterfaceSet_RepublishesOnce`).
 3. **Reinsertion** observed across scans
@@ -122,6 +119,12 @@ nothing from its predecessor — in exactly four cases, each pinned in
 4. **Known-serial substitution** — unchanged interface and connection sets, but a fresh scan reports a
    different known serial
    (`Apply_DifferentKnownSerials_RepublishesWithoutMutatingPredecessor`).
+5. **Attachment change** — a HID instance changes or known USB product IDs, parents or locations
+   disagree. For example, Linux can reuse a hidraw path for a different HID instance even when neither
+   observation supplies a serial.
+
+When evidence is incomplete or disputed, the monitor can retain a view but suspend opens until
+confirmation. See [snapshot diff rules](event-driven-device-discovery.md#snapshot-diff-rules).
 
 The guarantee is scoped to one monitor instance and one uninterrupted physical presence. It does not
 survive monitor disposal/recreation, process restart, or independent one-shot Find calls. `WatchAsync`
@@ -151,20 +154,19 @@ Documentation and source comments must not call canonical Python's fingerprint d
 reinsertion. The relevant narrow similarity is only that path identity is independent of the evidence tier
 used to group a scan.
 
-### D5: repository correlation policy — decided: stable sets without serial contradiction
+### D5: repository correlation policy
 
-Stage D' closes this question: equality of the complete interface and connection sets, guarded by
-known-serial contradiction, is the retention contract (D3). Interface-set equality detects an observed
-absence or changed interface shape; when neither is observed, different known serials are the substitution
-backstop. Canonical Rust's serial-first, any-shared-path correlation is rejected for this SDK because it
+Matching interface and connection sets alone cannot establish continuity. The monitor also checks
+HID instances, USB bindings and known serials (D3). This SDK rejects the Rust monitor's serial-first,
+any-shared-path correlation because it
 deliberately tolerates interface churn and because mixed-evidence correlation (serial when available, path
 fallback otherwise) is intransitive and cannot back the exact retention scope promised here. The
 discontinuity during partial enumeration is the accepted, documented cost; it is exactly republication
 trigger 1.
 
-This backstop depends on fresh evidence. If no transport-activity notification invalidates discovery's
-identity and metadata caches and no scan observes the slot empty, a same-slot successor can receive its
-predecessor's cached serial. The repository then has no contradictory evidence and cannot distinguish the
+These checks depend on fresh evidence. If the complete observation stays unchanged and no hint
+invalidates the cached answers, a same-slot successor can receive its predecessor's cached serial.
+The repository then has no contradictory evidence and cannot distinguish the
 swap within that monitor. Public `Find…Async` calls always use fresh per-call evidence and do not share
 the monitor's identity/metadata caches or update its repository. Repeating Find is an independent
 observation, not a way to force-refresh or resynchronize a monitor's event stream.
@@ -189,9 +191,9 @@ correlate with `SameDeviceAs` (D3 recipe).
 
 ### D7: single-interface devices keep their transport-shaped `DeviceId` — decided
 
-A one-slot flat device keeps its `pcsc:*` / `hid:*` identifier. A lone interface observation carries
-only transport-level evidence. A `ykphysical:*` prefix names the grouping tier rather than attesting
-physical identity; the PID-completeness tier retains the complementary-partials bound described in
+A one-slot device keeps its `pcsc:*` / `hid:*` identifier even when discovery reads a serial.
+A `ykphysical:*` prefix names the grouping tier rather than attesting
+physical identity. Product IDs and interface counts cannot resolve the complementary partials described in
 [discovery guarantees](device-discovery-guarantees.md#g2-the-epistemic-bound).
 
 ## Answers to the user-story questions
@@ -207,7 +209,7 @@ physical identity; the PID-completeness tier retains the complementary-partials 
    encodings need not match.
 5. **Is a PC/SC reader name stable enough?** Only for a bounded local session while that reader identity is
    unchanged. It is not a durable public identity.
-6. **Do multi-slot and G6 one-slot flat records produce the same physical key?** No. The current set encoding
+6. **Do multi-slot and one-slot views have the same interface-set key?** No. The current set encoding
    differs because one contains all observed interface identifiers and the other contains one identifier.
 7. **Can discovery cache serials for removal events?** Yes — shipped: the object delivered with a
    removal event retains its last-known `SerialNumber` (D2).
@@ -251,18 +253,11 @@ event stream and records which layer observed the removal, so a recurrence will 
 
 - The flat published-device model, retained-object metadata propagation, and the stage D' identity
   contract (D2, D3, D5, D6, D7) are implemented and pinned by deterministic tests.
-- Failed identity and metadata reads are not cached, so both are retried on later scans. Within one
-  scan, an identity read allows at most three attempts, each with its own two-second caller-wait
-  budget; a timeout is not retried. A metadata read instead makes one pass over the available
-  transports with no retries and one three-second caller-wait budget shared across that pass. A
-  device that used the identity-read path does not also incur the metadata-read budget in that scan.
-  The identity fault-injection test verifies exactly three attempts across repeated scans and that a
-  failing interface does not amplify reads of a healthy sibling. See the stage D' section of
-  `docs/plans/flat-device-model.md` for the measurements.
-- Successful metadata without a serial is different: the monitor can cache it without rereading on
-  unchanged scans. The identity cache validates Product ID; the metadata cache currently keys successful
-  values by member identifiers without the same PID check. Use a fresh Find for an independent observation
-  and Management for current configuration, while keeping native discovery cleanup separate from waiter completion.
+- One complete read supplies both metadata and any serial. Discovery attempts a route at most once
+  per scan. A failed route can be tried again on a later scan. See the [read budgets and guarded OTP
+  recovery](device-discovery-guarantees.md#desktop-usb) for the exception within one identification attempt.
+- A monitor can reuse successful serial-less answers across unchanged observations. Product ID changes
+  invalidate reuse. Use a fresh Find for an independent observation and Management for current configuration.
 - `IYubiKey.Name` gives a product name for display only. It is computed from the object's current
   `CachedDeviceInfo`, so it follows metadata refreshes. Identity stays with `SerialNumber`. See
   [product names](../usage/device-discovery.md#product-names).

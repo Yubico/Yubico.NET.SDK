@@ -352,7 +352,7 @@ the already-open connection's type. A mismatch fails rather than reconnecting. F
 cleans up session/protocol state without disposing that borrowed connection; its creator still owns it.
 
 Within the process, a grouped physical YubiKey admits one live connection across its known member
-interfaces. Ungrouped records cannot establish cross-interface exclusion. Management
+interfaces. Separate USB views can still conflict when the SDK cannot establish independent access. Management
 selects exactly one transport from `SmartCard -> HidFido -> HidOtp` (or an explicit override) and opens it
 once. `ConnectionInUseException`, PC/SC sharing errors, and initialization failures propagate without
 trying another interface.
@@ -911,7 +911,7 @@ var yubiKey = devices.SingleOrDefault(device => device.SerialNumber == 12345678)
 6. **Test proof**: Readback checks persisted metadata, not necessarily active interfaces. A broad
    `ThrowsAnyAsync<Exception>` does not isolate authentication or lock enforcement. Existing restoration
    and failure-path secret cleanup tests have gaps; do not describe an attempted write as guaranteed recovery.
-7. **Connection lifetime**: Registry exclusion is process-local and limited to proven groups. Dispose
+7. **Connection lifetime**: Registry exclusion is process-local and can span separate USB views. Dispose
    every owned session/connection; do not rely on best-effort native finalization.
 
 ## Related Modules

@@ -13,9 +13,13 @@ using Yubico.YubiKit.Core.Devices;
 var devices = await YubiKeyManager.FindAllAsync();
 foreach (var device in devices)
 {
-    Console.WriteLine($"Found YubiKey: {device.DeviceId} ({device.AvailableConnections})");
+    Console.WriteLine($"{device.Name ?? "YubiKey"} ({device.SerialNumber?.ToString() ?? "serial unavailable"}): {device.AvailableConnections}");
 }
 ```
+
+Use `Name` for display and `SerialNumber` to select a known key. If the serial is unavailable,
+keep the selected reference for this attachment. A product name, list position or `DeviceId` cannot
+identify that key across reconnects.
 
 ## API overview
 
@@ -99,10 +103,9 @@ Each returned `IYubiKey` is a device view: one physical YubiKey as seen through 
 A SmartCard-only call returns YubiKeys that expose only their smart card connection, even when the same
 keys also have FIDO or OTP interfaces.
 
-Each call discovers from scratch: identity and metadata are read again rather than reused from an earlier
-call. It does **not** initialize tracking, return cached objects, update a feed, emit changes, or start
-monitoring.
-A monitor already running is neither stopped nor restricted by the interfaces scope.
+Each manager Find call discovers from scratch, independently of earlier scans and running monitors.
+Use the manager's `interfaces` argument to limit which interfaces discovery probes. Filtering the
+results of an all-interface scan only changes which devices you keep.
 
 `interfaces` supports concrete combinations of `SmartCard`, `HidFido`, and `HidOtp`. `Hid` expands to
 `HidFido | HidOtp`; `All` includes all three; `Unknown` scans nothing. Undefined bits are ignored, as
@@ -115,26 +118,26 @@ than narrowing discovery and accidentally discarding sibling connection slots.
 - SmartCard-only never enumerates HID, and HID-only never enumerates PC/SC. Excluded backends are not
   constructed.
 - OTP and FIDO share OS HID descriptor enumeration. The OS may therefore expose excluded descriptors,
-  but they receive no connection slots, topology queries, or identity/metadata protocol probes.
+  but they receive no connection slots and contribute no grouping evidence or protocol probes.
 - Returned `AvailableConnections` contains only observed in-scope interfaces. A YubiKey from a scoped call
-  does not gain sibling slots from an earlier scan or a monitor. PID completeness still means the PID's **full**
-  expected interface set, not the requested subset. Ambiguous partial observations can split one key
+  does not gain sibling slots from an earlier scan or a monitor. Ambiguous partial observations can split one key
   into several results.
 - Metadata is best-effort, and each returned object can retain historical `CachedDeviceInfo`. Separate
   scans need not produce equal `DeviceId` values or the same grouping. Use known serials for durable
   identity, not scan objects or their identifiers.
 
 **Ownership bound:** YubiKeys from repeat scans that share any known member interface ID exclude
-overlapping connections in-process. YubiKeys from disjoint scopes, such as a SmartCard-only and a
-FIDO-only call, do not share claims, even when their serials match. Coordinate them explicitly; do not treat them as safe parallel access to
-one key. A scan can also probe unclaimed sibling interfaces while a scoped connection is live. See
+overlapping connections in-process. On [desktop USB](../architecture/device-discovery-guarantees.md#desktop-usb),
+an integrated SmartCard connection also excludes disjoint USB views until native release. Windows and macOS HID
+connections do the same. Linux HID views need distinct validated parents to proceed independently.
+A busy monitor may retain the last display while refusing access. See
 [connection ownership](../architecture/connection-ownership-and-contention.md#grouping-bound).
 
 Cancellation is checked before discovery starts. Enumeration waits run concurrently with a
 five-second budget per transport; for one-shot `Find…Async` a timeout logs a warning and omits that transport
 for this call, using the other transport's results. Cancellation abandons the enumeration wait, not already-dispatched native work.
-Identity reads have a two-second budget per attempt (up to three attempts); metadata reads have a three-second
-budget. These are discovery budgets, not a hard end-to-end wall-clock bound. On scan exit, queued identity reads are retired so they cannot open later; already-open reads keep
+Sequential reads share a five-second window after enumeration. A slow route can leave later
+results without metadata. These are discovery budgets, not a hard end-to-end wall-clock bound. Already-open reads keep
 their registry claim and worker admission until background teardown. Cancellation is not proof of native drain.
 
 ## Product names
@@ -147,10 +150,10 @@ until discovery has read the device information, so show a placeholder such as "
 Console.WriteLine(device.Name ?? "YubiKey");
 ```
 
-Discovery reads the device information through the Management application. If that read fails, `Name` stays
-null; a monitor retries on later scans and emits `DeviceUpdated` when a read succeeds. The name is computed
-from the device's current `CachedDeviceInfo`, so it reflects the latest device information a monitor has read. `DeviceUpdated`
-is the point to refresh a label you show.
+Discovery reads device information through the Management application. A failed read leaves `Name`
+null if no read has succeeded, or preserves the previous name on a retained object. The SDK computes
+the name from `CachedDeviceInfo`. Refresh the label on `DeviceUpdated`, which the monitor emits when
+the retained object's metadata changes.
 
 `DeviceInfo.Name` is the name a key reports about itself, or null when it reports none. Not every key reports a
 name; `IYubiKey.Name` gives a name to display for any key.
@@ -204,11 +207,13 @@ observed interfaces. None alone establishes that an operation is authorized or w
 fields can use defaults, unknown tags are ignored, and the typed metadata is not a complete raw-response
 archive. For current applet prerequisites, use the applet's guide and handle the operation's result.
 
-Within a monitor, failed reads are retried on later scans, but a successful metadata read without a
-serial can be cached. An unchanged scan therefore need not retry that serial-less result. Hotplug hints
-or observed absence invalidate evidence; a new one-shot Find supplies independent evidence. The identity
-cache checks USB Product ID changes, whereas the metadata cache currently does not independently bind
-its successful value to a Product ID. Stable interface paths alone are not a freshness proof.
+A monitor can reuse a successful read, even one without a serial, while the observed interfaces and
+attachment evidence remain unchanged. A changed USB product ID prevents reuse. An unchanged path
+alone does not prove that the same key is still present.
+
+When you open a connection to a key with a known serial, the SDK checks that serial on the opened
+connection, including for NFC. If the key no longer confirms the serial, rediscover the intended key
+instead of selecting another device at the same reader or path.
 
 ## Selection in the CLI examples
 
@@ -231,9 +236,9 @@ HID OTP. FIDO transport presence alone does not establish applet/firmware suppor
 
 Selection always discovers **All** interfaces once per attempt, then applies one transport eligibility
 filter without reconstructing or trimming devices. Unified `yk --transport` also reaches command session
-options; it does not narrow backend discovery. `--serial` uses the independently latched `device.SerialNumber`
-first, rejecting a known nonmatch without a live read. If identity is unknown, selection can use available
-metadata; a successful serial-less snapshot is not treated as a promise that another read will reveal a serial.
+options; it does not narrow backend discovery. `--serial` requires exactly one eligible result whose
+`device.SerialNumber` matches. Display metadata alone cannot select a target. If discovery could not
+obtain the serial, release other connections and discover again.
 
 A single eligible device is selected automatically. An interactive multi-device picker sorts labels and maps
 choices by index, so identical labels remain separate choices; Cancel returns no selection. When no eligible
@@ -370,9 +375,9 @@ with `InvalidOperationException`: clear its projection and re-enumerate the same
 or disposing a subscription does not stop a shared monitor. Consumer code never runs inline on publication.
 
 Disposal caches one task and follows an ordered path: attempt listener callback-clear/stop/dispose,
-cancel and await the scan loop, retire discovery, then complete the feed. Later stages depend on earlier
+cancel and await the scan loop, then complete the feed. Later stages depend on earlier
 calls returning. Listener cleanup exceptions are caught and logged, but a throwing logger can interrupt
-those attempts or signal-channel completion before loop cancellation/join, retirement, and feed completion.
+those attempts or signal-channel completion before loop cancellation and feed completion.
 Logging after feed completion can also fault disposal even though earlier stages ran. The loop-await
 stage has no separate drain timeout. Discovery budgets bound individual waits, not total disposal;
 already-open native work keeps its lease until actual teardown. If cleanup reaches feed completion,
@@ -386,14 +391,15 @@ their own lifetimes. Disposal may overlap active enumerations; do not call it co
 - Listener startup failure is logged, followed by callback-clear/stop/dispose attempts. Later listener
   attempts depend on logging returning; a throwing logger can interrupt startup or cleanup. If construction
   completes without listeners, the five-second interval fallback remains; listeners are hints, not device truth.
-- A monitor never publishes a partial scan. If a transport's enumeration exceeds its budget during creation,
+- A monitor rejects scans that time out during enumeration. If this happens during creation,
   `CreateMonitorAsync` fails with `TimeoutException`; after initialization the scan is logged and the previous
   snapshot stands until a later scan succeeds. Successful initialization does not prove that every interface
   or metadata field was accessible.
 - First-scan exceptions fail creation. Later scan exceptions retain the previous publication, log, and retry
   on the next trigger. Unexpected terminal loop failure faults subscriptions; dispose and create a new monitor.
-- Hotplug triggers globally invalidate identity/metadata evidence immediately before scanning, after
-  coalescing. Without hints, same-interface swaps can remain stale until a scan observes absence.
+- A hotplug hint invalidates discovery evidence immediately, even when several hints trigger one scan.
+  A pending or failed refresh can leave a key visible while USB opens throw `ConnectionInUseException`
+  until discovery confirms the attachment. Without a hint, a swap on the same path can go unnoticed.
 - Calling `Start()` on a disposed Windows HID listener throws `ObjectDisposedException`; create a new
   listener instead.
 - On macOS, a null HID manager fails the scan. A null copied HID device set counts as an empty HID
@@ -440,7 +446,7 @@ catch (OperationCanceledException)
 }
 catch (PlatformInteropException ex)
 {
-    // Platform API error (e.g., SmartCard service not running)
+    // For example, SCardGetStatusChange failed during reader enumeration.
     Console.WriteLine($"Platform error: {ex.Message}");
 }
 ```

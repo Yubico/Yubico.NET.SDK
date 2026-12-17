@@ -5,21 +5,20 @@ manager watch creates a producer; monitor watch subscribes to an existing one.
 ## Why these boundaries exist
 
 - Listeners see interfaces, not physical keys. Hints coalesce or drop; `SnapshotDiff` decides membership
-  from observed interface-path sets, connection flags, and contradictory known serials, never hint payloads.
-- `DiscoveryBudgets` is the single source of discovery wait budgets: enumeration 5 s,
-  identity 2 s per attempt, metadata 3 s. There is no separate managed-loop disposal deadline: disposal
-  awaits the actual loop before retiring discovery and completing the feed. Budgets bound waits, not
-  native work; identity retries and finder scan-lock queueing preclude a hard total wall-clock bound.
-- The lifetime is one-way. Dispose and create another monitor; no pause/restart generations, abandoned
-  managed loops, or late-publication guards are needed. Disposal may overlap active enumerations but not
-  another disposal. When cleanup completes the feed, healthy uncanceled streams can drain and end normally;
+  from interface-path sets, connection flags, HID instances, USB bindings and known serials, never hint payloads.
+- `DiscoveryBudgets` gives enumeration and sequential enrichment five seconds each. A non-OTP read
+  gets at most three seconds of the remaining enrichment window. Native cleanup can outlive the wait.
+- `DiscoveryDeviceInfoReader` claims the route before worker dispatch. Busy and saturated reads skip
+  without queueing. Native owners retain their claims until checked teardown, including late opens.
+- The lifetime is one-way. Disposal stops listeners, cancels and awaits the scan loop without a separate
+  deadline, then completes the feed. Disposal may overlap active enumerations but not another disposal.
+  When cleanup completes the feed, healthy uncanceled streams can drain and end normally;
   existing subscription errors remain observable.
 - Replay plus `SnapshotComplete` distinguishes
   loading from loaded-empty without a snapshot/subscription gap. Build a projection; use `FindAllAsync`
   for independent one-off discovery. Retained metadata is last-known data, not live configuration.
-- The one lock in the feed, `_gate`, protects snapshot/revision publication, complete-diff enqueue,
-  capture plus subscriber registration, unregistration, and terminal state. Diffing, logging, and replay
-  stay outside it; one producer supplies ordering. Finder/native ownership locks remain separate.
+- The feed gate protects invalidation, generation checks, retained-object updates, publication,
+  subscriptions and terminal state. Native work and replay stay outside it.
 
 ## Public surface justification
 
@@ -28,9 +27,8 @@ Generated record equality, copying, printing, and deconstruction are standard re
 
 Change records carry references to published device objects; their generated value operations do not
 freeze metadata at `Revision`. Snapshot replacement preserves earlier scalar values, including the nullable
-`DeviceInfo.ChallengeResponseTimeout`. The finder also distinguishes
-failed reads from cached successful serial-less metadata, and identity-cache PID validation from the
-metadata cache's member-ID keys. Keep these storage/freshness limits beside consumer snapshot claims.
+`DeviceInfo.ChallengeResponseTimeout`. A monitor can reuse successful serial-less answers across
+unchanged observations without invalidation. A failed read supplies no new evidence.
 
 - `YubiKeyManager.FindAllAsync(interfaces, cancellationToken)`: fresh scoped discovery with no tracking.
 - `YubiKeyManager.FindFirstAsync(predicate, interfaces, cancellationToken)`: selection when absence is exceptional.

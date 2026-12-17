@@ -311,13 +311,11 @@ Do not run raw `dotnet test` directly.
 ## Multi-Key Discovery Expectations
 
 Tests that connect two or more keys of the same model should read
-[Device Discovery Guarantees](../../docs/architecture/device-discovery-guarantees.md) first. Some
-conservative outcomes follow incomplete grouping evidence: the current macOS/Linux topology resolver
-supplies no topology key, so serial-less views can remain separate. This does not mean those operating
-systems have no topology APIs. Partially enumerated same-PID keys can also transiently share a composite;
-there is no guarantee that one later scan splits every previously merged view. Assertions like `Assert.Single` on a
-discovery result only hold on a single-key rig; prefer key-count-agnostic invariants
-(conservation, completeness per PID, stability across scans).
+[Device Discovery Guarantees](../../docs/architecture/device-discovery-guarantees.md) first. A matching
+product ID cannot establish membership. On macOS and Linux, discovery can group HID interfaces by
+USB parent while a PC/SC reader without a matching serial remains separate. Even a single key can
+produce multiple results. Assert the expected interface set only when the fixture supplies enough
+evidence to link those interfaces and the scan includes them.
 
 ## Hardware Safety Rules
 

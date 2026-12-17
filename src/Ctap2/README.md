@@ -338,8 +338,9 @@ Core chooses APDU format from connection support before its ordinary `ForceShort
 - SCP runs only over SmartCard. `ScpKeyParameters` without an explicit preference selects SmartCard; pairing
   them with `ConnectionType.HidFido` throws `NotSupportedException` during initialization.
 - SDK-managed opens claim the selected device view's known member interface IDs in this process.
-  An overlapping claim throws `ConnectionInUseException`; disjoint scoped views, direct connection
-  factories and other processes need separate coordination. Each connection admits one live session.
+  An overlapping claim throws `ConnectionInUseException`, and disjoint managed USB views of the same key
+  can also conflict; direct connection factories and other processes need separate coordination. Each
+  connection admits one live session.
 - Sessions from `device.CreateCtap2SessionAsync()` own the connection they opened; `Ctap2Session.CreateAsync`
   borrows yours and you dispose it. Use `await using` for both; there is no finalizer backstop.
 - Serialize and fully await complete operations and helper workflows before disposing the session,

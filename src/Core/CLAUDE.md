@@ -205,7 +205,7 @@ cancellation submits nothing; cancellation after dispatch cannot detach the call
 An admitted call may succeed after cancellation. Both owners copy outgoing payloads before dispatch
 and clear owned staging after last use; successful returned payload storage belongs to the caller.
 
-`YubiKeyDevice` and `SharedDeviceInfoRead` transfer the original grouped connection/discovery claim
+`YubiKeyDevice` and `DiscoveryDeviceInfoReader` transfer the original grouped connection/discovery claim
 before native open. After transfer, only the native owner releases it, including failed/canceled open
 cleanup. Discovery wait expiry and public faults are not release proof. Unproven checked close retains
 the rooted owner/resources/claim. A known pre-dispatch BCL overlapped-preparation failure faults the
@@ -330,14 +330,10 @@ Direct `IHidInterface.ConnectTo*Reports` methods remain synchronous expert facad
 
 `YubiKeyDevice` claims every known physical member before open, then transfers that exact registration
 to the native owner instead of wrapping it. The requested transport must still match the selected slot.
-`SharedDeviceInfoRead` resolves the same owned slot for direct and published-composite providers and
-transfers the per-interface discovery lease before invoking open (even if it later throws). Once
-transferred, only the native owner releases it: neither a caller timeout nor a disposal exception is
-release proof. EINTR/EIO report disposal diagnostics **after** releasing the original claim; unknown
-release retains/quarantines it. Custom adapters and PC/SC paths keep their prior behavior; Windows
-now uses its own pre-open claim-owning route described above.
-`DiscoveryDeviceInfoReader` bounds the caller's wait; `SharedDeviceInfoRead` owns admission, the lease,
-worker, connection, and read pipeline. `ProtocolDeviceInfo.ReadAsync` only borrows an already-open
+`DiscoveryDeviceInfoReader` takes a physical claim before dispatch, skips busy or saturated reads,
+and uses the same slot-opening and transfer rules as application connections. Only the native
+owner can release a transferred claim. The caller wait can end before the native worker drains.
+`ProtocolDeviceInfo.ReadAsync` only borrows an already-open
 connection and owns the matching protocol, not discovery scheduling or connection teardown.
 
 `LinuxHidRoutingTests` exercises real public typed connection and raw-session factories, grouped claims,
@@ -681,7 +677,7 @@ that entire scope. Prefer typed `IYubiKey.ConnectAsync<TConnection>` for the man
 ### Physical Device Model
 
 `IYubiKey` represents **one physical YubiKey**, not a single transport handle. A composite USB key exposes
-several interfaces at once (CCID, HID FIDO, HID OTP), and discovery returns one `IYubiKey` for it with those
+several interfaces at once (CCID, HID FIDO, HID OTP). When membership is established, discovery returns one `IYubiKey` with those
 interfaces in `AvailableConnections`. Use `SupportsConnection(...)` and the typed `ConnectAsync<TConnection>()`
 to select an interface; the parameterless `ConnectAsync()` throws on a multi-interface device. One grouped
 physical key admits one live connection across all known interfaces. Applet session extensions choose exactly
@@ -691,19 +687,18 @@ initialization failure does not try another interface. Read-only metadata types 
 (`Yubico.YubiKit.Core.Devices`); mutating operations stay in Management. Full reference:
 [Physical Device Model](../../docs/architecture/physical-device-model.md). Read
 [Device Discovery Guarantees](../../docs/architecture/device-discovery-guarantees.md) before changing
-`CompositeDeviceMerger`, `FindYubiKeys`, or the topology resolver. It distinguishes managed evidence
-rules, complementary-partial cross-key grouping, implementation-only topology choices, and actual
+`SequentialDiscovery`, `FindYubiKeys`, or the topology resolver. It distinguishes managed evidence
+rules, ambiguous partial views, implementation-only topology choices, and actual
 native/physical qualification. Repeated scans have no expiry that forces ambiguous grouping to heal.
 
-The change feed retains a published object only while its interface and connection sets remain unchanged and
-fresh known serial evidence does not contradict it. A different known serial on the same interface set proves
+The change feed replaces a published object on a changed HID instance or contradictory USB binding,
+even when the interface paths and connection types match. A different known serial on the same interface set proves
 substitution and emits `DeviceRemoved` for the predecessor followed by `DeviceAdded` for a new successor object. Unknown
 serials never trigger identity-based republication. If no listener event invalidates discovery caches and no scan
 observes absence, same-interface substitution remains unknowable from cached evidence.
 
-PID-completeness grouping also has a complementary-partials bound: two same-PID keys can contribute
-different slots to one composite. Path-bound opening does not verify each slot against that composite's
-serial. Do not equate the grouping heuristic with physical identity attestation.
+Group only compatible observations linked by USB attachment evidence or serial. A complete set of
+same-PID interfaces does not imply one device. Known serials must match on the opened USB or NFC connection.
 
 `IYubiKey.CachedDeviceInfo` exposes the existing nullable Core `DeviceInfo` snapshot without I/O; its default
 interface implementation returns `null` for custom implementations. `YubiKeyDevice` delegates directly to
@@ -765,8 +760,9 @@ payloads, including device information from a key running beta firmware), `Devic
 `DeviceInfoNamingContractTests`, and Management's
 `ScopedDiscoveryReadOnlyTests.FindAllAsync_Name_MatchesNameForManagementDeviceInfo` case.
 
-Successful serial-less metadata can remain cached; unchanged scans need not retry it. Identity-cache
-PID checks do not extend to the separate metadata cache's member-ID keyed entries.
+A monitor can reuse successful serial-less answers across unchanged observations without invalidation.
+A changed product ID invalidates reuse. A previously
+unavailable reader still needs confirmation, even when a HID sibling has cached metadata.
 
 Use `YubiKeyManager.FindFirstAsync(predicate, interfaces, cancellationToken)` when absence is exceptional and
 `FindFirstOrDefaultAsync` when it is not. They select after one independent fresh `FindAllAsync` operation;
@@ -777,7 +773,7 @@ they do not wait for insertion, and callers must not treat discovery order as st
 It constructs `FindYubiKeys.CreateForInterfaces` per call with an immutable concrete scope; no manager/cache,
 feed publication, watcher events, or monitor lifecycle participates. Keep `FindYubiKeys.Create()`
 all-interface and `IFindYubiKeys.FindAllAsync(type, ...)` a post-merge result filter. Never reuse a finder
-across different scopes: its cache eviction treats unobserved members as absent. Excluded backend
+across different scopes. Excluded backend
 factories are not called. Filter HID by concrete type before slot creation/topology/protocol reads;
 OTP and FIDO necessarily share OS descriptor enumeration. Ignore undefined scope bits like `Matches`.
 Do not reinterpret partial scope as PID completeness or import sibling slots from prior scans.
@@ -785,21 +781,20 @@ Do not reinterpret partial scope as PID completeness or import sibling slots fro
 `FindYubiKeys` and `FindHidInterfaces` are sealed. Use their interfaces for application-owned composition
 or tests; SDK discovery selects its own HID backends.
 
-One-shot exit terminally retires its read scope in `finally`, including cancellation and budget expiry.
-This cancels queued identity admission and prevents later opens; already-open native work keeps its
+Caller cancellation and the read deadline prevent late dispatch. Already-open native work keeps its
 worker and registry lease until teardown. Do not dispose admission/lease owners at the wait boundary.
 Transport enumeration waits run concurrently with the shared `DiscoveryBudgets.Enumeration` budget
 (five seconds). For one-shot discovery a timeout logs a warning and omits that transport for
-this call; for the monitor's `IMonitoredDiscovery.FindAllAsync` it throws so a partial scan is never
+this call; for the monitor's `IMonitoredDiscovery.ScanAsync` it throws so a partial scan is never
 published. Caller cancellation abandons the wait immediately. Abandoned enumeration completes independently and its result
 or failure is observed at Debug level. The absence of post-cancellation slots/probes is pinned by
 `FindAllAsync_CancellationDuringEnumeration_AbandonsEnumerationAndSkipsSlotsAndProbes`;
 `FindYubiKeysEnumerationBudgetTests` pins timeout isolation and late completion for both transports.
-No global registry identity aliases are added: all/scoped views exclude connections only when their
-known member-ID sets overlap; disjoint CCID/FIDO views remain uncoordinated even with matching serials.
+Claims cover every shared member and any potentially conflicting USB route. An integrated reader
+excludes disjoint HID probes. Independent HID progress requires validated distinct parents.
 `FindYubiKeysScopeTests` pins filtering, partial same-PID grouping, evidence isolation, retirement, and
 the ownership bound; `YubiKeyManagerStaticTests` pins no initialization/publication/monitor interference.
-`FindAllAsync_ReturnedViewCanConnectSequentiallyAfterDiscoveryScopeRetires` additionally pins that retiring
+`FindAllAsync_ReturnedViewCanConnectSequentiallyAfterDiscoveryEnds` additionally pins that completing
 one-shot discovery does not retire the returned view's public connection slots. Keep native disjoint-view races
 out of hardware coverage; use the deterministic ownership vectors above. The hardware companions, which need
 Management for live reads, are described in
@@ -834,16 +829,17 @@ publication failure is propagated and disposes partial ownership. Creation cance
 and triggers cleanup; the monitor's lifetime token is independent of the creation token after return.
 Each monitor is initialized once, runs once, and is disposed once by its public owner. There are no manual
 rescans, stop/start modes, interval replacement, restarts, or monitor generations. Initial, listener-driven,
-and fallback scans all await full feed publication inside one sequential loop. No scan semaphore or
-publication gate is needed because no second producer exists. The production fallback interval
+and fallback scans all await full feed publication inside one sequential loop. The feed gate coordinates
+publication with invalidation and subscription. The production fallback interval
 remains five seconds. Internal `RescanScheduler` owns initial, interval, and coalesced hotplug triggers
 on `TimeProvider`; its 200 ms quiet window and one-second cap are tested with `FakeTimeProvider`.
 
-`DeviceChangeFeed` holds one snapshot dictionary, a scan revision, and copy-on-write subscriptions.
-Only the sequential producer calls `Apply`. `SnapshotDiff` computes a successor map outside the feed's
-gate; published dictionaries are never mutated. It groups removals before additions before metadata
-updates, retaining the original device unless connection flags or contradicting known serials prove
-replacement. `DeviceInfo` has value equality, so equal metadata produces no update notification.
+`DeviceChangeFeed` holds published membership, accepted evidence, revision, generation and subscriptions.
+Only the sequential producer calls `TryPublish`. Validate the generation and compute the successor map under
+the feed gate. Published dictionaries are never mutated. The diff orders removals before additions before metadata
+updates. `SnapshotDiff` checks attachment evidence as well as interface membership, connection flags
+and serials. `DeviceInfo` has value equality, so equal metadata produces no update notification.
+
 Ordinary capability fields decode the full unsigned big-endian value into `DeviceCapabilities : uint`.
 Accept leading zeroes and reject nonzero overflow with tag context. Keep the SDK read limit, FIPS mapping,
 and the Management two-byte write limit separate.
@@ -863,8 +859,8 @@ disposal of an enumeration unregister only that subscription. Replay does not oc
 `Fault` records the first terminal error and faults current and later subscriptions with a wrapped
 `InvalidOperationException`. `Complete` is idempotent and ends healthy subscribers normally; later
 subscriptions end empty. Already captured replay and queued changes may drain after termination.
-`Apply` after either terminal state throws. The owner must stop the producer before completing the feed.
-Disposal stops listeners, cancels and awaits the loop without a drain timeout, retires discovery, then
+`TryPublish` after either terminal state throws. The owner must stop the producer before completing the feed.
+Disposal stops listeners, cancels and awaits the loop without a drain timeout, then
 completes the feed; native discovery budgets bound waits rather than abandoning the managed loop.
 `SnapshotDiffTests`, `DeviceChangeFeedTests`, and monitor tests pin these contracts without hardware.
 
@@ -897,11 +893,9 @@ retain the last publication and retry on the next trigger.
 Creation tolerates listener unavailability but the public factory still requires the first
 successful scan/publication. Hints during initialization remain pending for an ordered follow-up scan.
 `RescanScheduler` consumes transport hints and combines them until the quiet window or coalesce cap.
-The monitor globally invalidates finder evidence once, with the combined transport flags, immediately
-before each hotplug-triggered scan. Discovery serializes evidence invalidation and retirement internally.
+Each hint immediately invalidates accepted feed evidence. Only a scan with the current generation may publish.
 Disposing `HotplugSignals` clears all callbacks, stops all listeners, disposes all listeners, then completes
-its channel. Read-scope retirement cancels internal queued admission waits without releasing native leases
-early. The scheduler checks elapsed time after each occurrence so refilled signals cannot starve the cap.
+its channel. The scheduler checks elapsed time after each occurrence so refilled signals cannot starve the cap.
 
 ## Session Base Class
 
@@ -1116,12 +1110,11 @@ Behavior added by the discovery/session concurrency hardening (see `ExchangeGuar
 - **Constituent I/O is shielded after admission.** SmartCard cancellation is checked at entry; admitted transmits use `CancellationToken.None`. FIDO can request CANCEL after a keep-alive and drain the original response; OTP touch-wait cancellation can attempt a reset. Neither supplies rollback, a completion deadline, or native release proof.
 - **Whole workflows remain caller-owned.** Await complete public operations before another operation or disposal. The guard drains an exchange, not later exchanges, parsing/cache work, or detached callbacks. Never dispose from a callback that the operation must await.
 - **The guard is protocol-instance scoped.** An SCP wrapper shares its base PC/SC guard, but independently created raw protocol instances over one connection are not coordinated. The supported contract prevents that shape by admitting one `ApplicationSession` per connection; connection-wide raw protocol ownership is a separate API decision.
-- **Grouped connection claims are acquired incrementally before native open.** Member IDs are sorted and deduplicated, then claimed one at a time. An active discovery lease on an earlier member can delay checking a later member held by a live connection; cancellation can end that wait first. Encountering a live holder refuses acquisition with `ConnectionInUseException`, and failure rolls back earlier claims in reverse order. This is not a whole-set atomic preflight or an invocation-time refusal guarantee. Built-in PC/SC and macOS/Linux/Windows native owners require their route-specific release proof; custom HID retains compatibility-wrapper semantics, whose disposal does not automatically prove physical teardown. Standalone records use one-element scopes. Discovery remains per-interface and nonblocking, with waiting connections retaining priority. `ConnectionSessionGuard` separately allows one live session per connection and sequential reuse. These are in-process claims, not cross-process exclusion.
-- **Discovery caller waits are budgeted and reads are single-flight.** Identity reads use two seconds per attempt; composite metadata uses three seconds. Underlying work can continue after that wait. One finder owns an atomic evidence epoch containing identity cache, metadata cache, and read scope. Hotplug invalidation replaces the whole epoch and retires queued admissions; active work keeps its native ownership and writes only into the old caches. Identity entries validate the observed PID; successful metadata entries instead use member IDs and lack the equivalent PID check. Successful serial-less metadata can remain cached. Without listener hints, same-slot substitution can stay stale until observed absence. Public Find uses fresh per-call evidence and retires its scope on exit. See [discovery guarantees](../../docs/architecture/device-discovery-guarantees.md).
-- **Potentially sibling discovery reads do not overlap.** Before worker admission, USB reads take a process-wide PID gate; an unknown USB PID takes all known PID gates atomically. Eligibility checks, complete grants, and releases share one short lock. Ineligible requests await a release notification without reserving any gates, so a pending unknown-PID request cannot spread a held PID's stall to unrelated PIDs, even in a live finder after its caller's budget expires. This conservative policy also serializes distinct same-PID keys, but known different PIDs and NFC remain independent. It changes no merge evidence or public connection claims. `FindYubiKeys` registers in-scope candidates in its read scope for both identity and metadata reads. The granted admission transfers to the discovery registry lease before native open and follows native release, including retained/quarantined built-in owners. Never release it at a bounded wait, cancellation, scope retirement, or merely because failed native disposal completed its task. Queued admission observes epoch retirement without occupying a native worker. `DiscoveryReadSchedulingTests` pins disposal, abandonment, retirement, and independent-PID progress with a live unknown-PID waiter; `PcscDiscoveryLifetimeTests` pins failed native-release retention.
+- **Acquire physical claims atomically.** The registry checks all member IDs and USB scope before native open. Managed USB requests refuse contention and discovery skips busy routes. An unbound request can wait for discovery on the same path. Never release a transferred claim merely because the caller stopped waiting.
+- **Bounded discovery.** `FindYubiKeys` observes requested backends concurrently. `SequentialDiscovery` reads missing information in SmartCard, FIDO, OTP order with one five-second enrichment budget. `DiscoveryDeviceInfoReader` owns admission and native worker isolation. There are no PID queues, shared waiters or one-shot caches. Monitor evidence belongs to accepted feed generations.
 - **The monitor is a single owned lifetime with one producer.** `YubiKeyMonitor` owns listeners and sequential
   scans/publications; `DeviceChangeFeed` owns membership, identity retention, and isolated subscriptions.
-  Disposal stops listeners, cancels and awaits the loop without a timeout, retires discovery, then completes
+  Disposal stops listeners, cancels and awaits the loop without a timeout, then completes
   the feed; bounded native waits do not release native leases before actual teardown.
 - **Registered connections dispose exactly once, and disposal shares one outcome.** `DisposalGate` gives the first `Dispose`/`DisposeAsync` caller the claim via one atomic compare-exchange. Every other caller observes that same completion — async callers await it and sync callers block on it. Built-in PC/SC connections create their lifetime owner before native open, run open/transmit/transaction/end/checked release on one lazy background worker, refuse overlapping ordinary raw calls, and release the registry lease only after successful disconnect plus context release. A release error retains and quarantines the claim; `UnrecoveredConnectionException` distinguishes it from ordinary live contention. External SmartCard implementations that fault disposal likewise retain their claim because Core has no native release proof. Built-in Windows/macOS/Linux HID transfer claims to their native owners before open; custom HID retains the registered compatibility wrapper. Linux EINTR/EIO close diagnostics still release proven-closed descriptors' original claims.
 

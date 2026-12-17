@@ -16,18 +16,17 @@ See also: [device identity and physical-device correlation](./device-identity.md
 [event-driven device discovery](./event-driven-device-discovery.md), and the
 [Core module README](../../src/Core/README.md).
 
-## One IYubiKey Per Physical Device
+## One IYubiKey Per Discovered Group
 
 `IYubiKey` (defined in `src/Core/src/Abstractions/IYubiKey.cs`) is intentionally small:
 
 - `string DeviceId` — a human-readable correlation identifier. Once a device object is published through
-  an owned `YubiKeyMonitor` repository, its `DeviceId` remains stable for that uninterrupted physical presence while its
-  physical interface identity and `AvailableConnections` remain unchanged. The repository retains the
-  object only while fresh known serial evidence does not contradict it. A known-serial substitution
+  a `YubiKeyMonitor`, its `DeviceId` stays fixed for the lifetime of that object. Even at unchanged
+  paths, a changed HID instance or conflicting USB binding can require replacement. A known-serial substitution
   produces `DeviceRemoved` followed by `DeviceAdded` for a new object. The repository retains the
   originally published object across evidence-tier flips so its eventual `DeviceRemoved` event correlates with
   the earlier `DeviceAdded` event. A fresh direct scan object can still have an evidence-tier-derived ID
-  (`ykphysical:topology:*`, `ykphysical:{serial}`, or `ykphysical:pid:*`) different from an earlier scan;
+  (`ykphysical:topology:*`, `ykphysical:{serial}`, or a single interface ID) different from an earlier scan;
   do not treat independently created scan objects as durable identity records. The repository correlates
   physical presence by interface set (`YubiKeyDevice.PhysicalIdentityKeyFor`, internal).
 - `ConnectionType AvailableConnections` — the concrete interfaces this device exposes, any combination of
@@ -56,13 +55,13 @@ none.
 
 ## Discovery
 
-`YubiKeyManager` is the static entry point. `FindAllAsync` returns one `IYubiKey` per physical key:
+`YubiKeyManager` is the static entry point. `FindAllAsync` returns one `IYubiKey` per compatible group:
 
 ```csharp
 using Yubico.YubiKit.Core;
 using Yubico.YubiKit.Core.Devices;
 
-// One IYubiKey per physical device, even when CCID + HID FIDO + HID OTP are all present.
+// Include all observed interfaces that discovery can link to each group.
 var devices = await YubiKeyManager.FindAllAsync(interfaces: ConnectionType.All);
 
 foreach (var device in devices)
@@ -82,22 +81,18 @@ var fidoCapable = devices.Where(key => key.SupportsConnection(ConnectionType.Hid
 var fidoYubiKeys = await YubiKeyManager.FindAllAsync(interfaces: ConnectionType.HidFido);
 ```
 
-In the common case, discovery merges the interfaces of a single physical key by USB Product ID parsed from
-the PC/SC reader name (serial number is consulted only to disambiguate multiple same-model keys), so a
-physical key is returned as one device even when no connection is opened and even when another process holds
-the CCID exclusively. NFC PC/SC devices are never merged with USB interfaces.
+On [desktop USB](device-discovery-guarantees.md#desktop-usb), discovery groups by current physical evidence
+and serial, never by product ID alone. A known serial must match on the opened connection.
 
-The one-device-per-physical-key result is the common merge case, not an absolute guarantee. Ambiguous
-observations can leave a key split across rows. Conversely, complementary partial observations from
-two same-PID keys can satisfy the PID-completeness heuristic and form a cross-key composite. A slot
-still opens its enumerated path, but selecting the composite by serial does not independently verify
-every slot against that serial. See the [G2 evidence bound](device-discovery-guarantees.md#g2-the-epistemic-bound).
+NFC PC/SC devices are never merged with USB interfaces. Ambiguous observations can leave one physical
+key split across rows. On macOS and Linux, a serial-less integrated reader can remain separate from
+HID siblings even when the operating system establishes a common USB parent for the HID interfaces.
 
 Every `FindAllAsync`, `FindFirstAsync`, and `FindFirstOrDefaultAsync` call performs independent one-shot
 discovery with fresh per-call evidence, including after an earlier empty result. First-result methods
 select after discovery; they do not wait for insertion. There is no global repository or tracking lifetime.
 Discovery populates best-effort metadata for every device shape, including one-interface USB and NFC
-records. Grouping does not depend on those results, but bounded reads are awaited and may delay completion.
+records. A successful read can supply serial evidence for grouping and may delay completion.
 
 For tracking, explicitly own a ready monitor:
 
@@ -112,9 +107,8 @@ await foreach (var change in monitor.WatchAsync(cancellationToken))
 
 manager watch creates a producer; monitor watch subscribes to an existing one.
 
-The monitor's finder retains successful evidence until invalidation. Observed absence and listener
-activity evict identity and metadata; PID changes are checked by the identity cache, while the metadata
-cache currently lacks an equivalent PID check. Successful serial-less metadata can also remain cached.
+The monitor reuses successful answers only when the complete observation remains unchanged and no
+hint invalidated it. This includes serial-less metadata. A changed product ID invalidates reuse.
 When a later scan obtains metadata for an unchanged
 physical device, the diff updates its retained object and emits `DeviceUpdated` if metadata changed.
 This is last-known data, not continuously refreshed configuration. Request live Management data when
@@ -124,13 +118,12 @@ These APIs inherit [Device Discovery Guarantees](device-discovery-guarantees.md)
 One-shot `interfaces` limits enumeration/probes and returned connection slots, not just result selection.
 SmartCard-only skips HID, HID-only skips PC/SC, and OTP/FIDO share descriptor enumeration but not excluded
 interface probes. A view contains only observed in-scope interfaces; partial scope does not relax the
-PID-completeness rule. Existing monitors run unchanged. See
+physical evidence requirements. Existing monitors run unchanged. See
 [independent scoped scans](../usage/device-discovery.md#independent-scoped-scans) for examples and lifetime
-bounds. Connections exclude other device views only through overlapping known member interface IDs:
-YubiKeys from disjoint scopes cannot promise physical-key exclusion even with matching serials. Coordinate them explicitly.
+bounds. Overlapping members and potentially conflicting USB routes exclude one another.
 Monitor disposal releases its tracking resources, not caller-owned sessions/connections or returned
 descriptors. Build membership from stream replay, or call `FindAllAsync` for a one-off; new subscriptions
-after disposal end empty. Disposal sequentially stops listeners, cancels/awaits the loop, retires discovery,
+after disposal end empty. Disposal sequentially stops listeners, cancels/awaits the loop,
 and completes the feed, without a separate timeout. Discovery waits are bounded by the discovery budgets.
 
 ### Platform Support For HID Discovery
@@ -139,8 +132,9 @@ HID interface enumeration (HID FIDO, HID OTP) is implemented on **macOS, Linux, 
 discovery uses ConfigMgr interface metadata and does not need to open report handles just to identify YubiKey
 HID interfaces. Opening a HID report connection can still fail with `UnauthorizedAccessException` when Windows
 denies access to the interface, for example because another process holds it exclusively or because the
-current environment requires the process to run elevated as Administrator. The PC/SC SmartCard path works on
-all platforms and is unaffected by HID report-handle access.
+current environment requires the process to run elevated as Administrator. The SDK uses PC/SC on all
+three platforms. SmartCard access requires an available PC/SC service and reader, independently of HID
+report permissions.
 
 ## Opening A Connection
 
@@ -185,9 +179,9 @@ string? productName = device.Name;              // Calculated from the current s
 
 Null means unavailable. Failed metadata reads preserve a successful snapshot, and replacing that snapshot
 preserves the scalar fields in a previously returned value, including the nullable `ChallengeResponseTimeout`.
-The data is not guaranteed current and
-can remain historical on retained objects after configuration changes or disconnection. A replacement
-object does not inherit its predecessor's snapshot. `SerialNumber` keeps its independent identity contract
+Cached data can be stale after configuration changes or disconnection. A replacement object does not
+inherit its predecessor's snapshot.
+`SerialNumber` keeps its independent identity contract
 even if the latest snapshot has no serial. See [cached device metadata](../usage/device-discovery.md#cached-device-metadata).
 
 Discovery assigns metadata only after reading and parsing every page the device announces; a read that fails
@@ -300,9 +294,8 @@ built-in connections request best-effort native cleanup from a finalizer, but th
 timely teardown or lease release. Use deterministic disposal to observe completion and failures.
 
 The registry is process-local; it does not exclude other processes' handles. Opening any grouped member
-claims all known stable member interface IDs. When conservative discovery cannot
-establish grouping, a standalone record retains a one-element scope. The PID-completeness exception
-described above remains a bound on what a grouped object proves.
+claims all known member IDs and the route's physical scope. A standalone record can still exclude
+other managed USB views. See [connection ownership](connection-ownership-and-contention.md#grouping-bound).
 
 macOS FIDO HID must be opened with `kIOHIDOptionsTypeNone`, never `kIOHIDOptionsTypeSeizeDevice`. SDK
 exclusivity is enforced before native open; seizing would add a separate platform-wide exclusion policy

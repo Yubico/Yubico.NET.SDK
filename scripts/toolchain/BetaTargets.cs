@@ -9,7 +9,7 @@ static class BetaTargets
     {
         var stageDir = Path.Combine(ctx.ArtifactsDir, "beta");
         TargetRegistry.Define("beta-pack", "Pack and check the staged beta binaries without rebuilding", () => Pack(ctx, stageDir));
-        TargetRegistry.Define("beta-test", "Test beta release checks without packing or publishing", BetaTests.Run);
+        TargetRegistry.Define("beta-test", "Check version parsing, beta selection and feed ordering", BetaTests.Run);
     }
 
     static void Pack(ToolchainContext ctx, string stageDir)

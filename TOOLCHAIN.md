@@ -112,7 +112,8 @@ dotnet toolchain.cs -- beta-prepare --package-version "$version"
 
 `beta-prepare` checks the [Scribe assembly list](.github/scribe/sdk-assemblies.yaml) against the
 shipping projects and writes `manifest.json` and `release-notes.md` under `artifacts/release/`.
-`beta-test` checks the release tooling. The workflow uses `beta-pack` to package signed assemblies
+`beta-test` checks version parsing, beta selection and feed ordering.
+The workflow uses `beta-pack` to package signed assemblies
 without rebuilding and to check the package contents against the selected build.
 
 The `beta-release` operation requires the approved `yubikit` commit in `expected_commit`, both Scribe rounds (assemblies,

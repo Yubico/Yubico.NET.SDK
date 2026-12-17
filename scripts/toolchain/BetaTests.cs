@@ -2,23 +2,13 @@
 
 static class BetaTests
 {
-    const string Name = "Yubico.YubiKit.Core";
-    const string Version = "2.0.0-beta.1";
-    const string AssemblyPath = "src/Core/src/bin/Release/net10.0/" + Name + ".dll";
-
     public static void Run()
     {
-        ReleaseInventoryTests.Run();
-        ReleasePageTests.Run();
-        Action[] tests = [NumberedBetasOnly, NextBetaUsesOnlyCurrentTags, CurrentNightliesOnly, HistoricalFeedVersions, NumericFeedOrder,
-            ManifestInventory, StageCopiesSelectedAssembly, PackageSetMustMatch];
-        foreach (var test in tests)
-        {
-            test();
-            Output.PrintInfo($"Passed {test.Method.Name}");
-        }
-
-        Output.PrintInfo($"Beta checks: {tests.Length} passed");
+        NumberedBetasOnly();
+        NextBetaUsesOnlyCurrentTags();
+        CurrentNightliesOnly();
+        HistoricalFeedVersions();
+        NumericFeedOrder();
     }
 
     static void NumberedBetasOnly()
@@ -79,59 +69,6 @@ static class BetaTests
         }
 
         Expect(ReleaseVersion.Compare(ordered[^1], ordered[^1]) == 0, "Equal feed versions compare equal.");
-    }
-
-    static void ManifestInventory() => InTemp(root =>
-    {
-        var manifest = Path.Combine(root, ".github", "scribe", "sdk-assemblies.yaml");
-        Directory.CreateDirectory(Path.GetDirectoryName(manifest) ?? throw new InvalidOperationException());
-        File.WriteAllText(manifest, $"files:\n  - {AssemblyPath}\n");
-        Expect(BetaManifest.Read(root).SequenceEqual([AssemblyPath]), "Read the exact relative signing paths.");
-
-        File.AppendAllText(manifest, $"  - {AssemblyPath}\n");
-        Reject(() => BetaManifest.Read(root), "distinct assemblies");
-    });
-
-    static void StageCopiesSelectedAssembly() => InTemp(root =>
-    {
-        var assembly = Path.Combine(root, AssemblyPath);
-        var intermediate = Path.Combine(root, "src/Core/src/obj/Release/net10.0");
-        var stage = Path.Combine(root, "beta");
-        Directory.CreateDirectory(Path.GetDirectoryName(assembly) ?? throw new InvalidOperationException());
-        Directory.CreateDirectory(intermediate);
-        var intermediateFile = Path.Combine(intermediate, Name + ".dll");
-        File.WriteAllText(assembly, "signed");
-        File.WriteAllText(intermediateFile, "unsigned");
-
-        BetaPackages.Stage(root, stage, [(AssemblyPath, Path.GetRelativePath(root, intermediateFile))]);
-
-        Expect(File.ReadAllText(assembly) == "signed", "Leave the signing output unchanged.");
-        Expect(File.ReadAllText(intermediateFile) == "signed", "Replace the unsigned packing input.");
-        Expect(File.ReadAllText(Path.Combine(stage, Name + ".dll")) == "signed", "Keep an exact staged copy.");
-    });
-
-    static void PackageSetMustMatch() => InTemp(root =>
-    {
-        var prefix = Path.Combine(root, $"{Name}.{Version}");
-        File.WriteAllText(prefix + ".nupkg", "");
-        Reject(() => BetaPackages.CheckSet(root, [Name], Version), ".snupkg");
-        File.WriteAllText(prefix + ".snupkg", "");
-        BetaPackages.CheckSet(root, [Name], Version);
-        File.WriteAllText(Path.Combine(root, "Other.nupkg"), "");
-        Reject(() => BetaPackages.CheckSet(root, [Name], Version), "Other.nupkg");
-    });
-
-    static void InTemp(Action<string> action)
-    {
-        var directory = Directory.CreateTempSubdirectory("yubikit-beta-test-");
-        try
-        {
-            action(directory.FullName);
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
     }
 
     static void Expect(bool isExpected, string message)

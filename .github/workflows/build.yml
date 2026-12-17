@@ -80,7 +80,7 @@ jobs:
       - name: Validate active documentation
         run: dotnet toolchain.cs -- docs-qa
 
-      - name: Check release tooling
+      - name: Check release version rules
         run: dotnet toolchain.cs -- beta-test
 
       - name: Validate architecture documentation

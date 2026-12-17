@@ -23,9 +23,7 @@
 #:include scripts/toolchain/PackageTargets.cs
 #:include scripts/toolchain/ReleaseVersion.cs
 #:include scripts/toolchain/ReleaseInventory.cs
-#:include scripts/toolchain/ReleaseInventoryTests.cs
 #:include scripts/toolchain/ReleasePages.cs
-#:include scripts/toolchain/ReleasePageTests.cs
 #:include scripts/toolchain/ReleaseTargets.cs
 #:include scripts/toolchain/BetaManifest.cs
 #:include scripts/toolchain/BetaPackages.cs

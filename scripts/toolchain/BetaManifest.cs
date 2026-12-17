@@ -18,7 +18,7 @@ static class BetaManifest
         }
     }
 
-    public static IReadOnlyList<string> Read(string repoRoot)
+    static IReadOnlyList<string> Read(string repoRoot)
     {
         var manifest = File.ReadAllLines(Path.Combine(repoRoot, ".github", "scribe", "sdk-assemblies.yaml"));
         var headers = Enumerable.Range(0, manifest.Length)

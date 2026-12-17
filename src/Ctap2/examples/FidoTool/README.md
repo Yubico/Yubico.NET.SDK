@@ -101,15 +101,14 @@ FidoTool access change-pin
 # Verify current PIN
 FidoTool access verify-pin
 
-# Set a first PIN (the access help lists only change-pin and verify-pin)
+# Set a first PIN (implemented even though current help omits it)
 FidoTool access set-pin
 ```
 
-`verify-pin` asks for a token with the GetAssertion permission but without the RP ID that permission
-requires. An authenticator that supports permissions can reject that request even when the PIN is correct;
-on an authenticator without permission support, the SDK falls back to a plain PIN token. A failure therefore
-does not prove the PIN is wrong. Check the reported error before you try again, because every wrong PIN uses
-up an attempt.
+`verify-pin` requests a PIN token with the getPinToken subcommand. The request carries no permissions
+or RP ID, so it works on authenticators with and without permission tokens. A key that requires a PIN
+change rejects even a correct PIN until the PIN is changed. An accepted PIN resets the retry counter;
+each wrong PIN uses one retry.
 
 ### config
 

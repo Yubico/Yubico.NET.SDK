@@ -154,8 +154,8 @@ WebAuthn ceremony. Dispose the WebAuthn client before opening that session on th
 
 `RegistrationResponse.Transports` is a non-null, ordinal-sorted, unique snapshot of the authenticator's
 advertised GetInfo transport names. It is empty when that metadata is unavailable. The client reuses
-the ceremony's cached GetInfo response: it does not make an extra query or infer names from the active
-connection. Unknown and future names are preserved by the string-backed `WebAuthnTransport` type.
+the GetInfo response it read at the start of that ceremony: it does not make an extra query or infer
+names from the active connection. Unknown and future names are preserved by the string-backed `WebAuthnTransport` type.
 
 Store these hints alongside the credential ID for the relying party. They describe advertised
 authenticator support, not which transports this host can currently reach, and do not switch the
@@ -201,7 +201,8 @@ properties are optional and default to null; construct them with named object in
 
 As an alternative to borrowed PIN bytes, set `WebAuthnClientOptions.CredentialPrompt` and leave
 `pinBytes` null in ceremony calls. The client asks only when a ceremony needs a PIN and owns the retry
-loop. `ReadPinAsync` below is an application-supplied input routine; it must honor cancellation and
+loop. If the prompt returns `null`, or no prompt is configured, a ceremony that needs a PIN fails with
+`PinRequired`; retry it with `pinBytes`. `ReadPinAsync` below is an application-supplied input routine; it must honor cancellation and
 return only the UTF-8 secret bytes. An adapter over `ConsoleCredentialReader` must account for its
 UTF-16 code-unit limits and configurable encoding: these are not the prompt's Unicode-code-point
 minimum and UTF-8-byte maximum. The application must supply a PIN meeting the CTAP profile, including
@@ -225,6 +226,51 @@ internal sealed class PinPrompt(Func<CredentialPromptContext, CancellationToken,
 // Alternative configuration: insert before the demo's single CreateWebAuthnClientAsync call.
 clientOptions = clientOptions with { CredentialPrompt = new PinPrompt(ReadPinAsync) };
 ```
+
+### Fingerprint first, then PIN
+
+On a key with a fingerprint enrolled, a ceremony that needs verification uses the fingerprint first. A
+PIN you pass as `pinBytes` takes precedence when the key permits a PIN for the operation; when the key
+does not permit one (for example, it advertises `noMcGaPermissionsWithClientPin`) or has no PIN set,
+the client does not send it and may ask for the fingerprint instead. Before the key asks for a
+fingerprint, the client calls the prompt's `RequestUserVerificationAsync` at most once per ceremony.
+Return `true` to use the fingerprint, `false` to use the PIN instead, or throw
+`OperationCanceledException` to abandon the ceremony. A prompt that implements only `RequestSecretAsync`
+approves the fingerprint. If the key reports no fingerprint attempts left, or rejects the fingerprint,
+the client asks for the PIN through `RequestSecretAsync`.
+
+Show the instruction to touch the fingerprint reader when `RequestUserVerificationAsync` is called and
+you approve. The key waits for the finger right after that call returns, and your
+`IUserPresencePrompt` is not guaranteed a separate notification for this fingerprint request. The
+approval function below is application-supplied, like `ReadPinAsync`: it shows your own dialog and
+must not block the calling thread.
+
+```csharp
+internal sealed class FingerprintOrPinPrompt(
+    PinPrompt pin,
+    Func<UserVerificationContext, CancellationToken, Task<bool>> approveFingerprint) : ICredentialPrompt
+{
+    public ValueTask<IMemoryOwner<byte>?> RequestSecretAsync(
+        CredentialPromptContext context, CancellationToken cancellationToken) =>
+        pin.RequestSecretAsync(context, cancellationToken);
+
+    // CanUsePin is false when declining would leave no PIN alternative; hide "use PIN" then.
+    public async ValueTask<bool> RequestUserVerificationAsync(
+        UserVerificationContext context, CancellationToken cancellationToken) =>
+        await approveFingerprint(context, cancellationToken);
+}
+```
+
+```csharp
+// Alternative configuration: insert before the demo's single CreateWebAuthnClientAsync call.
+clientOptions = clientOptions with
+{
+    CredentialPrompt = new FingerprintOrPinPrompt(new PinPrompt(ReadPinAsync), ApproveFingerprintAsync)
+};
+```
+
+When the PIN or fingerprint is rejected for good, `WebAuthnClientException.RetriesRemaining` reports
+the attempts the key has left, `0` when blocked, or `null` when unknown.
 
 ## User interaction
 
@@ -262,12 +308,14 @@ policy and extension permissions also affect whether and how the SDK requests ve
 
 | Preference | Behavior |
 |---|---|
-| `Required` | Requires verification, not necessarily a token. Fails with `NotAllowed` when no method is available; lower-level failures can also propagate. |
+| `Required` | Requires verification, not necessarily a token. With no fingerprint configured, fails with `PinRequired` when a usable PIN is set but none can be obtained, `NotAllowed` when the key requires a PIN change first or no method is available, and `NotSupported` when the key does not accept a PIN for the operation; lower-level failures can also propagate. |
 | `Preferred` (default) | Tries configured, available verification; can proceed without verification if no method is available. |
 | `Discouraged` | Normally skips verification. `alwaysUv`, older makeCredential policy, or privileged extension permissions can still require it. |
 
-For an ordinary ceremony, configured built-in UV can satisfy Required with `uv: true` when the
-authenticator does not support permission tokens and no usable PIN route is selected. Extra
+Each ceremony reads GetInfo once, so a PIN set or a fingerprint enrolled between ceremonies takes
+effect on the next ceremony. A usable caller-supplied PIN is used first (the key has a PIN set, accepts it for the operation, and
+does not require a PIN change), then built-in verification, then a prompted PIN. For an ordinary ceremony, built-in UV can satisfy Required with `uv: true` when the
+authenticator does not support permission tokens. Extra
 permissions, such as `LargeBlobWrite`, require a permission-scoped token. The client can escalate
 once to Required after `PUAT_REQUIRED` from an eligible credential command. A configured PIN is not
 obtainable unless the caller supplies it or a prompt can acquire it. PRF has a separate UV policy
@@ -290,7 +338,9 @@ A completed success can win the cancellation race. Cancellation does not roll ba
 or extension writes.
 
 An empty match list is normal. Excluded registration credentials map to `InvalidState`; unavailable
-required verification and an observed ceremony timeout map to `NotAllowed`. Caller-token cancellation
+required verification and an observed ceremony timeout map to `NotAllowed`. A PIN that is needed but
+not supplied maps to `PinRequired`. A rejected or blocked PIN or fingerprint maps to `NotAllowed`,
+with `RetriesRemaining` set when the key reports a count. Caller-token cancellation
 propagates `OperationCanceledException`, not the client's `Cancelled` error code. Authenticator timeout
 statuses instead map to `Constraint`. GetInfo and token acquisition use general CTAP status mappings
 without triggering command escalation. Transport/setup and extension
@@ -497,7 +547,7 @@ does not change the origin in client data or make an assertion acceptable to the
   processes need separate coordination. Each connection admits one live session.
 - Transport is fixed when the CTAP2 session is created and is never renegotiated after a failure. Override it with `SessionCreationOptions { PreferredConnectionType = ConnectionType.SmartCard }`. Supplying SCP parameters without a transport override selects SmartCard automatically; explicit HID plus SCP is unsupported. Firmware/FIDO-AID qualifications still apply.
 - RP validity and origin/RP authorization are mandatory application policy through `WebAuthnClientOptions.RpIdValidator`; there is no built-in domain/URI syntax gate, domain-suffix policy, or enterprise bypass.
-- The client asks for nothing but a PIN, supplied as `pinBytes` or by the prompt. A ceremony that needs one and has neither fails with `NotAllowed` rather than prompting.
+- The client asks the application for a PIN and, on a key with a fingerprint enrolled, for approval to use the fingerprint; both go through `ICredentialPrompt`. A ceremony that needs a PIN and cannot get one fails with `PinRequired`.
 - `ResidentKeyPreference.Required` consumes persistent credential slots. This facade exposes no credential administration or deletion; use the CTAP2 credential-management APIs separately, after disposing the client. Firmware gates live in CTAP2.
 - Default attestation is `None`: non-self statements become `fmt: none` with an empty statement; packed self attestation with zero AAGUID and no certificate is retained, and this policy does not zero the returned AAGUID. Other preferences pass through returned statements. `Indirect` performs no anonymization. `Enterprise` requests CTAP vendor-facilitated mode (1) only when GetInfo reports `ep: true`; the authenticator decides whether to supply enterprise attestation for the RP.
 - [`WebAuthnClientData`](src/Client/WebAuthnClientData.cs) uses CCDToString escapes and hashes the exact UTF-8 bytes it emits. The low-level builder does not enforce the ceremony's input rules.

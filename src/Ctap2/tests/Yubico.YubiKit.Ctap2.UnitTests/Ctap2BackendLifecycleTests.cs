@@ -41,6 +41,22 @@ public class Ctap2BackendLifecycleTests
         Assert.Same(expected, actual);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Constructor_CreatesLoggerWithFullTypeNameCategory(bool useHid)
+    {
+        var factory = Substitute.For<ILoggerFactory>();
+        factory.CreateLogger(Arg.Any<string>()).Returns(NullLogger.Instance);
+        using var logging = YubiKitLogging.UseTemporary(factory);
+
+        ICtap2Backend backend = useHid
+            ? new HidBackend(Substitute.For<IFidoHidProtocol>())
+            : new SmartCardBackend(Substitute.For<ISmartCardProtocol>());
+
+        factory.Received(1).CreateLogger(backend.GetType().FullName ?? throw new InvalidOperationException());
+    }
+
     private sealed class UnwritableDiagnosticException(bool getterThrows) : Exception
     {
         public override IDictionary Data => getterThrows

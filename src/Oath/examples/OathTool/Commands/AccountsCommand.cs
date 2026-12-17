@@ -4,7 +4,7 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using Yubico.YubiKit.Cli.Commands.Infrastructure;
-using Yubico.YubiKit.Core.Utilities;
+using Yubico.YubiKit.Cli.Commands.Oath;
 using Yubico.YubiKit.Oath.Examples.OathTool.Cli;
 using Yubico.YubiKit.Oath.Examples.OathTool.Cli.Output;
 
@@ -72,9 +72,9 @@ public static class AccountsCommand
         byte[] secretBytes;
         try
         {
-            secretBytes = Base32Decode(secret);
+            secretBytes = OathHelpers.Base32Decode(secret);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
         {
             OutputHelpers.WriteError($"Invalid Base32 secret: {ex.Message}");
             return 1;
@@ -445,19 +445,5 @@ public static class AccountsCommand
         }
 
         return matches[0];
-    }
-
-    /// <summary>
-    /// Decodes nonempty OATH secret material using the shared Base32 codec. The caller owns and clears the output.
-    /// </summary>
-    private static byte[] Base32Decode(string input)
-    {
-        byte[] decoded = Base32.Decode(input.AsSpan());
-        if (decoded.Length == 0)
-        {
-            throw new ArgumentException("OATH secret material must not be empty.", nameof(input));
-        }
-
-        return decoded;
     }
 }

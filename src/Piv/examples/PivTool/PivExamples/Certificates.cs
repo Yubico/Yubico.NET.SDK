@@ -83,7 +83,7 @@ public static class Certificates
     /// <param name="session">An authenticated PIV session (management key verified).</param>
     /// <param name="slot">The target slot.</param>
     /// <param name="certificateData">Certificate data in PEM or DER format.</param>
-    /// <param name="useCompression">True forces GZip; false selects SDK Automatic compression (GZip above 1856 DER bytes).</param>
+    /// <param name="useCompression">True forces GZip; false stores the DER encoding uncompressed.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Result indicating success or error.</returns>
     /// <example>
@@ -116,7 +116,7 @@ public static class Certificates
             await session.StoreCertificateAsync(
                 slot,
                 cert,
-                useCompression ? CertificateCompression.Always : CertificateCompression.Automatic,
+                useCompression ? CertificateCompression.Always : CertificateCompression.Never,
                 cancellationToken);
             return CertificateResult.Stored();
         }

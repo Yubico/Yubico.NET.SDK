@@ -161,7 +161,7 @@ internal sealed class LargeBlobProcessor : IRegistrationExtensionProcessor, IAut
         {
             try
             {
-                var storage = _context.Backend.CreateLargeBlobStorage(token);
+                var storage = _context.Backend.CreateLargeBlobStorage(_context.Info, token);
                 await storage.SetBlobAsync(largeBlobKey, data, cancellationToken).ConfigureAwait(false);
                 written = true;
             }
@@ -181,7 +181,7 @@ internal sealed class LargeBlobProcessor : IRegistrationExtensionProcessor, IAut
 
         try
         {
-            var storage = _context.Backend.CreateLargeBlobStorage(token: null);
+            var storage = _context.Backend.CreateLargeBlobStorage(_context.Info, token: null);
             var blob = await storage.GetBlobAsync(key, cancellationToken).ConfigureAwait(false);
             return blob is null ? (Memory<byte>?)null : blob.AsMemory();
         }

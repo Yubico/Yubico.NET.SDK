@@ -168,7 +168,7 @@ public class WebAuthnClientConstructionTests
         Assert.Equal(WebAuthnClientErrorCode.Security, registrationError.Code);
         Assert.Equal(WebAuthnClientErrorCode.Security, authenticationError.Code);
         Assert.Equal(["com", "com"], checkedDomains);
-        await backend.DidNotReceive().GetCachedInfoAsync(Arg.Any<CancellationToken>());
+        await backend.DidNotReceive().GetInfoAsync(Arg.Any<CancellationToken>());
         await backend.DidNotReceive().MakeCredentialAsync(
             Arg.Any<BackendMakeCredentialRequest>(),
             Arg.Any<CancellationToken>());

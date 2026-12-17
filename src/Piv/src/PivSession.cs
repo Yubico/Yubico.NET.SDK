@@ -422,6 +422,14 @@ public sealed class PivSession : ApplicationSession, IPivSession
     }
 
     /// <inheritdoc />
+    public Task<bool> IsPinVerifiedAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureBackend(cancellationToken);
+
+        return AuthenticationProtocol.IsPinVerifiedAsync(_backend, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<int> GetPinAttemptsAsync(CancellationToken cancellationToken = default)
     {
         EnsureBackend(cancellationToken);
@@ -757,7 +765,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
     public Task StoreCertificateAsync(
         Slot slot,
         X509Certificate2 certificate,
-        CertificateCompression compression = CertificateCompression.Automatic,
+        CertificateCompression compression = CertificateCompression.Never,
         CancellationToken cancellationToken = default)
     {
         EnsureBackend(cancellationToken);
@@ -914,47 +922,35 @@ public sealed class PivSession : ApplicationSession, IPivSession
     }
 
     /// <inheritdoc />
-    public async Task SetPinOnlyModeAsync(
-        PinOnlyMode pinOnlyMode,
+    public Task EnablePinProtectedModeAsync(
         ReadOnlyMemory<byte> pin,
-        ReadOnlyMemory<byte>? managementKey = null,
+        ReadOnlyMemory<byte> managementKey,
         CancellationToken cancellationToken = default)
     {
         EnsureBackend(cancellationToken);
         EnsureManagementKeyAuthenticated();
 
-        // Only the protected-mode bit may be set; zero disables PIN-only mode. Derived/unavailable
-        // bits describe existing state and are not legal requests for creating a new mode.
-        if ((pinOnlyMode & ~(PinOnlyMode.None | PinOnlyMode.PinProtected)) != 0)
+        if (pin.Length is < 6 or > 8)
+            throw new ArgumentException("PIN must be 6-8 bytes.", nameof(pin));
+
+        int expectedKeyLength = RequireManagementKeyType().GetKeySizeBytes();
+        if (managementKey.Length != expectedKeyLength)
         {
             throw new ArgumentException(
-                "Only PinOnlyMode.None (disable) and PinOnlyMode.PinProtected (enable) are " +
-                "supported. PIN-derived management keys are deprecated and cannot be enabled through " +
-                "this API.",
-                nameof(pinOnlyMode));
+                $"Invalid management key length {managementKey.Length} for {ManagementKeyType}. Expected {expectedKeyLength} bytes.",
+                nameof(managementKey));
         }
 
-        if (pinOnlyMode == PinOnlyMode.PinProtected)
-        {
-            if (pin.Length is < 6 or > 8)
-                throw new ArgumentException("PIN must be 6-8 bytes.", nameof(pin));
-            if (managementKey is not { } keyToProtect)
-            {
-                throw new ArgumentNullException(nameof(managementKey), "A management key is required to enable PIN-protected mode.");
-            }
+        return EnablePinProtectedModeCoreAsync(pin, managementKey, cancellationToken);
+    }
 
-            int expectedKeyLength = RequireManagementKeyType().GetKeySizeBytes();
-            if (keyToProtect.Length != expectedKeyLength)
-            {
-                throw new ArgumentException(
-                    $"Invalid management key length {keyToProtect.Length} for {ManagementKeyType}. Expected {expectedKeyLength} bytes.",
-                    nameof(managementKey));
-            }
+    /// <inheritdoc />
+    public Task DisablePinOnlyModeAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureBackend(cancellationToken);
+        EnsureManagementKeyAuthenticated();
 
-            await EnablePinProtectedModeAsync(pin, keyToProtect, cancellationToken).ConfigureAwait(false);
-            return;
-        }
-        await DisablePinOnlyModeAsync(cancellationToken).ConfigureAwait(false);
+        return DisablePinOnlyModeCoreAsync(cancellationToken);
     }
 
     /// <inheritdoc />
@@ -1283,29 +1279,17 @@ public sealed class PivSession : ApplicationSession, IPivSession
     private async Task RequireCardPinVerificationAsync(CancellationToken cancellationToken)
     {
         EnsureBackend(CancellationToken.None);
+        bool isVerified;
         try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            // VERIFY with no data queries the card's PIN state without presenting a credential.
-            var command = new ApduCommand(0, 0x20, 0, KeyReference.Pin);
-            var response = await _backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
-            try
-            {
-                if (response.IsOK())
-                    return;
-                if (SWConstants.ExtractRetryCount(response.SW) is null && response.SW != SWConstants.AuthenticationMethodBlocked)
-                    throw ApduException.FromStatusWord(response.SW, "Could not query PIV PIN verification state.");
-            }
-            finally
-            {
-                response.Clear();
-            }
+            isVerified = await AuthenticationProtocol.IsPinVerifiedAsync(_backend, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             throw PinOnlyStepFailure("query card PIN verification", null, false, ex, cancellationToken);
         }
-        throw new InvalidOperationException("Verify the PIN on the card before starting this operation.");
+        if (!isVerified)
+            throw new InvalidOperationException("Verify the PIN on the card before starting this operation.");
     }
 
     private static byte[]? PrepareRotationAdminEdit(PinOnlyMetadata admin, bool storeKey, bool wasStored, CancellationToken cancellationToken)
@@ -1447,7 +1431,7 @@ public sealed class PivSession : ApplicationSession, IPivSession
         }
     }
 
-    private async Task EnablePinProtectedModeAsync(ReadOnlyMemory<byte> pin, ReadOnlyMemory<byte> keyToProtect, CancellationToken cancellationToken)
+    private async Task EnablePinProtectedModeCoreAsync(ReadOnlyMemory<byte> pin, ReadOnlyMemory<byte> keyToProtect, CancellationToken cancellationToken)
     {
         EnsureBackend(cancellationToken);
         Logger.LogDebug("PIV: Enabling PIN-protected management key mode");
@@ -1466,10 +1450,10 @@ public sealed class PivSession : ApplicationSession, IPivSession
             .ConfigureAwait(false);
     }
 
-    private async Task DisablePinOnlyModeAsync(CancellationToken cancellationToken)
+    private async Task DisablePinOnlyModeCoreAsync(CancellationToken cancellationToken)
     {
         EnsureBackend(cancellationToken);
-        // pinOnlyMode == None: disable, but only if a PIN-only mode is actually currently set.
+        // Disable only if ADMIN DATA records a PIN-only mode.
         var currentMode = await GetPinOnlyModeAsync(cancellationToken).ConfigureAwait(false);
         if (!currentMode.HasFlag(PinOnlyMode.PinProtected) && !currentMode.HasFlag(PinOnlyMode.PinDerived))
         {

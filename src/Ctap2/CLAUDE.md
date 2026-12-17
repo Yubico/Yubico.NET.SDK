@@ -64,7 +64,7 @@ Yubico.YubiKit.Ctap2/
 │   ├── Config/                     # authenticatorConfig; per-subcommand advertised support
 │   │   ├── ConfigSubCommand.cs
 │   │   └── AuthenticatorConfig.cs
-│   ├── CredentialManagement/       # Credential enumeration/management
+│   ├── CredentialManagement/       # Credential enumeration/management; standard and opt-in prototype requests
 │   │   ├── CredManagementSubCommand.cs
 │   │   ├── CredentialEnumerationResult.cs
 │   │   ├── CredentialManagement.cs
@@ -233,6 +233,7 @@ RP policy or perform a ceremony. Client-side WebAuthn transformations belong in 
 | credBlob | `.WithCredBlob(blobData)` / `.WithGetCredBlob()` | Store at creation / retrieve at assertion | Advertised extension and maxCredBlobLength |
 | largeBlobKey | `.WithLargeBlobKey()` | Key in response envelope; `LargeBlobStorage` reads/writes shared array | Extension plus largeBlobs option and discoverable credential |
 | minPinLength | `.WithMinPinLength()` | Reports existing code-point minimum during creation, only to authorized RP IDs | Extension plus configured disclosure RP list |
+| thirdPartyPayment | `.WithThirdPartyPayment()` | Marks a credential for third-party payment at creation; `TryGetThirdPartyPayment` reads the assertion Boolean | Advertised extension; the builder does not check |
 | previewSign | `.WithPreviewSign(...)` | Generated-key signing in experimental vendor draft | Advertised previewSign and algorithm support |
 
 `previewSign` follows the experimental [Yubico sign-extension draft v4](https://yubicolabs.github.io/webauthn-sign-extension/4/#sctn-sign-extension)
@@ -337,13 +338,20 @@ behavior.
 
 Use the returned 32-byte RP hash unchanged: RP display text can be truncated. Enumeration eagerly sends
 an authenticated begin, then `total - 1` subcommand-only next calls. A successful begin must report 1–65535 entries (SDK limit);
-`NoCredentials` on begin is the empty result. Do not interleave other device operations. A continuation failure throws rather than
+`NoCredentials` on begin is the empty result. RP enumeration also returns an empty result (`ReportedTotal` 0) for a
+successful begin with totalRPs 0, which firmware 5.4.3 sends on 0x41 with no stored credentials; credential
+enumeration keeps rejecting a zero total because both specs require `NoCredentials` there. Do not interleave other device operations. A continuation failure throws rather than
 returning partial results. `CredentialManagement.Dispose` rejects subsequent operations but neither
 owns nor clears the borrowed token, and does not end device authorization. Config/bio/storage
 helpers also borrow these dependencies. `SetAlwaysUvAsync` reads current state before sending a toggle;
 after an uncertain outcome, repeat with the same desired state. `SetMinPinLengthAsync` can omit the
 length, send an empty RP list or send explicit false. An empty list is not a revocation request:
 CTAP updates the stored recipient list only for an array containing at least one string.
+
+`CredentialManagement(..., usePreviewCommand: true)` changes only the command byte (0x41 instead of 0x0A);
+subcommands, CBOR and the `subCommand || params` auth transcript are identical, and unit tests pin both
+forms. The prototype defines subcommands 0x01-0x06 only, so `UpdateUserInformationAsync` throws
+`NotSupportedException` before sending. The caller chooses the mode from GetInfo; the helper never probes.
 
 Standard bio requests authenticate modality, subcommand and the exact encoded parameter map when present.
 The opt-in prototype command retains its previous wire profile; it is not a fallback.

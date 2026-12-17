@@ -1887,6 +1887,254 @@ public sealed class OpenPgpSessionWireTests
         Assert.Equal(transmissionsBeforeCall, connection.TransmittedCommands.Count);
     }
 
+    // SHA-256("abc") from FIPS 180-2 appendix B.1.
+    private const string Sha256AbcHex = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
+
+    [Theory]
+    [InlineData(SignatureOperation.Sign, "002A9E9A")]
+    [InlineData(SignatureOperation.Authenticate, "00880000")]
+    public async Task DigestOperation_RsaSha256_SendsDigestInfoApdu(SignatureOperation operation, string header)
+    {
+        var token = TestContext.Current.CancellationToken;
+        byte[] digest = Convert.FromHexString(Sha256AbcHex);
+        var (session, connection) = await CreateDigestSessionAsync(RsaAttributes.Create(RsaSize.Rsa2048), token);
+        await using var ownedSession = session;
+
+        _ = await RunDigestOperationAsync(session, operation, digest, HashAlgorithmName.SHA256, token);
+
+        Assert.Equal(
+            header + "33" + "3031300D060960864801650304020105000420" + Sha256AbcHex + "00",
+            Convert.ToHexString(LastCommand(connection)));
+    }
+
+    [Theory]
+    [InlineData(SignatureOperation.Sign, "002A9E9A")]
+    [InlineData(SignatureOperation.Authenticate, "00880000")]
+    public async Task DigestOperation_EcdsaSha256_SendsDigestUnchanged(SignatureOperation operation, string header)
+    {
+        var token = TestContext.Current.CancellationToken;
+        byte[] digest = Convert.FromHexString(Sha256AbcHex);
+        var (session, connection) = await CreateDigestSessionAsync(
+            EcAttributes.Create(operation is SignatureOperation.Sign ? KeyRef.Sig : KeyRef.Aut, KeyType.P256), token);
+        await using var ownedSession = session;
+
+        _ = await RunDigestOperationAsync(session, operation, digest, HashAlgorithmName.SHA256, token);
+
+        Assert.Equal(header + "20" + Sha256AbcHex + "00", Convert.ToHexString(LastCommand(connection)));
+    }
+
+    [Theory]
+    [InlineData(SignatureOperation.Sign, "SHA1", "3021300906052B0E03021A05000414")]
+    [InlineData(SignatureOperation.Sign, "SHA256", "3031300D060960864801650304020105000420")]
+    [InlineData(SignatureOperation.Sign, "SHA384", "3041300D060960864801650304020205000430")]
+    [InlineData(SignatureOperation.Sign, "SHA512", "3051300D060960864801650304020305000440")]
+    [InlineData(SignatureOperation.Authenticate, "SHA1", "3021300906052B0E03021A05000414")]
+    [InlineData(SignatureOperation.Authenticate, "SHA256", "3031300D060960864801650304020105000420")]
+    [InlineData(SignatureOperation.Authenticate, "SHA384", "3041300D060960864801650304020205000430")]
+    [InlineData(SignatureOperation.Authenticate, "SHA512", "3051300D060960864801650304020305000440")]
+    public async Task DigestOperation_Rsa_PrefixesDigestInfoForEachHash(
+        SignatureOperation operation, string hashName, string prefix)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var hashAlgorithm = new HashAlgorithmName(hashName);
+        byte[] digest = HashAbc(hashAlgorithm);
+        var (session, connection) = await CreateDigestSessionAsync(RsaAttributes.Create(RsaSize.Rsa2048), token);
+        await using var ownedSession = session;
+
+        _ = await RunDigestOperationAsync(session, operation, digest, hashAlgorithm, token);
+
+        Assert.Equal(prefix + Convert.ToHexString(digest), Convert.ToHexString(CommandData(LastCommand(connection))));
+    }
+
+    [Theory]
+    [InlineData(SignatureOperation.Sign)]
+    [InlineData(SignatureOperation.Authenticate)]
+    public async Task DigestOperation_P256WithSha512_SendsAllDigestBytes(SignatureOperation operation)
+    {
+        var token = TestContext.Current.CancellationToken;
+        byte[] digest = SHA512.HashData("abc"u8);
+        var (session, connection) = await CreateDigestSessionAsync(
+            EcAttributes.Create(operation is SignatureOperation.Sign ? KeyRef.Sig : KeyRef.Aut, KeyType.P256), token);
+        await using var ownedSession = session;
+
+        _ = await RunDigestOperationAsync(session, operation, digest, HashAlgorithmName.SHA512, token);
+
+        Assert.Equal(digest, CommandData(LastCommand(connection)).ToArray());
+    }
+
+    [Theory]
+    [InlineData(SignatureOperation.Sign, false)]
+    [InlineData(SignatureOperation.Sign, true)]
+    [InlineData(SignatureOperation.Authenticate, false)]
+    [InlineData(SignatureOperation.Authenticate, true)]
+    public async Task DigestOperation_MatchesMessageOperationBytes(SignatureOperation operation, bool ecdsa)
+    {
+        var token = TestContext.Current.CancellationToken;
+        KeyRef keyRef = operation is SignatureOperation.Sign ? KeyRef.Sig : KeyRef.Aut;
+        AlgorithmAttributes attributes = ecdsa
+            ? EcAttributes.Create(keyRef, KeyType.P256)
+            : RsaAttributes.Create(RsaSize.Rsa2048);
+        var (session, connection) = await CreateDigestSessionAsync(attributes, token, responses: 2);
+        await using var ownedSession = session;
+        byte[] message = "abc"u8.ToArray();
+
+        ReadOnlyMemory<byte> fromMessage = operation is SignatureOperation.Sign
+            ? await session.SignAsync(message, HashAlgorithmName.SHA384, token)
+            : await session.AuthenticateAsync(message, HashAlgorithmName.SHA384, token);
+        byte[] messageCommand = LastCommand(connection);
+        ReadOnlyMemory<byte> fromDigest = await RunDigestOperationAsync(
+            session, operation, SHA384.HashData(message), HashAlgorithmName.SHA384, token);
+
+        Assert.Equal(messageCommand, LastCommand(connection));
+        Assert.Equal(fromMessage.ToArray(), fromDigest.ToArray());
+    }
+
+    [Theory]
+    [InlineData(SignatureOperation.Sign)]
+    [InlineData(SignatureOperation.Authenticate)]
+    public async Task DigestOperation_DoesNotModifyCallerDigest(SignatureOperation operation)
+    {
+        var token = TestContext.Current.CancellationToken;
+        byte[] digest = Convert.FromHexString(Sha256AbcHex);
+        var (session, _) = await CreateDigestSessionAsync(RsaAttributes.Create(RsaSize.Rsa2048), token);
+        await using var ownedSession = session;
+
+        _ = await RunDigestOperationAsync(session, operation, digest, HashAlgorithmName.SHA256, token);
+
+        Assert.Equal(Sha256AbcHex, Convert.ToHexString(digest));
+    }
+
+    public static TheoryData<SignatureOperation, string> UnsupportedDigestKeys() => new()
+    {
+        { SignatureOperation.Sign, "Ed25519" },
+        { SignatureOperation.Sign, "Ecdh" },
+        { SignatureOperation.Sign, "Unmodeled" },
+        { SignatureOperation.Authenticate, "Ed25519" },
+        { SignatureOperation.Authenticate, "Ecdh" },
+        { SignatureOperation.Authenticate, "Unmodeled" },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnsupportedDigestKeys))]
+    public async Task DigestOperation_UnsupportedKey_ThrowsBeforePromptOrApdu(SignatureOperation operation, string key)
+    {
+        var token = TestContext.Current.CancellationToken;
+        KeyRef keyRef = operation is SignatureOperation.Sign ? KeyRef.Sig : KeyRef.Aut;
+        AlgorithmAttributes attributes = key switch
+        {
+            "Ed25519" => EcAttributes.Create(keyRef, KeyType.Ed25519),
+            "Ecdh" => EcAttributes.Create(KeyRef.Dec, KeyType.P256),
+            _ => AlgorithmAttributes.Parse([0x42, 0x01, 0x02]),
+        };
+
+        await AssertDigestRejectedBeforePromptOrApduAsync<NotSupportedException>(
+            attributes, operation, Convert.FromHexString(Sha256AbcHex), HashAlgorithmName.SHA256, token);
+    }
+
+    [Theory]
+    [InlineData(SignatureOperation.Sign, "MD5")]
+    [InlineData(SignatureOperation.Sign, "SHA3-256")]
+    [InlineData(SignatureOperation.Sign, null)]
+    [InlineData(SignatureOperation.Authenticate, "MD5")]
+    [InlineData(SignatureOperation.Authenticate, "SHA3-256")]
+    [InlineData(SignatureOperation.Authenticate, null)]
+    public async Task DigestOperation_UnsupportedHash_ThrowsBeforePromptOrApdu(
+        SignatureOperation operation, string? hashName)
+    {
+        var token = TestContext.Current.CancellationToken;
+        HashAlgorithmName hashAlgorithm = hashName is null ? default : new HashAlgorithmName(hashName);
+
+        await AssertDigestRejectedBeforePromptOrApduAsync<NotSupportedException>(
+            RsaAttributes.Create(RsaSize.Rsa2048), operation, new byte[32], hashAlgorithm, token);
+    }
+
+    [Theory]
+    [InlineData(SignatureOperation.Sign, false, 31)]
+    [InlineData(SignatureOperation.Sign, true, 33)]
+    [InlineData(SignatureOperation.Authenticate, false, 0)]
+    [InlineData(SignatureOperation.Authenticate, true, 64)]
+    public async Task DigestOperation_WrongDigestLength_ThrowsArgumentExceptionBeforePromptOrApdu(
+        SignatureOperation operation, bool ecdsa, int length)
+    {
+        var token = TestContext.Current.CancellationToken;
+        AlgorithmAttributes attributes = ecdsa
+            ? EcAttributes.Create(operation is SignatureOperation.Sign ? KeyRef.Sig : KeyRef.Aut, KeyType.P256)
+            : RsaAttributes.Create(RsaSize.Rsa2048);
+
+        var exception = await AssertDigestRejectedBeforePromptOrApduAsync<ArgumentException>(
+            attributes, operation, new byte[length], HashAlgorithmName.SHA256, token);
+
+        Assert.Equal("digest", exception.ParamName);
+    }
+
+    private static async Task<TException> AssertDigestRejectedBeforePromptOrApduAsync<TException>(
+        AlgorithmAttributes attributes,
+        SignatureOperation operation,
+        byte[] digest,
+        HashAlgorithmName hashAlgorithm,
+        CancellationToken cancellationToken)
+        where TException : Exception
+    {
+        var connection = new RecordingSmartCardConnection(
+            OkResponse(),
+            VersionResponse(),
+            ApplicationRelatedDataResponse(
+                sig: Uif.On, aut: Uif.On, signatureAttributes: attributes, authenticationAttributes: attributes),
+            CryptoResponse());
+        var prompt = new RecordingUserPresencePrompt(connection);
+        await using var session = await OpenPgpSession.CreateAsync(
+            connection,
+            new SessionCreationOptions { UserPresencePrompt = prompt },
+            cancellationToken);
+        int commandsBefore = connection.TransmittedCommands.Count;
+
+        var exception = await Assert.ThrowsAsync<TException>(
+            () => RunDigestOperationAsync(session, operation, digest, hashAlgorithm, cancellationToken));
+
+        Assert.Equal(commandsBefore, connection.TransmittedCommands.Count);
+        Assert.Empty(prompt.Requested);
+        return exception;
+    }
+
+    private static async Task<(OpenPgpSession Session, RecordingSmartCardConnection Connection)> CreateDigestSessionAsync(
+        AlgorithmAttributes attributes,
+        CancellationToken cancellationToken,
+        int responses = 1)
+    {
+        var connection = new RecordingSmartCardConnection([
+            OkResponse(),
+            VersionResponse(),
+            ApplicationRelatedDataResponse(
+                sig: Uif.Off, aut: Uif.Off, signatureAttributes: attributes, authenticationAttributes: attributes),
+            .. Enumerable.Range(0, responses).Select(_ => CryptoResponse())
+        ]);
+        var session = await OpenPgpSession.CreateAsync(connection, cancellationToken: cancellationToken);
+        return (session, connection);
+    }
+
+    private static Task<ReadOnlyMemory<byte>> RunDigestOperationAsync(
+        OpenPgpSession session,
+        SignatureOperation operation,
+        ReadOnlyMemory<byte> digest,
+        HashAlgorithmName hashAlgorithm,
+        CancellationToken cancellationToken) =>
+        operation switch
+        {
+            SignatureOperation.Sign => session.SignDigestAsync(digest, hashAlgorithm, cancellationToken),
+            SignatureOperation.Authenticate => session.AuthenticateDigestAsync(digest, hashAlgorithm, cancellationToken),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+
+    private static byte[] HashAbc(HashAlgorithmName hashAlgorithm) =>
+        hashAlgorithm.Name switch
+        {
+            "SHA1" => SHA1.HashData("abc"u8),
+            "SHA256" => SHA256.HashData("abc"u8),
+            "SHA384" => SHA384.HashData("abc"u8),
+            "SHA512" => SHA512.HashData("abc"u8),
+            _ => throw new ArgumentOutOfRangeException(nameof(hashAlgorithm))
+        };
+
     private static RecordingSmartCardConnection CreateInitializedConnection(params byte[][] trailingResponses) =>
         new([OkResponse(), VersionResponse(), ApplicationRelatedDataResponse(), .. trailingResponses]);
 
@@ -2357,13 +2605,16 @@ public sealed class OpenPgpSessionWireTests
         bool kdfSupported = true,
         AlgorithmAttributes? attestationAttributes = null,
         byte[]? aid = null,
-        byte[]? extendedCapabilities = null) =>
+        byte[]? extendedCapabilities = null,
+        AlgorithmAttributes? signatureAttributes = null,
+        AlgorithmAttributes? authenticationAttributes = null) =>
         [.. BuildApplicationRelatedData(sig, dec, aut, att, decipherAttributes, attributesChangeable, userLimit, kdfSupported,
-            attestationAttributes, aid, extendedCapabilities), 0x90, 0x00];
+            attestationAttributes, aid, extendedCapabilities, signatureAttributes, authenticationAttributes), 0x90, 0x00];
 
     private static byte[] BuildApplicationRelatedData(Uif? sig, Uif? dec, Uif? aut, Uif? att,
         AlgorithmAttributes? decipherAttributes, bool attributesChangeable, byte userLimit, bool kdfSupported,
-        AlgorithmAttributes? attestationAttributes, byte[]? aid, byte[]? extendedCapabilities)
+        AlgorithmAttributes? attestationAttributes, byte[]? aid, byte[]? extendedCapabilities,
+        AlgorithmAttributes? signatureAttributes = null, AlgorithmAttributes? authenticationAttributes = null)
     {
         // AID: D276000124010304000612345678 (OpenPGP v3.4, Yubico, serial 12345678).
         aid ??= [0xD2, 0x76, 0x00, 0x01, 0x24, 0x01, 0x03, 0x04, 0x00, 0x06, 0x12, 0x34, 0x56, 0x78];
@@ -2386,9 +2637,9 @@ public sealed class OpenPgpSessionWireTests
             using (writer.PushNested(0x73))
             {
                 writer.Write(0xC0, extendedCapabilities);
-                writer.Write(0xC1, rsa2048Attributes);
+                writer.Write(0xC1, signatureAttributes?.ToBytes() ?? rsa2048Attributes);
                 writer.Write(0xC2, decipherAttributes?.ToBytes() ?? rsa2048Attributes);
-                writer.Write(0xC3, rsa2048Attributes);
+                writer.Write(0xC3, authenticationAttributes?.ToBytes() ?? rsa2048Attributes);
                 if (attestationAttributes is not null)
                     writer.Write(0xDA, attestationAttributes.ToBytes());
                 writer.Write(0xC4, pwStatus);

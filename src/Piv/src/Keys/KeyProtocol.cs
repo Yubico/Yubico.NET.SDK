@@ -47,7 +47,7 @@ internal static class KeyProtocol
     private const byte TagX25519PrivateKey = 0x08;
     private static ReadOnlySpan<byte> RsaPublicExponent => [0x01, 0x00, 0x01];
 
-    private static ILogger Logger => YubiKitLogging.CreateLogger(nameof(KeyProtocol));
+    private static ILogger Logger => YubiKitLogging.LoggerFactory.CreateLogger(typeof(KeyProtocol));
 
     /// <summary>
     /// Generates a new key pair in the specified slot.

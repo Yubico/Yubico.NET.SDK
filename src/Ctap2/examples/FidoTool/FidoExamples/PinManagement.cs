@@ -138,12 +138,13 @@ public static class PinManagement
     }
 
     /// <summary>
-    /// Verifies the PIN by attempting to obtain a PIN token.
+    /// Verifies the PIN by requesting a PIN token with the getPinToken subcommand.
     /// </summary>
     /// <remarks>
-    /// The token request asks for the GetAssertion permission without the RP ID that permission requires, so an
-    /// authenticator that supports permissions can reject it even when the PIN is correct. Without permission
-    /// support, the SDK falls back to a plain PIN token. This method does not perform an RP assertion.
+    /// The request carries no permissions or RP ID, so it works on authenticators with and without
+    /// permission tokens. An authenticator that requires a PIN change rejects even a correct PIN until it
+    /// is changed. A correct PIN that is accepted resets the retry counter; a wrong PIN uses one retry.
+    /// The token is discarded. This method does not perform an RP assertion/verification.
     /// </remarks>
     /// <param name="yubiKey">The YubiKey device.</param>
     /// <param name="pin">The PIN as UTF-8 bytes to verify.</param>
@@ -163,10 +164,7 @@ public static class PinManagement
             using var protocol = new PinUvAuthProtocolV2();
             using var clientPin = new ClientPin(session, protocol);
 
-            pinToken = await clientPin.GetPinUvAuthTokenUsingPinAsync(
-                pin,
-                PinUvAuthTokenPermissions.GetAssertion,
-                cancellationToken: cancellationToken);
+            pinToken = await clientPin.GetPinTokenAsync(pin, cancellationToken);
 
             return PinResult.Succeeded();
         }

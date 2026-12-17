@@ -523,18 +523,20 @@ this repository:
 Classify buffers by semantics: clear inputs, `Encode()` copies and `ToArray()` copies that hold secrets in
 `finally`; public or nonsecret encodings need no special clearing. The writer clears its own buffer.
 
-### Shared Base32 decoder
+### Base32 and ModHex codecs
 
-`Utilities.Base32` supplies the two public decode overloads used by OATH and CLI callers; keep it a small
-codec, not an encoding framework. It accepts ASCII case, literal spaces, empty input, absent or complete
-trailing padding, and permissive unused pad bits. Reject invalid symbols, impossible terminal symbol counts,
-other whitespace, and incomplete/embedded padding. OATH, not the generic codec, requires nonempty material.
+Use the static `Utilities.Base32` and `Utilities.ModHex` codecs for OATH secrets and OTP identifiers.
+Keep the [Base32](README.md#decode-base32-text) and [ModHex](README.md#encode-and-decode-modhex-text)
+alphabets and acceptance rules distinct. Both accept empty input; enforce nonempty material at the caller.
+Use `GetEncodedLength` for exact output and `GetMaxDecodedLength` for a bound, not input validation.
+Check structure before allocating decoded storage and validate symbols while writing. Keep `Decode` and
+`TryDecode` on the same nonthrowing path for malformed text and short buffers.
 
-The array overload returns independent caller-owned bytes. The span overload borrows text and output;
+The array overload returns independent caller-owned bytes. The destination overloads borrow text and output;
 `MemoryMarshal.AsBytes(encoded).Overlaps(destination)` rejects any byte-range overlap before writing or
-entering failure cleanup. The BCL's checked byte-length conversion can throw `OverflowException` at the same
-admission boundary. Either admission failure leaves both spans unchanged. On disjoint admitted storage,
-decoding failure clears the entire destination; success preserves the unused tail. Callers clear successful
+entering failure cleanup. The checked byte-length conversion can throw `OverflowException` at the same
+point. Both checks leave the spans unchanged. For separate buffers, decoding failure clears the entire
+destination and `TryDecode` reports zero bytes. Success preserves the unused tail. Callers clear successful
 secret output and retain responsibility for encoded source storage. Do not clear borrowed source text.
 
 ### Platform Interop Pattern

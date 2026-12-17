@@ -257,7 +257,10 @@ public sealed class OathSession : ApplicationSession, IOathSession
                     name,
                     oathType,
                     period,
-                    isTouchRequired: null));
+                    isTouchRequired: null)
+                {
+                    HashAlgorithm = (OathHashAlgorithm)(typeByte & OathConstants.MaskAlgorithm)
+                });
             }
         }
         catch (FormatException ex)
@@ -375,7 +378,11 @@ public sealed class OathSession : ApplicationSession, IOathSession
             newName,
             credential.OathType,
             credential.Period,
-            credential.IsTouchRequired);
+            credential.IsTouchRequired)
+        {
+            HashAlgorithm = credential.HashAlgorithm,
+            Digits = credential.Digits
+        };
     }
 
     /// <inheritdoc />
@@ -432,8 +439,8 @@ public sealed class OathSession : ApplicationSession, IOathSession
         if (!TryFindFirstValue(data, OathConstants.TagResponse, out ReadOnlySpan<byte> value))
             throw new BadResponseException("No TAG_RESPONSE in CALCULATE response.");
 
-        // YKOATH full response: [digits][HMAC]. The credential does not
-        // carry an algorithm, so validate structure, not a fixed digest size.
+        // YKOATH full response: [digits][HMAC]. Credential.HashAlgorithm may be absent or a value the SDK
+        // does not name, so validate structure, not a fixed digest size.
         if (value.Length < 2)
             throw new BadResponseException("CALCULATE response requires a digit header and HMAC payload.");
 
@@ -638,39 +645,29 @@ public sealed class OathSession : ApplicationSession, IOathSession
         }
     }
 
+    private static ReadOnlySpan<int> NonResultTags => [OathConstants.TagName, OathConstants.TagNameList,
+        OathConstants.TagKey, OathConstants.TagChallenge, OathConstants.TagResponse,
+        OathConstants.TagProperty, OathConstants.TagVersion, OathConstants.TagImf, OathConstants.TagAlgorithm];
+
     private List<(Credential Credential, Code.ParsedCode? ParsedCode)> ParseCalculateAllResponse(
         ReadOnlySpan<byte> data,
         long timestamp)
     {
-        ReadOnlySpan<int> nonResultTags = [OathConstants.TagName, OathConstants.TagNameList,
-            OathConstants.TagKey, OathConstants.TagChallenge, OathConstants.TagResponse,
-            OathConstants.TagProperty, OathConstants.TagVersion, OathConstants.TagImf, OathConstants.TagAlgorithm];
         var entries = new List<(Credential, Code.ParsedCode?)>();
         var reader = new TlvReader(data);
         while (reader.TryRead(out TlvElement nameElement))
         {
             if (nameElement.Tag != OathConstants.TagName)
             {
-                if (nonResultTags.Contains(nameElement.Tag) || nameElement.Tag is OathConstants.TagTruncated
-                    or OathConstants.TagHotp or OathConstants.TagTouch)
-                    throw new BadResponseException("CALCULATE ALL response is missing its credential ID.");
-
                 // Unknown standalone metadata must not shift the following name/response pair.
+                ThrowIfMisplacedEntryElement(nameElement.Tag);
                 continue;
             }
 
             if (nameElement.Value.IsEmpty || !reader.TryRead(out TlvElement resultElement))
                 throw new BadResponseException("CALCULATE ALL entry requires a credential ID and response.");
 
-            // P2=1 requests truncated values. A known full-response or metadata tag is not
-            // an unknown future marker, regardless of whether its value is well formed.
-            if (nonResultTags.Contains(resultElement.Tag))
-                throw new BadResponseException("CALCULATE ALL entry requires a truncated response or marker.");
-
-            // Required wire structure is independent of the host's credential-name grammar.
-            Code.ParsedCode? parsedCode = resultElement.Tag == OathConstants.TagTruncated
-                ? Code.ParseTruncatedResponse(resultElement.Value)
-                : null;
+            var (parsedCode, digits) = DecodeCalculateAllResult(resultElement);
 
             // TAG_NAME contains the raw ID, unlike LIST's [type/algorithm][ID].
             // Preserve the existing unknown-result behavior; only known results produce codes.
@@ -680,7 +677,10 @@ public sealed class OathSession : ApplicationSession, IOathSession
                 continue;
 
             bool isTouchRequired = resultElement.Tag == OathConstants.TagTouch;
-            var credential = new Credential(DeviceId, credentialId, issuer, name, oathType, period, isTouchRequired);
+            var credential = new Credential(DeviceId, credentialId, issuer, name, oathType, period, isTouchRequired)
+            {
+                Digits = digits
+            };
 
             // A custom period needs a follow-up CALCULATE. Check its window now, so that no follow-up is
             // sent when any entry's window does not fit in Int64.
@@ -692,6 +692,40 @@ public sealed class OathSession : ApplicationSession, IOathSession
 
         return entries;
     }
+
+    /// <summary>A known entry tag outside its name/response pair means the credential ID is missing.</summary>
+    private static void ThrowIfMisplacedEntryElement(int tag)
+    {
+        if (NonResultTags.Contains(tag) || tag is OathConstants.TagTruncated or OathConstants.TagHotp or OathConstants.TagTouch)
+            throw new BadResponseException("CALCULATE ALL response is missing its credential ID.");
+    }
+
+    /// <summary>
+    /// Decodes one CALCULATE ALL result element into its code (truncated responses only) and digit count.
+    /// </summary>
+    /// <remarks>
+    /// P2=1 requests truncated values. A known full-response or metadata tag is not an unknown future
+    /// marker, regardless of whether its value is well formed. Required wire structure is independent of
+    /// the host's credential-name grammar.
+    /// </remarks>
+    private static (Code.ParsedCode? Code, int? Digits) DecodeCalculateAllResult(TlvElement result)
+    {
+        if (NonResultTags.Contains(result.Tag))
+            throw new BadResponseException("CALCULATE ALL entry requires a truncated response or marker.");
+
+        if (result.Tag != OathConstants.TagTruncated)
+            return (null, GetMarkerDigits(result));
+
+        var parsed = Code.ParseTruncatedResponse(result.Value);
+        return (parsed, parsed.Digits);
+    }
+
+    /// <summary>An HOTP or touch marker may carry one digit-count byte; anything else reports no digits.</summary>
+    private static int? GetMarkerDigits(TlvElement element) =>
+        element.Tag is OathConstants.TagHotp or OathConstants.TagTouch
+            && element.Value is [var digits and >= 6 and <= 8]
+            ? digits
+            : null;
 
     /// <inheritdoc />
     public async Task ResetAsync(CancellationToken cancellationToken = default)

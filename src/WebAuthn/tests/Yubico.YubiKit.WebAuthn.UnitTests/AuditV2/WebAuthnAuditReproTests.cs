@@ -50,10 +50,10 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1610_RegistrationTokenDoesNotAlsoRequestUv(bool builtInUv)
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
                 clientPinSupported: !builtInUv, uvSupported: builtInUv, pinUvAuthToken: builtInUv));
-        backend.GetPinUvTokenAsync(Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(),
+        backend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(),
                 Arg.Any<string>(), Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>())
             .Returns(_ => new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), new byte[32]));
         BackendMakeCredentialRequest? sent = null;
@@ -81,10 +81,10 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1610_AssertionTokenDoesNotAlsoRequestUv(bool builtInUv)
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
                 clientPinSupported: !builtInUv, uvSupported: builtInUv, pinUvAuthToken: builtInUv));
-        backend.GetPinUvTokenAsync(Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(),
+        backend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(),
                 Arg.Any<string>(), Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>())
             .Returns(_ => new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), new byte[32]));
         BackendGetAssertionRequest? sent = null;
@@ -156,7 +156,7 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1614_NoneAttestationRemovesAuthenticatorStatement()
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         var writer = new CborWriter(CborConformanceMode.Ctap2Canonical);
         writer.WriteStartMap(2);
@@ -220,7 +220,7 @@ public class WebAuthnAuditReproTests
         AttestationPreference preference, bool zeroAaguid, bool includeX5c, string expectedFormat)
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         var aaguid = zeroAaguid ? Guid.Empty : Guid.NewGuid();
         var writer = new CborWriter(CborConformanceMode.Ctap2Canonical);
@@ -257,7 +257,7 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1615_PreferredResidentKeyOnCapableAuthenticatorRequestsDiscoverable()
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(new AuthenticatorInfo { Options = new Dictionary<string, bool> { ["rk"] = true } });
         BackendMakeCredentialRequest? sent = null;
         backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
@@ -312,7 +312,7 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1616_SameOriginRegistrationWithTopOriginIsRejected(bool? crossOrigin)
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         await using var client = CreateClient(backend);
 
@@ -333,7 +333,7 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1616_SameOriginAssertionWithTopOriginIsRejected(bool? crossOrigin)
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         await using var client = CreateClient(backend);
 
@@ -356,7 +356,7 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1616_CrossOriginRegistrationCarriesTopOrigin_AndCrossOriginIsAlwaysSerialized()
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockMakeCredentialResponse());
@@ -394,7 +394,7 @@ public class WebAuthnAuditReproTests
     public async Task OversizeDeadline_AllowsCeremonyToReachAuthenticator(bool registration)
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
+        backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockMakeCredentialResponse());
         backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
@@ -431,7 +431,7 @@ public class WebAuthnAuditReproTests
     private static (IWebAuthnBackend Backend, TaskCompletionSource Entered) HangingMakeCredentialBackend()
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
@@ -471,7 +471,7 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1617_AuthenticationTimeoutCancelsPendingAuthenticator()
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
@@ -516,7 +516,7 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1617_NullTimeoutStartsNoDeadline()
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         CancellationToken observed = default;
         backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Do<CancellationToken>(token => observed = token))
@@ -535,7 +535,7 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1617_UnexpiredTimeoutReturnsNormally()
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockMakeCredentialResponse());
@@ -555,7 +555,7 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1617_NonpositiveTimeoutIsRejected(int milliseconds)
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo());
         await using var client = CreateClient(backend);
 
@@ -573,7 +573,7 @@ public class WebAuthnAuditReproTests
     public async Task YESDK1617_TimeoutCancelsPendingPinPrompt()
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(clientPinSupported: true));
         backend.GetPinRetriesAsync(Arg.Any<CancellationToken>()).Returns(8);
         var prompt = new HangingPrompt();

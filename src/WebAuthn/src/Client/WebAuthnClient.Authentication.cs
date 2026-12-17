@@ -30,7 +30,16 @@ public sealed partial class WebAuthnClient
     /// Authenticates using an existing credential (GetAssertion).
     /// </summary>
     /// <param name="options">The authentication options.</param>
-    /// <param name="pinBytes">Optional PIN bytes (UTF-8 encoded). Caller owns and zeroes this memory.</param>
+    /// <param name="pinBytes">
+    /// Optional PIN bytes (UTF-8 encoded). The caller owns and zeroes this memory. A supplied PIN takes
+    /// precedence when the authenticator permits a PIN for the operation: the client sends it at most
+    /// once and skips built-in verification, and a rejected PIN fails the operation without prompting.
+    /// When the authenticator does not permit a PIN for the operation or has none set, the PIN is not
+    /// sent and configured built-in verification may be requested instead. When omitted, the client
+    /// uses built-in verification if the key has it configured, and asks the configured
+    /// <see cref="Core.Credentials.ICredentialPrompt"/> for a PIN otherwise or as a fallback; if no PIN
+    /// can be obtained the operation fails with <see cref="WebAuthnClientErrorCode.PinRequired"/>.
+    /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>
     /// Zero, one, or multiple matched credentials. Use <see cref="MatchedCredential.SelectAsync"/>
@@ -70,14 +79,25 @@ public sealed partial class WebAuthnClient
     /// verify the response and its credential/account binding.
     /// </para>
     /// <para>
+    /// The client reads GetInfo once per call. When verification is needed and no supplied PIN can be
+    /// used, it calls <see cref="Core.Credentials.ICredentialPrompt.RequestUserVerificationAsync"/> once before
+    /// built-in verification; see <see cref="WebAuthnClientOptions.CredentialPrompt"/>.
+    /// </para>
+    /// <para>
     /// Capability discovery, PIN/UV token acquisition, transport operations, and extension output
     /// processing can propagate lower-level exceptions; not every failure is normalized to
     /// <see cref="WebAuthnClientException"/>. The timeout signals cooperative cancellation as described by
     /// <see cref="PublicKeyCredentialRequestOptions.Timeout"/>; it is not a hard completion deadline.
     /// </para>
     /// </remarks>
-    /// <exception cref="WebAuthnClientException">Request validation or a mapped ceremony failure occurred.</exception>
-    /// <exception cref="OperationCanceledException">The operation observed caller cancellation.</exception>
+    /// <exception cref="WebAuthnClientException">
+    /// Request validation or a mapped ceremony failure occurred. A rejected or blocked PIN or built-in
+    /// verification reports <see cref="WebAuthnClientErrorCode.NotAllowed"/> with
+    /// <see cref="WebAuthnClientException.RetriesRemaining"/> when known.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The operation observed caller cancellation, or the credential prompt abandoned built-in verification.
+    /// </exception>
     /// <exception cref="Core.BadResponseException">The authenticator returns a malformed response.</exception>
     public async Task<IReadOnlyList<MatchedCredential>> GetAssertionAsync(
         PublicKeyCredentialRequestOptions options,
@@ -128,11 +148,11 @@ public sealed partial class WebAuthnClient
         var context = new ExtensionContext(info, null, _backend);
         var permissions = PinUvAuthTokenPermissions.GetAssertion
             | AuthenticationExtensionSession.Create(options.Extensions, options.AllowCredentials, context).Permissions;
-        using var auth = new CeremonyAuth(this, options.RpId, callerPinBytes);
+        using var auth = new CeremonyAuth(this, info, options.RpId, Core.Credentials.UserPresenceOperations.Ctap2.GetAssertion, callerPinBytes);
         PublicKeyCredentialDescriptor? selected = null;
 
         var (matches, extensions) = await RunWithUvEscalationAsync(
-            info, options.UserVerification, permissions, auth, AttemptAsync, cancellationToken)
+            options.UserVerification, permissions, auth, AttemptAsync, cancellationToken)
             .ConfigureAwait(false);
 
         // Build every response now, outside the escalation scope and while the token is live (extension
@@ -166,7 +186,7 @@ public sealed partial class WebAuthnClient
             IReadOnlyList<PublicKeyCredentialDescriptor>? allowList = null;
             if (options.AllowCredentials is { Count: > 0 } candidates)
             {
-                selected ??= await ProbeCredentialsAsync(options.RpId, candidates, info, auth, decision, remintPermissions: null, ct)
+                selected ??= await ProbeCredentialsAsync(options.RpId, candidates, info, auth, ct)
                     .ConfigureAwait(false);
                 if (selected is null && decision.UvOption is true && auth.Token is null)
                 {
@@ -180,9 +200,8 @@ public sealed partial class WebAuthnClient
                     // retry with the supplied PIN if every eligible candidate would evaluate PRF.
                     ct.ThrowIfCancellationRequested();
                     preference = UserVerificationPreference.Required;
-                    decision = UvDecisionLogic.Decide(info, preference, auth.IsPinAvailable, permissions);
-                    await AcquireCeremonyTokenAsync(auth, decision, ct).ConfigureAwait(false);
-                    selected = await ProbeCredentialsAsync(options.RpId, candidates, info, auth, decision, remintPermissions: null, ct)
+                    decision = await AcquireCeremonyTokenAsync(auth, auth.Decide(preference, permissions), ct).ConfigureAwait(false);
+                    selected = await ProbeCredentialsAsync(options.RpId, candidates, info, auth, ct)
                         .ConfigureAwait(false);
                 }
                 allowList = [selected ?? new PublicKeyCredentialDescriptor(DummyCredentialId, candidates[0].Type)];
@@ -194,8 +213,7 @@ public sealed partial class WebAuthnClient
                 preference = UserVerificationPreference.Required;
                 if (!decision.UseToken && !decision.UseUv)
                 {
-                    decision = UvDecisionLogic.Decide(info, preference, auth.IsPinAvailable, permissions);
-                    await AcquireCeremonyTokenAsync(auth, decision, ct).ConfigureAwait(false);
+                    decision = await AcquireCeremonyTokenAsync(auth, auth.Decide(preference, permissions), ct).ConfigureAwait(false);
                 }
             }
 

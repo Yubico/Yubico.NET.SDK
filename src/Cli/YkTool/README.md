@@ -45,3 +45,14 @@ you are free to reconfigure.
 | `piv` | PIV | `info`, `reset`, `access` (PIN, PUK and management key), `keys`, `certificates` |
 | `hsm-auth` | YubiHSM Auth | `info`, `reset`, `access` (management key), `credentials` |
 | `otp` | Yubico OTP slots | `info`, `swap`, `delete`, `chalresp`, `hotp`, `static`, `yubiotp`, `calculate`, `ndef`, `settings` |
+
+### Choose the OTP input format
+
+For `yk otp yubiotp SLOT`, choose one public ID source: `--public-id HEX`, `--public-id-modhex MODHEX`
+or `--serial-public-id`. Supply 1 to 16 bytes. The option selects the alphabet: `--public-id cb` means
+byte `CB`, while `--public-id-modhex cb` means byte `01`. After programming, `yk` shows the public ID
+in hex and lowercase ModHex.
+
+For `yk otp hotp SLOT`, supply exactly 20 bytes with `--key HEX` or `--key-base32 BASE32`, or use
+`--generate` to generate a key and print it in hex. Add `--show-base32` to `--generate` to print the same
+key in Base32 as well. Protect command history and captured output: both encodings represent the secret.

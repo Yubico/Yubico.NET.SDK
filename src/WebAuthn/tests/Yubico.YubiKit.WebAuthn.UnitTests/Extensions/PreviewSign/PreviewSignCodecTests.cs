@@ -262,7 +262,7 @@ public class PreviewSignCodecTests
         var selected = new PublicKeyCredentialDescriptor(new byte[] { 0x20 });
         byte[] tbs = [0xB1, 0xB2];
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(extensions: ["previewSign"]));
         backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
         {
@@ -395,7 +395,7 @@ public class PreviewSignCodecTests
         var parsedExtension = parsed.ParsedExtensions["previewSign"];
         Assert.True(owned.Span.ContainsAnyExcept((byte)0));
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(extensions: ["previewSign"]));
         backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>()).Returns(ctap);
         Assert.True(WebAuthnOrigin.TryParse("https://example.com", out var origin));

@@ -61,8 +61,10 @@ public sealed record WebAuthnClientOptions
     /// during a single ceremony. Defaults to <see cref="DefaultMaxPromptAttempts"/>.
     /// </summary>
     /// <remarks>
-    /// Reaching the cap fails the ceremony. The authenticator independently enforces its own retry
-    /// limit and may report a terminal PIN state before this cap is reached.
+    /// The cap covers the whole ceremony, including a retry the client makes when the authenticator
+    /// asks for verification it was not given. Reaching the cap fails the ceremony. The authenticator
+    /// independently enforces its own retry limit and may report a terminal PIN state before this cap
+    /// is reached.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or negative.</exception>
     public int MaxPromptAttempts
@@ -77,8 +79,22 @@ public sealed record WebAuthnClientOptions
 
     /// <summary>
     /// Gets the prompt used to obtain a PIN when a ceremony needs one and the caller did not supply
-    /// it. When <see langword="null"/>, such ceremonies fail with
-    /// <see cref="WebAuthnClientErrorCode.NotAllowed"/> rather than prompting.
+    /// it, and to approve built-in verification such as a fingerprint. When <see langword="null"/>, a
+    /// ceremony that needs a PIN fails with <see cref="WebAuthnClientErrorCode.PinRequired"/> rather
+    /// than prompting, and built-in verification is used without asking.
     /// </summary>
+    /// <remarks>
+    /// A PIN the caller passes as <c>pinBytes</c> takes precedence when the authenticator permits a PIN
+    /// for the operation; otherwise configured built-in verification may be requested. On a key with
+    /// built-in verification configured, the client calls
+    /// <see cref="ICredentialPrompt.RequestUserVerificationAsync"/> at most once per ceremony before
+    /// using it; show the instruction to touch the fingerprint reader at that point. It calls
+    /// <see cref="ICredentialPrompt.RequestSecretAsync"/> only when the key permits a PIN for the
+    /// operation and no PIN change is pending, and then when the application declines built-in
+    /// verification, when the key rejects the fingerprint token request or reports no attempts left, or
+    /// when the key has only a PIN. On a key without permission tokens, an approved ceremony sends the
+    /// credential command with built-in verification requested; if that command fails, the failure is
+    /// reported and the command is not repeated with a PIN.
+    /// </remarks>
     public ICredentialPrompt? CredentialPrompt { get; init; }
 }

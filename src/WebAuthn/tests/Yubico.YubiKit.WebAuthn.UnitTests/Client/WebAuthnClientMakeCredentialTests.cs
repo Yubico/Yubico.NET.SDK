@@ -39,7 +39,7 @@ public class WebAuthnClientMakeCredentialTests
     [InlineData(true, true, true)]
     public async Task MakeCredential_MinPinLength_OnlySendsRequestedAndSupportedExtension(bool? requested, bool supported, bool sent)
     {
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
             extensions: supported ? ["minPinLength"] : []));
         BackendMakeCredentialRequest? captured = null;
         _mockBackend.MakeCredentialAsync(Arg.Do<BackendMakeCredentialRequest>(request => captured = request with
@@ -72,7 +72,7 @@ public class WebAuthnClientMakeCredentialTests
     [InlineData(true, true)]
     public async Task MakeCredential_CredProtectEnforcement_RejectsUnsupportedBeforeCreation(bool supported, bool enforce)
     {
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
             extensions: supported ? ["credProtect"] : []));
         var options = new PublicKeyCredentialCreationOptions
         {
@@ -122,7 +122,7 @@ public class WebAuthnClientMakeCredentialTests
         {
             var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.MakeCredentialAsync(options, cancellationToken: ct));
             Assert.Equal(WebAuthnClientErrorCode.NotSupported, error.Code);
-            await _mockBackend.DidNotReceive().GetCachedInfoAsync(Arg.Any<CancellationToken>());
+            await _mockBackend.DidNotReceive().GetInfoAsync(Arg.Any<CancellationToken>());
         }
         else
         {
@@ -143,7 +143,7 @@ public class WebAuthnClientMakeCredentialTests
 
         // Setup default mock responses
         var mockInfo = MockCtap2Responses.CreateMockAuthenticatorInfo();
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(mockInfo);
 
         _client = new WebAuthnClient(
@@ -269,7 +269,7 @@ public class WebAuthnClientMakeCredentialTests
     public async Task MakeCredential_ResidentKeyRequired_SetsRkOption()
     {
         // Arrange
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(residentKeySupported: true));
         var options = new PublicKeyCredentialCreationOptions
         {
@@ -343,7 +343,7 @@ public class WebAuthnClientMakeCredentialTests
     [InlineData(false, false)]
     public async Task MakeCredential_ResidentKeyPreferred_FollowsAuthenticatorCapability(bool rkSupported, bool expectRkTrue)
     {
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(residentKeySupported: rkSupported));
         var options = new PublicKeyCredentialCreationOptions
         {
@@ -459,10 +459,8 @@ public class WebAuthnClientMakeCredentialTests
     public async Task MakeCredential_PuatRequired_RetriesWithUserVerificationRequired()
     {
         // Arrange
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
-            .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(clientPinSupported: true));
-        _mockBackend.GetPinUvTokenAsync(
-            PinUvAuthMethod.Pin,
+        ArrangePinSetUvNotRequired();
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
             Arg.Any<PinUvAuthTokenPermissions>(),
             "example.com",
             Arg.Any<ReadOnlyMemory<byte>?>(),
@@ -474,7 +472,8 @@ public class WebAuthnClientMakeCredentialTests
             Challenge = RandomNumberGenerator.GetBytes(32),
             Rp = new PublicKeyCredentialRpEntity("example.com", "Example"),
             User = new PublicKeyCredentialUserEntity(RandomNumberGenerator.GetBytes(16), "user@example.com", "User"),
-            PubKeyCredParams = [new CoseAlgorithm(-7)]
+            PubKeyCredParams = [new CoseAlgorithm(-7)],
+            UserVerification = UserVerificationPreference.Discouraged
         };
 
         var requests = new List<BackendMakeCredentialRequest>();
@@ -499,6 +498,7 @@ public class WebAuthnClientMakeCredentialTests
         // Assert
         Assert.Equal(2, requests.Count);
         Assert.Null(requests[0].Options);
+        Assert.Null(requests[0].PinUvAuthParam);
         // The token is the verification; CTAP §6.1 forbids the "uv" key next to pinUvAuthParam.
         Assert.False(requests[1].Options?.ContainsKey("uv") ?? false);
         Assert.NotNull(requests[1].PinUvAuthParam);
@@ -506,62 +506,69 @@ public class WebAuthnClientMakeCredentialTests
     }
 
     [Fact]
-    public async Task MakeCredential_PuatRequired_WithExcludeList_ProbesOnceAndRemintsOnlyAfterTheProbe()
+    public async Task MakeCredential_VerifiedAttemptPuatRequired_FailsWithoutResendingTheSuppliedPin()
     {
         // Arrange
         var tokenPermissions = new List<PinUvAuthTokenPermissions>();
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(clientPinSupported: true));
-        _mockBackend.GetPinUvTokenAsync(
-            PinUvAuthMethod.Pin,
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
             Arg.Do<PinUvAuthTokenPermissions>(p => tokenPermissions.Add(p)),
             "example.com",
             Arg.Any<ReadOnlyMemory<byte>?>(),
             Arg.Any<CancellationToken>())
             .Returns(_ => new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), new byte[32]));
-        _mockBackend.GetAssertionAsync(
-            Arg.Any<BackendGetAssertionRequest>(),
-            Arg.Any<CancellationToken>())
-            .Throws(new CtapException(CtapStatus.NoCredentials));
-
-        var options = new PublicKeyCredentialCreationOptions
-        {
-            Challenge = RandomNumberGenerator.GetBytes(32),
-            Rp = new PublicKeyCredentialRpEntity("example.com", "Example"),
-            User = new PublicKeyCredentialUserEntity(RandomNumberGenerator.GetBytes(16), "user@example.com", "User"),
-            PubKeyCredParams = [new CoseAlgorithm(-7)],
-            ExcludeCredentials = [new PublicKeyCredentialDescriptor(RandomNumberGenerator.GetBytes(32))]
-        };
-
-        var callCount = 0;
-        _mockBackend.MakeCredentialAsync(
-            Arg.Any<BackendMakeCredentialRequest>(),
-            Arg.Any<CancellationToken>())
-            .Returns(_ =>
-            {
-                callCount++;
-                if (callCount == 1)
-                {
-                    throw new CtapException(CtapStatus.PuatRequired);
-                }
-
-                return MockCtap2Responses.CreateMockMakeCredentialResponse();
-            });
+        ArrangePreflightMiss();
+        _mockBackend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
+            .Throws(new CtapException(CtapStatus.PuatRequired));
 
         // Act
-        await _client.MakeCredentialAsync(options, Encoding.UTF8.GetBytes("123456"), CancellationToken.None);
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.MakeCredentialAsync(
+            CreateExcludeListOptions(), Encoding.UTF8.GetBytes("123456"), TestContext.Current.CancellationToken));
 
-        // Assert: the pre-flight runs once per ceremony (its answer does not change with UV); the first
-        // attempt mints MC|GA for the probe then re-mints MC-only, the escalated attempt mints MC|GA
-        // again under required UV and reuses the probe result.
-        Assert.Equal(
-            [PinUvAuthTokenPermissions.MakeCredential | PinUvAuthTokenPermissions.GetAssertion,
-             PinUvAuthTokenPermissions.MakeCredential,
-             PinUvAuthTokenPermissions.MakeCredential | PinUvAuthTokenPermissions.GetAssertion],
-            tokenPermissions);
-        await _mockBackend.Received(1).GetAssertionAsync(
-            Arg.Any<BackendGetAssertionRequest>(),
-            Arg.Any<CancellationToken>());
+        // Assert: the first attempt already carried a PIN token, so PUAT_REQUIRED is not escalated
+        // and the supplied PIN is sent once.
+        Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
+        Assert.Equal([PinUvAuthTokenPermissions.MakeCredential | PinUvAuthTokenPermissions.GetAssertion], tokenPermissions);
+        await _mockBackend.Received(1).GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>());
+        await _mockBackend.Received(1).MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task MakeCredential_EscalationAfterUnverifiedProbeMiss_VerifiedProbeFindsExcludedCredential()
+    {
+        // Arrange
+        ArrangePinSetUvNotRequired();
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
+            Arg.Any<PinUvAuthTokenPermissions>(), "example.com", Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), new byte[32]));
+        var options = CreateExcludeListOptions(UserVerificationPreference.Discouraged);
+        var excluded = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<PublicKeyCredentialDescriptor>>(options.ExcludeCredentials));
+        var probes = new List<bool>();
+        _mockBackend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                // Only a verified probe sees the credential, as with credProtect level 3.
+                bool isVerified = call.Arg<BackendGetAssertionRequest>().PinUvAuthParam is not null;
+                probes.Add(isVerified);
+                return isVerified
+                    ? MockCtap2Responses.CreateMockGetAssertionResponse(excluded.Id.ToArray())
+                    : throw new CtapException(CtapStatus.NoCredentials);
+            });
+        var requests = new List<BackendMakeCredentialRequest>();
+        _mockBackend.MakeCredentialAsync(Arg.Do<BackendMakeCredentialRequest>(requests.Add), Arg.Any<CancellationToken>())
+            .Returns<MakeCredentialResponse>(_ => throw new CtapException(
+                requests.Count == 1 ? CtapStatus.PuatRequired : CtapStatus.CredentialExcluded));
+
+        // Act
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => _client.MakeCredentialAsync(
+            options, Encoding.UTF8.GetBytes("123456"), TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Equal(WebAuthnClientErrorCode.InvalidState, error.Code);
+        Assert.Equal([false, true], probes);
+        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<PublicKeyCredentialDescriptor>>(requests[0].ExcludeList));
+        Assert.True(Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<PublicKeyCredentialDescriptor>>(requests[1].ExcludeList)).Id.Span.SequenceEqual(excluded.Id.Span));
     }
 
     [Fact]
@@ -582,7 +589,7 @@ public class WebAuthnClientMakeCredentialTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        AssertEveryIssuedTokenZeroed(issued, expectedCount: 2);
+        AssertEveryIssuedTokenZeroed(issued, expectedCount: 1);
     }
 
     [Fact]
@@ -604,15 +611,16 @@ public class WebAuthnClientMakeCredentialTests
 
         // Assert
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, ex.Code);
-        AssertEveryIssuedTokenZeroed(issued, expectedCount: 2);
+        AssertEveryIssuedTokenZeroed(issued, expectedCount: 1);
     }
 
     [Fact]
     public async Task MakeCredential_WithExcludeList_PuatRequiredRetry_ZeroesEveryIssuedTokenBuffer()
     {
-        // The first attempt acquires and re-mints a token; escalation acquires a third token and
-        // reuses the cached probe result. All three owned buffers must be cleared.
+        // The unverified first attempt has no token; escalation acquires one token that serves the
+        // repeated probe and the creation. The owned buffer must be cleared.
         var issued = ArrangePinTokenAcquisition();
+        ArrangePinSetUvNotRequired();
         ArrangePreflightMiss();
         var callCount = 0;
         _mockBackend.MakeCredentialAsync(
@@ -626,14 +634,15 @@ public class WebAuthnClientMakeCredentialTests
                     : MockCtap2Responses.CreateMockMakeCredentialResponse();
             });
 
-        // Act - UV is left unspecified so the PuatRequired retry path is the one taken.
+        // Act
         _ = await _client.MakeCredentialAsync(
-            CreateExcludeListOptions(),
+            CreateExcludeListOptions(UserVerificationPreference.Discouraged),
             "123456"u8.ToArray(),
             TestContext.Current.CancellationToken);
 
         // Assert
-        AssertEveryIssuedTokenZeroed(issued, expectedCount: 3);
+        Assert.Equal(2, callCount);
+        AssertEveryIssuedTokenZeroed(issued, expectedCount: 1);
     }
 
     /// <summary>
@@ -684,8 +693,7 @@ public class WebAuthnClientMakeCredentialTests
 
         Assert.Equal(WebAuthnClientErrorCode.NotSupported, ex.Code);
         Assert.Empty(protocol.IssuedAuthTags);
-        await _mockBackend.DidNotReceive().GetPinUvTokenAsync(
-            Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(), Arg.Any<string?>(),
+        await _mockBackend.DidNotReceive().GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(), Arg.Any<string?>(),
             Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
     }
 
@@ -713,9 +721,9 @@ public class WebAuthnClientMakeCredentialTests
     }
 
     [Fact]
-    public async Task MakeCredential_WhenPinNeededAndNoPromptConfigured_ThrowsNotAllowed()
+    public async Task MakeCredential_WhenPinNeededAndNoPromptConfigured_ThrowsPinRequired()
     {
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
                 clientPinSupported: true, uvSupported: false));
 
@@ -731,7 +739,8 @@ public class WebAuthnClientMakeCredentialTests
         var ex = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             _client.MakeCredentialAsync(options, pinBytes: null, TestContext.Current.CancellationToken));
 
-        Assert.Equal(WebAuthnClientErrorCode.NotAllowed, ex.Code);
+        Assert.Equal(WebAuthnClientErrorCode.PinRequired, ex.Code);
+        Assert.Null(ex.RetriesRemaining);
         await _mockBackend.DidNotReceive().MakeCredentialAsync(
             Arg.Any<BackendMakeCredentialRequest>(),
             Arg.Any<CancellationToken>());
@@ -766,11 +775,10 @@ public class WebAuthnClientMakeCredentialTests
     {
         var issued = new List<byte[]>();
 
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(clientPinSupported: true));
 
-        _mockBackend.GetPinUvTokenAsync(
-            PinUvAuthMethod.Pin,
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
             Arg.Any<PinUvAuthTokenPermissions>(),
             "example.com",
             Arg.Any<ReadOnlyMemory<byte>?>(),
@@ -787,8 +795,20 @@ public class WebAuthnClientMakeCredentialTests
     }
 
     /// <summary>
-    /// Makes the silent pre-flight probe report no match, so pre-flight runs to completion and
-    /// re-mints the token.
+    /// A PIN is set and the authenticator lets makeCredential run unverified, so a discouraged
+    /// ceremony sends its first attempt without a token.
+    /// </summary>
+    private void ArrangePinSetUvNotRequired() =>
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(new AuthenticatorInfo
+        {
+            Versions = ["FIDO_2_1"],
+            Options = new Dictionary<string, bool> { ["clientPin"] = true, ["makeCredUvNotRqd"] = true },
+            PinUvAuthProtocols = [2]
+        });
+
+    /// <summary>
+    /// Makes the silent pre-flight probe report no match, so the creation command carries an empty
+    /// exclude list.
     /// </summary>
     private void ArrangePreflightMiss() =>
         _mockBackend.GetAssertionAsync(
@@ -816,12 +836,11 @@ public class WebAuthnClientMakeCredentialTests
     /// </summary>
     private void ArrangePinTokenAcquisition(TestPinUvAuthProtocol protocol)
     {
-        _mockBackend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _mockBackend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
                 clientPinSupported: true, extensions: MockCtap2Responses.AllKnownExtensions, largeBlobsSupported: true));
 
-        _mockBackend.GetPinUvTokenAsync(
-            PinUvAuthMethod.Pin,
+        _mockBackend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
             Arg.Any<PinUvAuthTokenPermissions>(),
             "example.com",
             Arg.Any<ReadOnlyMemory<byte>?>(),

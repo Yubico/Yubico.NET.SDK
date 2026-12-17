@@ -77,7 +77,7 @@ Choose a configuration for the output you need:
 
 | Configuration | Purpose and input |
 |---|---|
-| `YubiOtpSlotConfiguration` | Keyboard Yubico OTP: raw public-ID bytes (up to 16), 6-byte private ID and 16-byte AES key. The key emits two modhex characters per public-ID byte; do not pass modhex text bytes. Your service verifies the OTP. |
+| `YubiOtpSlotConfiguration` | Keyboard Yubico OTP: raw public-ID bytes (up to 16), 6-byte private ID and 16-byte AES key. The key emits two ModHex characters per public-ID byte. Use [ModHex.Decode](../Core/README.md#encode-and-decode-modhex-text) to convert that text to bytes. Your service verifies the OTP. |
 | `HotpSlotConfiguration` | Keyboard HOTP: exact 20-byte key; sync the verifier to the initial moving factor (default 0, or up to 1,048,560 in steps of 16). |
 | `StaticPasswordSlotConfiguration` | A string plus keyboard layout, or already translated raw scan codes; not UTF-8 bytes. |
 | `StaticTicketSlotConfiguration` | A fixed Yubico-format ticket, not a changing one-time password. |
@@ -373,6 +373,8 @@ classified OTP HID touch-wait timeout resolves as `TimedOut`; other timeouts are
 **Demo only; not for production.** OtpTool demonstrates commands, not drop-in `ykman` compatibility.
 Use the SDK recipes above for production-sensitive provisioning:
 
+- `yubiotp` accepts a hex, ModHex or serial-based public ID. `hotp` takes a 20-byte key in hex or Base32.
+  See the [OtpTool options](examples/OtpTool/README.md#what-it-covers) for input and display formats.
 - The static command translates text using `--keyboard-layout` (default `ModHex`). Select the intended
   host layout explicitly for non-modhex text.
 - Calculate requires an explicit hex challenge and prefers OTP HID on USB. OtpTool does not generate TOTP

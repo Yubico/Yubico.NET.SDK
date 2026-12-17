@@ -130,6 +130,10 @@ public sealed class PivCertImportSettings : GlobalSettings
     [CommandOption("--management-key <HEX>")]
     [Description("Management key (hex).")]
     public string? ManagementKey { get; set; }
+
+    [CommandOption("--compress")]
+    [Description("Compress the certificate before storing it.")]
+    public bool Compress { get; set; }
 }
 
 public sealed class PivCertDeleteSettings : GlobalSettings
@@ -628,7 +632,10 @@ public sealed class PivCertificatesImportCommand : YkCommandBase<PivCertImportSe
 
             await using var session = await deviceContext.Device.CreatePivSessionAsync();
             await session.AuthenticateAsync(mgmtKey);
-            await session.StoreCertificateAsync(slot, cert);
+            await session.StoreCertificateAsync(
+                slot,
+                cert,
+                settings.Compress ? CertificateCompression.Always : CertificateCompression.Never);
 
             OutputHelpers.WriteSuccess(
                 $"Certificate imported to slot {PivHelpers.FormatSlot(slot)}.");

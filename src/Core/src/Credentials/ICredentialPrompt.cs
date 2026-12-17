@@ -18,14 +18,17 @@ using Yubico.YubiKit.Core.Utilities;
 namespace Yubico.YubiKit.Core.Credentials;
 
 /// <summary>
-/// Supplies secrets (PINs, passwords, keys) to SDK components on demand.
+/// Lets SDK components ask the application for two things during an operation: a secret (PIN,
+/// password, key) through <see cref="RequestSecretAsync"/>, and approval to use the authenticator's
+/// built-in user verification, such as a fingerprint, through <see cref="RequestUserVerificationAsync"/>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Implementations decide how a secret is obtained: console input, a graphical
-/// dialog, a secret vault, or a test fake. The SDK calls this interface only
-/// when it needs a secret it was not given explicitly, so an application that
-/// passes secrets directly never needs an implementation.
+/// Implementations decide how a secret is obtained: console input, a graphical dialog, a secret
+/// vault, or a test fake. The SDK asks for a secret only when it needs one it was not given
+/// explicitly. It asks for approval only where the component supports built-in verification and
+/// the authenticator has it configured. Components that adopt only the secret role never call
+/// <see cref="RequestUserVerificationAsync"/>.
 /// </para>
 /// <para>
 /// This is an SDK-to-application callback with protocol context and asynchronous cancellation.
@@ -34,7 +37,7 @@ namespace Yubico.YubiKit.Core.Credentials;
 /// may delegate to any credential acquisition mechanism, including a secure reader, provided it
 /// returns promptly without blocking the calling thread and honors the cancellation token.
 /// </para>
-/// <para><b>Contract</b></para>
+/// <para><b>Contract for <see cref="RequestSecretAsync"/></b></para>
 /// <list type="bullet">
 /// <item>
 /// Returning <c>null</c> means exactly one thing: the user declined. It never
@@ -115,4 +118,46 @@ public interface ICredentialPrompt
     ValueTask<IMemoryOwner<byte>?> RequestSecretAsync(
         CredentialPromptContext context,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Asks whether to verify the user with the authenticator's built-in verification, such as a
+    /// fingerprint, before the SDK falls back to a PIN.
+    /// </summary>
+    /// <param name="context">Describes the operation that needs verification.</param>
+    /// <param name="cancellationToken">Token that the implementation must monitor for cancellation requests.</param>
+    /// <returns>
+    /// <c>true</c> to try built-in verification, or <c>false</c> to use the PIN instead. The default
+    /// implementation returns <c>true</c>, so a prompt that implements only
+    /// <see cref="RequestSecretAsync"/> tries built-in verification first; it returns a canceled task
+    /// when <paramref name="cancellationToken"/> is already canceled.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// The SDK calls this at most once per operation, when the authenticator has built-in verification
+    /// configured and no PIN the caller supplied directly can be used. A supplied PIN takes precedence
+    /// when the authenticator permits a PIN for the operation; otherwise configured built-in
+    /// verification may be requested. Returning <c>true</c> does not mean the user has been verified:
+    /// the authenticator performs the verification afterwards, so show the instruction to use the
+    /// fingerprint reader when this method is called. A component may fall back to the PIN through
+    /// <see cref="RequestSecretAsync"/> when it asked the authenticator for a separate verification
+    /// token and the authenticator rejected the verification, but only when the operation permits a
+    /// PIN and one can be obtained. When built-in verification is carried by the operation itself and
+    /// that operation fails, the failure is reported and the operation is not repeated with a PIN.
+    /// </para>
+    /// <para>
+    /// The same nonblocking and cancellation rules as <see cref="RequestSecretAsync"/> apply. To abandon
+    /// the operation, throw <see cref="OperationCanceledException"/>. Any other exception, including one
+    /// of an SDK exception type, propagates unchanged to the caller of the SDK operation; the SDK never
+    /// treats a failed callback as a request to use the PIN.
+    /// An override must keep the same meaning for <c>true</c> and <c>false</c>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="OperationCanceledException">
+    /// Thrown when cancellation is requested through <paramref name="cancellationToken"/>, or when the
+    /// user abandons the operation.
+    /// </exception>
+    ValueTask<bool> RequestUserVerificationAsync(
+        UserVerificationContext context,
+        CancellationToken cancellationToken) =>
+        cancellationToken.IsCancellationRequested ? ValueTask.FromCanceled<bool>(cancellationToken) : new(true);
 }

@@ -120,6 +120,19 @@ public class ExtensionBuilderTests
         Assert.True(reader.ReadBoolean());
     }
 
+    /// <summary>CTAP 2.2 §12.9: makeCredential and getAssertion send "thirdPartyPayment": true.</summary>
+    [Fact]
+    public void Build_WithThirdPartyPayment_EncodesTrueOnceAndIsIdempotent()
+    {
+        var result = new ExtensionBuilder()
+            .WithThirdPartyPayment()
+            .WithThirdPartyPayment()
+            .Build();
+
+        Assert.NotNull(result);
+        Assert.Equal(Convert.FromHexString("A171" + "74686972645061727479506179" + "6D656E74" + "F5"), result.Value.ToArray());
+    }
+
     /// <summary>CTAP 2.1 §12.5 / 2.2-2.3 §12.7: makeCredential sends hmac-secret:true for credential support.</summary>
     [Fact]
     public void Build_WithHmacSecretRequested_EncodesBooleanTrue()

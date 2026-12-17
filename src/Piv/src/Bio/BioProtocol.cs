@@ -32,7 +32,7 @@ internal static class BioProtocol
     private const byte TagRequestTemporaryPin = 0x02;
     private const byte TagVerifyUv = 0x03;
     private const int TemporaryPinLength = 16;
-    private static ILogger Logger => YubiKitLogging.CreateLogger(nameof(BioProtocol));
+    private static ILogger Logger => YubiKitLogging.LoggerFactory.CreateLogger(typeof(BioProtocol));
 
     internal static async Task<BioMetadata> GetBioMetadataAsync(IBackend backend, CancellationToken cancellationToken = default) =>
         await ReadBioMetadataAsync(backend, isForReset: false, cancellationToken).ConfigureAwait(false)

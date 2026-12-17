@@ -155,7 +155,7 @@ issuer-provided `authentication.cer` for the slot's public key.
 
 ```csharp
 using var certificate = X509CertificateLoader.LoadCertificateFromFile("authentication.cer");
-await session.StoreCertificateAsync(Slot.Authentication, certificate, CertificateCompression.Automatic);
+await session.StoreCertificateAsync(Slot.Authentication, certificate);
 using X509Certificate2? stored = await session.GetCertificateAsync(Slot.Authentication);
 if (stored is null)
     throw new InvalidOperationException("The slot has no usable certificate data.");
@@ -167,9 +167,12 @@ certificate without proving key binding. Compare its public key with slot metada
 signature/agreement proof, before enrolling it. A null certificate result says nothing about private-key occupancy.
 The caller owns certificates returned by retrieval and attestation and disposes them after use.
 
-Automatic compression uses GZip when DER exceeds 1856 bytes. That is an SDK policy based on a recommended
-PIV certificate length, rather than a hard storage limit; device capacity still applies. Select `Always`
-to force GZip even for smaller certificates; the current enum has no force-uncompressed mode.
+By default, `StoreCertificateAsync` stores the DER encoding uncompressed (`CertificateCompression.Never`),
+whatever its length. Select `Always` to force GZip, or `Automatic` to use GZip only when DER exceeds
+1856 bytes. That threshold is an SDK policy based on a recommended PIV certificate length, rather than a hard
+storage limit; device capacity still applies. A certificate too large to store fails without a retry with
+compression: with `NotSupportedException` before anything is sent when the encoded object exceeds the
+connection's maximum command length, or with the YubiKey's status when the slot cannot hold it.
 The reader supports ordinary DER, GZip, and Net iD zlib (read only). It rejects unknown nonzero
 CertInfo modes rather than treating them as DER.
 Decompression stops if output would exceed 64 KiB. This is an SDK safety limit, not a measured
@@ -273,6 +276,11 @@ authorized destructive reset. `GetPinAttemptsAsync` prefers metadata and falls b
 instruction is unavailable. The older `63CX` status carries 0–15 retries; success without a count raises
 `InvalidOperationException`. Three is the factory count, not the general maximum.
 
+`IsPinVerifiedAsync` asks the YubiKey whether the PIN is verified in the current card session, so an
+application can skip a PIN prompt it does not need. Every call sends VERIFY with no data; it never sends a
+PIN, consumes no retry and caches nothing. It returns `false` when the PIN is unverified or blocked, and throws
+`ApduException` for any other status.
+
 `SetPinAttemptsAsync` accepts limits 1–255 and needs management authentication plus a verified PIN.
 Every call restores PIN `123456` and PUK `12345678`, even for unchanged limits. Change both afterward.
 These are separate commands: retain a recovery plan for a failure between them.
@@ -288,8 +296,8 @@ PRINTED. Opt in on `IPivSession` when managing these recovery objects:
 | `ChangePinWithMetadataAsync` | Changes the PIN. A PIN-protected independent key remains unchanged. For legacy derived Triple-DES, the SDK authenticates with the old derived key after the PIN change, verifies the new PIN, and installs the new derived key without touch before writing a fresh salt. Mixed stored and derived metadata is refused before changing the PIN. |
 | `SetPinAttemptsWithMetadataAsync` | With management authentication and a verified PIN, sets both limits (1–255), restores PIN `123456` and PUK `12345678`, and clears only the ADMIN DATA PUK-blocked flag. Refuses any legacy derivation salt before mutation. Set new credentials separately; there is no automatic reblocking or PRINTED edit. |
 
-Rotation changes **key storage only**. Unlike `SetPinOnlyModeAsync`, it does not block the PUK or
-restore a default key. An already blocked PUK stays blocked. Keep an independent secure backup of the
+Rotation changes **key storage only**. Unlike `EnablePinProtectedModeAsync` and `DisablePinOnlyModeAsync`, it
+does not block the PUK or restore a default key. An already blocked PUK stays blocked. Keep an independent secure backup of the
 replacement. Example for a human-coordinated rotation (the caller supplies and owns the three buffers):
 
 ```csharp
@@ -344,7 +352,7 @@ static async Task ProtectedAdministrationRoundTripAsync(
     await using (var setup = await device.CreatePivSessionAsync(cancellationToken: cancellationToken))
     {
         await setup.AuthenticateAsync(activeManagementKey, cancellationToken);
-        await setup.SetPinOnlyModeAsync(PinOnlyMode.PinProtected, pin, activeManagementKey, cancellationToken);
+        await setup.EnablePinProtectedModeAsync(pin, activeManagementKey, cancellationToken);
     }
 
     await using (var reopened = await device.CreatePivSessionAsync(cancellationToken: cancellationToken))
@@ -357,14 +365,16 @@ static async Task ProtectedAdministrationRoundTripAsync(
             throw new InvalidOperationException("Use the backed-up active management key to recover access.");
 
         // Perform authorized administration here, then restore the type-appropriate public default.
-        await reopened.SetPinOnlyModeAsync(PinOnlyMode.None, pin, cancellationToken: cancellationToken);
+        await reopened.DisablePinOnlyModeAsync(cancellationToken);
     }
 }
 ```
 
-Enabling reauthenticates the supplied active key, verifies the PIN, stores PRINTED, blocks PUK and writes
-ADMIN DATA, preserving a legacy derivation salt if present. Disabling restores the active algorithm's
-well-known default key first, then deletes PRINTED and ADMIN DATA. Replace that public default promptly
+Enabling checks the PIN and key lengths, reauthenticates the supplied active key before verifying the PIN,
+stores PRINTED, blocks PUK and writes ADMIN DATA, preserving a legacy derivation salt if present. Disabling
+takes no credential: if ADMIN DATA is absent, is not a recognizable ADMIN DATA record, or records no
+PIN-only mode, it writes nothing; otherwise it restores the active
+algorithm's well-known default key first, then deletes PRINTED and ADMIN DATA. Replace that public default promptly
 with a securely backed-up key for deployment. These multi-command workflows provide no rollback: after
 failure, inspect ADMIN/PRINTED and credential metadata, then authenticate with the key that is actually
 active before deciding how to complete recovery. Keep caller-controlled backups through partial transitions.
@@ -465,7 +475,7 @@ never cast from Core `KeyType` or infer PIV support from catalog representation/
 - One live connection per physical YubiKey, and one session per connection. Whoever creates a connection
   disposes it with `await using`; a session from `CreatePivSessionAsync` owns and disposes the one it opened.
 - `ResetAsync`, `DeleteKeyAsync`, `DeleteCertificateAsync`, `MoveKeyAsync`, `SetManagementKeyAsync`,
-  `SetPinAttemptsAsync`, and `SetPinOnlyModeAsync` change persistent state. Normal reset retains F9 material.
+  `SetPinAttemptsAsync`, `EnablePinProtectedModeAsync`, and `DisablePinOnlyModeAsync` change persistent state. Normal reset retains F9 material.
   `SetPinAttemptsAsync` resets the PIN to `123456` and the PUK to `12345678` every time it runs, even with
   unchanged limits; follow it with `ChangePinAsync` and `ChangePukAsync`.
 - Operations enforce firmware gates themselves and throw `NotSupportedException` before transmitting an

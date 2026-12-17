@@ -31,7 +31,7 @@ namespace Yubico.YubiKit.Oath;
 ///         Natural ordering compares <see cref="DeviceId" /> ordinally, then compares
 ///         <see cref="Id" /> lexicographically as unsigned bytes. Comparison returns zero
 ///         exactly for equal identities, regardless of display metadata, OATH type, period,
-///         or touch policy.
+///         touch policy, hash algorithm, or digits.
 ///     </para>
 ///     <para>
 ///         For UI display, sort explicitly by issuer (or name when there is no issuer), then
@@ -92,6 +92,28 @@ public sealed partial class Credential : IEquatable<Credential>, IComparable<Cre
     ///     <c>null</c> when unknown (e.g., from a LIST response).
     /// </summary>
     public bool? IsTouchRequired { get; }
+
+    /// <summary>
+    ///     Gets the HMAC hash algorithm, or <c>null</c> when the response that produced this
+    ///     credential does not report it.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="IOathSession.ListCredentialsAsync" /> fills this value from the low nibble of each
+    ///     entry's type/algorithm byte. A value the SDK does not name is kept as its numeric value.
+    ///     <see cref="IOathSession.CalculateAllAsync" /> does not report the algorithm.
+    /// </remarks>
+    public OathHashAlgorithm? HashAlgorithm { get; internal init; }
+
+    /// <summary>
+    ///     Gets the number of code digits (6 through 8), or <c>null</c> when the response that produced
+    ///     this credential does not report it.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="IOathSession.CalculateAllAsync" /> fills this value from each truncated response, and
+    ///     from an HOTP or touch-required marker that carries a single digit count.
+    ///     <see cref="IOathSession.ListCredentialsAsync" /> does not report digits.
+    /// </remarks>
+    public int? Digits { get; internal init; }
 
     /// <summary>
     ///     Initializes a new <see cref="Credential" /> instance.

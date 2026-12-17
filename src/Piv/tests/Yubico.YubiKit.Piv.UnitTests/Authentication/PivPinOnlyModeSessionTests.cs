@@ -89,34 +89,32 @@ public class PivPinOnlyModeSessionTests
     }
 
     [Fact]
-    public async Task SetPinOnlyModeAsync_NotAuthenticated_ThrowsInvalidOperationException()
+    public async Task EnablePinProtectedModeAsync_NotAuthenticated_ThrowsInvalidOperationException()
     {
         var connection = CreateInitializedConnection();
         await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SetPinOnlyModeAsync(
-            PinOnlyMode.PinProtected,
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.EnablePinProtectedModeAsync(
             "123456"u8.ToArray(),
             new byte[24],
             TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task SetPinOnlyModeAsync_PinDerivedRequested_ThrowsArgumentException()
+    public async Task DisablePinOnlyModeAsync_NotAuthenticated_ThrowsInvalidOperationException()
     {
         var connection = CreateInitializedConnection();
         await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
-        MarkAuthenticated(session);
+        int initializationCommandCount = connection.TransmittedCommands.Count;
 
-        await Assert.ThrowsAsync<ArgumentException>(() => session.SetPinOnlyModeAsync(
-            PinOnlyMode.PinDerived,
-            "123456"u8.ToArray(),
-            new byte[24],
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.DisablePinOnlyModeAsync(
             TestContext.Current.CancellationToken));
+
+        Assert.Equal(initializationCommandCount, connection.TransmittedCommands.Count);
     }
 
     [Fact]
-    public async Task SetPinOnlyModeAsync_AfterSuccessfulAuthentication_WhenSuppliedKeyFailsAuthentication_ClearsSessionStateBeforeMutation()
+    public async Task EnablePinProtectedModeAsync_AfterSuccessfulAuthentication_WhenSuppliedKeyFailsAuthentication_ClearsSessionStateBeforeMutation()
     {
         var connection = CreateInitializedConnection([0x69, 0x82]);
         await using var session = await PivSession.CreateAsync(connection, cancellationToken: TestContext.Current.CancellationToken);
@@ -127,8 +125,7 @@ public class PivPinOnlyModeSessionTests
         Assert.True(session.IsManagementKeyAuthenticated);
         int initializationCommandCount = connection.TransmittedCommands.Count;
 
-        var exception = await Assert.ThrowsAsync<ApduException>(() => session.SetPinOnlyModeAsync(
-            PinOnlyMode.PinProtected,
+        var exception = await Assert.ThrowsAsync<ApduException>(() => session.EnablePinProtectedModeAsync(
             "123456"u8.ToArray(),
             new byte[24],
             TestContext.Current.CancellationToken));

@@ -46,11 +46,10 @@ public class WebAuthnClientCeremonyFrameTests
     public WebAuthnClientCeremonyFrameTests()
     {
         Assert.True(WebAuthnOrigin.TryParse("https://example.com", out var origin));
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
                 clientPinSupported: true, extensions: MockCtap2Responses.AllKnownExtensions));
-        _backend.GetPinUvTokenAsync(
-                PinUvAuthMethod.Pin, Arg.Any<PinUvAuthTokenPermissions>(), RpId,
+        _backend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin, Arg.Any<PinUvAuthTokenPermissions>(), RpId,
                 Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>())
             .Returns(_ => new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), (byte[])TokenBytes.Clone()));
         _client = new WebAuthnClient(_backend, Assert.IsType<WebAuthnOrigin>(origin),
@@ -75,13 +74,25 @@ public class WebAuthnClientCeremonyFrameTests
 
     private static ReadOnlyMemory<byte> Pin => "123456"u8.ToArray();
 
+    /// <summary>
+    /// A PIN is set, but neither ceremony needs verification under a discouraged preference, so the
+    /// first attempt goes out unverified.
+    /// </summary>
+    private void ArrangeUnverifiedFirstAttempt() =>
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(new AuthenticatorInfo
+        {
+            Versions = ["FIDO_2_1"],
+            Options = new Dictionary<string, bool> { ["clientPin"] = true, ["makeCredUvNotRqd"] = true },
+            PinUvAuthProtocols = [2]
+        });
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
     public async Task TokenlessUv_AssertionPreservesCandidatesAfterSilentMiss(bool silentHit, bool verifiedMiss)
     {
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(uvSupported: true, maxCredentialCountInList: 2));
         var a = new PublicKeyCredentialDescriptor(new byte[] { 1 });
         var b = new PublicKeyCredentialDescriptor(new byte[] { 2 });
@@ -123,7 +134,7 @@ public class WebAuthnClientCeremonyFrameTests
     [Fact]
     public async Task TokenlessUv_RegistrationKeepsFittingProtectedExcludeList()
     {
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(uvSupported: true, maxCredentialCountInList: 2));
         var a = new PublicKeyCredentialDescriptor(new byte[] { 1 });
         var b = new PublicKeyCredentialDescriptor(new byte[] { 2 });
@@ -157,7 +168,7 @@ public class WebAuthnClientCeremonyFrameTests
     [InlineData("denied", WebAuthnClientErrorCode.NotAllowed)]
     public async Task TokenlessUv_BadInteractiveAssertionStopsBeforeNextChunk(string failure, WebAuthnClientErrorCode expected)
     {
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(uvSupported: true, maxCredentialCountInList: 2));
         var a = new PublicKeyCredentialDescriptor(new byte[] { 1 });
         var b = new PublicKeyCredentialDescriptor(new byte[] { 2 });
@@ -198,7 +209,7 @@ public class WebAuthnClientCeremonyFrameTests
     [InlineData(true, false)]
     public async Task TokenlessUv_PositiveSilentHitStillRequiresUvAndUpOnFinalAssertion(bool uv, bool up)
     {
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(uvSupported: true, maxCredentialCountInList: 2));
         var a = new PublicKeyCredentialDescriptor(new byte[] { 1 });
         var b = new PublicKeyCredentialDescriptor(new byte[] { 2 });
@@ -234,7 +245,7 @@ public class WebAuthnClientCeremonyFrameTests
     [InlineData(true)]
     public async Task TokenlessUv_RegistrationRefinesOversizedCheckWithoutSkipping(bool excluded)
     {
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(uvSupported: true, maxCredentialCountInList: 2));
         var a = new PublicKeyCredentialDescriptor(new byte[] { 1 });
         var b = new PublicKeyCredentialDescriptor(new byte[] { 2 });
@@ -296,7 +307,7 @@ public class WebAuthnClientCeremonyFrameTests
     [InlineData(32, false)]
     public async Task TokenlessUv_RegistrationDoesNotSendAnOversizedMakeCredential(int maxMsgSize, bool excluded)
     {
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(uvSupported: true, maxMsgSize: maxMsgSize));
         var credential = new PublicKeyCredentialDescriptor(Enumerable.Repeat((byte)4, 100).ToArray());
         int verified = 0;
@@ -334,7 +345,7 @@ public class WebAuthnClientCeremonyFrameTests
     [Fact]
     public async Task TokenlessUv_EscalatedRegistrationDoesNotTrustCachedSilentMiss()
     {
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(new AuthenticatorInfo
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(new AuthenticatorInfo
         {
             Options = new Dictionary<string, bool> { ["uv"] = true, ["makeCredUvNotRqd"] = true }
         });
@@ -382,7 +393,7 @@ public class WebAuthnClientCeremonyFrameTests
     [Fact]
     public async Task Assertion_UnassociatedSuccessfulProbeIsNotAPrfRetryMiss()
     {
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(clientPinSupported: true, extensions: ["hmac-secret"]));
         var a = new PublicKeyCredentialDescriptor(new byte[] { 1 });
         var b = new PublicKeyCredentialDescriptor(new byte[] { 2 });
@@ -402,7 +413,7 @@ public class WebAuthnClientCeremonyFrameTests
         Assert.False(probe.Options?.GetValueOrDefault("up", true));
         Assert.Equal(a, Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<PublicKeyCredentialDescriptor>>(probe.AllowList)));
         Assert.Null(probe.PinUvAuthParam);
-        await _backend.DidNotReceive().GetPinUvTokenAsync(Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(),
+        await _backend.DidNotReceive().GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(),
             Arg.Any<string>(), Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
         await _backend.DidNotReceive().EncapsulateAsync(Arg.Any<CancellationToken>());
         Assert.False(wrong.AuthenticatorDataRaw.Span.ContainsAnyExcept((byte)0));
@@ -418,7 +429,7 @@ public class WebAuthnClientCeremonyFrameTests
     {
         var ct = TestContext.Current.CancellationToken;
         var failure = new CtapException(CtapStatus.InvalidOption);
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
             clientPinSupported: true, extensions: ["previewSign", "hmac-secret", "hmac-secret-mc"]));
         _backend.EncapsulateAsync(Arg.Any<CancellationToken>()).Throws(failure);
         var allowed = new PublicKeyCredentialDescriptor(new byte[] { 1 });
@@ -475,7 +486,7 @@ public class WebAuthnClientCeremonyFrameTests
     {
         string[] names = evaluationSupported ? ["hmac-secret", "hmac-secret-mc"]
             : registration ? ["hmac-secret"] : [];
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(extensions: names));
         _backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockMakeCredentialResponse());
@@ -510,9 +521,9 @@ public class WebAuthnClientCeremonyFrameTests
         await using var client = _client;
         var failure = new CtapException(CtapStatus.PuatRequired);
         if (discovery)
-            _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Throws(failure);
+            _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Throws(failure);
         else
-            _backend.GetPinUvTokenAsync(PinUvAuthMethod.Pin, Arg.Any<PinUvAuthTokenPermissions>(), RpId,
+            _backend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin, Arg.Any<PinUvAuthTokenPermissions>(), RpId,
                 Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>()).Throws(failure);
 
         var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => client.MakeCredentialAsync(
@@ -520,7 +531,7 @@ public class WebAuthnClientCeremonyFrameTests
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
         Assert.Same(failure, error.InnerException);
-        await _backend.Received(discovery ? 0 : 1).GetPinUvTokenAsync(PinUvAuthMethod.Pin,
+        await _backend.Received(discovery ? 0 : 1).GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
             Arg.Any<PinUvAuthTokenPermissions>(), RpId, Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
         await _backend.DidNotReceive().MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>());
     }
@@ -528,27 +539,56 @@ public class WebAuthnClientCeremonyFrameTests
     [Fact]
     public async Task MakeCredential_PuatRequiredTwice_EscalatesOnceThenMapsTheSecondFailure()
     {
+        ArrangeUnverifiedFirstAttempt();
         _backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
             .Throws(new CtapException(CtapStatus.PuatRequired));
 
         var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
-            _client.MakeCredentialAsync(Registration(), Pin, TestContext.Current.CancellationToken));
+            _client.MakeCredentialAsync(Registration(UserVerificationPreference.Discouraged), Pin, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
         await _backend.Received(2).MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>());
+        await _backend.Received(1).GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
+            Arg.Any<PinUvAuthTokenPermissions>(), RpId, Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task GetAssertion_PuatRequiredTwice_EscalatesOnceThenMapsTheSecondFailure()
     {
+        ArrangeUnverifiedFirstAttempt();
         _backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
             .Throws(new CtapException(CtapStatus.PuatRequired));
 
         var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
-            _client.GetAssertionAsync(Authentication(), Pin, TestContext.Current.CancellationToken));
+            _client.GetAssertionAsync(Authentication(UserVerificationPreference.Discouraged), Pin, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
         await _backend.Received(2).GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>());
+        await _backend.Received(1).GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
+            Arg.Any<PinUvAuthTokenPermissions>(), RpId, Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task VerifiedAttemptPuatRequired_MapsWithoutEscalatingOrResendingThePin(bool registration)
+    {
+        _backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
+            .Throws(new CtapException(CtapStatus.PuatRequired));
+        _backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
+            .Throws(new CtapException(CtapStatus.PuatRequired));
+        var ct = TestContext.Current.CancellationToken;
+
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() => registration
+            ? _client.MakeCredentialAsync(Registration(), Pin, ct)
+            : _client.GetAssertionAsync(Authentication(), Pin, ct));
+
+        Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
+        Assert.Equal(CtapStatus.PuatRequired, Assert.IsType<CtapException>(error.InnerException).Status);
+        await _backend.Received(1).GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin,
+            Arg.Any<PinUvAuthTokenPermissions>(), RpId, Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
+        await _backend.Received(registration ? 1 : 0).MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>());
+        await _backend.Received(registration ? 0 : 1).GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>());
     }
 
     /// <summary>The escalated attempt is a new attempt: a fresh extension session produces the outputs.</summary>
@@ -560,7 +600,8 @@ public class WebAuthnClientCeremonyFrameTests
             .Returns(_ => ++calls == 1
                 ? throw new CtapException(CtapStatus.PuatRequired)
                 : MockCtap2Responses.CreateMockMakeCredentialResponse());
-        var options = Registration() with
+        ArrangeUnverifiedFirstAttempt();
+        var options = Registration(UserVerificationPreference.Discouraged) with
         {
             ResidentKey = ResidentKeyPreference.Discouraged,
             Extensions = new RegistrationExtensionInputs(CredProps: new CredPropsInput())
@@ -672,8 +713,7 @@ public class WebAuthnClientCeremonyFrameTests
         Assert.Null(sent.PinUvAuthParam);
         Assert.Null(sent.PinUvAuthProtocol);
         Assert.Null(sent.Options);
-        await _backend.DidNotReceive().GetPinUvTokenAsync(
-            Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(), Arg.Any<string>(),
+        await _backend.DidNotReceive().GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(), Arg.Any<PinUvAuthTokenPermissions>(), Arg.Any<string>(),
             Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
     }
 
@@ -700,13 +740,12 @@ public class WebAuthnClientCeremonyFrameTests
         await _backend.Received(1).GetAssertionAsync(
             Arg.Is<BackendGetAssertionRequest>(request => !request.PinUvAuthParam.HasValue && !request.PinUvAuthProtocol.HasValue),
             Arg.Any<CancellationToken>());
-        await _backend.Received(1).GetPinUvTokenAsync(
-            PinUvAuthMethod.Pin, Arg.Any<PinUvAuthTokenPermissions>(), RpId,
+        await _backend.Received(1).GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin, Arg.Any<PinUvAuthTokenPermissions>(), RpId,
             Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
     }
 
     private void ArrangeDiscouragedUvAuthenticator() =>
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(new AuthenticatorInfo
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(new AuthenticatorInfo
         {
             Versions = ["FIDO_2_1"],
             Options = new Dictionary<string, bool> { ["clientPin"] = true, ["makeCredUvNotRqd"] = true },
@@ -730,29 +769,51 @@ public class WebAuthnClientCeremonyFrameTests
         await _backend.DidNotReceive().MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>());
     }
 
-    /// <summary>Checks combined probe permissions followed by a new MakeCredential-only token request.</summary>
-    /// <remarks>Earlier commentary attributes re-minting to used-token behavior on firmware 5.8.0.
-    /// This fake-backend test does not measure or qualify that firmware behavior.</remarks>
-    [Fact]
-    public async Task MakeCredential_AfterExcludeListProbe_RemintsTokenWithMakeCredentialOnly()
+    /// <summary>
+    /// One MakeCredential|GetAssertion token serves the exclude-list probe and the creation. The probe
+    /// signs the zero hash; the creation signs a fresh pinUvAuthParam over the real client data hash.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MakeCredential_AfterExcludeListProbe_ReusesTokenWithFreshAuthParam(bool isExcluded)
     {
+        var excluded = new PublicKeyCredentialDescriptor(new byte[] { 1 });
+        using var protocol = new PinUvAuthProtocolV2();
         var permissions = new List<PinUvAuthTokenPermissions>();
-        _backend.GetPinUvTokenAsync(
-                PinUvAuthMethod.Pin, Arg.Do<PinUvAuthTokenPermissions>(permissions.Add), RpId,
+        _backend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin, Arg.Do<PinUvAuthTokenPermissions>(permissions.Add), RpId,
                 Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>())
-            .Returns(_ => new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), (byte[])TokenBytes.Clone()));
+            .Returns(_ => new PinUvAuthTokenSession(protocol, (byte[])TokenBytes.Clone()));
+        byte[]? probeParam = null;
         _backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
-            .Throws(new CtapException(CtapStatus.NoCredentials));
+            .Returns(call =>
+            {
+                probeParam = call.Arg<BackendGetAssertionRequest>().PinUvAuthParam?.ToArray();
+                return isExcluded
+                    ? MockCtap2Responses.CreateMockGetAssertionResponse(credentialId: excluded.Id.ToArray())
+                    : throw new CtapException(CtapStatus.NoCredentials);
+            });
+        byte[]? createParam = null;
+        byte[]? clientDataHash = null;
+        IReadOnlyList<PublicKeyCredentialDescriptor>? sentExcludeList = null;
         _backend.MakeCredentialAsync(Arg.Any<BackendMakeCredentialRequest>(), Arg.Any<CancellationToken>())
-            .Returns(MockCtap2Responses.CreateMockMakeCredentialResponse());
+            .Returns(call =>
+            {
+                var request = call.Arg<BackendMakeCredentialRequest>();
+                createParam = request.PinUvAuthParam?.ToArray();
+                clientDataHash = request.ClientDataHash.ToArray();
+                sentExcludeList = request.ExcludeList;
+                return MockCtap2Responses.CreateMockMakeCredentialResponse();
+            });
 
         await _client.MakeCredentialAsync(
-            Registration(UserVerificationPreference.Required) with { ExcludeCredentials = [new PublicKeyCredentialDescriptor(new byte[] { 1 })] },
+            Registration(UserVerificationPreference.Required) with { ExcludeCredentials = [excluded] },
             Pin, TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            [PinUvAuthTokenPermissions.MakeCredential | PinUvAuthTokenPermissions.GetAssertion, PinUvAuthTokenPermissions.MakeCredential],
-            permissions);
+        Assert.Equal([PinUvAuthTokenPermissions.MakeCredential | PinUvAuthTokenPermissions.GetAssertion], permissions);
+        Assert.Equal(protocol.Authenticate(TokenBytes, new byte[32]), probeParam);
+        Assert.Equal(protocol.Authenticate(TokenBytes, clientDataHash), createParam);
+        Assert.Equal(isExcluded ? 1 : 0, Assert.IsAssignableFrom<IReadOnlyList<PublicKeyCredentialDescriptor>>(sentExcludeList).Count);
     }
 
     [Theory]
@@ -783,7 +844,7 @@ public class WebAuthnClientCeremonyFrameTests
     [Fact]
     public async Task GetAssertion_WithoutToken_SendsNoPinUvAuthParamAndNoUvOption()
     {
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo()); // no clientPin, no uv
         BackendGetAssertionRequest? sent = null;
         _backend.GetAssertionAsync(Arg.Do<BackendGetAssertionRequest>(r => sent = r), Arg.Any<CancellationToken>())
@@ -805,7 +866,7 @@ public class WebAuthnClientCeremonyFrameTests
         Authentication(UserVerificationPreference.Discouraged) with { AllowCredentials = allowList };
 
     private void ArrangeNoTokenAuthenticator() =>
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo()); // no clientPin: ceremony runs without a token
 
     [Theory]
@@ -814,7 +875,7 @@ public class WebAuthnClientCeremonyFrameTests
     [System.Diagnostics.CodeAnalysis.Experimental("YKEXP001")]
     public async Task AssertionUsesSpecialMappingOnlyWhenPreviewSignIsSent(bool match)
     {
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(extensions: ["previewSign"]));
         var allowed = new PublicKeyCredentialDescriptor(new byte[] { 1 });
         var failure = new CtapException(CtapStatus.InvalidOption);
@@ -860,7 +921,7 @@ public class WebAuthnClientCeremonyFrameTests
     [System.Diagnostics.CodeAnalysis.Experimental("YKEXP001")]
     public async Task GetAssertion_PreviewSignDoesNotPublishAnUnknownOrUnassociatedId(bool omitted)
     {
-        _backend.GetCachedInfoAsync(Arg.Any<CancellationToken>()).Returns(
+        _backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(
             MockCtap2Responses.CreateMockAuthenticatorInfo(extensions: ["previewSign"]));
         ReadOnlyMemory<byte> allowed = new byte[] { 1 };
         _backend.GetAssertionAsync(Arg.Any<BackendGetAssertionRequest>(), Arg.Any<CancellationToken>())
@@ -983,8 +1044,7 @@ public class WebAuthnClientCeremonyFrameTests
     public async Task GetAssertion_AllowList_WithToken_SignsProbeAndAssertionWithOneToken()
     {
         var permissions = new List<PinUvAuthTokenPermissions>();
-        _backend.GetPinUvTokenAsync(
-                PinUvAuthMethod.Pin, Arg.Do<PinUvAuthTokenPermissions>(permissions.Add), RpId,
+        _backend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), PinUvAuthMethod.Pin, Arg.Do<PinUvAuthTokenPermissions>(permissions.Add), RpId,
                 Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>())
             .Returns(_ => new PinUvAuthTokenSession(new TestPinUvAuthProtocol(), (byte[])TokenBytes.Clone()));
         var credential = new PublicKeyCredentialDescriptor(RandomNumberGenerator.GetBytes(32));

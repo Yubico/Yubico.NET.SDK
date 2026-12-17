@@ -132,19 +132,25 @@ Explicit false enablement/support/write results remain different states.
 
 ### Registration (`WebAuthnClient.MakeCredentialAsync`)
 
-1. Validate options; build client data; `GetInfo` (cached).
+1. Validate options; build client data; read `GetInfo` once for this ceremony.
 2. Resolve `requireResidentKey` against GetInfo.
 3. Create the extension session with inputs, creation options, effective RK and context.
 4. Decide UV using the ceremony and extension permissions; include `GetAssertion` for a nonempty
-   exclude list. Acquire a token when the chosen method uses one. Required means verification:
+   exclude list. Acquire a token when the chosen method uses one: a caller PIN, otherwise built-in UV
+   after the prompt approves it, falling back to a PIN. Required means verification:
    ordinary ceremonies can use configured built-in `uv:true` without a token. Extra permissions
    still require a permission-scoped token.
 5. Run `PrepareAsync`. With tokenless built-in UV, carry the eligible exclude list into creation
    if the full request fits the count and message-size limits. Otherwise use a positive silent
    selection already obtained or check eligible entries with verified assertions. A silent miss
-   is not proof of absence. On the ordinary path, probe with `up:false` and re-mint any token used
-   to authenticate the probe before sending the final command.
+   is not proof of absence. On the ordinary path, probe with `up:false`, authenticated with the
+   ceremony's makeCredential|getAssertion token when there is one.
 6. Send `authenticatorMakeCredential` with the prepared extension inputs and required-UP policy.
+   Reuse the probe's token and sign a fresh pinUvAuthParam over the real client-data hash.
+   This reuse is pending hardware qualification on firmware 5.8: one test run saw `PinAuthInvalid`
+   on makeCredential after a probe with the same token, while reusing a token across assertions is
+   confirmed to work. Until an attended YubiKey Bio run settles it, the client keeps one token per
+   attempt.
    If a probe was needed, carry the matched descriptor or an empty list into this command; do not
    reject directly from the probe or replay tokenless creation with a smaller list after a device error.
    Exclusion maps to `InvalidState`.
@@ -153,7 +159,7 @@ Explicit false enablement/support/write results remain different states.
 
 ### Authentication (`WebAuthnClient.GetAssertionAsync`)
 
-1. Validate options; build client data; `GetInfo` (cached).
+1. Validate options; build client data; read `GetInfo` once for this ceremony.
 2. Create the extension session with inputs, original allow list and context.
 3. Decide UV using `GetAssertion | session.Permissions`. Acquire a token when the chosen method uses one.
 4. With a nonempty allow list, probe eligible entries in chunks with `up:false` and keep the first
@@ -204,7 +210,11 @@ does not establish that outcome: the verified fallback stops rather than trying 
   prove that every requested operation is authorized.
 - With an allow list, the real `getAssertion` carries exactly one descriptor.
 - A `selected`-dependent input (`evalByCredential`, `signByCredential`) always names the selected credential.
-- A PUAT retry never reuses a processor instance.
+- A PUAT retry never reuses a processor instance. It happens only after an attempt that carried no
+  verification, and it keeps the ceremony's verification state (approval, single fingerprint attempt,
+  caller PIN use and PIN prompt budget).
+- A cached exclude-list match survives a PUAT retry; an unverified miss is probed again with the
+  retry's token.
 - Output preparation never outlives the token.
 
 ## Current policy and lifetime boundaries

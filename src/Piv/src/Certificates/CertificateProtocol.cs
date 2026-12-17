@@ -34,10 +34,10 @@ internal static class CertificateProtocol
     private const byte TagLrc = 0xFE;
     private const byte CompressedCertificate = 0x01;
     private const byte UncompressedCertificate = 0x00;
-    private const int MaximumUncompressedCertificateLength = 1856;
+    private const int AutomaticCompressionThreshold = 1856;
     private const int DecompressedCertificateLimit = 64 * 1024;
 
-    private static ILogger Logger => YubiKitLogging.CreateLogger(nameof(CertificateProtocol));
+    private static ILogger Logger => YubiKitLogging.LoggerFactory.CreateLogger(typeof(CertificateProtocol));
 
     /// <summary>
     /// Gets the certificate stored in the specified slot.
@@ -159,19 +159,27 @@ internal static class CertificateProtocol
     /// </summary>
     /// <param name="slot">The slot to write to.</param>
     /// <param name="certificate">The certificate to store.</param>
-    /// <param name="compression">Whether to always compress or automatically compress certificates over 1856 bytes.</param>
+    /// <param name="compression">Whether to never compress, always compress, or compress certificates over 1856 bytes.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     internal static async Task StoreCertificateAsync(
         IBackend backend,
         Slot slot,
         X509Certificate2 certificate,
-        CertificateCompression compression = CertificateCompression.Automatic,
+        CertificateCompression compression = CertificateCompression.Never,
         CancellationToken cancellationToken = default)
     {
+        if (!Enum.IsDefined(compression))
+            throw new ArgumentOutOfRangeException(nameof(compression), "Unknown certificate compression policy.");
+
         Logger.LogDebug("PIV: Storing certificate in slot 0x{Slot:X2}", (byte)slot);
 
         var certBytes = certificate.RawData;
-        bool shouldCompress = compression == CertificateCompression.Always || certBytes.Length > MaximumUncompressedCertificateLength;
+        bool shouldCompress = compression switch
+        {
+            CertificateCompression.Always => true,
+            CertificateCompression.Automatic => certBytes.Length > AutomaticCompressionThreshold,
+            _ => false
+        };
 
         if (shouldCompress)
         {

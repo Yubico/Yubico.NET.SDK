@@ -340,12 +340,57 @@ The decoder accepts empty input, ASCII case, literal spaces, and absent or compl
 rejects other whitespace, invalid symbols, impossible terminal symbol counts, and incomplete or embedded
 padding; unused pad bits need not be zero.
 
-The span overload requires disjoint source and destination byte ranges. Overlap throws `ArgumentException`
+Use `Base32.GetMaxDecodedLength(encoded.Length)` to size the buffer. It counts five bits per character
+and rounds down to whole bytes. Spaces and padding can make the actual output shorter. Read only the
+first `bytesWritten` bytes when `Base32.TryDecode(encoded, destination, out int bytesWritten)` succeeds.
+
+Both destination overloads require disjoint source and destination byte ranges. Overlap throws `ArgumentException`
 before decoding and leaves both spans unchanged. An encoded byte length beyond `Int32.MaxValue` likewise
-fails admission with `OverflowException`. After admission, malformed text throws `FormatException` and
-insufficient output space throws `ArgumentException`; either failure clears the **entire destination**,
-including its unused tail. Borrowed source text is never modified. Clear successful secret output after use;
+throws `OverflowException` before writing. For malformed text or insufficient space, `Decode` throws
+`FormatException` or `ArgumentException`, respectively. `TryDecode` returns `false` with `bytesWritten` set
+to zero. Both methods clear the **entire destination** in these two cases, including its unused tail.
+Borrowed source text is never modified. Clear successful secret output after use;
 the decoder cannot erase immutable encoded strings.
+
+### Encode Base32 text
+
+`Base32.Encode(data)` returns RFC 4648 text in the uppercase alphabet, with unused low bits set to zero and
+`=` padding to a multiple of 8 characters. Pass `includePadding: false` to leave the padding out, for
+example for an `otpauth://` secret. `Base32.Encode(data, destination)` writes into your buffer, returns the
+number of characters written and preserves the unused tail on success. Use the same padding choice with
+`GetEncodedLength(byteCount, includePadding)` to size your buffer.
+
+```csharp
+string padded = Base32.Encode("foobar"u8);                           // "MZXW6YTBOI======"
+string unpadded = Base32.Encode("foobar"u8, includePadding: false);  // "MZXW6YTBOI"
+```
+
+The span overload rejects overlapping storage with `ArgumentException` before writing. If the destination's
+byte length or the encoded character count exceeds `Int32.MaxValue`, it throws `OverflowException` before
+writing. A short destination is cleared in full and causes `ArgumentException`. `GetEncodedLength` throws
+`ArgumentOutOfRangeException` for a negative count and `OverflowException` when the length does not fit in
+an `int`. The encoder cannot erase the returned string; encode secret material into a buffer you can clear.
+
+### Encode and decode ModHex text
+
+`Yubico.YubiKit.Core.Utilities.ModHex` converts between bytes and ModHex, the hexadecimal form Yubico OTP
+uses so that text types the same on common keyboard layouts. The digits 0-F become `cbdefghijklnrtuv`, high
+nibble first, so the byte `0x01` encodes as `cb`.
+
+```csharp
+string text = ModHex.Encode([0x01, 0xFF]); // "cbvv"
+byte[] bytes = ModHex.Decode("CBVV");      // 0x01, 0xFF
+```
+
+`Encode` writes lowercase text. `ModHex.GetEncodedLength(byteCount)` returns twice the byte count.
+`ModHex.GetMaxDecodedLength(charCount)` returns half the character count rounded down. `Decode` accepts
+empty text and ASCII letters of either case from the ModHex alphabet. It throws `FormatException` for
+an odd character count or any other character, including spaces. `TryDecode` follows the same buffer rules
+as Base32: malformed text or a short buffer clears the entire destination and returns `false` with zero
+bytes written. A short buffer also causes `Encode` and `Decode` to clear the entire destination before
+throwing `ArgumentException`. Success preserves the unused tail. Overlap throws `ArgumentException` before
+either span changes. If the encoded character count or a character span's byte length exceeds `Int32.MaxValue`,
+the operation throws `OverflowException` before writing or clearing. Clear sensitive output after use.
 
 ### Read and write TLV data
 

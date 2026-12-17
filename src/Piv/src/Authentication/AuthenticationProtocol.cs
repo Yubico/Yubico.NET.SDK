@@ -47,7 +47,7 @@ internal static class AuthenticationProtocol
     private const int AesBlockSize = 16;
     private static readonly int DesKeyComponentLength = KeyType.TripleDes.GetKeyInfo().KeySizeBytes / 3;
 
-    private static ILogger Logger => YubiKitLogging.CreateLogger(nameof(AuthenticationProtocol));
+    private static ILogger Logger => YubiKitLogging.LoggerFactory.CreateLogger(typeof(AuthenticationProtocol));
 
     /// <summary>
     /// Gets the well-known 24-byte factory-default PIV management key value.
@@ -448,25 +448,60 @@ internal static class AuthenticationProtocol
     {
         Logger.LogDebug("PIV: Getting PIN attempt count");
 
-        cancellationToken.ThrowIfCancellationRequested();
-        // Fallback: absent-data VERIFY queries retry state without presenting a credential.
-        var command = new ApduCommand(Cla, InsVerify, 0, KeyReference.Pin, ReadOnlyMemory<byte>.Empty);
-        var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
+        var (statusWord, _) = await QueryPinVerificationAsync(backend, cancellationToken).ConfigureAwait(false);
 
-        if (SWConstants.ExtractRetryCount(response.SW) is { } retriesRemaining)
+        if (SWConstants.ExtractRetryCount(statusWord) is { } retriesRemaining)
         {
             return retriesRemaining;
         }
 
         // PIN is blocked
-        if (response.SW == SWConstants.AuthenticationMethodBlocked)
+        if (statusWord == SWConstants.AuthenticationMethodBlocked)
         {
             return 0;
         }
 
-        if (response.IsOK())
+        if (statusWord == SWConstants.Success)
             throw new InvalidOperationException("The PIN is already verified; the device did not report a retry count.");
-        throw ApduException.FromStatusWord(response.SW, "Unable to determine PIN attempts remaining");
+        throw ApduException.FromStatusWord(statusWord, "Unable to determine PIN attempts remaining");
+    }
+
+    /// <summary>
+    /// Queries whether the PIN is verified in the current card session, without presenting a PIN.
+    /// </summary>
+    /// <returns>True for 90 00; false for 63CX or 69 83.</returns>
+    /// <exception cref="ApduException">The YubiKey returned any other status.</exception>
+    /// <exception cref="BadResponseException">The response carried data, which VERIFY never returns.</exception>
+    internal static async Task<bool> IsPinVerifiedAsync(
+        IBackend backend,
+        CancellationToken cancellationToken = default)
+    {
+        var (statusWord, hasData) = await QueryPinVerificationAsync(backend, cancellationToken).ConfigureAwait(false);
+        if (hasData)
+            throw new BadResponseException("The PIV VERIFY status response unexpectedly contains data.");
+        if (statusWord == SWConstants.Success)
+            return true;
+        if (SWConstants.IsVerifyFailWithRetries(statusWord) || statusWord == SWConstants.AuthenticationMethodBlocked)
+            return false;
+        throw ApduException.FromStatusWord(statusWord, "Could not query PIV PIN verification state.");
+    }
+
+    // VERIFY with absent data queries PIN state without presenting a credential or consuming a retry.
+    private static async Task<(short StatusWord, bool HasData)> QueryPinVerificationAsync(
+        IBackend backend,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var command = new ApduCommand(Cla, InsVerify, 0, KeyReference.Pin, ReadOnlyMemory<byte>.Empty);
+        var response = await backend.SendAsync(command, throwOnError: false, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return (response.SW, !response.Data.IsEmpty);
+        }
+        finally
+        {
+            response.Clear();
+        }
     }
 
     /// <summary>

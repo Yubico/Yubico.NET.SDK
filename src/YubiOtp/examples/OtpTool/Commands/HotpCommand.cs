@@ -14,6 +14,7 @@
 
 using Spectre.Console;
 using System.Security.Cryptography;
+using Yubico.YubiKit.Cli.Commands.Otp;
 
 namespace Yubico.YubiKit.YubiOtp.Examples.OtpTool.Commands;
 
@@ -27,32 +28,21 @@ namespace Yubico.YubiKit.YubiOtp.Examples.OtpTool.Commands;
 /// </remarks>
 public static class HotpCommand
 {
-    public static async Task<int> RunAsync(CliOptions options, CancellationToken ct)
+    public static Task<int> RunAsync(CliOptions options, CancellationToken ct) =>
+        RunAsync(options, ct, token => DeviceHelper.CreateSessionAsync(token));
+
+    public static async Task<int> RunAsync(
+        CliOptions options, CancellationToken ct, Func<CancellationToken, Task<YubiOtpSession>> openSession)
     {
         var slot = options.Slot
                    ?? throw new ArgumentException("SLOT argument is required. Usage: OtpTool hotp <1|2>");
-
-        byte[] hmacKey;
-
-        if (options.GenerateHmacKey)
-        {
-            hmacKey = RandomNumberGenerator.GetBytes(20);
-        }
-        else
-        {
-            hmacKey = OutputHelper.RequireHex(options.Key, "key");
-        }
 
         byte[] accessCode = OutputHelper.ParseHex(options.AccessCode, "access-code") ?? [];
 
         try
         {
             OutputHelper.ValidateAccessCode(accessCode);
-            using var config = new HotpSlotConfiguration(hmacKey, options.Imf ?? 0);
-            if (options.GenerateHmacKey && !options.UseJson)
-            {
-                OutputHelper.WriteHex("Generated HMAC key", hmacKey);
-            }
+            using var config = CreateConfiguration(options);
 
             if (!options.Force && !options.UseJson)
             {
@@ -65,12 +55,7 @@ public static class HotpCommand
                 }
             }
 
-            await using var session = await DeviceHelper.CreateSessionAsync(ct);
-
-            if (options.Digits == 8)
-            {
-                config.Use8Digits();
-            }
+            await using var session = await openSession(ct);
 
             await session.PutConfigurationAsync(slot, config, options.DeleteAccessCode ? default : accessCode,
                 accessCode, ct);
@@ -95,9 +80,16 @@ public static class HotpCommand
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(hmacKey);
             CryptographicOperations.ZeroMemory(accessCode);
         }
+    }
+
+    private static HotpSlotConfiguration CreateConfiguration(CliOptions options)
+    {
+        var config = OtpHelpers.CreateHotpConfiguration(options.Key, options.KeyBase32,
+            options.GenerateHmacKey, options.ShowBase32, options.Imf ?? 0, options.UseJson ? null : Console.Out);
+        if (options.Digits == 8) { config.Use8Digits(); }
+        return config;
     }
 
     private static string FormatSlot(Slot slot) =>

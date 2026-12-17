@@ -23,9 +23,11 @@ and config sub-systems. `Yubico.YubiKit.WebAuthn` builds the WebAuthn client API
 
 These thresholds are SDK metadata, not a device-support or standards-conformance matrix. Check the actual
 `GetInfoAsync` versions, extensions and options, configured state, transport and required authorization.
-Fingerprint enrollment also needs sensor hardware. `CredentialManagement` sends only the standard command, so
-it fails on an authenticator that advertises only `credentialMgmtPreview` (CTAP 2.1 pre-release) and not
-`credMgmt`. Request the hmac-secret-mc extension only when the authenticator advertises it.
+Fingerprint enrollment also needs sensor hardware. Some authenticators implement only the CTAP 2.1
+pre-release credential-management command: GetInfo lists `FIDO_2_1_PRE` and reports `credentialMgmtPreview`
+true without `credMgmt` true. For those, create `CredentialManagement` with `usePreviewCommand: true`; it
+accepts a token from `ClientPin.GetPinTokenAsync` and cannot update user information. Request the
+hmac-secret-mc extension only when the authenticator advertises it.
 
 ## Installation
 
@@ -241,6 +243,15 @@ associated-blob cleanup; updating names keeps the existing user handle and does 
 current `alwaysUv` value differs. After an uncertain outcome, call it again with the same value. Setting
 minimum PIN policy is separate from the `minPinLength` extension, which only discloses the current code-point
 minimum to authorized RPs during creation.
+
+`ExtensionBuilder.WithThirdPartyPayment()` sends `"thirdPartyPayment": true` (CTAP 2.2 §12.9). At creation it marks
+the credential for third-party payment; at assertion, `ExtensionOutput.TryGetThirdPartyPayment` reads whether the
+credential is marked. The builder does not check support; confirm that `AuthenticatorInfo.Extensions` contains
+`ExtensionIdentifiers.ThirdPartyPayment` first.
+
+`FingerprintSensorInfo.MaxTemplateFriendlyNameBytes` reports the sensor's friendly-name limit in UTF-8 bytes, or
+`null` when the authenticator omits it. `SetFriendlyNameAsync` does not enforce it; keep names to at most the
+lesser of 64 bytes and that limit (CTAP 2.1 §6.7.7).
 
 `FingerprintBioEnrollment` sends the standard CTAP 2.1 command by default. For an authenticator that advertises
 only `userVerificationMgmtPreview` (CTAP 2.1 pre-release), pass `usePreviewCommand: true` to send the preview

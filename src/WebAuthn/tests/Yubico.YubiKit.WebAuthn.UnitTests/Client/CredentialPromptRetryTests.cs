@@ -137,21 +137,20 @@ public class CredentialPromptRetryTests
         List<byte[]?>? submittedPins = null)
     {
         var backend = Substitute.For<IWebAuthnBackend>();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
                 clientPinSupported: true, uvSupported: false));
 
         backend.GetPinRetriesAsync(Arg.Any<CancellationToken>()).Returns(retriesRemaining);
 
-        backend.GetPinUvTokenAsync(
-                Arg.Any<PinUvAuthMethod>(),
+        backend.GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(),
                 Arg.Any<PinUvAuthTokenPermissions>(),
                 Arg.Any<string?>(),
                 Arg.Any<ReadOnlyMemory<byte>?>(),
                 Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
-                var pin = callInfo.ArgAt<ReadOnlyMemory<byte>?>(3);
+                var pin = callInfo.ArgAt<ReadOnlyMemory<byte>?>(4);
                 submittedPins?.Add(pin?.ToArray());
 
                 if (pin is null || !pin.Value.Span.SequenceEqual(CorrectPin))
@@ -213,7 +212,7 @@ public class CredentialPromptRetryTests
     public async Task PromptContext_ReportsMinimumInCodePointsAndMaximumInBytes()
     {
         var backend = CreateBackend();
-        backend.GetCachedInfoAsync(Arg.Any<CancellationToken>())
+        backend.GetInfoAsync(Arg.Any<CancellationToken>())
             .Returns(MockCtap2Responses.CreateMockAuthenticatorInfo(
                 clientPinSupported: true, uvSupported: false, minPinLength: 8));
         var prompt = new ScriptedPrompt(CorrectPin);
@@ -249,6 +248,8 @@ public class CredentialPromptRetryTests
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
         Assert.Equal("PIN was incorrect.", error.Message);
+        Assert.IsType<CtapException>(error.InnerException);
+        Assert.Null(error.RetriesRemaining);
         Assert.Equal(WebAuthnClientOptions.DefaultMaxPromptAttempts, prompt.Contexts.Count);
         Assert.Null(prompt.Contexts[1].RetriesRemaining);
     }
@@ -291,7 +292,7 @@ public class CredentialPromptRetryTests
     }
 
     [Fact(Timeout = 10000)]
-    public async Task PromptDeclinesOnRetry_ThrowsNotAllowed()
+    public async Task PromptDeclinesOnRetry_ThrowsPinRequired()
     {
         var prompt = new ScriptedPrompt(WrongPin, null);
         await using var client = new WebAuthnClient(
@@ -300,7 +301,8 @@ public class CredentialPromptRetryTests
         var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
 
-        Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
+        Assert.Equal(WebAuthnClientErrorCode.PinRequired, error.Code);
+        Assert.Null(error.RetriesRemaining);
         Assert.Equal(2, prompt.Contexts.Count);
     }
 
@@ -311,9 +313,10 @@ public class CredentialPromptRetryTests
         await using var client = new WebAuthnClient(
             CreateBackend(CtapStatus.PinBlocked), Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
 
-        await Assert.ThrowsAsync<WebAuthnClientException>(() =>
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
 
+        Assert.Equal((WebAuthnClientErrorCode.NotAllowed, (int?)0), (error.Code, error.RetriesRemaining));
         Assert.Single(prompt.Contexts);
     }
 
@@ -324,9 +327,10 @@ public class CredentialPromptRetryTests
         await using var client = new WebAuthnClient(
             CreateBackend(CtapStatus.PinAuthInvalid), Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
 
-        await Assert.ThrowsAsync<WebAuthnClientException>(() =>
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
 
+        Assert.Null(error.RetriesRemaining);
         Assert.Single(prompt.Contexts);
     }
 
@@ -342,6 +346,7 @@ public class CredentialPromptRetryTests
             client.MakeCredentialAsync(CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
 
         Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
+        Assert.Equal(7, error.RetriesRemaining); // refreshed from the authenticator, not computed
         Assert.Equal(WebAuthnClientOptions.DefaultMaxPromptAttempts, prompt.Contexts.Count);
         Assert.Equal(WebAuthnClientOptions.DefaultMaxPromptAttempts, submitted.Count);
     }
@@ -462,9 +467,70 @@ public class CredentialPromptRetryTests
         await using var client = new WebAuthnClient(
             CreateBackend(), Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
 
-        await Assert.ThrowsAsync<WebAuthnClientException>(() =>
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
             client.MakeCredentialAsync(CreateOptions(), WrongPin, TestContext.Current.CancellationToken));
 
+        Assert.Equal((WebAuthnClientErrorCode.NotAllowed, (int?)7), (error.Code, error.RetriesRemaining));
         Assert.Empty(prompt.Contexts);
+    }
+
+    [Fact(Timeout = 10000)]
+    public async Task RetriesExhaustedMidLoop_StopsWithoutAnotherPrompt()
+    {
+        var backend = CreateBackend();
+        backend.GetPinRetriesAsync(Arg.Any<CancellationToken>()).Returns(0);
+        var prompt = new ScriptedPrompt(WrongPin, CorrectPin);
+        await using var client = new WebAuthnClient(
+            backend, Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
+
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
+            client.MakeCredentialAsync(CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
+
+        Assert.Equal((WebAuthnClientErrorCode.NotAllowed, (int?)0), (error.Code, error.RetriesRemaining));
+        Assert.Single(prompt.Contexts);
+    }
+
+    [Fact(Timeout = 10000)]
+    public async Task ForcePinChange_StopsBeforePromptingForPin()
+    {
+        var backend = CreateBackend();
+        backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(new AuthenticatorInfo
+        {
+            Options = new Dictionary<string, bool> { ["clientPin"] = true },
+            PinUvAuthProtocols = [2],
+            ForcePinChange = true
+        });
+        var prompt = new ScriptedPrompt(CorrectPin);
+        await using var client = new WebAuthnClient(
+            backend, Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com", CredentialPrompt = prompt });
+
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
+            client.MakeCredentialAsync(CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
+        Assert.Empty(prompt.Contexts);
+        await backend.DidNotReceive().GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(),
+            Arg.Any<PinUvAuthTokenPermissions>(), Arg.Any<string?>(), Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact(Timeout = 10000)]
+    public async Task ForcePinChangeWithoutPrompt_ReportsPinChangeInsteadOfPinRequired()
+    {
+        var backend = CreateBackend();
+        backend.GetInfoAsync(Arg.Any<CancellationToken>()).Returns(new AuthenticatorInfo
+        {
+            Options = new Dictionary<string, bool> { ["clientPin"] = true },
+            PinUvAuthProtocols = [2],
+            ForcePinChange = true
+        });
+        await using var client = new WebAuthnClient(
+            backend, Origin(), new WebAuthnClientOptions { RpIdValidator = (_, rpId) => rpId == "example.com" });
+
+        var error = await Assert.ThrowsAsync<WebAuthnClientException>(() =>
+            client.MakeCredentialAsync(CreateOptions(), pinBytes: null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(WebAuthnClientErrorCode.NotAllowed, error.Code);
+        await backend.DidNotReceive().GetPinUvTokenAsync(Arg.Any<AuthenticatorInfo>(), Arg.Any<PinUvAuthMethod>(),
+            Arg.Any<PinUvAuthTokenPermissions>(), Arg.Any<string?>(), Arg.Any<ReadOnlyMemory<byte>?>(), Arg.Any<CancellationToken>());
     }
 }

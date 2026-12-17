@@ -43,7 +43,7 @@ internal sealed class SmartCardBackend : ICtap2Backend
     {
         ArgumentNullException.ThrowIfNull(protocol);
         _protocol = protocol;
-        _logger = YubiKitLogging.LoggerFactory.CreateLogger(nameof(SmartCardBackend));
+        _logger = YubiKitLogging.LoggerFactory.CreateLogger<SmartCardBackend>();
     }
 
     /// <summary>

@@ -42,19 +42,19 @@ namespace Yubico.YubiKit.WebAuthn.Client;
 /// Adopting a session does not acquire ownership of a connection that session already borrowed.
 /// </para>
 /// <para>
-/// The backend negotiates PIN/UV protocol 2, then 1, from GetInfo. A supported protocol is needed
+/// Each ceremony reads GetInfo once and negotiates PIN/UV protocol 2, then 1, from it. A supported protocol is needed
 /// only for token acquisition or extension key agreement. Built-in UV token acquisition also needs
 /// advertised permission-token support; ordinary ceremonies can use the internal UV option instead.
 /// </para>
 /// <para>
-/// The client reads the authenticator's GetInfo once and keeps it for its lifetime. After setting or
-/// changing a PIN, enrolling fingerprints or changing authenticator configuration, create a new client
-/// so it sees the new state.
+/// Because each ceremony reads GetInfo again, a client sees PIN changes, fingerprint enrollments and
+/// authenticator configuration changes made after it was created.
 /// </para>
 /// <para>
-/// When user verification is wanted, the authenticator has a PIN set, and a PIN can be obtained (the
-/// caller passes PIN bytes or the client has a credential prompt), the client verifies with the PIN
-/// rather than the authenticator's built-in user verification, such as a fingerprint.
+/// When the ceremony calls for user verification, the client uses a caller-supplied PIN if the authenticator
+/// can use it for this operation. Otherwise the client prefers built-in verification, such as a fingerprint,
+/// over prompting for a PIN. See <see cref="WebAuthnClientOptions.CredentialPrompt"/> for when the client
+/// can offer a PIN instead.
 /// </para>
 /// <para>
 /// The relying party server must verify returned responses, including the challenge, operation type,

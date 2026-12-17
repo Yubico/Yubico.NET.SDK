@@ -17,6 +17,30 @@ namespace Yubico.YubiKit.Oath.UnitTests;
 public class CredentialTests
 {
     [Fact]
+    public void Constructor_LeavesHashAlgorithmAndDigitsUnknown()
+    {
+        var credential = new Credential("device", "id"u8.ToArray(), null, "id", OathType.Totp, 30, null);
+
+        Assert.Null(credential.HashAlgorithm);
+        Assert.Null(credential.Digits);
+    }
+
+    [Fact]
+    public void Equals_IgnoresHashAlgorithmAndDigits()
+    {
+        var a = new Credential("device", "id"u8.ToArray(), null, "id", OathType.Totp, 30, null)
+        {
+            HashAlgorithm = OathHashAlgorithm.Sha256,
+            Digits = 8
+        };
+        var b = new Credential("device", "id"u8.ToArray(), null, "id", OathType.Totp, 30, null);
+
+        Assert.Equal(a, b);
+        Assert.Equal(0, a.CompareTo(b));
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+    }
+
+    [Fact]
     public void Equals_SameDeviceIdAndId_ReturnsTrue()
     {
         var cred1 = new Credential("device1", "GitHub:user"u8.ToArray(), "GitHub", "user", OathType.Totp, 30, false);

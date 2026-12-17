@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using System.Buffers;
 using System.Security.Cryptography;
 using Yubico.YubiKit.Ctap2;
 using Yubico.YubiKit.Ctap2.Credentials;
@@ -23,49 +22,52 @@ using Yubico.YubiKit.WebAuthn.Preferences;
 namespace Yubico.YubiKit.WebAuthn.Client;
 
 /// <content>
-/// The frame both ceremonies share: token and prompted-PIN ownership, the single UV escalation, the
-/// up:false credential probe with its token re-mint, and the CTAP-to-WebAuthn error mapping.
+/// The frame both ceremonies share: token ownership, the single UV escalation, the up:false credential
+/// probe, and the CTAP-to-WebAuthn error mapping.
 /// </content>
 public sealed partial class WebAuthnClient
 {
     /// <summary>
-    /// Owns the PIN/UV token and the prompted PIN for one ceremony. The token is replaced on escalation
-    /// and on re-mint; the pinUvAuthParam it signs is zeroed when superseded or on dispose; the prompted
-    /// PIN is zeroed on dispose.
+    /// Owns the PIN/UV token for one ceremony and remembers how verification went, so a ceremony asks
+    /// the application and tries built-in verification at most once, sends a caller-supplied PIN at
+    /// most once, and shares one PIN prompt budget across escalation. A token is acquired again only
+    /// while the ceremony is still unverified; the pinUvAuthParam it signs is zeroed when superseded or
+    /// on dispose.
     /// </summary>
-    private sealed class CeremonyAuth(WebAuthnClient client, string rpId, ReadOnlyMemory<byte>? callerPin) : IDisposable
+    private sealed class CeremonyAuth(
+        WebAuthnClient client, AuthenticatorInfo info, string rpId, string operation, ReadOnlyMemory<byte>? callerPin) : IDisposable
     {
-        private IMemoryOwner<byte>? _promptedPin;
-        private ReadOnlyMemory<byte>? _pin = callerPin;
+        private readonly VerificationState _state = new(client._options.MaxPromptAttempts);
         private byte[]? _lastAuthParam;
 
         public PinUvAuthTokenSession? Token { get; private set; }
 
-        public bool IsPinAvailable => _pin is not null || client._options.CredentialPrompt is not null;
+        public bool HasCallerPin => callerPin is not null && !_state.HasUsedCallerPin;
 
-        /// <summary>Acquires the token the decision calls for (none when the decision needs no token).</summary>
-        public async Task AcquireAsync(UvDecision decision, CancellationToken cancellationToken)
+        /// <summary>
+        /// Whether an attempt under <paramref name="decision"/> requests verification: it carries a token,
+        /// or it sends the CTAP "uv" option. This describes the request, not proof that the user was verified.
+        /// </summary>
+        public bool RequestsVerification(UvDecision decision) => Token is not null || decision.UvOption == true;
+
+        /// <summary>Decides how this ceremony verifies the user under <paramref name="preference"/>.</summary>
+        public UvDecision Decide(UserVerificationPreference preference, PinUvAuthTokenPermissions permissions) =>
+            UvDecisionLogic.Decide(info, preference, HasCallerPin, client._options.CredentialPrompt is not null, permissions);
+
+        /// <summary>
+        /// Acquires the token the decision calls for and returns the decision actually in force: built-in
+        /// verification that is declined or fails becomes a PIN decision.
+        /// </summary>
+        public async Task<UvDecision> AcquireAsync(UvDecision decision, CancellationToken cancellationToken)
         {
+            ClearAuthParam();
             Token?.Dispose();
             Token = null;
 
-            var (token, promptedPin, pin) = await client.AcquireTokenForDecisionAsync(
-                decision, rpId, _promptedPin, _pin, cancellationToken).ConfigureAwait(false);
+            var (token, effective) = await client.AcquireTokenForDecisionAsync(
+                info, decision, rpId, operation, callerPin, _state, cancellationToken).ConfigureAwait(false);
             Token = token;
-            _promptedPin = promptedPin;
-            _pin = pin;
-        }
-
-        /// <summary>
-        /// Replaces the token with a fresh one. CTAP 2.1 §6.5.2 token state and §6.1.2/§6.2.2 command
-        /// checks govern permission reuse; a token used for an up:false probe may be refused by the
-        /// following makeCredential. Token acquisition itself is described in §6.5.5.7.
-        /// </summary>
-        public async Task RemintAsync(UvDecision decision, PinUvAuthTokenPermissions permissions, CancellationToken cancellationToken)
-        {
-            Token?.Dispose();
-            Token = await client.AcquirePinUvTokenAsync(decision.Method!.Value, permissions, rpId, _pin, cancellationToken)
-                .ConfigureAwait(false);
+            return effective;
         }
 
         /// <summary>
@@ -89,8 +91,6 @@ public sealed partial class WebAuthnClient
             ClearAuthParam();
             Token?.Dispose();
             Token = null;
-            ZeroAndDispose(_promptedPin);
-            _promptedPin = null;
         }
 
         private void ClearAuthParam()
@@ -105,7 +105,10 @@ public sealed partial class WebAuthnClient
 
     /// <summary>
     /// Runs one ceremony attempt and, if the authenticator answers CTAP2_ERR_PUAT_REQUIRED to a
-    /// request made without required verification, runs it once more with verification required.
+    /// request made without any verification, runs it once more with verification required. An
+    /// attempt that already carried a token or the "uv" option is not escalated: its
+    /// PUAT_REQUIRED maps to an error, and the ceremony state (the application's answer, the single
+    /// built-in verification attempt, the caller's PIN and the prompt budget) carries over.
     /// Only the initial credential command leaves an eligible PUAT_REQUIRED unmapped. Preparation,
     /// probes and continuations handle their CTAP statuses separately and cannot retry that command.
     /// </summary>
@@ -115,7 +118,6 @@ public sealed partial class WebAuthnClient
     /// the command and, for registration, create a second credential.
     /// </remarks>
     private async Task<TAttempt> RunWithUvEscalationAsync<TAttempt>(
-        AuthenticatorInfo info,
         UserVerificationPreference preference,
         PinUvAuthTokenPermissions permissions,
         CeremonyAuth auth,
@@ -124,32 +126,31 @@ public sealed partial class WebAuthnClient
     {
         while (true)
         {
-            var decision = UvDecisionLogic.Decide(info, preference, auth.IsPinAvailable, permissions);
-            await AcquireCeremonyTokenAsync(auth, decision, cancellationToken).ConfigureAwait(false);
+            var decision = await AcquireCeremonyTokenAsync(auth, auth.Decide(preference, permissions), cancellationToken)
+                .ConfigureAwait(false);
+            var attemptPreference = auth.RequestsVerification(decision) ? UserVerificationPreference.Required : preference;
 
             try
             {
-                return await attempt(decision, preference, cancellationToken).ConfigureAwait(false);
+                return await attempt(decision, attemptPreference, cancellationToken).ConfigureAwait(false);
             }
-            catch (CtapException ex) when (ShouldRetryWithRequiredUv(ex, preference))
+            catch (CtapException ex) when (ShouldRetryWithRequiredUv(ex, attemptPreference))
             {
                 preference = UserVerificationPreference.Required;
             }
         }
     }
 
-    private async Task AcquireCeremonyTokenAsync(CeremonyAuth auth, UvDecision decision, CancellationToken ct)
+    /// <summary>
+    /// Acquires the ceremony's token. Backend CTAP statuses are mapped where each backend call is made,
+    /// so an exception from the application's prompt, including a <see cref="CtapException"/>, reaches
+    /// the caller unchanged.
+    /// </summary>
+    private async Task<UvDecision> AcquireCeremonyTokenAsync(CeremonyAuth auth, UvDecision decision, CancellationToken ct)
     {
-        try
-        {
-            if (decision.UseToken)
-                _ = _backend.Protocol;
-            await auth.AcquireAsync(decision, ct).ConfigureAwait(false);
-        }
-        catch (CtapException ex)
-        {
-            throw MapCtapStatusToWebAuthnError(ex);
-        }
+        if (decision.UseToken)
+            _ = _backend.Protocol;
+        return await auth.AcquireAsync(decision, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -158,31 +159,23 @@ public sealed partial class WebAuthnClient
     /// Unassociated successful responses fail with <see cref="WebAuthnClientErrorCode.InvalidState"/>.
     /// Neither failure can trigger verification escalation.
     /// </summary>
-    /// <param name="rpId">The relying party identifier.</param>
-    /// <param name="candidates">The descriptors to probe.</param>
-    /// <param name="info">The authenticator info.</param>
-    /// <param name="auth">The ceremony's token owner.</param>
-    /// <param name="decision">The UV decision in force (its method is reused for a re-mint).</param>
-    /// <param name="remintPermissions">
-    /// When set and a token exists, the token is re-minted with these permissions after the probe.
-    /// Registration passes <c>MakeCredential</c>; authentication selection passes null and reuses its
-    /// existing token for the final assertion. This is the SDK's reuse choice, not a guarantee of
-    /// authenticator acceptance; the authenticator's token state and expiry conditions still apply.
-    /// </param>
-    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <remarks>
+    /// The ceremony's token is used as is and kept for the final command, which signs its own
+    /// pinUvAuthParam over the real client data hash. Registration requests the token with both
+    /// makeCredential and getAssertion permissions so one token serves the probe and the creation.
+    /// This is the SDK's reuse choice, not a guarantee of authenticator acceptance; the
+    /// authenticator's token state and expiry conditions (CTAP 2.1 §6.5.2) still apply.
+    /// </remarks>
     private async Task<PublicKeyCredentialDescriptor?> ProbeCredentialsAsync(
         string rpId,
         IReadOnlyList<PublicKeyCredentialDescriptor> candidates,
         AuthenticatorInfo info,
         CeremonyAuth auth,
-        UvDecision decision,
-        PinUvAuthTokenPermissions? remintPermissions,
         CancellationToken cancellationToken)
     {
-        PublicKeyCredentialDescriptor? match;
         try
         {
-            match = await CredentialFilter.SelectAsync(_backend, rpId, candidates, info, auth.Token, cancellationToken)
+            return await CredentialFilter.SelectAsync(_backend, rpId, candidates, info, auth.Token, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (CtapException ex)
@@ -193,27 +186,13 @@ public sealed partial class WebAuthnClient
                 "This authenticator may not support silent excludeList probing.",
                 ex);
         }
-
-        if (auth.Token is not null && remintPermissions is { } permissions)
-        {
-            try
-            {
-                await auth.RemintAsync(decision, permissions, cancellationToken).ConfigureAwait(false);
-            }
-            catch (CtapException ex)
-            {
-                throw MapCtapStatusToWebAuthnError(ex);
-            }
-        }
-
-        return match;
     }
 
     private async Task<AuthenticatorInfo> GetCeremonyInfoAsync(CancellationToken cancellationToken)
     {
         try
         {
-            return await _backend.GetCachedInfoAsync(cancellationToken).ConfigureAwait(false);
+            return await _backend.GetInfoAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (CtapException ex)
         {

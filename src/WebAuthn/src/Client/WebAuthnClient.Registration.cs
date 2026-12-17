@@ -38,10 +38,14 @@ public sealed partial class WebAuthnClient
     /// </summary>
     /// <param name="options">The registration options.</param>
     /// <param name="pinBytes">
-    /// Optional PIN bytes (UTF-8 encoded). The caller owns and zeroes this memory. When omitted
-    /// and the operation needs a PIN, the client asks the configured
-    /// <see cref="ICredentialPrompt"/>; if none is configured the operation fails with
-    /// <see cref="WebAuthnClientErrorCode.NotAllowed"/>.
+    /// Optional PIN bytes (UTF-8 encoded). The caller owns and zeroes this memory. A supplied PIN takes
+    /// precedence when the authenticator permits a PIN for the operation: the client sends it at most
+    /// once and skips built-in verification, and a rejected PIN fails the operation without prompting.
+    /// When the authenticator does not permit a PIN for the operation or has none set, the PIN is not
+    /// sent and configured built-in verification may be requested instead. When omitted, the client
+    /// uses built-in verification if the key has it configured, and asks the configured
+    /// <see cref="ICredentialPrompt"/> for a PIN otherwise or as a fallback; if no PIN can be obtained the
+    /// operation fails with <see cref="WebAuthnClientErrorCode.PinRequired"/>.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The registration response with credential details.</returns>
@@ -58,13 +62,24 @@ public sealed partial class WebAuthnClient
     /// before the creation command; the SDK does not cache a user gesture across these commands.
     /// </para>
     /// <para>
+    /// The client reads GetInfo once per call. When verification is needed and no supplied PIN can be
+    /// used, it calls <see cref="ICredentialPrompt.RequestUserVerificationAsync"/> once before built-in
+    /// verification; see <see cref="WebAuthnClientOptions.CredentialPrompt"/>.
+    /// </para>
+    /// <para>
     /// Capability discovery, PIN/UV token acquisition, transport operations, and extension output
     /// processing can propagate lower-level exceptions; not every failure is normalized to
     /// <see cref="WebAuthnClientException"/>.
     /// </para>
     /// </remarks>
-    /// <exception cref="WebAuthnClientException">Request validation or a mapped ceremony failure occurred.</exception>
-    /// <exception cref="OperationCanceledException">The operation observed caller cancellation.</exception>
+    /// <exception cref="WebAuthnClientException">
+    /// Request validation or a mapped ceremony failure occurred. A rejected or blocked PIN or built-in
+    /// verification reports <see cref="WebAuthnClientErrorCode.NotAllowed"/> with
+    /// <see cref="WebAuthnClientException.RetriesRemaining"/> when known.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The operation observed caller cancellation, or the credential prompt abandoned built-in verification.
+    /// </exception>
     /// <exception cref="BadResponseException">
     /// The authenticator returns a malformed response, including a malformed credential public key.
     /// </exception>
@@ -141,11 +156,12 @@ public sealed partial class WebAuthnClient
         var uvPreference = Extensions.Processing.Processors.PrfProcessor.RequiresVerifiedCreationEvaluation(options.Extensions?.Prf, context)
             ? Preferences.UserVerificationPreference.Required : options.UserVerification;
 
-        using var auth = new CeremonyAuth(this, options.Rp.Id, callerPinBytes);
+        using var auth = new CeremonyAuth(this, info, options.Rp.Id, UserPresenceOperations.Ctap2.MakeCredential, callerPinBytes);
         IReadOnlyList<PublicKeyCredentialDescriptor>? probedExcludeList = null;
+        bool isProbeVerified = false;
 
         var (ctapResponse, extensions) = await RunWithUvEscalationAsync(
-            info, uvPreference, permissions, auth, AttemptAsync, cancellationToken)
+            uvPreference, permissions, auth, AttemptAsync, cancellationToken)
             .ConfigureAwait(false);
 
         // Outputs are prepared outside the escalation scope, while the token is still live.
@@ -202,16 +218,22 @@ public sealed partial class WebAuthnClient
             // Exclude-list pre-flight: probe with up:false, with or without a token, and send only
             // the match so the authenticator never sees more than it can process. The final
             // makeCredential still requests user presence before reporting an excluded credential.
-            // The probe's answer does not change across a UV escalation, so it runs once per ceremony.
+            // A match stays valid across a UV escalation. A miss without a token can hide a credential
+            // that only answers a verified request (credProtect), so it is probed again once an
+            // escalation provides a token.
             var excludeList = options.ExcludeCredentials;
-            if (probedExcludeList is not null)
+            if (CanReuseExcludeProbe(probedExcludeList, isProbeVerified, auth.Token is not null))
             {
                 excludeList = probedExcludeList;
             }
             else if (excludeList is { Count: > 0 })
             {
-                var matched = await ProbeCredentialsAsync(
-                    options.Rp.Id, excludeList, info, auth, decision, PinUvAuthTokenPermissions.MakeCredential, ct)
+                // Registration token reuse: the probe below and the makeCredential that follows sign
+                // with the same MC|GA token. This reuse is pending hardware qualification on firmware
+                // 5.8: an earlier revision saw PinAuthInvalid on makeCredential after a probe with
+                // the same token, while reusing a token across assertions is confirmed to work.
+                isProbeVerified = auth.Token is not null;
+                var matched = await ProbeCredentialsAsync(options.Rp.Id, excludeList, info, auth, ct)
                     .ConfigureAwait(false);
                 excludeList = probedExcludeList = matched is null ? [] : [matched];
             }
@@ -222,6 +244,14 @@ public sealed partial class WebAuthnClient
             return (response, extensions);
         }
     }
+
+    /// <summary>
+    /// Whether a cached exclude-list probe still answers for this attempt: a match always does, a
+    /// miss only if it was verified or this attempt is still unverified.
+    /// </summary>
+    private static bool CanReuseExcludeProbe(
+        IReadOnlyList<PublicKeyCredentialDescriptor>? cached, bool isCachedVerified, bool hasToken) =>
+        cached is not null && (cached.Count > 0 || isCachedVerified || !hasToken);
 
     private async Task<MakeCredentialResponse> MakeCredentialWithTokenlessUvAsync(BackendMakeCredentialRequest request,
         IReadOnlyList<PublicKeyCredentialDescriptor> eligible, AuthenticatorInfo info, WebAuthnClientData clientData,
@@ -390,7 +420,7 @@ public sealed partial class WebAuthnClient
             AuthenticatorData = webAuthnAuthData,
             RawAuthenticatorData = ctapResponse.AuthenticatorDataRaw,
             AttestationStatement = webAuthnStatement,
-            // Advertised hints, not the live connection: reuse the ceremony's cached GetInfo.
+            // Advertised hints, not the live connection: reuse the ceremony's GetInfo snapshot.
             Transports = Array.AsReadOnly(info.Transports
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)

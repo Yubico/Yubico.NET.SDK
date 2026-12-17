@@ -28,7 +28,7 @@ namespace Yubico.YubiKit.Core.Devices;
 /// </summary>
 public static class YubiKeyConnectionExtensions
 {
-    private static readonly ILogger Logger = YubiKitLogging.CreateLogger(nameof(YubiKeyConnectionExtensions));
+    private static readonly ILogger Logger = YubiKitLogging.LoggerFactory.CreateLogger(typeof(YubiKeyConnectionExtensions));
 
     // Existing alpha overload family: preserve the simple and SCP-specific raw-session entry points.
 #pragma warning disable RS0026

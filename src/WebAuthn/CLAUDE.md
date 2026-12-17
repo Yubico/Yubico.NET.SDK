@@ -10,7 +10,7 @@ contracts, but current limitations below preclude a blanket conformance claim. I
 - **High-level WebAuthn API**: `WebAuthnClient` orchestrates credential registration and authentication
 - **Extension Processing**: Internal per-attempt processors translate typed WebAuthn inputs/results to CTAP2 extensions, including the experimental Yubico sign-extension draft v4 (`previewSign`)
 - **Backend Abstraction**: `IWebAuthnBackend` (internal) routes operations through `ICtap2Session`
-- **Credential Prompting**: Optional `ICredentialPrompt` supplies a PIN on demand; the SDK owns the retry loop
+- **Credential Prompting**: Optional `ICredentialPrompt` supplies a PIN on demand and approves built-in verification; the SDK owns the retry loop
 
 **Key Dependencies:**
 - **One-way dependency on Ctap2**: WebAuthn builds on CTAP2 primitives; Ctap2 does not depend on WebAuthn
@@ -182,8 +182,8 @@ coordinate disjoint scoped views, direct factories and other processes separatel
 
 ### Registration transport metadata
 
-`MakeCredentialCoreAsync` already obtains `AuthenticatorInfo` through `GetCachedInfoAsync`. Pass that
-same info into response construction and snapshot its string transport list as `WebAuthnTransport`
+`MakeCredentialCoreAsync` already obtains the ceremony's `AuthenticatorInfo` through `IWebAuthnBackend.GetInfoAsync`
+(one read per ceremony). Pass that same info into response construction and snapshot its string transport list as `WebAuthnTransport`
 values, deduplicated and sorted with `StringComparer.Ordinal`, in independently owned read-only storage.
 Do not query GetInfo again, infer transports from the live connection, or introduce a CTAP2 dependency
 on WebAuthn. CTAP2's transport model stays a string list, preserving unknown names.
@@ -191,7 +191,7 @@ on WebAuthn. CTAP2's transport model stays a string list, preserving unknown nam
 `RegistrationResponse.Transports` is non-nullable and defaults to `[]`; absent GetInfo metadata yields
 an empty response list. These are advertised authenticator hints for the relying party, not a host
 reachability check or session transport-selection policy. The public client/fake-session regression
-tests in `Client/RegistrationTransportTests.cs` cover cached-info reuse, all known and future names,
+tests in `Client/RegistrationTransportTests.cs` cover per-ceremony info reuse, all known and future names,
 missing metadata, ordinal deduplication, and snapshot independence.
 
 Use `WebAuthnTransport.FromValue(value)` for known and unknown strings; transport values use exact string
@@ -215,12 +215,26 @@ public interface ICredentialPrompt
     ValueTask<IMemoryOwner<byte>?> RequestSecretAsync(
         CredentialPromptContext context,
         CancellationToken cancellationToken);
+
+    ValueTask<bool> RequestUserVerificationAsync(
+        UserVerificationContext context,
+        CancellationToken cancellationToken) =>
+        cancellationToken.IsCancellationRequested ? ValueTask.FromCanceled<bool>(cancellationToken) : new(true);
 }
 ```
 
+`RequestUserVerificationAsync` is called at most once per ceremony, before built-in verification,
+and never when the caller passed `pinBytes` that the key can use (PIN set, permitted for the
+permissions, no forced change). `true` tries built-in UV, `false` goes to the PIN,
+`OperationCanceledException` abandons the ceremony, and any other exception, including a
+`CtapException`, propagates unchanged (never a PIN fallback). The same holds for `RequestSecretAsync`
+and for the returned memory owner: CTAP statuses are mapped only at backend calls. `UserVerificationContext` carries `Operation` (`UserPresenceOperations.Ctap2.MakeCredential`
+or `.GetAssertion`), `Scope` (RP ID) and `CanUsePin`.
+
 Contract:
 
-- Returning `null` means **the user declined**, and nothing else. It is not a channel for
+- Returning `null` means **the user declined**, and nothing else; the ceremony fails with
+  `PinRequired`. It is not a channel for
   "cancelled" or "failed" — cancellation throws, and failures throw.
 - `RequestSecretAsync` returns its `ValueTask` promptly, never blocks the calling thread while
   obtaining the secret, and honors the supplied cancellation token. `WaitAsync` bounds only the
@@ -256,20 +270,65 @@ as "verification is available" on a key that has none.
 
 | Preference | Verification policy |
 |---|---|
-| `Required` | Requires verification, not necessarily a token. Throws `NotAllowed` if no method can satisfy it. |
+| `Required` | Requires verification, not necessarily a token. Throws `PinRequired` if a usable PIN is set but cannot be obtained, `NotSupported` if the PIN may not carry the permissions, otherwise `NotAllowed` if no method can satisfy it. |
 | `Preferred` | Tries configured verification when a method is obtainable; can continue without verification when it is not. |
 | `Discouraged` | Normally skips verification. With verification configured, `alwaysUv` or makeCredential without enabled `makeCredUvNotRqd` can still request it. Extra permissions such as `LargeBlobWrite` require verification regardless of preference. |
 
 WebAuthn L2 [§5.8.6](https://www.w3.org/TR/2021/REC-webauthn-2-20210408/#enumdef-userverificationrequirement)
-defines preference intent. The enabled-option checks, PIN-first method choice and availability fallback
-are SDK policy, not a quotation of that section. Configured `clientPin` without PIN bytes/prompt is not
-an obtainable method. The backend uses GetInfo to prefer protocol 2 over 1 for tokens and key agreement.
+defines preference intent. The enabled-option checks, method order and availability fallback
+are SDK policy, not a quotation of that section. Method order: caller `pinBytes` (when the PIN is set,
+`noMcGaPermissionsWithClientPin` does not refuse it and no forced change is pending), then built-in UV,
+then a prompted PIN. `UvDecisionLogic.ClassifyPin` (unset / prohibited / forced change / usable) drives
+both the choice and `CanUsePin`. Configured
+`clientPin` without PIN bytes/prompt is not an obtainable method.
+
+Built-in UV with `pinUvAuthToken` (`WebAuthnClient.PinUvAuth.cs`, `VerificationState`): read
+getUVRetries (zero skips UV; `INVALID_COMMAND`, `INVALID_SUBCOMMAND` or `UNSUPPORTED_OPTION` means
+unknown and allows one attempt; other statuses map), ask the prompt once, then make one
+getPinUvAuthTokenUsingUvWithPermissions request. Only a decline, zero retries, `UV_INVALID` or
+`UV_BLOCKED` from that request moves to the PIN; moving on after one `UV_INVALID` is SDK policy. Other
+statuses (including `OPERATION_DENIED`, a refusal of the requested permissions before verification,
+CTAP 2.2 §6.5.5.7.3) map to `NotAllowed`. Cancellation, transport errors, `BadResponseException` and
+callback faults propagate. PIN fallback stops before PIN entry when the PIN is unset or refused, or when
+`forcePINChange` is set (`NotAllowed`); the UV failure stays the inner exception in each case. Without `pinUvAuthToken`, an approved ceremony
+sends `uv: true` and has no PIN replay. Each ceremony reads GetInfo once and passes it everywhere; the
+PIN token path uses the internal snapshot overload of `ClientPin.GetPinUvAuthTokenUsingPinAsync`.
+
+Errors: `PinRequired` (no PIN obtained, `RetriesRemaining` null); terminal `PIN_INVALID`/`UV_INVALID`
+map to `NotAllowed` with the count re-read from the key (null if that read fails, never computed);
+`PIN_BLOCKED`/`UV_BLOCKED` to `NotAllowed` with 0; `PIN_AUTH_BLOCKED`/`PIN_AUTH_INVALID` to `NotAllowed`
+with null. The `CtapException` stays the `InnerException`. The backend uses GetInfo to prefer protocol 2 over 1 for tokens and key agreement.
 Built-in UV needs `pinUvAuthToken` for token acquisition; ordinary commands can use `uv: true` without it.
 Extra permissions require a permission token. See the CTAP module for current-PIN and legacy token rules.
 
 Backstop: if the client's model of the authenticator is wrong and the key answers
-`CTAP2_ERR_PUAT_REQUIRED` (0x36), `ShouldRetryWithRequiredUv` escalates to `Required` and retries the
-ceremony once.
+`CTAP2_ERR_PUAT_REQUIRED` (0x36) to an attempt that carried neither a token nor `uv: true`,
+`ShouldRetryWithRequiredUv` escalates to `Required` and retries the ceremony once. An attempt that already
+requested verification (`CeremonyAuth.RequestsVerification`) uses `Required` error mapping, so its PUAT_REQUIRED maps to `NotAllowed`.
+`CeremonyAuth` owns one `VerificationState` per ceremony and escalation never resets it:
+
+| State | Rule |
+|---|---|
+| Application approval | Asked at most once; the tokenless `uv: true` path reuses the answer. |
+| Fingerprint token | At most one `GetPinUvTokenAsync(Uv)` per ceremony. |
+| Caller PIN | Sent at most once; never replaced by a prompt. |
+| Prompt budget | `MaxPromptAttempts` counts every prompt in the ceremony. |
+
+The backend reads the UV token's key agreement itself and
+maps its CTAP failure, so it cannot be mistaken for a rejected fingerprint.
+
+Exclude-list probe cache: a match is kept across escalation; a miss from an unverified probe is probed
+again when the escalated attempt has a token (credProtect level 3 hides credentials from unverified probes).
+
+**Registration token reuse is pending hardware qualification on firmware 5.8.** The exclude-list probe
+and the makeCredential sign with the same makeCredential|getAssertion token. Commit dc2ed141d saw
+`PinAuthInvalid` on makeCredential after a probe with the same token; commit 91254cca6 confirmed reuse
+across assertions works. The behavior is kept until the
+attended runs of `WebAuthnBioUserVerificationTests.MakeCredential_ExcludeListProbeThenCreate_ReusesOneFingerprintToken`
+(fingerprint token), `MakeCredential_ExcludeListProbeThenCreateWithPin_ReusesOnePinToken` (the historical
+PIN scenario) and `MakeCredential_ExcludeListWithMatchingCredential_ReportsCredentialExcluded` on a 5.8
+YubiKey Bio settle it. They skip unless the key has permission tokens, a supported PIN/UV protocol and room
+for 64-byte credential IDs, and they write the firmware version to the test output. Do not add a unit test that fails on reuse.
 
 Both ceremonies union extension permissions before the decision; largeBlob writes contribute
 `LargeBlobWrite`. The SDK requires a permission-scoped token for those writes, even though CTAP permits an
@@ -347,7 +406,8 @@ Extensions follow the processor model described in
   not a WebAuthn §9.4 mandate. Other exceptions, including explicit previewSign errors, can propagate.
 - `Client/CredentialFilter` shares eligibility, ordered chunking and association for allow/exclude checks.
   Its `up:false` probe uses a zero client-data hash, authenticated only if a token is available;
-  registration re-mints a token after probing. Keep a positive silent selection. When built-in UV
+  registration requests one makeCredential|getAssertion token and reuses it for the creation, signing a
+  fresh pinUvAuthParam over the real client-data hash. Keep a positive silent selection. When built-in UV
   is already selected without a token, silence cannot rule out `credProtect` level 3: check allow-list
   misses with the real ceremony hash, `uv:true` and requested UP. Require both flags and associate the
   response against the actual sent chunk before passing a selection to `CredentialMatcher`.
@@ -567,8 +627,9 @@ dotnet toolchain.cs -- test --integration --project WebAuthn --smoke
 3. **previewSign registration flags belong to the inner attestation** — The draft's signed registration extension value supplies the selected algorithm at key 3. Policy flags belong inside the generated-key attestation. The CTAP decoder's tolerated outer key 4 is not a standard optional field or evidence of a beta/device variant.
 4. **No LoggingFactory** — WebAuthn uses the public `YubiKitLogging.LoggerFactory.CreateLogger<T>()` extension with `Microsoft.Extensions.Logging` imported; Core's helper is internal.
 5. **CBOR key constants are context-specific** — key `7` means authentication `additionalArgs` in GetAssertion input and attestation object in MakeCredential unsigned output; keep parsing paths context-specific
-6. **The client never asks for anything except a PIN** — input comes from `pinBytes` or
-   `WebAuthnClientOptions.CredentialPrompt`; abandonment comes from the cancellation token.
+6. **The client asks for a PIN and for built-in UV approval only** — input comes from `pinBytes` or
+   `WebAuthnClientOptions.CredentialPrompt`; abandonment comes from the cancellation token or an
+   `OperationCanceledException` from `RequestUserVerificationAsync`.
 7. **User presence and user verification are distinct** — final commands retain required-UP policy.
    Presence need not mean a fresh physical button touch on every transport. The SDK omits makeCredential
    `up` for CTAP2.0 compatibility; CTAP2.1/2.3 allow true, not false. Silent exclude/allow-list probes

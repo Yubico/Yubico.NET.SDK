@@ -138,7 +138,7 @@ V2 keeps most of those low-level primitives internal. This is API
 discipline, not an oversight. A smaller public surface is what lets v2 keep
 improving without putting you through v1's steady drip of breaking changes.
 Where applications need a primitive, v2 offers a smaller version: a
-span-based `TlvReader` and `TlvWriter` for TLV data, and Base32 decoding.
+span-based `TlvReader` and `TlvWriter` for TLV data, and Base32 and ModHex encoding and decoding.
 If your code leaned on the other utilities directly, you'll need your own
 replacement — [the v1 to v2 comparison](v1-to-v2-comparison.md) has the full
 list and the reasoning behind each one.

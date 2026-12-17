@@ -20,9 +20,27 @@ namespace Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 public static class ScpKid
 {
     /// <summary>
-    ///     Key ID for SCP03 protocol.
+    ///     Key ID for an SCP03 key set and for its ENC key.
     /// </summary>
     public const byte SCP03 = 0x1;
+
+    /// <summary>
+    ///     Key ID for the MAC key in an SCP03 key set.
+    /// </summary>
+    /// <remarks>Use <see cref="SCP03" /> to refer to the whole key set.</remarks>
+    public const byte SCP03Mac = 0x02;
+
+    /// <summary>
+    ///     Key ID for the DEK key in an SCP03 key set.
+    /// </summary>
+    /// <remarks>Use <see cref="SCP03" /> to refer to the whole key set.</remarks>
+    public const byte SCP03Dek = 0x03;
+
+    /// <summary>
+    ///     Key ID for the CA-KLOC public key, which the Security Domain uses to verify an off-card entity's
+    ///     certificate chain.
+    /// </summary>
+    public const byte CaKloc = 0x10;
 
     /// <summary>
     ///     Key ID for SCP11a protocol (mutual authentication with certificate chain).

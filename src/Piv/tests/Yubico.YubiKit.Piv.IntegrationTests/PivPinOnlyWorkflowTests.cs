@@ -23,7 +23,7 @@ public class PivPinOnlyWorkflowTests
                 await session.AuthenticateAsync(defaultKey);
                 await session.SetManagementKeyAsync(session.ManagementKeyType ?? throw new InvalidOperationException("Unknown management key type."), activeKey);
 
-                await session.SetPinOnlyModeAsync(PinOnlyMode.PinProtected, pin, activeKey);
+                await session.EnablePinProtectedModeAsync(pin, activeKey);
 
                 Assert.Equal(PinOnlyMode.PinProtected, await session.GetPinOnlyModeAsync());
                 Assert.Equal(0, (await session.GetPukMetadataAsync()).RetriesRemaining);
@@ -35,7 +35,7 @@ public class PivPinOnlyWorkflowTests
                 Assert.Equal(PinOnlyMode.PinProtected, await recovered.RecoverPinOnlyModeAsync(pin));
                 Assert.True(recovered.IsManagementKeyAuthenticated);
 
-                await recovered.SetPinOnlyModeAsync(PinOnlyMode.None, pin);
+                await recovered.DisablePinOnlyModeAsync();
 
                 Assert.True(recovered.IsManagementKeyAuthenticated);
                 Assert.Equal(PinOnlyMode.None, await recovered.GetPinOnlyModeAsync());

@@ -15,21 +15,21 @@ These aren't regressions, and it'd be misleading to describe them as such.
 V1 made almost everything public, which meant almost every internal
 improvement became a breaking change. V2 retires selected low-level extension points and keeps
 protocol composition internal, while retaining public raw sessions, raw connections, and selected
-TLV, Base32, and cryptographic helpers. The smaller extension surface lets internal implementations
+TLV, Base32, ModHex, and cryptographic helpers. The smaller extension surface lets internal implementations
 evolve without removing every low-level consumer API.
 
 | V1 capability | V2 status | Why |
 |---|---|---|
 | `TlvReader`/`TlvWriter`/`TlvObject`/`TlvObjects` typed TLV parsing and building | Replaced by public span-based `TlvReader` (a `ref struct`) and disposable `TlvWriter` in `Core.Utilities`, without typed helpers or `TlvObject`/`TlvObjects` | V1's typed TLV API was a broad surface where every change was a breaking change. The v2 pair reads and writes bytes only: the reader allocates nothing, the writer clears its buffer, and lookups reject repeated tags unless you allow them |
-| `Base16`/`Base32`/`Bcd`/`ModHex` standalone codecs | The full codec surface is not restored; public `Core.Utilities.Base32` provides decoding only | The small shared decoder supports OATH input without restoring the v1 encoding framework |
+| `Base16`/`Base32`/`Bcd`/`ModHex` standalone codecs | `Core.Utilities.Base32` and `ModHex` encode and decode text. `Base16`, `Bcd` and `ITextEncoding` have no direct SDK replacements. | OATH secrets and Yubico OTP public IDs use the two static codecs. |
 | Pluggable crypto primitives (`IAesGcmPrimitives`, `IEcdhPrimitives`, `ICmacPrimitives`) | No longer public extension points | Same reasoning; AES-CMAC is now hardcoded internal to SCP code |
 
 If your code used the removed APIs directly, you'll need an alternative. For TLV data, use `TlvReader` and
 `TlvWriter`; [Reading and writing TLV data](usage/tlv-processing.md) shows the replacements, and the main
 differences are that values are spans (finish reading before any `await`), the writer must be disposed, and
-there are no typed `ReadUInt16`-style helpers. For Base32 decoding, use
-[`Yubico.YubiKit.Core.Utilities.Base32`](../src/Core/README.md#decode-base32-text); it does not provide encoding
-or replacements for the other codecs.
+there are no typed `ReadUInt16`-style helpers. For [Base32](../src/Core/README.md#decode-base32-text) and
+[ModHex](../src/Core/README.md#encode-and-decode-modhex-text), use `Encode` and `Decode`, or `TryDecode`
+to handle malformed input without catching `FormatException`.
 
 ### Device discovery, events, and ownership
 

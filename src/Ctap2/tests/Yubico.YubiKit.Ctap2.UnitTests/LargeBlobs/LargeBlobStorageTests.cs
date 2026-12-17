@@ -207,6 +207,32 @@ public class LargeBlobStorageTests
     }
 
     [Fact]
+    public async Task WriteLargeBlobArrayAsync_WithInfoSnapshot_DoesNotReadGetInfo()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _mockSession.SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), ct).Returns(ReadOnlyMemory<byte>.Empty);
+        var storage = new LargeBlobStorage(_mockSession, new AuthenticatorInfo { MaxMsgSize = 1024 }, _testProtocol, _pinUvAuthToken);
+
+        await storage.WriteLargeBlobArrayAsync(LargeBlobArray.CreateEmpty(), ct);
+
+        await _mockSession.DidNotReceive().GetInfoAsync(Arg.Any<CancellationToken>());
+        await _mockSession.Received(1).SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), ct);
+    }
+
+    [Fact]
+    public async Task WriteLargeBlobArrayAsync_WithSmallSnapshotMaximum_RejectsBeforeSending()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var snapshot = new AuthenticatorInfo { MaxMsgSize = 1024, MaxSerializedLargeBlobArray = 16 };
+        var storage = new LargeBlobStorage(_mockSession, snapshot, _testProtocol, _pinUvAuthToken);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => storage.WriteLargeBlobArrayAsync(LargeBlobArray.CreateEmpty(), ct));
+
+        await _mockSession.DidNotReceive().GetInfoAsync(Arg.Any<CancellationToken>());
+        await _mockSession.DidNotReceive().SendCborRequestAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task WriteThenRead_AtExactCapacity_UsesEmptyTerminatingRead()
     {
         var ct = TestContext.Current.CancellationToken;

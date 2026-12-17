@@ -259,8 +259,8 @@ public interface IPivSession : IApplicationSession
     /// restores PIN <c>123456</c> and PUK <c>12345678</c> even if the limits are unchanged. Set real credentials
     /// separately. This method leaves PRINTED unchanged and does not restore other credentials; the PUK stays
     /// unblocked at its default. To block the PUK again in PIN-protected mode, call
-    /// <see cref="SetPinOnlyModeAsync"/> with <see cref="PinOnlyMode.PinProtected"/>, the current PIN and the
-    /// active management key on the same authenticated session. That call stores the key in PRINTED again,
+    /// <see cref="EnablePinProtectedModeAsync"/> with the current PIN and the active management key on the same
+    /// authenticated session. That call stores the key in PRINTED again,
     /// blocks the PUK and marks it blocked in ADMIN DATA, and keeps the new retry limits. Keep the mode on
     /// rather than disabling and re-enabling it, because disabling sets the public default management key.
     /// The retry command and ADMIN DATA write are separate; an ADMIN DATA failure does not undo the credential reset.
@@ -280,6 +280,19 @@ public interface IPivSession : IApplicationSession
     /// <returns>Number of PIN attempts remaining before lockout.</returns>
     /// <exception cref="BadResponseException">The PIN metadata response is malformed.</exception>
     Task<int> GetPinAttemptsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Ask the YubiKey whether the PIN is verified in the current card session.
+    /// </summary>
+    /// <remarks>
+    /// Every call sends VERIFY with no data (00 20 00 80). No PIN is sent, no retry is consumed, and the
+    /// session caches nothing. Use it to decide whether to prompt for the PIN before an operation that needs it.
+    /// </remarks>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>True if the PIN is verified; false if it is not verified or is blocked.</returns>
+    /// <exception cref="ApduException">The YubiKey returned a status other than success, 63CX or 6983.</exception>
+    /// <exception cref="BadResponseException">The response is malformed.</exception>
+    Task<bool> IsPinVerifiedAsync(CancellationToken cancellationToken = default);
 
     // Key operations
 
@@ -517,19 +530,28 @@ public interface IPivSession : IApplicationSession
     /// Store certificate in specified slot.
     /// </summary>
     /// <remarks>
-    /// Requires management-key authentication. Automatic compression uses GZip when DER exceeds
-    /// 1856 bytes; this SDK threshold is a recommended PIV length, not a hard storage maximum.
+    /// Requires management-key authentication. By default the DER encoding is stored uncompressed, whatever its
+    /// length. <see cref="CertificateCompression.Always"/> always uses GZip, and
+    /// <see cref="CertificateCompression.Automatic"/> uses GZip only when DER exceeds 1856 bytes; this SDK threshold
+    /// is a recommended PIV length, not a hard storage maximum. A certificate too large to store fails without a
+    /// retry with compression: either locally, before anything is sent, when the encoded object exceeds the
+    /// connection's maximum command length, or with the YubiKey's status when the key cannot hold it.
     /// The caller retains the certificate. Validate its public-key binding to the slot before enrollment;
     /// storage itself performs no binding check.
     /// </remarks>
     /// <param name="slot">PIV slot for certificate storage.</param>
     /// <param name="certificate">X.509 certificate to store.</param>
-    /// <param name="compression">Certificate compression policy.</param>
+    /// <param name="compression">Certificate compression policy. Defaults to <see cref="CertificateCompression.Never"/>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="compression"/> is not a defined value. Nothing is sent.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The encoded certificate object is longer than the connection can send in one extended-length command.
+    /// Nothing is sent. <see cref="CertificateCompression.Always"/> can bring a large certificate under the limit.
+    /// </exception>
     Task StoreCertificateAsync(
         Slot slot,
         X509Certificate2 certificate,
-        CertificateCompression compression = CertificateCompression.Automatic,
+        CertificateCompression compression = CertificateCompression.Never,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -662,7 +684,8 @@ public interface IPivSession : IApplicationSession
     /// </summary>
     /// <remarks>
     /// Requires management key authentication. Most callers should use
-    /// <see cref="SetPinOnlyModeAsync"/> instead of writing ADMIN DATA directly.
+    /// <see cref="EnablePinProtectedModeAsync"/> or <see cref="DisablePinOnlyModeAsync"/> instead of writing
+    /// ADMIN DATA directly.
     /// </remarks>
     /// <param name="adminData">The ADMIN DATA to store.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -737,56 +760,64 @@ public interface IPivSession : IApplicationSession
     Task<PinOnlyMode> RecoverPinOnlyModeAsync(ReadOnlyMemory<byte> pin, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Enable or disable PIN-protected management key mode.
+    /// Enable PIN-protected management key mode: store the active management key in PIN-gated PRINTED
+    /// data and block the PUK.
     /// </summary>
     /// <remarks>
     /// <para>
     /// Requires the management key to already be authenticated (<see cref="AuthenticateAsync"/>).
-    /// Only <see cref="PinOnlyMode.None"/> (disable) and <see cref="PinOnlyMode.PinProtected"/>
-    /// (enable) are supported; PIN-derived management keys are a deprecated, weaker mechanism and
-    /// cannot be enabled through this method (existing PIN-derived state can still be detected via
-    /// <see cref="GetPinOnlyModeAsync"/> and recovered via <see cref="RecoverPinOnlyModeAsync"/>).
+    /// PIN-derived management keys are a deprecated, weaker mechanism and cannot be enabled; existing
+    /// PIN-derived state can still be detected with <see cref="GetPinOnlyModeAsync"/> and recovered with
+    /// <see cref="RecoverPinOnlyModeAsync"/>.
     /// </para>
     /// <para>
-    /// Enabling PIN-protected mode first authenticates <paramref name="managementKey"/> as the
-    /// active key for <see cref="ManagementKeyType"/>, then verifies the PIN, stores the key in the
-    /// PRINTED object, blocks the PUK, and updates ADMIN DATA. Disabling first resets the management
-    /// key to the type-appropriate well-known default, then clears PRINTED and ADMIN DATA in that
-    /// order. Disabling is a no-op if neither PIN-protected nor PIN-derived mode is currently set.
+    /// The PIN and key lengths are checked before anything is sent. The method then authenticates
+    /// <paramref name="managementKey"/> as the active key for <see cref="ManagementKeyType"/> before it
+    /// verifies the PIN, so a wrong key does not use a PIN attempt. It then stores the key in the PRINTED
+    /// object, blocks the PUK, and updates ADMIN DATA.
     /// </para>
-    /// <para>These writes are separate commands with no rollback. Failure can leave PRINTED or ADMIN
-    /// updated and the PUK blocked. Disabling leaves the PUK blocked. Inspect the objects and active
-    /// credentials and reauthenticate before retrying. Keep an independent secure backup of the active key.
-    /// The caller owns and clears <paramref name="managementKey"/> and the PIN buffer after use.</para>
+    /// <para>These writes are separate commands with no rollback. Failure can leave PRINTED or ADMIN DATA
+    /// updated and the PUK blocked. Inspect the objects and active credentials and reauthenticate before
+    /// retrying. Keep an independent secure backup of the active key.</para>
     /// </remarks>
-    /// <param name="pinOnlyMode"><see cref="PinOnlyMode.None"/> to disable, or <see cref="PinOnlyMode.PinProtected"/> to enable.</param>
-    /// <param name="pin">
-    /// PIN as UTF-8 encoded bytes, used when enabling PIN-protected mode. Ignored when
-    /// <paramref name="pinOnlyMode"/> is <see cref="PinOnlyMode.None"/>; pass <c>default</c>. The caller owns
-    /// and must clear this input buffer; the SDK never clears it.
-    /// </param>
+    /// <param name="pin">PIN as UTF-8 encoded bytes, 6 to 8 bytes. The caller owns and must clear this input buffer; the SDK never clears it.</param>
     /// <param name="managementKey">
-    /// The active management key to authenticate and protect. Required when enabling PIN-protected mode;
-    /// its length must match <see cref="ManagementKeyType"/>. Ignored when disabling.
+    /// The active management key to authenticate and protect. Its length must match <see cref="ManagementKeyType"/>.
+    /// The caller owns and must clear this input buffer after the task completes.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="InvalidOperationException">
-    /// The management key is not authenticated, or, when enabling, the YubiKey accepted the empty PUK used to block it.
+    /// The management key is not authenticated, or the YubiKey accepted the empty PUK used to block it.
     /// </exception>
-    /// <exception cref="ArgumentException"><paramref name="pinOnlyMode"/> requests an unsupported mode, or the management-key length does not match <see cref="ManagementKeyType"/>.</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="managementKey"/> is required but not supplied.</exception>
+    /// <exception cref="ArgumentException">The PIN is not 6 to 8 bytes, or the management-key length does not match <see cref="ManagementKeyType"/>.</exception>
     /// <exception cref="PivAuthenticationException">The supplied PIN is incorrect.</exception>
     /// <exception cref="BadResponseException">
-    /// When enabling, the YubiKey's response while authenticating <paramref name="managementKey"/> is malformed or
-    /// does not prove that it holds that key, or the GET DATA response for ADMIN DATA has a malformed 53 wrapper.
-    /// When disabling, the GET DATA response for ADMIN DATA does not frame it correctly. The SDK reads ADMIN DATA
-    /// after storing the key and blocking the PUK when enabling, and before any write when disabling.
+    /// The YubiKey's response while authenticating <paramref name="managementKey"/> is malformed or does not prove
+    /// that it holds that key, or the GET DATA response for ADMIN DATA, read after storing the key and blocking
+    /// the PUK, has a malformed 53 wrapper.
     /// </exception>
-    Task SetPinOnlyModeAsync(
-        PinOnlyMode pinOnlyMode,
+    Task EnablePinProtectedModeAsync(
         ReadOnlyMemory<byte> pin,
-        ReadOnlyMemory<byte>? managementKey = null,
+        ReadOnlyMemory<byte> managementKey,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Disable PIN-only management key mode and restore the default management key.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Requires the management key to already be authenticated (<see cref="AuthenticateAsync"/>). No PIN or key is
+    /// needed. The method reads ADMIN DATA. Nothing is written when ADMIN DATA is absent, when its contents are
+    /// not a recognizable ADMIN DATA record, or when it records neither PIN-protected nor PIN-derived mode. Otherwise it first resets the management key to the type-appropriate well-known default, then
+    /// deletes PRINTED and ADMIN DATA in that order. The PUK stays blocked.
+    /// </para>
+    /// <para>These writes are separate commands with no rollback. Inspect the objects and active credentials and
+    /// reauthenticate before retrying after a failure.</para>
+    /// </remarks>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="InvalidOperationException">The management key is not authenticated.</exception>
+    /// <exception cref="BadResponseException">The GET DATA response for ADMIN DATA does not frame it correctly. Nothing is written.</exception>
+    Task DisablePinOnlyModeAsync(CancellationToken cancellationToken = default);
 
     // Management key
 
@@ -822,7 +853,8 @@ public interface IPivSession : IApplicationSession
     /// protected copy. If ADMIN DATA records no protected copy and <see cref="ManagementKeyStorage.NotStored"/> is
     /// requested, PRINTED is not inspected or repaired. Rotation clears legacy derivation salt, preserves unrelated
     /// metadata, and fails before setting the key if required metadata cannot be read or safely edited.
-    /// Unlike <see cref="SetPinOnlyModeAsync"/>, this does not block or unblock the PUK or implicitly restore a default
+    /// Unlike <see cref="EnablePinProtectedModeAsync"/> and <see cref="DisablePinOnlyModeAsync"/>, this does not block
+    /// or unblock the PUK or implicitly restore a default
     /// management key. Keep the caller-owned key buffer stable until the task completes, then clear it.
     /// Writes occur in key, ADMIN DATA, PRINTED order where applicable. There is no retry or rollback: inspect card
     /// state before taking recovery action. An unconfirmed write may have taken effect.
@@ -830,7 +862,8 @@ public interface IPivSession : IApplicationSession
     /// <example>
     /// After authenticating and verifying the PIN, pass <see cref="ManagementKeyStorage.PinProtected"/> to store the
     /// new key for PIN-gated recovery while retaining the existing PUK state. To change the complete PIN-only mode
-    /// (which can block the PUK or restore the default key), use <see cref="SetPinOnlyModeAsync"/> instead.
+    /// (which can block the PUK or restore the default key), use <see cref="EnablePinProtectedModeAsync"/> or
+    /// <see cref="DisablePinOnlyModeAsync"/> instead.
     /// </example>
     /// <exception cref="InvalidOperationException">A prerequisite is missing or an operation failed. Operational failures include phase and write-progress context and the original inner exception.</exception>
     /// <exception cref="OperationCanceledException">Cancellation, with phase and write-progress context.</exception>

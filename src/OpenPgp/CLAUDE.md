@@ -196,6 +196,11 @@ discretionary data objects directly in the 0x6E value instead of nested under 0x
 - RSA/ECDSA hash input; EdDSA sends raw messages and ignores the hash parameter. RSA signatures are raw,
   ECDSA output is DER and Ed25519 output is 64 bytes. RSA/EdDSA transfer successful response storage;
   ECDSA clears raw storage after conversion. Decipher copies successful output and clears its raw response.
+- `SignDigestAsync`/`AuthenticateDigestAsync` take a precomputed digest and share the message path's encoder
+  (message path hashes once, then calls `EncodeDigestPayload`). RSA gets DigestInfo; ECDSA (0x13 only) gets
+  the complete digest with no truncation or padding. EdDSA, ECDH and unmodeled keys throw `NotSupportedException`;
+  a digest length other than the hash size throws `ArgumentException` (`digest`). Validate before the touch
+  notification or any APDU, never modify the caller's digest and clear the SDK-owned payload in `finally`.
 - X25519 decipher wraps the raw 32-byte peer public key in the EC cipher DO. Hardware tests check an imported
   RFC 7748 key's public key and shared secret.
 - Use `CryptographicOperations.FixedTimeEquals()` for comparisons

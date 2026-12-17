@@ -203,7 +203,7 @@ tell you when an operation throws a different exception type.
 | PIV | Session creation when the PIV version response is shorter than 3 bytes | `BadResponseException` |
 | PIV | `GetCertificateAsync` when the stored certificate has corrupt compressed data, a Net iD header that is truncated or does not match the decompressed length, more than 64 KiB after decompression, or is not a valid X.509 certificate | `BadResponseException`, with the decoding error as `InnerException` when one exists. An unknown compression mode still throws `NotSupportedException`. |
 | PIV | `AttestKeyAsync` when the response is not a valid X.509 certificate | `BadResponseException` |
-| PIV | `ResetAsync`, or `SetPinOnlyModeAsync` when enabling, if the YubiKey accepts the empty PIN or PUK sent to block it | `InvalidOperationException`. `ResetAsync` does not send RESET. |
+| PIV | `ResetAsync` or `EnablePinProtectedModeAsync`, if the YubiKey accepts the empty PIN or PUK sent to block it | `InvalidOperationException`. `ResetAsync` does not send RESET. |
 | OpenPGP | Session creation, `GetApplicationRelatedDataAsync`, `ApplicationRelatedData.Parse`, `DiscretionaryDataObjects.Parse` and `ExtendedLengthInfo.Parse` with a malformed AID, capabilities, algorithm attributes, PIN status, generation times, UIF or extended length field | `BadResponseException`, with the parser's exception as `InnerException` |
 | OpenPGP | `GetPinStatusAsync`, `GetUifAsync` and `GetSupportedAlgorithmsAsync` with a malformed or empty data object | `BadResponseException` |
 | OpenPGP | `GetKdfAsync`, and the PIN, Admin PIN and Reset Code operations that read the KDF configuration, when it is malformed | `BadResponseException`. The session sends no credential. `Kdf.Parse` still throws `FormatException`. |
@@ -656,22 +656,19 @@ static async Task EnableProtectedAdministrationAsync(
 {
     await using var piv = await device.CreatePivSessionAsync(cancellationToken: cancellationToken);
     await piv.AuthenticateAsync(activeManagementKey, cancellationToken);
-    await piv.SetPinOnlyModeAsync(
-        PinOnlyMode.PinProtected,
-        pin,
-        activeManagementKey,
-        cancellationToken);
+    await piv.EnablePinProtectedModeAsync(pin, activeManagementKey, cancellationToken);
 }
 ```
 
 Migration notes:
 
-- Only `PinOnlyMode.PinProtected` can be newly enabled in v2. V1's `PinDerived` mode is a deprecated, weaker mechanism; v2 can still detect and recover an existing PIN-derived configuration (`GetPinOnlyModeAsync`/`RecoverPinOnlyModeAsync`) but cannot enable a new one.
-- The caller must authenticate the management key explicitly before calling `SetPinOnlyModeAsync`; v1's `KeyCollector` handled this implicitly.
+- Only PIN-protected mode can be newly enabled in v2, with `EnablePinProtectedModeAsync`. V1's `PinDerived` mode is a deprecated, weaker mechanism; v2 can still detect and recover an existing PIN-derived configuration (`GetPinOnlyModeAsync`/`RecoverPinOnlyModeAsync`) but cannot enable a new one.
+- The caller must authenticate the management key explicitly before calling `EnablePinProtectedModeAsync` or `DisablePinOnlyModeAsync`; v1's `KeyCollector` handled this implicitly.
 - Enabling blocks the PUK and is state-mutating; treat this as a human-reviewed migration like other PIV write operations.
 - Reopen the session and use `RecoverPinOnlyModeAsync(pin)` before privileged administration. Detection alone
-  reads ADMIN DATA. Pass `PinOnlyMode.None` to disable after authentication: the SDK restores the type-appropriate
-  public default management key, deletes PRINTED, then ADMIN DATA. The PUK remains blocked.
+  reads ADMIN DATA. Call `DisablePinOnlyModeAsync()` after authentication to disable; it takes no PIN or key. If
+  ADMIN DATA is absent, is not a recognizable ADMIN DATA record, or records no PIN-only mode, nothing is written. Otherwise the SDK restores the type-appropriate public
+  default management key, deletes PRINTED, then ADMIN DATA. The PUK remains blocked.
 - Each transition spans separate commands without rollback. After failure, inspect objects and credential
   state, reauthenticate with the active key and use your backup to complete recovery. Raw PIN/key/retry changes
   leave related recovery objects unchanged. See the [complete reopen/recover/disable task](../../src/Piv/README.md#enable-reopen-recover-and-disable-pin-protected-administration).
@@ -751,9 +748,14 @@ Migration notes:
 
 Use `Yubico.YubiKit.Piv` for PIV operations. Review authentication, PIN/PUK handling, key import/generation, certificate management, and APDU-level customization manually because lifecycle and security-sensitive buffer handling can differ between v1 and v2.
 
-V2 provides PIN-only management-key mode (`GetPinOnlyModeAsync`, `SetPinOnlyModeAsync`, `RecoverPinOnlyModeAsync`)
+V2 provides PIN-only management-key mode (`GetPinOnlyModeAsync`, `EnablePinProtectedModeAsync`, `DisablePinOnlyModeAsync`, `RecoverPinOnlyModeAsync`)
 and typed CHUID, CCC, ADMIN DATA, and Key History objects. V2 can recover existing PIN-derived modes but
 cannot newly enable them. See `map:piv-pin-only-mode` and `map:piv-typed-data-objects` in `v1-to-v2-map.yml`.
+
+Replace v1's `PivSession.PinVerified` property with `await session.IsPinVerifiedAsync()`. It asks the YubiKey
+on every call without sending a PIN. See `map:piv-pin-verified` in `v1-to-v2-map.yml`. V1's
+`ImportCertificate(slot, certificate, compress)` maps to `StoreCertificateAsync`, whose default
+`CertificateCompression.Never` matches v1's uncompressed default. See `map:piv-certificate-compression`.
 
 Migrate v1 touch notification to
 `SessionCreationOptions.UserPresencePrompt`. This does not collect or retry a PIN, PUK, or management key.
@@ -790,9 +792,19 @@ For retry queries and credential enumeration, see `map:fido2-openpgp-webauthn-ty
 Inspect the named retry fields, retain the nullable PIN power-cycle result, and dispose the credential
 enumeration result after consuming its entries.
 
+v1 `MakeCredentialParameters.AddThirdPartyPaymentExtension`, `GetAssertionParameters.RequestThirdPartyPayment`,
+and `AuthenticatorData.GetThirdPartyPaymentExtension` map to `ExtensionBuilder.WithThirdPartyPayment()` for both
+requests and `ExtensionOutput.TryGetThirdPartyPayment` for the assertion result. See `map:ctap2-third-party-payment` in
+`v1-to-v2-map.yml`.
+
+v1 `FingerprintSensorInfo.MaxFriendlyNameBytes` maps to `FingerprintSensorInfo.MaxTemplateFriendlyNameBytes`, which is
+`int?` and `null` when the authenticator omits the value. See `map:ctap2-bio-max-friendly-name-bytes` in `v1-to-v2-map.yml`.
+
 ### WebAuthn
 
 Use `Yubico.YubiKit.WebAuthn` for the higher-level W3C WebAuthn API. It is a new package built on top of `Yubico.YubiKit.Ctap2` (`ICtap2Session`); v1 had no equivalent package. `WebAuthnClient` accepts an optional `ICredentialPrompt` (`Yubico.YubiKit.Core.Credentials`) that supplies a PIN on demand instead of requiring `pinBytes` up front, and owns a bounded retry loop instead of v1 FIDO2 code's global, unbounded `KeyCollector` pattern; see `map:webauthn-credential-prompt` in `v1-to-v2-map.yml`.
+
+On a key with a fingerprint enrolled, `WebAuthnClient` uses the fingerprint before the PIN. A PIN you pass as `pinBytes` takes precedence when the key permits a PIN for the operation; otherwise the fingerprint may be requested instead. Show the fingerprint instruction when the approval callback is called; a separate presence notification is not guaranteed for that request. The v1 `KeyEntryRequest.VerifyFido2Uv` KeyCollector request becomes `ICredentialPrompt.RequestUserVerificationAsync(UserVerificationContext, CancellationToken)`: return `true` for the fingerprint, `false` for the PIN, or throw `OperationCanceledException` to abandon. Its default returns `true`. A ceremony that needs a PIN and cannot obtain one fails with `WebAuthnClientErrorCode.PinRequired` rather than `NotAllowed`. Rejected or blocked PIN and fingerprint failures remain `NotAllowed` and report `WebAuthnClientException.RetriesRemaining`. See `webauthn-builtin-uv-approval` in `v1-to-v2-map.yml`.
 
 WebAuthn touch notification is the separate `IUserPresencePrompt` supplied in the FIDO session's
 `SessionCreationOptions`; over FIDO HID it receives the authenticator's live wait signal.
@@ -820,6 +832,10 @@ V2 provides `AuthenticateAndRetryAsync` and typed `OathException`/`OathFailureRe
 `map:oath-password-protection-state`, `map:oath-authenticate-and-retry`, and `map:oath-exception` in `v1-to-v2-map.yml`.
 
 Touch-required credential calculations notify `SessionCreationOptions.UserPresencePrompt` from policy evidence.
+
+v1 `Credential.Algorithm` and `Credential.Digits` map to `Credential.HashAlgorithm` and `Credential.Digits`. In v2
+they are read-only and `null` when the response does not report them: `ListCredentialsAsync` fills only the hash
+algorithm, and `CalculateAllAsync` fills only digits. See `oath-credential-algorithm-digits` in `v1-to-v2-map.yml`.
 
 ### YubiOTP
 
@@ -867,6 +883,10 @@ options; a failed refresh ends the session rather than returning a partially ini
 OpenPGP user-interaction-flag policy notifies `SessionCreationOptions.UserPresencePrompt`; cached or unknown
 policy is advisory and may not result in a device wait.
 
+`SignDigestAsync` and `AuthenticateDigestAsync` sign a digest your code has already computed, with RSA or ECDSA
+keys. This is a new v2 capability; v1 had no OpenPGP package. See `openpgp-digest-signing` in
+`v1-to-v2-map.yml`.
+
 ### Security Domain
 
 Use `Yubico.YubiKit.SecurityDomain` for SCP03/SCP11 key and associated-data management. SCP11b establishes a device-authenticated channel, not host authority for key management. Treat all secure channel, cryptographic key, and diversification migrations as manual until a specific high-confidence mapping exists.
@@ -881,6 +901,11 @@ for example, target KVN `0x03` with `Of(0x02)` requests replacement of version 2
 For key listings, migrate v1 `GetKeyInformation()` from nested dictionaries to the typed list returned by
 `ListKeyInformationAsync()`. Read each `SecurityDomainKeyInfo` entry's key reference and components.
 See `map:security-domain-openpgp-key-info-rename` in the map.
+
+v1's `ScpKeyIds` constants become `Yubico.YubiKit.Core.Protocols.SmartCard.Scp.ScpKid`: `Scp03` becomes
+`SCP03`, `Scp11A`/`Scp11B`/`Scp11C` become `SCP11a`/`SCP11b`/`SCP11c`, and `ScpCaPublicKey` becomes `CaKloc`
+(KID `0x10`). `ScpKid` also names the SCP03 MAC and DEK key IDs (`SCP03Mac`, `SCP03Dek`); v2 has no constants
+for v1's `Scp11BOptionalDek` and `Scp11COptionalDek`, so use the byte values `0x14` and `0x16`.
 
 Session creation with SCP parameters and post-reset default SCP03 setup wrap selected configuration failures
 (`ApduException`, `BadResponseException`, or `NotSupportedException`) in `SecureChannelException`, preserving
@@ -950,10 +975,18 @@ Review each operation's actual route
 and dispose its provider result; provider disposal does not clear independent caller, wrapper or
 encoded-buffer copies.
 
-Core's shared `Utilities.Base32` is available and is used by OATH. The dated gap report's general codec
-absence claim is not current Base32 guidance; it does not settle the separate Base16/BCD/ModHex gaps.
-`Base32.Decode` throws `FormatException` for malformed text, where v1's `Base32.DecodeText` threw
-`ArgumentException`.
+For `Base32` and `ModHex`, import `Yubico.YubiKit.Core.Utilities` and replace `EncodeBytes` and `DecodeText`
+with `Encode` and `Decode`. The destination overloads return the number of characters or bytes written
+instead of `void`. `Base32.Encode` pads with `=` by default. To omit padding, pass `includePadding: false`
+to both `Encode` and `GetEncodedLength` (v1's `GetEncodedSize`). `ModHex.Encode` writes lowercase text.
+V2 has no direct SDK replacements for `Base16` or `Bcd`.
+
+Both codecs offer `GetMaxDecodedLength(charCount)` for buffer sizing. Treat it as an upper bound:
+Base32 spaces and padding contribute to the count. `Decode` throws `FormatException` for malformed text
+where v1 threw `ArgumentException`. `TryDecode` returns `false` with zero bytes written for malformed text
+or a short buffer. Either failure clears the whole destination. Use separate buffers: overlap throws
+`ArgumentException` before either buffer changes, even with `TryDecode`.
+
 For buffers, use `Memory<byte>` across awaits. A span can be used within a synchronous segment of an
 async method when it does not cross a suspension point; the restriction is not a blanket ban on spans
 inside async methods. A copied array-bearing struct shares array references: ambiguous mutation and

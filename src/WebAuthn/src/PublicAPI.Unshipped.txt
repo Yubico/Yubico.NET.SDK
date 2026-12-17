@@ -541,3 +541,7 @@ static Yubico.YubiKit.WebAuthn.Extensions.Inputs.LargeBlobInput.operator ==(Yubi
 Yubico.YubiKit.WebAuthn.Extensions.Inputs.LargeBlobSupport
 Yubico.YubiKit.WebAuthn.Extensions.Inputs.LargeBlobSupport.Preferred = 0 -> Yubico.YubiKit.WebAuthn.Extensions.Inputs.LargeBlobSupport
 Yubico.YubiKit.WebAuthn.Extensions.Inputs.LargeBlobSupport.Required = 1 -> Yubico.YubiKit.WebAuthn.Extensions.Inputs.LargeBlobSupport
+Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode.PinRequired = 8 -> Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode
+Yubico.YubiKit.WebAuthn.WebAuthnClientException.RetriesRemaining.get -> int?
+Yubico.YubiKit.WebAuthn.WebAuthnClientException.WebAuthnClientException(Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode code, int? retriesRemaining, string! message, System.Exception! innerException) -> void
+Yubico.YubiKit.WebAuthn.WebAuthnClientException.WebAuthnClientException(Yubico.YubiKit.WebAuthn.WebAuthnClientErrorCode code, int? retriesRemaining, string! message) -> void

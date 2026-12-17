@@ -504,6 +504,19 @@ public class PivMetadataMutationTests
         Assert.Equal(new byte[] { 0xCB }, Instructions(connection));
     }
 
+    [Fact]
+    public async Task RetryChange_MalformedVerifyStatusResponse_FailsWrappedWithoutWrites()
+    {
+        // VERIFY with absent data must answer with a status word only; data with 90 00 is malformed.
+        await using var connection = Connect(Admin(0x43, false), [0x01, 0x90, 0x00]);
+        await using var session = await OpenAsync(connection, authenticated: true);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => session.SetPinAttemptsWithMetadataAsync(5, 7, Ct));
+
+        Assert.IsType<BadResponseException>(error.InnerException);
+        Assert.Equal(new byte[] { 0xCB, 0x20 }, Instructions(connection));
+    }
+
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, true)]

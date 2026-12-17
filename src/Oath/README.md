@@ -130,6 +130,14 @@ loses the `30/` part when parsed and is rejected. These checks apply to outgoing
 validation of raw IDs read from the device. Failed preflight sends no PUT or RENAME and leaves the credential's
 seed unchanged. A successful `RenameCredentialAsync` returns a new credential; the supplied one is unchanged.
 
+### Read hash algorithm and digits
+
+`Credential.HashAlgorithm` and `Credential.Digits` are `null` when the response that produced the credential
+does not report them. `ListCredentialsAsync` reports the hash algorithm but not digits. `CalculateAllAsync`
+reports digits for each calculated code, and for an HOTP or touch-required entry only when the device includes
+the digit count; it does not report the hash algorithm. A hash algorithm the SDK does not name keeps its
+numeric value. Equality and ordering ignore both properties.
+
 ### Calculate codes
 
 `CalculateAllAsync` returns a `null` code for HOTP and touch-required credentials; get those individually with

@@ -141,6 +141,15 @@ using var host = Host.CreateDefaultBuilder()
 YubiKitLogging.Configure(host.Services.GetRequiredService<ILoggerFactory>());
 ```
 
+## Logging scopes
+
+YubiKit logs follow the application's active `ILogger.BeginScope()` scopes during ordinary synchronous
+and asynchronous calls when both use the same logger factory and the provider supports shared scopes.
+
+Create application-wide monitors outside short-lived request scopes. A `YubiKeyMonitor` can retain
+the scope active at creation and include it in later scan logs after the request has ended.
+Independent background workers may not inherit the caller's scope.
+
 ## Log Categories
 
 Every YubiKit log category is the full name of an SDK type, so a filter on the `Yubico.YubiKit`

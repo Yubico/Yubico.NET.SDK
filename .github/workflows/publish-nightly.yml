@@ -53,8 +53,8 @@ jobs:
 
       - name: Discover the shipping modules and nightly version
         run: |
-          dotnet toolchain.cs -- release-inventory
-          echo "VERSION=$(cat artifacts/release/nightly-version.txt)" >> "$GITHUB_ENV"
+          YUBIKIT_BUILD_CHANNEL=nightly dotnet toolchain.cs -- release-inventory
+          jq -er '"VERSION=\(.version)"' artifacts/release/manifest.json >> "$GITHUB_ENV"
 
       - name: Pack with embedded symbols
         run: dotnet toolchain.cs -- pack --package-version "$VERSION" --embed-symbols

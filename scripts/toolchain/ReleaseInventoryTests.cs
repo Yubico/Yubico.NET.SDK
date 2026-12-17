@@ -22,16 +22,22 @@ static class ReleaseInventoryTests
     {
         var inventory = ReleaseInventory.Discover(root, projects);
         var stage = Path.Combine(root, "release");
-        inventory.Write(stage);
+        var version = $"{ReleaseVersion.Prefix}-beta.1";
+        inventory.Write(stage, version, "fixture-commit");
 
         Expect(inventory.Framework == Framework && inventory.DocsBranch == "docs-test",
             "Use the evaluated target framework and documentation branch.");
         Expect(inventory.Assemblies.Count == 1 && inventory.Assemblies[Package] == Assembly,
             "Keep only packable projects and use evaluated package IDs and assembly paths.");
-        Expect(File.ReadAllLines(Path.Combine(stage, "packages.txt")).SequenceEqual([Package]),
-            "Write the evaluated package ID to packages.txt.");
-        Expect(File.ReadAllLines(Path.Combine(stage, "framework.txt")).SequenceEqual([Framework]),
-            "Write the evaluated framework to framework.txt.");
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(stage, "manifest.json")));
+        var manifest = document.RootElement;
+        Expect(manifest.GetProperty("version").GetString() == version && manifest.GetProperty("commit").GetString() == "fixture-commit",
+            "Bind the release inventory to the selected version and commit.");
+        var package = manifest.GetProperty("packages").EnumerateArray().Single();
+        Expect(package.GetProperty("id").GetString() == Package && package.GetProperty("assembly").GetString() == Assembly &&
+            manifest.GetProperty("framework").GetString() == Framework, "Include only evaluated shipping outputs in the manifest.");
+        Expect(manifest.GetProperty("assemblyCount").GetInt32() == 1 && manifest.GetProperty("packageFileCount").GetInt32() == 2,
+            "Count one assembly and both the package and its symbols for beta signing.");
 
         var binary = Path.Combine(root, Assembly);
         var intermediate = Path.Combine(root, "src/Sample/src/intermediate/Release/net9.0");

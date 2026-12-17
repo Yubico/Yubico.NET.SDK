@@ -79,8 +79,7 @@ migration checks.
 Set `YubiKitVersionPrefix` in `Directory.Packages.props` to start a new version line. `global.json`
 selects the build tools. `TargetFramework` in `Directory.Build.props` selects the target for the
 shipping libraries and consumer tests. Run `dotnet toolchain.cs -- release-inventory` to inspect
-the evaluated packages and framework in `artifacts/release/`. When changing frameworks or modules,
-check the independent Scribe signing list with `beta-paths` before requesting signatures.
+the evaluated packages and framework in `artifacts/release/manifest.json`.
 
 - **Unmerged builds:** retrieve `yubikit-dev-packages-RUN_ID-ATTEMPT` from the build run's artifacts.
   These packages use the suffix `-dev.RUN_ID.ATTEMPT` and are not published to a feed.
@@ -97,39 +96,26 @@ so specify `--ref yubikit` and do not dispatch `publish-nightly.yml` directly:
 
 ```bash
 commit=$(git ls-remote origin refs/heads/yubikit | cut -f1)
-gh workflow run build.yml --ref yubikit -f nightly=true -f expected_commit="$commit"
+gh workflow run build.yml --ref yubikit -f operation=nightly -f expected_commit="$commit"
 ```
 
-### Rehearse a beta locally
+### Prepare a beta
 
-Run from a clean worktree with an empty `artifacts/packages/` directory. Set `version` to the
-candidate beta version:
+From the selected `yubikit` commit, inspect the next version, packages and release notes:
 
 ```bash
 dotnet toolchain.cs -- beta-next
 version=$(cat artifacts/release/next-beta.txt)
-dotnet toolchain.cs -- beta-test
-dotnet toolchain.cs -- beta-list beta-paths beta-notes --package-version "$version"
-dotnet toolchain.cs -- docs-qa
-YubiKitBetaVersion="$version" dotnet toolchain.cs -- build --clean
-YubiKitBetaVersion="$version" dotnet toolchain.cs -- test
-dotnet toolchain.cs -- beta-pack --package-version "$version"
-dotnet toolchain.cs -- beta-consume --package-version "$version"
+dotnet toolchain.cs -- beta-prepare --package-version "$version"
 ```
 
-`beta-test` tests the packaging tooling, not the SDK. `beta-pack` packages the existing assemblies
-without rebuilding. `beta-consume` exercises a clean restore from the staged packages and nuget.org.
-None of these targets signs or publishes packages.
+`beta-prepare` checks the [Scribe assembly list](.github/scribe/sdk-assemblies.yaml) against the
+shipping projects and writes `manifest.json` and `release-notes.md` under `artifacts/release/`.
+`beta-test` checks the release tooling. The workflow uses `beta-pack` to package signed assemblies
+without rebuilding and `beta-consume` to test staged packages. After publication, run
+`dotnet toolchain.cs -- beta-consume-public --package-version "$version"` at the release commit.
 
-| Command | Output or purpose |
-|---|---|
-| `dotnet toolchain.cs -- beta-list --package-version VERSION` | Write package IDs to `artifacts/beta/packages.txt`. |
-| `dotnet toolchain.cs -- beta-paths --package-version VERSION` | Check the [Scribe assembly manifest](.github/scribe/sdk-assemblies.yaml) against the evaluated projects and write `artifacts/beta/assemblies.txt`. |
-| `dotnet toolchain.cs -- beta-notes --package-version VERSION` | Render `PACKAGE_README.md` with pinned links and installation instructions in `artifacts/release/release-notes.md`. |
-| `dotnet toolchain.cs -- beta-consume-public --package-version VERSION` | Test the published packages at the release commit. For a historical beta, use the verifier from that commit. |
-
-For a hosted rehearsal, dispatch [`build.yml`](.github/workflows/build.yml) with `release` unchecked.
-Publication requires the approved `yubikit` commit in `expected_commit`, both Scribe rounds (assemblies,
+The `beta-release` operation requires the approved `yubikit` commit in `expected_commit`, both Scribe rounds (assemblies,
 then packages), Windows verification, and `nuget-org` deployment approval. If publication stops partway
 through, retry the failed jobs in the original run to reuse its signed artifacts.
 

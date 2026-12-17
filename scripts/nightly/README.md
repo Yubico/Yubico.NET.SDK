@@ -13,9 +13,8 @@ dotnet scripts/nightly/feed-tests.cs
 ```
 
 Run the publisher from the repository root. Both `prepare` and `verify` read
-`artifacts/release/packages.txt` (one package ID per line) and
-`artifacts/release/framework.txt` (one target framework). The fixtures supply
-their own inventory instead of reading these files.
+`artifacts/release/manifest.json` for package IDs and the target framework. The
+version and commit must match the build. The fixtures supply their own manifest.
 
 The publisher stages a replacement site with the new build and the newest 13
 complete builds on Pages. Each build keeps the package IDs it shipped, even

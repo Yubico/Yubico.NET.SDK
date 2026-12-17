@@ -23,6 +23,16 @@ var token = timeout.Token;
 
 var old = new Feed.Inventory([..Enumerable.Range(1, 10).Select(i => $"Fixture.Module{i}")], "net10.0");
 var current = new Feed.Inventory(["Fixture.Renamed", ..old.PackageIds.Skip(2), "Fixture.NewA", "Fixture.NewB"], "net10.0-windows");
+File.WriteAllText(Path.Combine(fixture.Root, "manifest.json"), JsonSerializer.Serialize(new
+{
+    version = FirstVersion, commit = Commit, framework = current.Framework,
+    packages = current.PackageIds.Select(id => new { id })
+}));
+var discovered = Feed.Inventory.Read(fixture.Root, FirstVersion, Commit);
+await RejectAsync(() => Task.FromResult(Feed.Inventory.Read(fixture.Root, NewVersion, Commit)), "does not match");
+await RejectAsync(() => Task.FromResult(Feed.Inventory.Read(fixture.Root, FirstVersion, "another commit")), "does not match");
+Expect(discovered.Framework == current.Framework && discovered.PackageIds.SequenceEqual(current.PackageIds),
+    "Read the framework and package IDs from the release manifest.");
 await fixture.SeedAsync("alpha", [new(AlphaVersion, old)], token);
 var firstInput = fixture.Pack(FirstVersion, current);
 var first = Path.Combine(fixture.Root, "first");

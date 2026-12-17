@@ -1,37 +1,34 @@
 name: Build and Test (2.0)
-run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.nightly && 'YubiKit nightly' || format('YubiKit {0} ({1})', inputs.version, inputs.release && 'release' || 'dry run')) || github.event.pull_request.title || github.event.head_commit.message }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.operation == 'nightly' && 'YubiKit nightly' || format('YubiKit {0} (release)', inputs.version)) || github.event.pull_request.title || github.event.head_commit.message }}
 
 on:
   workflow_dispatch:
     inputs:
+      operation:
+        description: 'Publish a nightly or request signing and publication of a beta'
+        required: true
+        type: choice
+        options: [nightly, beta-release]
       version:
         description: 'Beta version (use beta-next). Leave blank for nightly.'
         type: string
         required: false
       expected_commit:
-        description: 'Full commit selected by the operator (required for beta release or manual nightly)'
+        description: 'Full commit selected by the operator on yubikit'
         type: string
-        required: false
-      release:
-        description: 'Submit both Scribe rounds and request nuget.org deployment approval'
-        type: boolean
-        default: false
-      nightly:
-        description: 'Build and publish the nightly feed from yubikit'
-        type: boolean
-        default: false
+        required: true
   push:
     branches: [ yubikit*, yubikit/** ]
   pull_request:
     branches: [ yubikit*, yubikit/** ]
 
 concurrency:
-  group: ${{ inputs.release && !inputs.nightly && 'yubikit-beta-release' || format('yubikit-build-{0}', github.run_id) }}
+  group: ${{ inputs.operation == 'beta-release' && 'yubikit-beta-release' || format('yubikit-build-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   build-and-test:
-    if: github.event_name != 'workflow_dispatch' || inputs.nightly
+    if: github.event_name != 'workflow_dispatch' || inputs.operation == 'nightly'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -46,14 +43,13 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
       - name: Validate manual nightly request
-        if: github.event_name == 'workflow_dispatch' && inputs.nightly
+        if: github.event_name == 'workflow_dispatch'
         env:
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
-          RELEASE_REQUESTED: ${{ inputs.release }}
           VERSION: ${{ inputs.version }}
         run: |
-          if [[ "$RELEASE_REQUESTED" == 'true' || -n "$VERSION" ]]; then
-            echo '::error::For a nightly run, clear the beta version and leave release unchecked.'
+          if [[ -n "$VERSION" ]]; then
+            echo '::error::For a nightly run, clear the beta version.'
             exit 1
           fi
           if [[ "$GITHUB_REF" != 'refs/heads/yubikit' ]]; then
@@ -124,8 +120,9 @@ jobs:
       - name: Pack NuGet packages
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/yubikit')
         run: |
-          dotnet toolchain.cs -- release-inventory
-          dotnet toolchain.cs -- pack --package-version "$(cat artifacts/release/dev-version.txt)" --include-docs
+          YUBIKIT_BUILD_CHANNEL=dev dotnet toolchain.cs -- release-inventory
+          version=$(jq -er .version artifacts/release/manifest.json)
+          dotnet toolchain.cs -- pack --package-version "$version" --include-docs
 
       - name: Attest build provenance for packages
         if: github.event_name == 'push' && github.ref != 'refs/heads/yubikit'
@@ -192,7 +189,7 @@ jobs:
 
   publish-nightly:
     needs: build-and-test
-    if: github.ref == 'refs/heads/yubikit' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.nightly))
+    if: github.ref == 'refs/heads/yubikit' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'nightly'))
     permissions:
       contents: read
       id-token: write
@@ -201,14 +198,14 @@ jobs:
     uses: ./.github/workflows/publish-nightly.yml
 
   beta:
-    if: github.event_name == 'workflow_dispatch' && !inputs.nightly
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'beta-release' && github.ref == 'refs/heads/yubikit'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
       contents: read
       packages: read
     concurrency:
-      group: ${{ inputs.release && 'scribe-signing' || format('dry-run-{0}', github.run_id) }}
+      group: scribe-signing
       cancel-in-progress: false
     outputs:
       packages: ${{ steps.manifest.outputs.packages }}
@@ -225,11 +222,10 @@ jobs:
       - name: Require beta version
         run: |
           if [[ -z "$VERSION" ]]; then
-            echo '::error::Enter the version from beta-next when nightly is unchecked.'
+            echo '::error::Enter the beta version from beta-next.'
             exit 1
           fi
       - name: Check the selected commit
-        if: inputs.release || inputs.expected_commit != ''
         env:
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
         run: |
@@ -244,25 +240,24 @@ jobs:
         id: manifest
         run: |
           dotnet toolchain.cs -- beta-test
-          dotnet toolchain.cs -- beta-list beta-paths beta-notes --package-version "$VERSION"
-          echo "prefix=$(cat artifacts/release/prefix.txt)" >> "$GITHUB_OUTPUT"
-          count=$(wc -l < artifacts/beta/packages.txt)
-          test "$count" -gt 0
-          echo "count=$count" >> "$GITHUB_OUTPUT"
-          echo "packages=$((2 * count))" >> "$GITHUB_OUTPUT"
+          dotnet toolchain.cs -- beta-prepare --package-version "$VERSION"
+          jq -er '"prefix=\(.prefix)", "count=\(.assemblyCount)", "packages=\(.packageFileCount)"' artifacts/release/manifest.json >> "$GITHUB_OUTPUT"
+          cp artifacts/release/manifest.json "$RUNNER_TEMP/approved.json"
       - name: Save the release notes for publication
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: beta-notes
-          path: artifacts/release/release-notes.md
+          path: |
+            artifacts/release/release-notes.md
+            artifacts/release/manifest.json
           overwrite: true
           if-no-files-found: error
       - name: Check release branch, tag and package versions
-        if: inputs.release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mapfile -t packages < artifacts/beta/packages.txt
+          jq -er '.packages[].id' artifacts/release/manifest.json > "$RUNNER_TEMP/packages.txt"
+          mapfile -t packages < "$RUNNER_TEMP/packages.txt"
           bash .github/scripts/release-preflight.sh "$VERSION" "$VERSION" yubikit "${packages[@]}"
       - name: Install native dependencies
         run: |
@@ -280,13 +275,12 @@ jobs:
           dotnet toolchain.cs -- build --clean
           dotnet toolchain.cs test
       - name: Record the assemblies selected for signing
-        if: inputs.release
         run: |
-          dotnet toolchain.cs -- beta-paths --package-version "$VERSION"
-          test -s artifacts/beta/assemblies.txt
-          xargs sha256sum < artifacts/beta/assemblies.txt > "$RUNNER_TEMP/unsigned.sha256"
+          dotnet toolchain.cs -- beta-prepare --package-version "$VERSION"
+          cmp "$RUNNER_TEMP/approved.json" artifacts/release/manifest.json
+          jq -er '.packages[].assembly' artifacts/release/manifest.json > "$RUNNER_TEMP/assemblies.txt"
+          xargs sha256sum < "$RUNNER_TEMP/assemblies.txt" > "$RUNNER_TEMP/unsigned.sha256"
       - name: Sign assemblies
-        if: inputs.release && github.ref == 'refs/heads/yubikit'
         uses: ./.github/actions/scribe-sign
         with:
           config: .github/scribe/sdk-assemblies.yaml
@@ -297,7 +291,6 @@ jobs:
           scribe-sa: ${{ secrets.SCRIBE_SA }}
           github-token: ${{ github.token }}
       - name: Require every selected assembly to have changed before packing
-        if: inputs.release
         run: |
           while read -r original path; do
             current=$(sha256sum "$path")
@@ -318,7 +311,7 @@ jobs:
 
   sign-packages:
     needs: beta
-    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/yubikit'
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'beta-release' && github.ref == 'refs/heads/yubikit'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     concurrency:
@@ -392,7 +385,7 @@ jobs:
             signed/*.snupkg
 
   publish-nuget:
-    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/yubikit'
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'beta-release' && github.ref == 'refs/heads/yubikit'
     needs: verify-signed-packages
     runs-on: ubuntu-latest
     environment: nuget-org
@@ -426,7 +419,7 @@ jobs:
           github-token: ${{ github.token }}
 
   announce-beta:
-    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/yubikit'
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'beta-release' && github.ref == 'refs/heads/yubikit'
     needs: [beta, publish-nuget]
     runs-on: ubuntu-latest
     permissions:

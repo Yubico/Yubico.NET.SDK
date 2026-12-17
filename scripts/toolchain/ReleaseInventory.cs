@@ -68,11 +68,17 @@ sealed class ReleaseInventory
         }
     }
 
-    public void Write(string directory)
+    public void Write(string directory, string? version, string commit)
     {
         Directory.CreateDirectory(directory);
-        File.WriteAllLines(Path.Combine(directory, "packages.txt"), Assemblies.Keys);
-        File.WriteAllLines(Path.Combine(directory, "framework.txt"), [Framework]);
+        var manifest = new
+        {
+            version, commit, prefix = ReleaseVersion.Prefix, framework = Framework,
+            assemblyCount = Assemblies.Count,
+            packageFileCount = ReleaseVersion.IsNightly(version) ? Assemblies.Count : Assemblies.Count * 2,
+            packages = Assemblies.Select(pair => new { id = pair.Key, assembly = pair.Value })
+        };
+        File.WriteAllText(Path.Combine(directory, "manifest.json"), JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
     }
 
     static void WriteDriver(string driver, string repoRoot, IReadOnlyList<string> projects) =>

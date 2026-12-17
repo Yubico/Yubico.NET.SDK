@@ -1,6 +1,6 @@
 ---
 name: Release
-description: Use when preparing, rehearsing, publishing or resuming a YubiKit v2 beta, a v1 SDK or NativeShims release to nuget.org, including /Release and /Release resume.
+description: Use when preparing, publishing or resuming a YubiKit v2 beta, a v1 SDK or NativeShims release to nuget.org, including /Release and /Release resume.
 ---
 
 # Release
@@ -10,12 +10,11 @@ Choose the product from the request, never from the current checkout. For `/Rele
 
 | Request | Route |
 |---|---|
-| `/Release v2`, next beta | [Beta workflow](Workflows/DropBetaRelease.md). Ask whether to rehearse or publish. Default to rehearsal. |
-| `/Release v2 --dry-run` | Beta workflow, rehearsal only. Never upgrade this request to publication. |
+| `/Release v2`, next beta | [Beta workflow](Workflows/DropBetaRelease.md). Confirm the version and commit before publication. |
 | `/Release v1`, NativeShims or both | Use the v1 procedure below. |
 | `/Release resume <version>` | A numbered v2 beta resumes the beta workflow. `1.x.y` and `nativeshims-<version>` resume v1. Ask for the run link if the version alone is ambiguous. |
 
-Stop on a conflicting version, an unsupported mode or a stable v2 request. Never interpret a dry run as a v1 release.
+Stop on a conflicting version, a dry run, an unsupported mode or a stable v2 request.
 
 ## V1 procedure
 
@@ -27,5 +26,4 @@ stable SDK version consider only exact `1.x.y` tags. The SDK releases from `main
 
 ## Verification
 
-Report the selected product, version, source commit, run link and outcome. A successful rehearsal creates
-unsigned artifacts only. For publication, follow the selected workflow's verification and closing steps.
+Follow the selected workflow's verification and closing steps. Report the product, version, source commit, run link and outcome.

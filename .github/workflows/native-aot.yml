@@ -73,7 +73,8 @@ jobs:
           chmod +x "$BIN"
           output="$("$BIN" | tr -d '\r')"
           printf '%s\n' "$output"
-          test "$(printf '%s\n' "$output" | grep -c '^  Linked module entry type: ')" -eq "$(wc -l < ../release/packages.txt)"
+          expected=$(jq -er .assemblyCount ../release/manifest.json | tr -d '\r')
+          test "$(printf '%s\n' "$output" | grep -c '^  Linked module entry type: ')" -eq "$expected"
           printf '%s\n' "$output" | grep -Fx 'Found 0 YubiKey(s).'
 
       - name: Publish Linux native HID contract host (no hardware)

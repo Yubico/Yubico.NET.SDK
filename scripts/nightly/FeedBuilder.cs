@@ -212,7 +212,7 @@ internal static partial class Feed
     {
         CheckPackageIds(inventory.PackageIds);
         if (!FrameworkPattern().IsMatch(inventory.Framework))
-            throw new InvalidDataException("Expected one target framework in framework.txt.");
+            throw new InvalidDataException("Expected one target framework in the release manifest.");
         var inputs = Directory.GetFiles(folder, "*.nupkg");
         if (inputs.Length != inventory.PackageIds.Length || Directory.EnumerateFiles(folder, "*.snupkg").Any())
             throw new InvalidDataException("Pack one .nupkg per listed package ID, with embedded symbols and no .snupkg files.");
@@ -338,13 +338,14 @@ internal static partial class Feed
     private static string IsoDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public sealed record Inventory(string[] PackageIds, string Framework)
     {
-        public static Inventory Read(string folder)
+        public static Inventory Read(string folder, string version, string commit)
         {
-            var ids = File.ReadAllLines(Path.Combine(folder, "packages.txt"));
-            var frameworks = File.ReadAllLines(Path.Combine(folder, "framework.txt"));
-            if (frameworks is not [var framework])
-                throw new InvalidDataException("Expected one target framework in framework.txt.");
-            return new Inventory(ids, framework);
+            using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "manifest.json")));
+            var manifest = document.RootElement;
+            if (manifest.GetProperty("version").GetString() != version || manifest.GetProperty("commit").GetString() != commit)
+                throw new InvalidDataException("The release manifest does not match the nightly version and commit.");
+            var ids = manifest.GetProperty("packages").EnumerateArray().Select(p => p.GetProperty("id").GetString() ?? "");
+            return new Inventory([..ids], manifest.GetProperty("framework").GetString() ?? "");
         }
     }
 

@@ -5,16 +5,14 @@ static class ReleaseTargets
     public static void Register(ToolchainContext ctx)
     {
         var directory = Path.Combine(ctx.ArtifactsDir, "release");
-        TargetRegistry.Define("release-inventory", "Write package names, framework and build versions to artifacts/release", () =>
+        TargetRegistry.Define("release-inventory", "Write the shipping manifest to artifacts/release", () =>
         {
-            ctx.Inventory.Write(directory);
-            var run = Environment.GetEnvironmentVariable("GITHUB_RUN_ID");
-            var attempt = Environment.GetEnvironmentVariable("GITHUB_RUN_ATTEMPT");
-            if (run is not null && attempt is not null)
-            {
-                Write("dev-version.txt", ReleaseVersion.DevelopmentBuild(false, run, attempt));
-                Write("nightly-version.txt", ReleaseVersion.DevelopmentBuild(true, run, attempt));
-            }
+            var channel = Environment.GetEnvironmentVariable("YUBIKIT_BUILD_CHANNEL");
+            if (channel is not (null or "dev" or "nightly"))
+                throw new ToolchainException("Set YUBIKIT_BUILD_CHANNEL to dev or nightly.");
+            var version = channel is null ? null : ReleaseVersion.DevelopmentBuild(channel == "nightly",
+                Environment.GetEnvironmentVariable("GITHUB_RUN_ID") ?? "", Environment.GetEnvironmentVariable("GITHUB_RUN_ATTEMPT") ?? "");
+            WriteManifest(version);
         });
 
         TargetRegistry.Define("beta-next", "Suggest the next beta from published tags on origin", () =>
@@ -26,12 +24,19 @@ static class ReleaseTargets
             Write("next-beta.txt", ReleaseVersion.NextBeta(tags));
         });
 
-        TargetRegistry.Define("beta-notes", "Render the selected beta's release notes in artifacts/release", () =>
+        TargetRegistry.Define("beta-prepare", "Check Scribe paths and write the beta manifest and release notes", () =>
         {
             var version = BetaManifest.RequireVersion(ctx.PackageVersion);
-            Write("prefix.txt", ReleaseVersion.Prefix);
+            BetaManifest.Validate(ctx.RepoRoot, ctx.Inventory);
+            WriteManifest(version);
             ReleasePages.WriteReleaseNotes(ctx, version, Path.Combine(directory, "release-notes.md"));
         });
+
+        void WriteManifest(string? version)
+        {
+            var commit = Exec.RunOrFail("git", "rev-parse HEAD", Exec.Display.ErrorsOnly, "release-commit", ctx.RepoRoot).Output.Trim();
+            ctx.Inventory.Write(directory, version, commit);
+        }
 
         void Write(string name, string value)
         {

@@ -8,19 +8,6 @@ static class BetaTargets
     public static void Register(ToolchainContext ctx)
     {
         var stageDir = Path.Combine(ctx.ArtifactsDir, "beta");
-        TargetRegistry.Define("beta-list", "Write beta package IDs and target framework to artifacts/beta", () =>
-        {
-            BetaManifest.RequireVersion(ctx.PackageVersion);
-            ctx.Inventory.Write(stageDir);
-        });
-        TargetRegistry.Define("beta-paths", "Validate and write beta signing paths to artifacts/beta/assemblies.txt", () =>
-        {
-            BetaManifest.RequireVersion(ctx.PackageVersion);
-            var inventory = ctx.Inventory;
-            BetaManifest.Validate(ctx.RepoRoot, inventory);
-            Directory.CreateDirectory(stageDir);
-            File.WriteAllLines(Path.Combine(stageDir, "assemblies.txt"), inventory.Assemblies.Values);
-        });
         TargetRegistry.Define("beta-pack", "Pack and check the staged beta binaries without rebuilding", () => Pack(ctx, stageDir));
         TargetRegistry.Define("beta-consume", "Restore and load the staged beta packages", () => BetaConsumer.Run(ctx, usePublicFeed: false));
         TargetRegistry.Define("beta-consume-public", "Restore and load the beta packages from NuGet.org", () => BetaConsumer.Run(ctx, usePublicFeed: true));

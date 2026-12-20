@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 static class BetaManifest
 {
-    static readonly Regex s_assemblyPath = new(@"^[ \t]*- (src/\S+\.dll)\r?$", RegexOptions.Multiline);
+    static readonly Regex s_assemblyPath = new(@"^[ \t]*- (lib/[\w.-]+/[\w.-]+\.dll)\r?$", RegexOptions.Multiline);
 
     public static string RequireVersion(string? version)
     {
@@ -20,12 +20,12 @@ static class BetaManifest
 
     static IReadOnlyList<string> Read(string repoRoot)
     {
-        var manifest = File.ReadAllLines(Path.Combine(repoRoot, ".github", "scribe", "sdk-assemblies.yaml"));
+        var manifest = File.ReadAllLines(Path.Combine(repoRoot, ".github", "scribe", "sdk-packages.yaml"));
         var headers = Enumerable.Range(0, manifest.Length)
-            .Where(index => Regex.IsMatch(manifest[index], "^ *files[ \\t]*:"))
+            .Where(index => Regex.IsMatch(manifest[index], "^ *innerFiles[ \\t]*:"))
             .ToArray();
-        if (headers.Length != 1 || manifest[headers[0]].Trim() != "files:")
-            throw new ToolchainException("Use one block-style files list in sdk-assemblies.yaml.");
+        if (headers.Length != 1 || manifest[headers[0]].Trim() != "innerFiles:")
+            throw new ToolchainException("Use one block-style innerFiles list in sdk-packages.yaml.");
 
         var header = headers[0];
         var indentation = manifest[header].Length - manifest[header].TrimStart().Length;
@@ -38,24 +38,25 @@ static class BetaManifest
         {
             var match = s_assemblyPath.Match(entry.TrimEnd());
             if (!match.Success)
-                throw new ToolchainException($"Expected a relative assembly path in sdk-assemblies.yaml: {entry.Trim()}.");
+                throw new ToolchainException($"Expected a relative assembly path in sdk-packages.yaml: {entry.Trim()}.");
 
             var path = match.Groups[1].Value;
             if (!seen.Add(path))
-                throw new ToolchainException("Expected distinct assemblies in sdk-assemblies.yaml.");
+                throw new ToolchainException("Expected distinct assemblies in sdk-packages.yaml.");
             paths.Add(path);
         }
 
         return paths.Count > 0 ? paths
-            : throw new ToolchainException("Expected at least one assembly in sdk-assemblies.yaml.");
+            : throw new ToolchainException("Expected at least one assembly in sdk-packages.yaml.");
     }
 
     public static void Validate(string repoRoot, ReleaseInventory inventory)
     {
         var paths = Read(repoRoot);
-        var missing = inventory.Assemblies.Values.Except(paths, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        var unexpected = paths.Except(inventory.Assemblies.Values, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var expected = inventory.Assemblies.Values.Select(inventory.BinaryPath).ToArray();
+        var missing = expected.Except(paths, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var unexpected = paths.Except(expected, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         if (missing.Length > 0 || unexpected.Length > 0)
-            throw new ToolchainException($"Update sdk-assemblies.yaml. Missing signing paths: [{string.Join(", ", missing)}]; unexpected signing paths: [{string.Join(", ", unexpected)}].");
+            throw new ToolchainException($"Update sdk-packages.yaml. Missing signing paths: [{string.Join(", ", missing)}]; unexpected signing paths: [{string.Join(", ", unexpected)}].");
     }
 }

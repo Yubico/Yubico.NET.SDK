@@ -12,9 +12,8 @@ sealed class ReleaseInventory
     public string DocsBranch { get; }
     public IReadOnlyDictionary<string, string> Assemblies { get; }
     public IReadOnlyDictionary<string, string> Projects { get; }
-    internal IReadOnlyList<(string Assembly, string IntermediateAssembly)> PackInputs { get; }
 
-    sealed record Project(string Path, string Package, string Assembly, string IntermediateAssembly, string Framework, string DocsBranch);
+    sealed record Project(string Path, string Package, string Assembly, string Framework, string DocsBranch);
 
     ReleaseInventory(Project[] entries)
     {
@@ -22,7 +21,6 @@ sealed class ReleaseInventory
         DocsBranch = CommonValue(entries.Select(project => project.DocsBranch), "YubiKitDocsBranch");
         Assemblies = entries.ToDictionary(p => p.Package, p => p.Assembly, StringComparer.OrdinalIgnoreCase);
         Projects = entries.ToDictionary(p => p.Path, p => p.Package);
-        PackInputs = entries.Select(p => (p.Assembly, p.IntermediateAssembly)).ToArray();
     }
 
     internal static ReleaseInventory Discover(string repoRoot, IReadOnlyList<string> projects)
@@ -42,7 +40,6 @@ sealed class ReleaseInventory
                         <DocsBranch>$(YubiKitDocsBranch)</DocsBranch>
                         <Package>$(PackageId)</Package>
                         <Assembly>$(TargetPath)</Assembly>
-                        <IntermediateAssembly>@(IntermediateAssembly)</IntermediateAssembly>
                       </ReleaseProject>
                     </ItemGroup>
                   </Target>
@@ -68,6 +65,8 @@ sealed class ReleaseInventory
         }
     }
 
+    public string BinaryPath(string assembly) => $"lib/{Framework}/{Path.GetFileName(assembly)}";
+
     public void Write(string directory, string? version, string commit)
     {
         Directory.CreateDirectory(directory);
@@ -76,7 +75,7 @@ sealed class ReleaseInventory
             version, commit, framework = Framework,
             assemblyCount = Assemblies.Count,
             packageFileCount = ReleaseVersion.IsNightly(version) ? Assemblies.Count : Assemblies.Count * 2,
-            packages = Assemblies.Select(pair => new { id = pair.Key, assembly = pair.Value })
+            packages = Assemblies.Select(pair => new { id = pair.Key, assembly = pair.Value, binary = BinaryPath(pair.Value) })
         };
         File.WriteAllText(Path.Combine(directory, "manifest.json"), JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
     }
@@ -122,8 +121,7 @@ sealed class ReleaseInventory
         var directory = Path.GetDirectoryName(projectPath) ?? repoRoot;
         var framework = Require("Framework");
         var assembly = RepositoryPath(repoRoot, directory, Require("Assembly"));
-        var intermediate = RepositoryPath(repoRoot, directory, Require("IntermediateAssembly"));
-        return new Project(RepositoryPath(repoRoot, directory, projectPath), Require("Package"), assembly, intermediate, framework, Require("DocsBranch"));
+        return new Project(RepositoryPath(repoRoot, directory, projectPath), Require("Package"), assembly, framework, Require("DocsBranch"));
 
         string Require(string property) => project.TryGetProperty(property, out var value) && value.GetString() is { Length: > 0 } text
             ? text : throw new ToolchainException($"{projectPath}: release inventory needs a value for {property}.");

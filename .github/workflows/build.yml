@@ -198,11 +198,9 @@ jobs:
     permissions:
       contents: read
       packages: read
-    concurrency:
-      group: scribe-signing
-      cancel-in-progress: false
     outputs:
       packages: ${{ steps.manifest.outputs.packages }}
+      binaries: ${{ steps.manifest.outputs.binaries }}
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -228,7 +226,7 @@ jobs:
         run: |
           dotnet toolchain.cs -- beta-test
           dotnet toolchain.cs -- beta-prepare --package-version "$VERSION"
-          jq -er '"count=\(.assemblyCount)", "packages=\(.packageFileCount)"' artifacts/release/manifest.json >> "$GITHUB_OUTPUT"
+          jq -ecr '"packages=\(.packageFileCount)", "binaries=\([.packages[].binary] | tojson)"' artifacts/release/manifest.json >> "$GITHUB_OUTPUT"
           cp artifacts/release/manifest.json "$RUNNER_TEMP/approved.json"
       - name: Save the release notes for publication
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -261,33 +259,11 @@ jobs:
         run: |
           dotnet toolchain.cs -- build --clean
           dotnet toolchain.cs test
-      - name: Record the assemblies selected for signing
+      - name: Check the release manifest and package contents
         run: |
           dotnet toolchain.cs -- beta-prepare --package-version "$VERSION"
           cmp "$RUNNER_TEMP/approved.json" artifacts/release/manifest.json
-          jq -er '.packages[].assembly' artifacts/release/manifest.json > "$RUNNER_TEMP/assemblies.txt"
-          xargs sha256sum < "$RUNNER_TEMP/assemblies.txt" > "$RUNNER_TEMP/unsigned.sha256"
-      - name: Sign assemblies
-        uses: ./.github/actions/scribe-sign
-        with:
-          config: .github/scribe/sdk-assemblies.yaml
-          directory: .
-          round: sdk-assemblies
-          timeout: 5h
-          expected-count: ${{ steps.manifest.outputs.count }}
-          scribe-sa: ${{ secrets.SCRIBE_SA }}
-          github-token: ${{ github.token }}
-      - name: Require every selected assembly to have changed before packing
-        run: |
-          while read -r original path; do
-            current=$(sha256sum "$path")
-            if [[ "${current%% *}" == "$original" ]]; then
-              echo "::error::Scribe did not replace $path"
-              exit 1
-            fi
-          done < "$RUNNER_TEMP/unsigned.sha256"
-      - name: Package signed assemblies and check package contents
-        run: dotnet toolchain.cs -- beta-pack --package-version "$VERSION"
+          dotnet toolchain.cs -- beta-pack --package-version "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: beta-packages
@@ -360,9 +336,10 @@ jobs:
         env:
           CERTIFICATE_FINGERPRINT: ${{ vars.CODESIGN_CERT_SHA256 }}
           COUNT: ${{ needs.beta.outputs.packages }}
+          BINARIES: ${{ needs.beta.outputs.binaries }}
         run: >
           ./.github/scripts/verify-signed-packages.ps1 -SignedPath signed -UnsignedPath unsigned
-          -CertificateFingerprint $env:CERTIFICATE_FINGERPRINT -ExpectedCount $env:COUNT
+          -CertificateFingerprint $env:CERTIFICATE_FINGERPRINT -ExpectedCount $env:COUNT -ExpectedBinaries @($env:BINARIES | ConvertFrom-Json)
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: |

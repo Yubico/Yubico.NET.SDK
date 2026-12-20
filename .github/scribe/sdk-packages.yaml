@@ -1,4 +1,3 @@
-# Scribe job: NuGet author-sign the SDK packages and symbol packages built from signed assemblies.
 # Paths are relative to the directory holding the downloaded package artifacts.
 stub: yubico-net-sdk
 releaseType: public
@@ -14,3 +13,10 @@ jobs:
           - Yubico.Core/src/bin/Release/Yubico.Core.*.snupkg
           - Yubico.YubiKey/src/bin/Release/Yubico.YubiKey.*.nupkg
           - Yubico.YubiKey/src/bin/Release/Yubico.YubiKey.*.snupkg
+        innerFiles:
+          - lib/net472/Yubico.Core.dll
+          - lib/netstandard2.0/Yubico.Core.dll
+          - lib/netstandard2.1/Yubico.Core.dll
+          - lib/net472/Yubico.YubiKey.dll
+          - lib/netstandard2.0/Yubico.YubiKey.dll
+          - lib/netstandard2.1/Yubico.YubiKey.dll

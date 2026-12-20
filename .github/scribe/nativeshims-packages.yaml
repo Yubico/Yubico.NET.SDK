@@ -1,4 +1,3 @@
-# Scribe job: NuGet author-sign the NativeShims package built from signed libraries.
 stub: yubico-net-sdk
 releaseType: public
 jobs:
@@ -10,3 +9,7 @@ jobs:
         description: Yubico.NativeShims
         files:
           - Yubico.NativeShims.*.nupkg
+        innerFiles:
+          - runtimes/win-x64/native/Yubico.NativeShims.dll
+          - runtimes/win-x86/native/Yubico.NativeShims.dll
+          - runtimes/win-arm64/native/Yubico.NativeShims.dll

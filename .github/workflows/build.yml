@@ -46,7 +46,7 @@ on:
         default: "0.0.0-prerelease.YYYYMMDD.B"
         type: string
       sign:
-        description: 'Sign the assemblies and packages with Scribe (needs two Scribe approvals per round)'
+        description: 'Sign the assemblies and packages with Scribe (needs two Scribe approvals)'
         required: false
         default: false
         type: boolean
@@ -121,19 +121,14 @@ jobs:
 
   build-artifacts:
     name: Build artifacts
-    # Linux, so that the assemblies can be signed by Scribe (a Linux container) between build and pack.
     runs-on: ubuntu-latest
     needs: run-tests
-    timeout-minutes: 360 # Waits for Scribe approvals when signing.
-    concurrency:
-      group: ${{ (inputs.sign || inputs.release) && 'scribe-signing' || format('build-artifacts-{0}', github.run_id) }}
-      cancel-in-progress: false
     # Requires write permissions to generate artifact attestations
     permissions:
       id-token: write       # Required for OIDC token generation
       attestations: write   # Required to attest build provenance
       contents: read
-      packages: read        # Internal NuGet feed and the scribe-ci image
+      packages: read        # Internal NuGet feed
     outputs:
       nuget-packages-id: ${{ steps.nuget-upload.outputs.artifact-id }}
       symbols-packages-id: ${{ steps.symbols-upload.outputs.artifact-id }}
@@ -191,57 +186,8 @@ jobs:
         env:
           NUGET_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Sign assemblies
-        if: ${{ inputs.sign || inputs.release }}
-        uses: ./.github/actions/scribe-sign
-        with:
-          config: .github/scribe/sdk-assemblies.yaml
-          directory: .
-          round: sdk-assemblies
-          expected-count: 6
-          scribe-sa: ${{ secrets.SCRIBE_SA }}
-          github-token: ${{ github.token }}
-
-      # Pack reads the build output, so put the signed assemblies in both the output (bin) and
-      # intermediate (obj) directories.
-      - name: Use signed assemblies for packing
-        if: ${{ inputs.sign || inputs.release }}
-        run: |
-          set -euo pipefail
-          for assembly in Yubico.{Core,YubiKey}/src/bin/Release/*/Yubico.{Core,YubiKey}.dll; do
-            project=${assembly%%/*}
-            name=$(basename "$assembly")
-            [ "$name" = "$project.dll" ] || continue
-            framework=$(basename "$(dirname "$assembly")")
-            cp "$assembly" "$project/src/obj/Release/$framework/$name"
-          done
-
       - name: Pack Yubico.NET.SDK.sln
         run: dotnet pack --no-build --configuration Release --nologo --verbosity minimal Yubico.NET.SDK.sln
-
-      - name: Check that the packages contain the signed assemblies
-        if: ${{ inputs.sign || inputs.release }}
-        run: |
-          python3 - <<'PY'
-          import glob, pathlib, sys, zipfile
-
-          checked = 0
-          for project in ("Yubico.Core", "Yubico.YubiKey"):
-              packages = glob.glob(f"{project}/src/bin/Release/{project}.*.nupkg")
-              if len(packages) != 1:
-                  sys.exit(f"Expected one {project} package, found {packages}")
-              with zipfile.ZipFile(packages[0]) as package:
-                  for entry in package.namelist():
-                      if entry.startswith("lib/") and entry.endswith(f"/{project}.dll"):
-                          framework = entry.split("/")[1]
-                          signed = pathlib.Path(f"{project}/src/bin/Release/{framework}/{project}.dll").read_bytes()
-                          if package.read(entry) != signed:
-                              sys.exit(f"{packages[0]}: {entry} is not the signed assembly")
-                          checked += 1
-          if checked != 6:
-              sys.exit(f"Expected 6 packaged assemblies, checked {checked}")
-          print(f"All {checked} packaged assemblies are the signed assemblies.")
-          PY
 
       # Upload NuGet packages
       - name: "Save build artifacts: Nuget Packages"
@@ -267,6 +213,7 @@ jobs:
 
       # Upload assemblies
       - name: "Save build artifacts: Assemblies"
+        if: ${{ !(inputs.sign || inputs.release) }}
         id: assemblies-upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -419,6 +366,8 @@ jobs:
   verify-signed-packages:
     name: Verify signed packages
     needs: sign-packages
+    outputs:
+      assemblies-id: ${{ steps.assemblies-upload.outputs.artifact-id }}
     runs-on: windows-2022
     permissions:
       contents: read
@@ -457,10 +406,26 @@ jobs:
         shell: pwsh
         env:
           CERTIFICATE_FINGERPRINT: ${{ vars.CODESIGN_CERT_SHA256 }}
-        run: >
-          ./.github/scripts/verify-signed-packages.ps1
-          -SignedPath signed -UnsignedPath unsigned
-          -CertificateFingerprint $env:CERTIFICATE_FINGERPRINT -ExpectedCount 4
+        run: |
+          $binaries = @(
+            'lib/net472/Yubico.Core.dll'
+            'lib/netstandard2.0/Yubico.Core.dll'
+            'lib/netstandard2.1/Yubico.Core.dll'
+            'lib/net472/Yubico.YubiKey.dll'
+            'lib/netstandard2.0/Yubico.YubiKey.dll'
+            'lib/netstandard2.1/Yubico.YubiKey.dll'
+          )
+          ./.github/scripts/verify-signed-packages.ps1 `
+            -SignedPath signed -UnsignedPath unsigned `
+            -CertificateFingerprint $env:CERTIFICATE_FINGERPRINT -ExpectedCount 4 `
+            -ExpectedBinaries $binaries -StandalonePath standalone
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        id: assemblies-upload
+        with:
+          name: Assemblies
+          path: standalone/
+          if-no-files-found: error
 
       - name: Generate artifact attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
@@ -468,6 +433,7 @@ jobs:
           subject-path: |
             signed/**/*.nupkg
             signed/**/*.snupkg
+            standalone/**/*.dll
 
   upload-docs:
     name: Upload docs
@@ -570,7 +536,7 @@ jobs:
   build-summary:
     name: Build summary
     runs-on: ubuntu-latest
-    needs: [enforce-branch-policy, run-tests, build-artifacts, build-docs, sign-packages, publish-nuget, publish-internal, upload-docs]
+    needs: [enforce-branch-policy, run-tests, build-artifacts, build-docs, sign-packages, verify-signed-packages, publish-nuget, publish-internal, upload-docs]
     if: always()
     steps:
       - name: Harden the runner (Audit all outbound calls)
@@ -596,7 +562,7 @@ jobs:
           DOCS_ID: ${{ needs.build-docs.outputs.docs-id }}
           NUGET_ID: ${{ needs.build-artifacts.outputs.nuget-packages-id }}
           SYMBOLS_ID: ${{ needs.build-artifacts.outputs.symbols-packages-id }}
-          ASSEMBLIES_ID: ${{ needs.build-artifacts.outputs.assemblies-id }}
+          ASSEMBLIES_ID: ${{ needs.verify-signed-packages.outputs.assemblies-id || needs.build-artifacts.outputs.assemblies-id }}
         run: |
           ARTIFACT_URL_BASE="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts"
 

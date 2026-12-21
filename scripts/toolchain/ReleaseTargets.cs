@@ -35,7 +35,7 @@ static class ReleaseTargets
             ReleasePages.WriteReleaseNotes(ctx, version, Path.Combine(directory, "release-notes.md"));
         });
 
-        TargetRegistry.Define("beta-pack", "Pack and check the staged beta binaries without rebuilding", () => PackBeta(ctx));
+        TargetRegistry.Define("beta-pack", "Pack and check the beta binaries without rebuilding", () => PackBeta(ctx));
         TargetRegistry.Define("beta-test", "Check version parsing, beta selection and feed ordering", BetaTests.Run);
     }
 
@@ -46,8 +46,6 @@ static class ReleaseTargets
     {
         var version = BetaManifest.RequireVersion(ctx.PackageVersion);
         var inventory = ctx.Inventory;
-        var stage = Path.Combine(ctx.ArtifactsDir, "beta");
-        BetaPackages.Stage(ctx.RepoRoot, stage, inventory.PackInputs);
         var notice = ReleasePages.ReadBetaNotice(ctx.RepoRoot);
         PackageTargets.Pack(ctx, new(version, version, notice), $"-p:YubiKitBetaVersion={version}");
         BetaPackages.CheckSet(ctx.PackagesDir, inventory.Assemblies.Keys, version);
@@ -55,7 +53,7 @@ static class ReleaseTargets
         var commit = Commit(ctx);
         foreach (var (name, path) in inventory.Assemblies)
         {
-            BetaPackages.CheckPackage(ctx.PackagesDir, stage, name, Path.Combine(ctx.RepoRoot, path), version, commit, inventory.Framework, notice);
+            BetaPackages.CheckPackage(ctx.PackagesDir, name, Path.Combine(ctx.RepoRoot, path), version, commit, inventory.Framework, notice);
             Output.PrintInfo($"Checked {name}.{version} and symbols");
         }
     }

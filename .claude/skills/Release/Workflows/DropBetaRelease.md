@@ -52,7 +52,7 @@ and continue at its actual phase. Never dispatch on resume.
 
 Use `gh run view "$run" --json status,conclusion,jobs,url,headSha` and the run's `pending_deployments`
 endpoint. Watch changes, save each phase and report each approval request once with the run link.
-The operator approves both Scribe rounds (assemblies, then packages) and the `nuget-org` deployment.
+Request approvals for one Scribe submission covering the assemblies and packages, then the `nuget-org` deployment.
 Wait for Windows verification before requesting deployment approval. Never approve on the operator's behalf.
 
 On failure, show the failed step and logs. Stop on signature or integrity errors. If publication stopped

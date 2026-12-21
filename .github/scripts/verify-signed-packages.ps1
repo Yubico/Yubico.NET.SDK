@@ -20,6 +20,7 @@ Verifies packages signed by Scribe before they are published. Windows only.
 For every .nupkg and .snupkg under -SignedPath:
   * the NuGet author signature is valid, timestamped and made by the expected certificate;
   * the signed package names match the unsigned build exactly;
+  * each package keeps its files and only the listed Windows binaries and package signature may change;
   * every Windows binary in a .nupkg has a valid, timestamped Authenticode signature by the expected certificate.
 #>
 param(
@@ -40,6 +41,27 @@ $timestampTokenOid = '1.2.840.113549.1.9.16.2.14'
 $fingerprint = $CertificateFingerprint.Replace(':', '').ToUpperInvariant()
 if ($fingerprint -notmatch '^[0-9A-F]{64}$') {
     throw 'CertificateFingerprint must be a SHA-256 fingerprint (64 hexadecimal characters).'
+}
+
+function Get-PackageInventory([string] $path) {
+    $archive = [IO.Compression.ZipFile]::OpenRead($path)
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    try {
+        foreach ($entry in $archive.Entries) {
+            $name = $entry.FullName
+            if (-not $seen.Add($name)) { throw "Duplicate entry in ${path}: $name" }
+            if ($name -ceq '.signature.p7s') { continue }
+            if ($path.EndsWith('.nupkg') -and $name -cin $ExpectedBinaries) {
+                "Authenticode $name"
+                continue
+            }
+            $stream = $entry.Open()
+            try {
+                $hash = [Security.Cryptography.SHA256]::HashData($stream)
+                "$([Convert]::ToHexString($hash)) $name"
+            } finally { $stream.Dispose() }
+        }
+    } finally { $archive.Dispose() }
 }
 
 # dotnet nuget verify accepts an untimestamped signature with a warning, so check the primary signature itself.
@@ -80,6 +102,12 @@ foreach ($package in $signed) {
     & dotnet nuget verify $package.FullName --all --certificate-fingerprint $fingerprint --verbosity normal
     if ($LASTEXITCODE -ne 0) { throw "NuGet signature verification failed: $($package.Name)" }
     Assert-TimestampedSignature $package.FullName
+
+    $original = $unsigned | Where-Object { $_.Name -ceq $package.Name }
+    $before = @(Get-PackageInventory $original.FullName)
+    $after = @(Get-PackageInventory $package.FullName)
+    $changes = Compare-Object $before $after -CaseSensitive
+    if ($changes) { throw "Package contents changed during signing: $($package.Name)`n$($changes | Out-String)" }
 
     if ($package.Extension -ne '.nupkg') { continue }
 

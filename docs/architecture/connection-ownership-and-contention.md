@@ -28,56 +28,29 @@ opening another native handle.
 The hardware investigation also established that Management can communicate over HID while CCID is
 held. That remains useful protocol evidence, but it is no longer a supported parallel ownership mode.
 The supported usage contract remains one connection for the physical key, regardless of interface;
-enforcement is bounded by the known-member scope described below.
+the SDK checks both member IDs and the physical scope of the selected route.
 
 ## One physical device, one connection
 
-`DeviceConnectionRegistry` is keyed by stable member interface IDs, not by a composite `DeviceId`.
-A composite ID describes the evidence tier that formed a group and can change between scans. Member
-IDs (PC/SC reader names and HID paths) are the stable ownership records.
-
-When discovery groups interfaces into one flat `YubiKeyDevice`, it stores the interfaces in
-optional SmartCard, HID FIDO, and HID OTP slots with one sorted lease scope. Opening any slot acquires
-the member claims in order before native open, rolling back earlier claims if acquisition fails. Therefore:
-
-- a second connection through the same interface throws `ConnectionInUseException`;
-- a second connection through another known member interface throws before native open;
-- confirmed teardown releases the member claims; uncertain built-in native release can retain them;
-- standalone records retain a one-element scope and behave as before;
-- failed or canceled multi-member acquisition rolls back every earlier claim.
-
-Acquisition sorts IDs ordinally and removes duplicates. Racing connects use the same order, admit one
-winner, and do not deadlock. A connection never waits for another live connection to end.
-
-An earlier member's discovery read can still delay acquisition before a later held member is checked.
-The eventual live-connection refusal is not a guarantee of immediate rejection at method invocation;
-cancellation can end that discovery wait and roll back claims already acquired.
+`DeviceConnectionRegistry` admits one request for the complete set of member IDs and the selected
+route's physical scope. It checks all conflicts and registers the claim under one lock before native
+open. No hardware operation runs under that lock. A failed native release takes precedence over
+ordinary contention. A confirmed release removes the claim. There is no history of idle paths.
 
 ### Grouping bound
 
-Physical-device exclusivity is only as strong as discovery's evidence. Separate records each have a
-one-element lease scope, reducing protection to per-interface exclusion. PID-completeness grouping also
-has a complementary-partials bound: a grouped record can contain slots from different same-PID keys. See
-[Device Discovery Guarantees](device-discovery-guarantees.md).
-
-The same bound applies to `YubiKeyManager.Find…Async(interfaces: ...)`: each returned `IYubiKey` is a scoped
-device view that deliberately knows only in-scope members. Repeated scans and all/scoped views with any shared member ID exclude each other's connections
-in either acquisition order. Two disjoint views, such as SmartCard-only and FIDO-only, have **no shared
-claim**, even if they report the same serial or topology key. The registry does not register global
-serial/topology aliases or import membership from earlier scans. A prior all-interface observation does
-not itself expand later views' claims. Coordinate disjoint views explicitly; their independent claims
-are a documented limit, not a recommendation to use one physical key concurrently. Discovery leases are
-also per-interface: a scan can still probe an unclaimed sibling while a scoped connection holds another
-interface of that key. Pinned by
-`ScopedViews_OverlappingAllAndScopedConnectionsExcludeEachOtherInBothDirections` and
-`ScopedViews_DisjointMembersEvenWithSameSerial_HaveOnlyPerInterfaceExclusion` in `FindYubiKeysScopeTests`.
+A shared member ID always conflicts. Disjoint USB views can also reach the same physical key.
+Integrated readers and Windows and macOS HID routes exclude all managed USB communication. Linux HID
+routes may proceed independently when both can validate distinct USB parents and no positive evidence
+links them. The registry never uses a product ID or a reader name as proof of independence.
+See [desktop USB](device-discovery-guarantees.md#desktop-usb) for the evidence rules.
 
 An owned monitor has independent discovery evidence and scans All; a one-shot `interfaces` request neither
 pauses nor restricts it. Do not assume a monitor is a hardware broker for independent scoped/raw views.
 For explicit metadata comparisons over different interfaces, finish scans and dispose tracking before
 opening sequential live connections when sibling overlap cannot be ruled out. Disposing a monitor does
 not dispose application-owned sessions or connections. Disposal stops listeners, cancels and awaits the
-scan loop, retires discovery, then completes the feed; it has no separate timeout. Discovery waits are
+scan loop, then completes the feed; it has no separate timeout. Discovery waits are
 bounded by the discovery budgets, not a hard total wall-clock limit. Already-open reads retain actual
 admission/leases until native teardown; committed history may still drain after disposal.
 
@@ -131,29 +104,12 @@ for the process lifetime. Dispose deterministically to observe completion and fa
 
 ## Discovery coordination
 
-Discovery leases remain per-interface and nonblocking:
-
-- discovery on any claimed member is refused while a grouped connection is live;
-- a connection may wait cancellably for an active discovery read;
-- while waiting, its earlier member claims prevent later discovery from overtaking it;
-- cancellation or failure rolls back those earlier claims;
-- discovery uses `IDiscoveryConnectionProvider`, bypassing public connection registration while it
-  already owns the discovery lease.
-
-Idle ownership records remain for the process lifetime to avoid unsafe remove/recreate races. Their
-count is bounded by unique interface IDs observed.
-
-Separately, discovery's native-read admission serializes potentially sibling USB probes by PID before
-they request a worker or interface lease. It covers both identity and metadata reads, including connection
-disposal, across finders and evidence epochs. An unknown USB PID conservatively acquires all known PID
-gates atomically. Pending requests reserve no gates and await release notifications, so an unknown request
-blocked by one PID does not prevent an available different PID from progressing. These fixed gates are
-scheduling only: they contain no metadata and add no public connection claims.
-Once an interface lease is acquired, it owns this admission until native release; an abandoned waiter or
-retired scope cannot release it. Built-in native owners that cannot prove teardown retain it with their
-quarantined interface claim. See [native discovery scheduling](device-discovery-guarantees.md#native-discovery-scheduling)
-for the throughput tradeoff and pinning tests. Direct raw reads outside the finder and caller-owned public
-connections do not acquire these discovery PID gates; the grouping bound above remains unchanged.
+Discovery skips a conflicting read. A managed USB application open refuses contention with
+`ConnectionInUseException`. A path-only connection such as NFC can wait cancellably for a discovery
+read on the same member. Neither cancellation nor a timeout releases native ownership. A native owner
+retains its claim through initialization, operations and checked teardown. An unproven release can
+prevent future opens with `UnrecoveredConnectionException`.
+See [native discovery scheduling](device-discovery-guarantees.md#native-discovery-scheduling).
 
 ## Session transport selection
 
@@ -257,7 +213,7 @@ the deliberate tradeoff for never abandoning a stateful exchange halfway through
 |---|---|
 | Cross-interface connection on a grouped key is refused; first remains usable; disposal permits reopen | `ConnectionOwnershipContractTests.ConnectAsync_CcidHeld_GroupedKeysHidInterfaceIsRefused` |
 | Same-interface second connections are refused and standalone devices reopen | `ConnectionOwnershipContractTests` |
-| Multi-member claims deduplicate, roll back, coordinate discovery, and admit one racing winner | `DeviceConnectionRegistryTests` |
+| Multi-member claims deduplicate, coordinate discovery, and admit one racing winner | `DeviceConnectionRegistryTests` |
 | One live session per connection and sequential session reuse | `SessionConstructionGuardTests`, `ConnectionOwnershipContractTests` |
 | Protocols never dispose borrowed connections | `ProtocolConnectionOwnershipTests` |
 | Overlapping exchanges throw; sequential calls and post-failure reuse succeed | `ExchangeGuardTests`, `PcscProtocolConcurrencyTests`, `FidoHidProtocolConcurrencyTests`, `OtpHidProtocolConcurrencyTests` |
@@ -266,14 +222,14 @@ the deliberate tradeoff for never abandoning a stateful exchange halfway through
 | Idle FIDO HID disposal skips the terminal wake; active disposal wakes and drains without disposing a borrowed connection | `FidoHidProtocolTests`, `Ctap2SessionHidCrossLayerTests` |
 | Held connection and PC/SC sharing failures do not trigger another transport | `SessionTransportTests`, applet `IYubiKeyExtensionsTransportTests` |
 | A refused second ownership attempt does not damage the active PIV session | `PivSessionContentionTests` |
-| Distinct physical keys remain independent | `PivMultiKeyContentionTests` |
+| Verified distinct HID parents permit independent reads | `Discovery_DisjointScopedSessionBlocksSiblingDiscoveryButNotAnotherParent` |
 
 ## Known bounds
 
 - In-process only; other processes are governed by platform APIs.
 - Admission never waits for a live connection or active protocol exchange; only disposal drains an
   admitted exchange.
-- Separate discovery records have independent member scopes; PID-only grouping retains its G2 bound.
+- A broad claim can exclude a different physical key until the first connection closes.
 - Hotplug exception type is unspecified. Native completion and release may remain unbounded; uncertain
   cleanup is not permission to release a claim or reopen the interface.
 

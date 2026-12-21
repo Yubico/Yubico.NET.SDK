@@ -111,7 +111,8 @@ public static class IYubiKeyExtensions
         /// <param name="cancellationToken">An optional token to cancel the operation.</param>
         /// <exception cref="ConnectionInUseException">The physical YubiKey already has a live connection.</exception>
         /// <remarks>
-        /// Grouped connection exclusion is process-local and limited to overlapping known member IDs.
+        /// SCP requires SmartCard. Explicit OTP HID with SCP is rejected before opening a connection.
+        /// Separate USB views can conflict even when they share no interface IDs.
         /// Await complete public operations before disposal; the exchange guard does not own a whole
         /// configuration/status/notification workflow or the caller's configuration and prompt resources.
         /// </remarks>
@@ -128,7 +129,7 @@ public static class IYubiKeyExtensions
                 "YubiOTP",
                 YubiOtpTransportOrder);
             var sessionOptions = (options ?? new SessionCreationOptions())
-                .WithPreferredConnectionType(transport);
+                .WithResolvedTransport(transport);
 
             return await yubiKey.CreateSessionOverTransportAsync(
                     transport,

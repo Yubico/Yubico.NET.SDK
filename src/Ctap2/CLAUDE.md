@@ -38,8 +38,9 @@ not RP registration/sign-in verification. See the README for the complete protoc
 > firmware is available through Management. The USB gate admits present cached non-final qualifiers and
 > major-zero metadata under a permissive SDK policy, not a verified modern-firmware check.
 > SDK-managed opens claim the device view's known member interface IDs in this process. An overlapping
-> connection claim is refused with `ConnectionInUseException`; disjoint scoped views, direct factories
-> and other processes need separate coordination. Each connection admits one live session.
+> connection claim is refused with `ConnectionInUseException`, and disjoint managed USB views of the same
+> key can also conflict; direct factories and other processes need separate coordination. Each connection
+> admits one live session.
 > CTAP2/WebAuthn selects HID FIDO when exposed, otherwise SmartCard, and never switches
 > transport after an opening or initialization failure.
 

@@ -99,68 +99,60 @@ public class YubiKeyDeviceTests
     }
 
     [Fact]
-    public async Task SmartCardRouting_NormalDiscoveryAndRegistrySelectTheSameSlot()
+    public async Task SmartCardRouting_SelectsRequestedSlot()
     {
         var device = FullKey(out var smartCard, out var fido, out var otp);
 
-        Assert.Equal(smartCard.InterfaceId, DeviceConnectionRegistry.ResolveInterfaceId(device, ConnectionType.SmartCard));
+        Assert.True(device.TryResolveSlot(ConnectionType.SmartCard, out var selected));
+        Assert.Same(smartCard, selected);
 
         await using (var connection = await device.ConnectAsync<ISmartCardConnection>(Ct))
             Assert.Equal(ConnectionType.SmartCard, connection.Type);
 
-        await using (var connection = await ((IDiscoveryConnectionProvider)device)
-                         .ConnectForDiscoveryAsync(ConnectionType.SmartCard, Ct))
-            Assert.Equal(ConnectionType.SmartCard, connection.Type);
-
-        Assert.Equal(2, smartCard.ConnectCalls);
+        Assert.Equal(1, smartCard.ConnectCalls);
         Assert.Equal(0, fido.ConnectCalls);
         Assert.Equal(0, otp.ConnectCalls);
     }
 
     [Fact]
-    public async Task FidoRouting_NormalDiscoveryAndRegistrySelectTheSameSlot()
+    public async Task FidoRouting_SelectsRequestedSlot()
     {
         var device = FullKey(out var smartCard, out var fido, out var otp);
 
-        Assert.Equal(fido.InterfaceId, DeviceConnectionRegistry.ResolveInterfaceId(device, ConnectionType.HidFido));
+        Assert.True(device.TryResolveSlot(ConnectionType.HidFido, out var selected));
+        Assert.Same(fido, selected);
 
         await using (var connection = await device.ConnectAsync<IFidoHidConnection>(Ct))
             Assert.Equal(ConnectionType.HidFido, connection.Type);
 
-        await using (var connection = await ((IDiscoveryConnectionProvider)device)
-                         .ConnectForDiscoveryAsync(ConnectionType.HidFido, Ct))
-            Assert.Equal(ConnectionType.HidFido, connection.Type);
-
         Assert.Equal(0, smartCard.ConnectCalls);
-        Assert.Equal(2, fido.ConnectCalls);
+        Assert.Equal(1, fido.ConnectCalls);
         Assert.Equal(0, otp.ConnectCalls);
     }
 
     [Fact]
-    public async Task OtpRouting_NormalDiscoveryAndRegistrySelectTheSameSlot()
+    public async Task OtpRouting_SelectsRequestedSlot()
     {
         var device = FullKey(out var smartCard, out var fido, out var otp);
 
-        Assert.Equal(otp.InterfaceId, DeviceConnectionRegistry.ResolveInterfaceId(device, ConnectionType.HidOtp));
+        Assert.True(device.TryResolveSlot(ConnectionType.HidOtp, out var selected));
+        Assert.Same(otp, selected);
 
         await using (var connection = await device.ConnectAsync<IOtpHidConnection>(Ct))
             Assert.Equal(ConnectionType.HidOtp, connection.Type);
 
-        await using (var connection = await ((IDiscoveryConnectionProvider)device)
-                         .ConnectForDiscoveryAsync(ConnectionType.HidOtp, Ct))
-            Assert.Equal(ConnectionType.HidOtp, connection.Type);
-
         Assert.Equal(0, smartCard.ConnectCalls);
         Assert.Equal(0, fido.ConnectCalls);
-        Assert.Equal(2, otp.ConnectCalls);
+        Assert.Equal(1, otp.ConnectCalls);
     }
 
     [Fact]
-    public void HidGroupRouting_RegistrySelectsFidoBeforeOtp()
+    public void HidGroupRouting_SelectsFidoBeforeOtp()
     {
         var device = FullKey(out _, out var fido, out _);
 
-        Assert.Equal(fido.InterfaceId, DeviceConnectionRegistry.ResolveInterfaceId(device, ConnectionType.Hid));
+        Assert.True(device.TryResolveSlot(ConnectionType.Hid, out var selected));
+        Assert.Same(fido, selected);
     }
 
     [Fact]
@@ -226,8 +218,7 @@ public class YubiKeyDeviceTests
             deviceInfo: null);
 
         var actual = await Assert.ThrowsAsync<NotSupportedException>(() =>
-            ((IDiscoveryConnectionProvider)device)
-            .ConnectForDiscoveryAsync(ConnectionType.SmartCard, Ct));
+            DiscoveryProbe.ReadAsync(device, ConnectionType.SmartCard, TimeSpan.FromSeconds(5), Ct));
 
         Assert.Same(expected, actual);
     }

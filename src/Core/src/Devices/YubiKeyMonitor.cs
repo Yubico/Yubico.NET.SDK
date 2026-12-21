@@ -29,9 +29,10 @@ namespace Yubico.YubiKit.Core.Devices;
 /// <para>A monitor has one lifetime: it runs from creation until <see cref="DisposeAsync"/> and cannot be
 /// paused or restarted. To resume tracking after disposal, create a new monitor. Disposal does not dispose
 /// caller-owned sessions or connections.</para>
-/// <para>After initialization, discovery failure before publication is logged and retried on the next listener
-/// or interval trigger, retaining the previous publication. A monitored enumeration timeout fails that scan rather than
-/// publishing timeout-induced removals. A terminal loop failure is reported through watch subscriptions.</para>
+/// <para>After initialization, a failed scan, including a transport enumeration timeout, leaves the last
+/// published membership in place. The monitor retries on the next listener notification or interval.
+/// A listener notification or failed scan can temporarily block new USB connections until the monitor
+/// confirms the attachment. A terminal loop failure is reported through watch subscriptions.</para>
 /// <para>Concurrent <see cref="WatchAsync"/> enumerations are safe, and <see cref="DisposeAsync"/> may run while
 /// enumerations are active: healthy subscriptions end normally after draining. A previously faulted
 /// subscription retains its error. Do not call <see cref="DisposeAsync"/> concurrently with
@@ -63,7 +64,7 @@ public sealed class YubiKeyMonitor : IAsyncDisposable
         TimeProvider timeProvider)
     {
         _discovery = discovery;
-        _signals = new HotplugSignals(listeners, Logger);
+        _signals = new HotplugSignals(listeners, Logger, _feed.Invalidate);
         _scheduler = new RescanScheduler(_signals.Signals, interval, timeProvider);
     }
 
@@ -99,8 +100,8 @@ public sealed class YubiKeyMonitor : IAsyncDisposable
 
     /// <summary>Starts listeners and the scan loop, then awaits the first published scan.</summary>
     /// <remarks>
-    /// <paramref name="cancellationToken"/> bounds only this wait. A first-scan failure is terminal and
-    /// rethrown; failure or cancellation disposes the partially created monitor before returning.
+    /// <paramref name="cancellationToken"/> cancels the wait for publication. Failure or cancellation
+    /// during that wait starts disposal, which can itself fail.
     /// </remarks>
     internal static async Task<YubiKeyMonitor> CreateAsync(
         IMonitoredDiscovery discovery,
@@ -139,26 +140,16 @@ public sealed class YubiKeyMonitor : IAsyncDisposable
         {
             await foreach (var trigger in _scheduler.RunAsync(cancellationToken).ConfigureAwait(false))
             {
-                if (trigger.Reason == RescanReason.Hotplug)
-                    _discovery.InvalidateEvidence(trigger.Transports);
-
-                if (trigger.Reason == RescanReason.Initial)
+                if (!_firstPublication.Task.IsCompleted)
                 {
                     // The first scan must succeed for creation to return. Later scan failures are handled
-                    // below; scheduler or evidence-invalidation failure still terminates the loop.
-                    await ScanAndPublishAsync(cancellationToken).ConfigureAwait(false);
-                    _ = _firstPublication.TrySetResult(null);
+                    // below; scheduler failure still terminates the loop.
+                    if (await ScanAndPublishAsync(cancellationToken).ConfigureAwait(false))
+                        _ = _firstPublication.TrySetResult(null);
                     continue;
                 }
 
-                try
-                {
-                    await ScanAndPublishAsync(cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-                {
-                    Logger.LogWarning(ex, "Device scan after {Reason} failed; retrying on the next trigger", trigger.Reason);
-                }
+                await RefreshAsync(trigger, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -180,19 +171,35 @@ public sealed class YubiKeyMonitor : IAsyncDisposable
         }
     }
 
-    private async Task ScanAndPublishAsync(CancellationToken cancellationToken)
+    private async Task RefreshAsync(RescanReason reason, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ScanAndPublishAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _feed.Invalidate();
+            Logger.LogWarning(ex, "Device scan after {Reason} failed; retrying on the next trigger", reason);
+        }
+    }
+
+    private async Task<bool> ScanAndPublishAsync(CancellationToken cancellationToken)
     {
         Logger.LogDebug("Scanning devices");
-        var devices = await _discovery.FindAllAsync(cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        _feed.Apply(devices);
+        var (generation, scan) = _feed.BeginScan();
+        var observed = await _discovery.ScanAsync(scan, cancellationToken).ConfigureAwait(false);
+        if (_feed.TryPublish(generation, scan, observed, cancellationToken))
+            return true;
+        Logger.LogDebug("Discarded a discovery scan after a device change");
+        return false;
     }
 
     /// <summary>
     /// Stops tracking and completes healthy <see cref="WatchAsync"/> subscriptions normally. Idempotent.
     /// </summary>
     /// <remarks>
-    /// Stops listeners, requests cancellation, and awaits the scan loop before retiring discovery and
+    /// Stops listeners, requests cancellation, and awaits the scan loop before
     /// completing the feed. There is no separate drain timeout or scan-wide completion bound. Discovery
     /// budgets bound individual waits, while already-dispatched native work can retain ownership afterward.
     /// Healthy subscriptions may drain already-published changes; existing subscription errors remain observable.
@@ -202,15 +209,12 @@ public sealed class YubiKeyMonitor : IAsyncDisposable
 
     private async Task DisposeCoreAsync()
     {
-        // Each step removes the only source of concurrency the next step would otherwise have to guard against:
-        // stopped listeners cannot signal, a stopped loop cannot scan or publish, a retired discovery
-        // cannot open reads, and a completed feed ends later subscriptions immediately.
+        // Stop hints first and join the only publisher before completing the feed.
         _signals.Dispose();
         _lifetime.Cancel();
         if (_run is { } run)
             await run.ConfigureAwait(false);
         _lifetime.Dispose();
-        _discovery.Retire();
         _feed.Complete();
         Logger.LogDebug("Device monitoring stopped");
     }

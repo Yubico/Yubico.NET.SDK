@@ -67,7 +67,7 @@ public class HeldExceptionPropagationTests
         Assert.Equal(unchecked((int)ErrorCode.SCARD_E_SERVER_TOO_BUSY), ex.HResult);
     }
     private sealed class ThrowingMember(ConnectionType available, Exception exception)
-        : IYubiKeyConnectionSlot, IDiscoveryConnectionProvider
+        : IYubiKeyConnectionSlot
     {
         private readonly string _deviceId = $"member:{available}:{Guid.NewGuid():N}";
 
@@ -78,10 +78,6 @@ public class HeldExceptionPropagationTests
             ConnectionType connection,
             CancellationToken cancellationToken) => Task.FromException<IConnection>(exception);
 
-        Task<IConnection> IDiscoveryConnectionProvider.ConnectForDiscoveryAsync(
-            ConnectionType connection,
-            CancellationToken cancellationToken) =>
-            OpenRawConnectionAsync(connection, cancellationToken);
     }
 
     private sealed class ThrowingFactory(Exception exception) : ISmartCardConnectionFactory

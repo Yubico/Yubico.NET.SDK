@@ -129,6 +129,8 @@ internal sealed class LinuxOtpHidNativeOwner
                 _handle = null;
                 throw new IOException("Linux OTP open returned an invalid descriptor.");
             }
+            if (_api is LinuxHidReportApi reports)
+                reports.CheckOpenedDevice(_handle);
             token.ThrowIfCancellationRequested();
             lock (_sync)
             {

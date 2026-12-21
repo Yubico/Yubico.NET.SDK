@@ -31,6 +31,7 @@ internal sealed class HotplugSignals : IDisposable
             FullMode = BoundedChannelFullMode.DropWrite
         });
     private bool _isDisposed;
+    private readonly Action? _invalidate;
 
     /// <summary>Attempts to create and start transport listeners in order.</summary>
     /// <remarks>
@@ -39,8 +40,9 @@ internal sealed class HotplugSignals : IDisposable
     /// </remarks>
     internal HotplugSignals(
         IReadOnlyList<ListenerSource> listeners,
-        ILogger logger)
+        ILogger logger, Action? invalidate = null)
     {
+        _invalidate = invalidate;
         _logger = logger;
         foreach (var (transport, create) in listeners)
             TryStart(transport, create);
@@ -57,7 +59,11 @@ internal sealed class HotplugSignals : IDisposable
         try
         {
             listener = create();
-            listener.Changed = () => _channel.Writer.TryWrite(transport);
+            listener.Changed = () =>
+            {
+                _invalidate?.Invoke();
+                _channel.Writer.TryWrite(transport);
+            };
             listener.Start();
             if (listener.Status == DeviceListenerStatus.Started)
             {

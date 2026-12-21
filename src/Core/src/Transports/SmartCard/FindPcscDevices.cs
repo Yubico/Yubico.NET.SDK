@@ -51,7 +51,10 @@ public class FindPcscDevices : IFindPcscDevices
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<IPcscDevice>> FindAllAsync(CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<IPcscDevice>> FindAllAsync(CancellationToken cancellationToken = default) =>
+        FindAllAsync(cancellationToken, requireCensus: false);
+
+    internal async Task<IReadOnlyList<IPcscDevice>> FindAllAsync(CancellationToken cancellationToken, bool requireCensus)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!DiscoveryWorkerAdmission.TryAcquire(out var admission))
@@ -65,7 +68,7 @@ public class FindPcscDevices : IFindPcscDevices
                 {
                     using (admission)
                     {
-                        return FindAll();
+                        return FindAll(requireCensus);
                     }
                 },
                 CancellationToken.None,
@@ -82,7 +85,7 @@ public class FindPcscDevices : IFindPcscDevices
     }
 
 
-    private IReadOnlyList<IPcscDevice> FindAll()
+    private IReadOnlyList<IPcscDevice> FindAll(bool requireCensus)
     {
         _logger.LogDebug("Getting list of PC/SC devices");
 
@@ -92,7 +95,7 @@ public class FindPcscDevices : IFindPcscDevices
         {
             establishResult = _sCardApi.SCardEstablishContext(SCARD_SCOPE.USER, out context);
         }
-        catch (DllNotFoundException ex)
+        catch (DllNotFoundException ex) when (!requireCensus)
         {
             _logger.LogWarning("PC/SC native library not available, returning no devices: {Message}", ex.Message);
             return [];
@@ -100,14 +103,23 @@ public class FindPcscDevices : IFindPcscDevices
 
         if (establishResult != ErrorCode.SCARD_S_SUCCESS)
         {
+            if (requireCensus)
+                throw new SCardException("PC/SC context unavailable", establishResult);
             _logger.LogWarning("PC/SC service not available (0x{Code:X8}), returning no devices", establishResult);
             return [];
         }
 
         using var ownedContext = context;
         var result = _sCardApi.SCardListReaders(context, null, out var listedNames);
-        if (result != ErrorCode.SCARD_S_SUCCESS || listedNames.Length == 0) return [];
+        if (result == ErrorCode.SCARD_E_NO_READERS_AVAILABLE)
+            return [];
+        if (result != ErrorCode.SCARD_S_SUCCESS)
+            throw new SCardException("PC/SC reader enumeration unavailable", result);
+        return listedNames.Length == 0 ? [] : IdentifyReaders(context, listedNames);
+    }
 
+    private IReadOnlyList<IPcscDevice> IdentifyReaders(SCardContext context, string[] listedNames)
+    {
         // Reader names are unique by construction (the resource manager appends a slot index), so a repeat
         // is a resource-manager fault, not a second reader. The composite merger cannot attribute two CCID
         // interfaces to one key and would publish every interface standalone. Collapse the repeat here and
@@ -124,8 +136,8 @@ public class FindPcscDevices : IFindPcscDevices
         SCARD_READER_STATE[] readerStates = [];
         try
         {
-            // A USB YubiKey's integrated CCID reader disappears with the device and its name encodes a
-            // known Yubico PID. Avoid querying its card status: macOS PC/SC can block this zero-timeout call
+            // Recognize integrated readers without inferring a product ID or physical membership.
+            // Avoid querying their card status: macOS PC/SC can block this zero-timeout call
             // behind an in-flight transaction. Generic/NFC readers still require ATR-based status probing.
             var devices = readerNames
                 .Where(IsIntegratedSmartCardYubiKeyReader)
@@ -144,7 +156,7 @@ public class FindPcscDevices : IFindPcscDevices
                 return devices;
 
             readerStates = SCARD_READER_STATE.CreateMany(readersRequiringStatus, _allocateReaderName, _freeReaderName);
-            result = _sCardApi.SCardGetStatusChange(
+            var result = _sCardApi.SCardGetStatusChange(
                 context,
                 0,
                 readerStates,
@@ -172,12 +184,9 @@ public class FindPcscDevices : IFindPcscDevices
         }
     }
 
-    private static bool IsIntegratedSmartCardYubiKeyReader(string readerName)
-    {
-        var pid = ReaderNamePidParser.FromReaderName(readerName);
-        return pid is { } value
-            && ReaderNamePidParser.ExpectedConnectionsForPid(value).SupportsConnection(ConnectionType.SmartCard);
-    }
+    private static bool IsIntegratedSmartCardYubiKeyReader(string readerName) =>
+        readerName.Contains("Yubico YubiKey", StringComparison.OrdinalIgnoreCase) &&
+        readerName.Contains("CCID", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Creates a one-shot PC/SC finder with the supplied logger or a no-op logger.</summary>
     public static FindPcscDevices Create(ILogger<FindPcscDevices>? logger = null) =>

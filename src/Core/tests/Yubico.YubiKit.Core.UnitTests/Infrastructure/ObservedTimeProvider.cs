@@ -21,9 +21,15 @@ namespace Yubico.YubiKit.Core.UnitTests.Infrastructure;
 internal sealed class ObservedTimeProvider : FakeTimeProvider
 {
     private readonly Channel<TimeSpan> _timers = Channel.CreateUnbounded<TimeSpan>();
+    private Exception? _nextTimerFailure;
+
+    /// <summary>Makes the next timer registration throw, as a scheduler wait that fails inside the scan loop.</summary>
+    internal void FailNextTimer(Exception failure) => _nextTimerFailure = failure;
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
+        if (Interlocked.Exchange(ref _nextTimerFailure, null) is { } failure)
+            throw failure;
         var timer = base.CreateTimer(callback, state, dueTime, period);
         _timers.Writer.TryWrite(dueTime);
         return timer;

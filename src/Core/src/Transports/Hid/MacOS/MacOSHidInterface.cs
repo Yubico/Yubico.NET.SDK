@@ -14,6 +14,7 @@
 
 using System.Globalization;
 using System.Runtime.Versioning;
+using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Native;
 using Yubico.YubiKit.Core.Native.MacOS.IOKitFramework;
 using CFNativeMethods = Yubico.YubiKit.Core.Native.MacOS.CoreFoundation.NativeMethods;
@@ -25,10 +26,13 @@ namespace Yubico.YubiKit.Core.Transports.Hid.MacOS;
 ///     macOS implementation of a Human Interface Device (HID).
 /// </summary>
 [SupportedOSPlatform("macos")]
-internal sealed class MacOSHidInterface : IHidInterface
+internal sealed class MacOSHidInterface : IHidInterface, IUsbAttachment
 {
     private readonly long _entryId;
     internal long EntryId => _entryId;
+    public string? UsbParent { get; init; }
+    bool IUsbAttachment.CanValidateParent => false;
+    ushort? IUsbAttachment.UsbLocation => null;
 
     public string ReaderName => _entryId.ToString(CultureInfo.InvariantCulture);
 
@@ -72,20 +76,26 @@ internal sealed class MacOSHidInterface : IHidInterface
         var result = new List<IHidInterface>((int)deviceSetCount);
         foreach (var device in devices)
         {
+            var vendor = IOKitHelpers.GetNullableIntPropertyValue(device, IOKitHidConstants.DevicePropertyVendorId);
+            if (vendor != HidConstants.YubicoVendorId)
+                continue;
+            int service = IOKitNativeMethods.IOHIDDeviceGetService(device);
+            long entryId = ReadEntryId(service);
             var descriptorInfo = new HidDescriptorInfo
             {
-                VendorId = (short)(IOKitHelpers.GetNullableIntPropertyValue(device, IOKitHidConstants.DevicePropertyVendorId) ?? 0),
+                VendorId = HidConstants.YubicoVendorId,
                 ProductId = (short)(IOKitHelpers.GetNullableIntPropertyValue(device, IOKitHidConstants.DevicePropertyProductId) ?? 0),
                 Usage = (ushort)(IOKitHelpers.GetNullableIntPropertyValue(device, IOKitHidConstants.DevicePropertyPrimaryUsage) ?? 0),
                 UsagePage = (ushort)(IOKitHelpers.GetNullableIntPropertyValue(device, IOKitHidConstants.DevicePropertyPrimaryUsagePage) ?? 0),
-                DevicePath = GetEntryId(device).ToString(CultureInfo.InvariantCulture)
+                DevicePath = entryId.ToString(CultureInfo.InvariantCulture)
             };
 
-            // Only include Yubico devices with supported interface types
-            if (descriptorInfo.VendorId == HidConstants.YubicoVendorId &&
-                HidInterfaceClassifier.IsSupported(descriptorInfo))
+            if (HidInterfaceClassifier.IsSupported(descriptorInfo))
             {
-                result.Add(new MacOSHidInterface(GetEntryId(device), descriptorInfo));
+                result.Add(new MacOSHidInterface(entryId, descriptorInfo)
+                {
+                    UsbParent = FindUsbParent(unchecked((uint)service))
+                });
             }
         }
 
@@ -110,9 +120,29 @@ internal sealed class MacOSHidInterface : IHidInterface
     public IHidConnection ConnectToIOReports() =>
         new MacOSHidIOReportConnection(_entryId);
 
-    internal static long GetEntryId(IntPtr device)
+    // The HID service is borrowed. Each successful parent lookup returns one owned reference.
+    private static string? FindUsbParent(uint service, int remaining = 16)
     {
-        int service = IOKitNativeMethods.IOHIDDeviceGetService(device);
+        if (remaining == 0 || service == 0 ||
+            IOKitNativeMethods.IORegistryEntryGetParentEntry(service, "IOService", out uint parent) != kern_return_t.KERN_SUCCESS)
+            return null;
+        try
+        {
+            if (IOKitNativeMethods.IOObjectConformsTo(parent, "IOUSBHostDevice") == 0)
+                return FindUsbParent(parent, remaining - 1);
+            return IOKitNativeMethods.IORegistryEntryGetRegistryEntryID(unchecked((int)parent), out long id) == kern_return_t.KERN_SUCCESS && id != 0
+                ? $"usb:{id:X16}" : null;
+        }
+        finally
+        {
+            _ = IOKitNativeMethods.IOObjectRelease(parent);
+        }
+    }
+
+    internal static long GetEntryId(IntPtr device) => ReadEntryId(IOKitNativeMethods.IOHIDDeviceGetService(device));
+
+    private static long ReadEntryId(int service)
+    {
         kern_return_t result = IOKitNativeMethods.IORegistryEntryGetRegistryEntryID(service, out long entryId);
 
         if (result != kern_return_t.KERN_SUCCESS)

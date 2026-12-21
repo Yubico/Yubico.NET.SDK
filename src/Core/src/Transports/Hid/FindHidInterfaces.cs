@@ -15,6 +15,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Runtime.Versioning;
+using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Native;
 using Yubico.YubiKit.Core.Transports.Hid.Linux;
 using Yubico.YubiKit.Core.Transports.Hid.MacOS;
@@ -54,8 +55,16 @@ public sealed class FindHidInterfaces : IFindHidInterfaces
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<IHidInterface>> FindAllAsync(CancellationToken cancellationToken = default) =>
-        await Task.Run(FindAll, cancellationToken).ConfigureAwait(false);
+    /// <exception cref="InvalidOperationException">No discovery worker is available. Retry the scan later.</exception>
+    public async Task<IReadOnlyList<IHidInterface>> FindAllAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!DiscoveryWorkerAdmission.TryAcquire(out var admission))
+            throw new InvalidOperationException("HID device enumeration could not start because discovery worker capacity is saturated; retry the scan.");
+
+        using (admission)
+            return await Task.Run(FindAll, cancellationToken).ConfigureAwait(false);
+    }
 
     private IReadOnlyList<IHidInterface> FindAll()
     {

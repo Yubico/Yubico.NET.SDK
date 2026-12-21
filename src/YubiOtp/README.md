@@ -319,7 +319,7 @@ classified OTP HID touch-wait timeout resolves as `TimedOut`; other timeouts are
 ## Constraints
 
 - Within this process, grouped views admit one live connection across known member IDs, and each connection
-  admits one session. Disjoint scoped views remain uncoordinated. Whoever opens a connection disposes it;
+  admits one session. Disjoint managed USB views of the same key can also conflict. Whoever opens a connection disposes it;
   see [connection ownership](../../docs/architecture/connection-ownership-and-contention.md).
 - A session from `device.CreateYubiOtpSessionAsync(...)` owns the connection it opened;
   `YubiOtpSession.CreateAsync(connection, ...)` borrows yours. Use `await using` for both.

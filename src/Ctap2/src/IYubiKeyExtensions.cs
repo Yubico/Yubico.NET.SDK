@@ -105,8 +105,8 @@ public static class IYubiKeyExtensions
         /// <para>
         /// SCP (Secure Channel Protocol) is supported only on SmartCard. Supplying
         /// secure-channel parameters without an explicit preference selects SmartCard automatically.
-        /// Explicitly selecting HID FIDO with SCP parameters causes session initialization to throw
-        /// <see cref="NotSupportedException"/> before HID channel initialization or GetInfo.
+        /// Explicitly selecting HID FIDO with SCP parameters throws <see cref="NotSupportedException"/>
+        /// before opening a connection.
         /// </para>
         /// <para>
         /// The returned session owns the opened connection; dispose it before opening another session
@@ -152,7 +152,7 @@ public static class IYubiKeyExtensions
                     ? ConnectionType.SmartCard
                     : preferredConnectionType);
             var sessionOptions = (options ?? new SessionCreationOptions())
-                .WithPreferredConnectionType(transport);
+                .WithResolvedTransport(transport);
 
             return await yubiKey.CreateSessionOverTransportAsync(
                     transport,

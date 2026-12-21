@@ -35,6 +35,19 @@ public class IYubiKeyExtensionsTransportTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(ConnectionType.HidFido)]
+    [InlineData(ConnectionType.HidOtp)]
+    public async Task CreateManagementSessionAsync_ScpWithExplicitHid_RejectsBeforeOpen(ConnectionType transport)
+    {
+        var device = new SelectionProbeYubiKey(transport | ConnectionType.SmartCard);
+        using var scp = Scp03KeyParameters.Default;
+        var options = new SessionCreationOptions { ScpKeyParameters = scp, PreferredConnectionType = transport };
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => device.CreateManagementSessionAsync(options, Ct));
+        Assert.Null(device.RequestedConnection);
+    }
+
     // With all transports exposed, default selection chooses SmartCard.
     [Fact]
     public async Task CreateManagementSessionAsync_DefaultAllTransports_PicksSmartCard()

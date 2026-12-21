@@ -256,7 +256,7 @@ expand SCP11's explicit P-256 requirements. `DisplayName` is for human output.
 - SmartCard transport only. Requesting another transport through
   `SessionCreationOptions { PreferredConnectionType = ... }` throws.
 - Within this process, grouped views admit one live connection across known member IDs, and each connection
-  admits one session. Disjoint scoped views remain uncoordinated. Whoever creates a connection disposes
+  admits one session. Disjoint managed USB views of the same key can also conflict. Whoever creates a connection disposes
   it with `await using`; a session from `CreateSecurityDomainSessionAsync` owns the one it opened.
   See [connection ownership](../../docs/architecture/connection-ownership-and-contention.md).
 - Without an explicit `FirmwareVersionOverride`, the device factory uses cached device info. The Security

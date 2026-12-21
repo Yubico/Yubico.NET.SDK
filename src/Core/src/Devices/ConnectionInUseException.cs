@@ -15,12 +15,12 @@
 namespace Yubico.YubiKit.Core.Devices;
 
 /// <summary>
-///     Thrown when a requested YubiKey connection or session conflicts with an existing holder, including
-///     another PC/SC client when opening with strict exclusive access.
+///     Thrown when a requested connection or session conflicts with another operation or the monitor
+///     cannot yet confirm the USB attachment.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Connection and session acquisition raise this for the following conflicts:
+///         Connection and session acquisition can fail for the following reasons:
 ///     </para>
 ///     <list type="bullet">
 ///         <item>
@@ -28,8 +28,15 @@ namespace Yubico.YubiKit.Core.Devices;
 ///             connection claims every stable member interface ID, so the refusal occurs before native open.
 ///         </item>
 ///         <item>
-///             Creating a second session on a connection that already hosts a live one. Same mechanism,
-///             one level down: the new session's SELECT runs on the same card channel.
+///             Opening a USB connection while another connection or discovery read may use the same
+///             physical key, even through a different interface. Retry after the other operation releases the key.
+///         </item>
+///         <item>
+///             Opening a connection from a monitor while it checks whether the same USB device is still
+///             attached. Retry after the monitor refreshes or rediscover the key.
+///         </item>
+///         <item>
+///             Creating a second session on a connection that already hosts a live one.
 ///         </item>
 ///         <item>
 ///             Opening a built-in PC/SC connection with
@@ -40,11 +47,8 @@ namespace Yubico.YubiKit.Core.Devices;
 ///         </item>
 ///     </list>
 ///     <para>
-///         Managed connection and session conflicts are refused at acquisition, before any command reaches
-///         the device, so the exception lands on
-///         the call that would have caused the damage rather than on the victim's next operation. Dispose the
-///         current holder first; a connection may host any number of sessions in sequence, and an exclusive
-///         physical key any number of connections in sequence.
+///         Dispose your current session before creating another on the same connection. Dispose your
+///         connection before opening another to the same physical key.
 ///     </para>
 ///     <para>
 ///         For native PC/SC contention, close the competing client before retrying. Applications that accept

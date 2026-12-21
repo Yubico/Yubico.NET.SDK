@@ -34,6 +34,7 @@ public class OtpHidProtocolTests
         public int ReportsRemaining => _reportsToReturn.Count;
         public int ReportsReceived { get; private set; }
         public Action<byte[]>? OnReportDequeued { get; set; }
+        public Action? OnCleanup { get; init; }
         public Exception? ResetFailure { get; set; }
         public int? FailOnReceiveNumber { get; set; }
         public IOException? ReceiveFailure { get; set; }
@@ -58,6 +59,8 @@ public class OtpHidProtocolTests
         public void SetReport(byte[] report)
         {
             _reportsSent.Add(report.ToArray());
+            if (report[OtpConstants.FeatureReportDataSize] == OtpConstants.DummyReportWrite)
+                OnCleanup?.Invoke();
             if (report[OtpConstants.FeatureReportDataSize] == OtpConstants.DummyReportWrite && ResetFailure is not null)
                 throw ResetFailure;
             if (_reportsSent.Count == FailOnFrameSendNumber)
@@ -394,6 +397,108 @@ public class OtpHidProtocolTests
     }
 
     [Fact]
+    [Trait("Category", "RuntimeResilience")]
+    public async Task IdentificationRecovery_EvidenceRetiredAtCleanup_DoesNotSendAnotherFrame()
+    {
+        var retired = false;
+        var mock = new MockHidConnection { OnCleanup = () => retired = true };
+        var status = Status(versionMajor: 5, programmingSequence: 1);
+        mock.QueueReport(status);
+        mock.OnReportDequeued = _ => mock.QueueReport(status);
+        var token = TestContext.Current.CancellationToken;
+        var attempt = new DiscoveryAttempt(TimeSpan.FromSeconds(10), () => retired);
+        await using var connection = new OtpHidConnection(mock);
+        await Assert.ThrowsAsync<TimeoutException>(() => ProtocolDeviceInfo.ReadAsync(connection, token, attempt));
+        Assert.True(retired);
+        Assert.Equal(11, mock.SentReports.Count);
+        Assert.Equal(OtpConstants.DummyReportWrite, mock.SentReports[^1][^1]);
+    }
+
+    [Fact]
+    public async Task DiscoveryRecovery_TimeoutOnSecondPage_DoesNotRestartFirstPage()
+    {
+        var mock = new MockHidConnection();
+        var status = Status(versionMajor: 5, programmingSequence: 1);
+        for (var i = 0; i < 12; i++)
+            mock.QueueReport(status);
+        byte[] page = [3, 0x10, 1, 1]; // One more page.
+        var crc = (ushort)~ChecksumUtils.CalculateCrc(page, page.Length);
+        mock.QueueReport([.. page, (byte)crc, (byte)(crc >> 8), 0, OtpConstants.ResponsePendingFlag]);
+        mock.QueueReport(DataReport(sequence: 0, startValue: 0));
+        mock.OnReportDequeued = _ => mock.QueueReport(status);
+        await using var connection = new OtpHidConnection(mock);
+        var token = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<TimeoutException>(() => ProtocolDeviceInfo.ReadAsync(connection, token,
+            new DiscoveryAttempt(TimeSpan.FromSeconds(10), null)));
+        Assert.Equal(22, mock.SentReports.Count);
+        Assert.Equal(1, mock.SentReports[11][0]);
+    }
+
+    [Fact]
+    public async Task DiscoveryRecovery_DoesNotRepeatTransportTimeout()
+    {
+        var mock = new MockHidConnection();
+        mock.QueueReport([0, 5, 4, 3, 0, 0, 0, 0]);
+        var failure = new TimeoutException("Transport did not respond");
+        mock.OnReportDequeued = _ =>
+        {
+            if (mock.SentReports.Count == 10)
+            {
+                mock.OnReportDequeued = null;
+                throw failure;
+            }
+            mock.QueueReport(Status(programmingSequence: 1));
+        };
+        await using var connection = new OtpHidConnection(mock);
+        var token = TestContext.Current.CancellationToken;
+        var observed = await Assert.ThrowsAsync<TimeoutException>(() => ProtocolDeviceInfo.ReadAsync(connection, token,
+            new DiscoveryAttempt(TimeSpan.FromSeconds(10), null)));
+        Assert.Same(failure, observed);
+        Assert.Equal(11, mock.SentReports.Count);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task IdentificationTimeout_TouchOrFailedCleanup_PreventsRepeat(bool sawTouch, bool failsCleanup)
+    {
+        var mock = new MockHidConnection { ResetFailure = failsCleanup ? new IOException() : null };
+        var status = Status(versionMajor: 5, programmingSequence: 1);
+        for (var i = 0; i < 12; i++)
+            mock.QueueReport(status);
+        if (sawTouch)
+            mock.QueueReport([0, 0, 0, 0, 0, 0, 0, OtpConstants.ResponseTimeoutWaitFlag]);
+        mock.OnReportDequeued = _ => mock.QueueReport(status);
+        await using var connection = new OtpHidConnection(mock);
+        await Assert.ThrowsAsync<TimeoutException>(() => ProtocolDeviceInfo.ReadAsync(connection,
+            TestContext.Current.CancellationToken, new DiscoveryAttempt(TimeSpan.FromSeconds(10), null)));
+        Assert.Equal(11, mock.SentReports.Count);
+    }
+
+    [Theory]
+    [InlineData(5, 4, 3, false, false, 1)]
+    [InlineData(5, 4, 3, true, true, 1)]
+    [InlineData(5, 4, 3, true, false, 2)]
+    [InlineData(4, 3, 7, true, false, 2)]
+    [InlineData(5, 5, 1, true, false, 2)]
+    [InlineData(5, 6, 0, true, false, 1)]
+    [InlineData(0, 5, 1, true, false, 1)]
+    public async Task DiscoveryRecovery_StuckCapabilities_RespectsCancellationAndAttemptLimit(
+        byte major, byte minor, byte patch, bool isIdentification, bool cancelAtCleanup, int attempts)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var mock = new MockHidConnection { OnCleanup = cancelAtCleanup ? stop.Cancel : null };
+        byte[] status = [0, major, minor, patch, 1, 0, 0, 0];
+        mock.QueueReport(status);
+        mock.OnReportDequeued = _ => mock.QueueReport(status);
+        await using var connection = new OtpHidConnection(mock);
+        await Assert.ThrowsAsync<TimeoutException>(() => ProtocolDeviceInfo.ReadAsync(connection,
+            stop.Token, isIdentification ? new DiscoveryAttempt(TimeSpan.FromSeconds(10), null) : null));
+        Assert.Equal(attempts, mock.SentReports.Count(r => r[^1] == OtpConstants.DummyReportWrite));
+        Assert.Equal(11 * attempts, mock.SentReports.Count);
+    }
+
+    [Fact]
     public async Task FailedResetAfterResponsePollingTimeout_PreservesTimeoutAndRefusesFurtherReports()
     {
         var mock = new MockHidConnection { ResetFailure = new IOException("Reset failed.") };
@@ -408,8 +513,9 @@ public class OtpHidProtocolTests
                 mock.QueueReport(Status(programmingSequence: 1));
         };
 
-        await Assert.ThrowsAsync<TimeoutException>(() => protocol.SendAndReceiveAsync(
+        var timeout = await Assert.ThrowsAsync<TimeoutException>(() => protocol.SendAndReceiveAsync(
             0x13, ReadOnlyMemory<byte>.Empty, TestContext.Current.CancellationToken));
+        Assert.False(protocol.RecoveredFromResponseTimeout(timeout));
 
         int sent = mock.SentReports.Count;
         int received = mock.ReportsReceived;

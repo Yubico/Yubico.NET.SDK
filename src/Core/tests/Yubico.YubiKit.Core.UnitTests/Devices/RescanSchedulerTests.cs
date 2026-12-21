@@ -34,7 +34,7 @@ public class RescanSchedulerTests
         await using var iterator = scheduler.RunAsync(TestToken).GetAsyncEnumerator(TestToken);
 
         Assert.True(await iterator.MoveNextAsync().AsTask().WaitAsync(Bound, TestToken));
-        Assert.Equal(RescanTrigger.Initial, iterator.Current);
+        Assert.Equal(RescanReason.Initial, iterator.Current);
         Assert.Equal(TimeSpan.Zero, clock.GetElapsedTime(started));
     }
 
@@ -54,7 +54,7 @@ public class RescanSchedulerTests
         clock.Advance(TimeSpan.FromMilliseconds(1));
 
         Assert.True(await next.WaitAsync(Bound, TestToken));
-        Assert.Equal(RescanTrigger.Interval, iterator.Current);
+        Assert.Equal(RescanReason.Interval, iterator.Current);
     }
 
     [Fact]
@@ -75,11 +75,11 @@ public class RescanSchedulerTests
         clock.Advance(TimeSpan.FromMilliseconds(1));
 
         Assert.True(await next.WaitAsync(Bound, TestToken));
-        Assert.Equal(RescanTrigger.Hotplug(ConnectionType.Hid), iterator.Current);
+        Assert.Equal(RescanReason.Hotplug, iterator.Current);
     }
 
     [Fact]
-    public async Task RunAsync_TwoSignals_RearmsQuietPeriodAndCombinesTransports()
+    public async Task RunAsync_TwoSignals_RearmsQuietPeriodAndCoalescesTransports()
     {
         var clock = new ObservedTimeProvider();
         var signals = Channel.CreateUnbounded<ConnectionType>();
@@ -99,7 +99,7 @@ public class RescanSchedulerTests
         clock.Advance(TimeSpan.FromMilliseconds(1));
 
         Assert.True(await next.WaitAsync(Bound, TestToken));
-        Assert.Equal(RescanTrigger.Hotplug(ConnectionType.Hid | ConnectionType.SmartCard), iterator.Current);
+        Assert.Equal(RescanReason.Hotplug, iterator.Current);
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class RescanSchedulerTests
 
         Assert.True(await next.WaitAsync(Bound, TestToken));
         Assert.Equal(RescanScheduler.MaxCoalesce, clock.GetElapsedTime(started));
-        Assert.Equal(RescanTrigger.Hotplug(ConnectionType.Hid), iterator.Current);
+        Assert.Equal(RescanReason.Hotplug, iterator.Current);
     }
 
     [Theory]
@@ -192,7 +192,7 @@ public class RescanSchedulerTests
         await clock.WaitForTimerAsync(RescanScheduler.QuietPeriod);
         clock.Advance(RescanScheduler.QuietPeriod);
         Assert.True(await hotplug.WaitAsync(Bound, TestToken));
-        Assert.Equal(RescanTrigger.Hotplug(ConnectionType.Hid), iterator.Current);
+        Assert.Equal(RescanReason.Hotplug, iterator.Current);
 
         var next = iterator.MoveNextAsync().AsTask();
         await clock.WaitForTimerAsync(Interval);
@@ -201,7 +201,7 @@ public class RescanSchedulerTests
         clock.Advance(TimeSpan.FromMilliseconds(1));
 
         Assert.True(await next.WaitAsync(Bound, TestToken));
-        Assert.Equal(RescanTrigger.Interval, iterator.Current);
+        Assert.Equal(RescanReason.Interval, iterator.Current);
     }
 
 }

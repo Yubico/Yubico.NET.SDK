@@ -118,17 +118,15 @@ public sealed class DeviceSelectorTests
     }
 
     [Fact]
-    public async Task Select_MissingIdentity_ReusesSerialFallbackForSelectedLabel()
+    public async Task Select_MissingIdentity_DoesNotTargetDisplayOnlySerial()
     {
         var device = new FakeKey(ConnectionType.SmartCard);
         using var flow = new SelectionFlow([device], serial: 222) { Read = (_, _) => Task.FromResult<DeviceInfo?>(Info(222)) };
 
         var selection = await flow.SelectAsync();
 
-        Assert.NotNull(selection);
-        Assert.Equal(222, selection.SerialNumber);
-        Assert.Equal(Info(222), selection.Info);
-        Assert.Equal([device], flow.Reads);
+        Assert.Null(selection);
+        Assert.Empty(flow.Reads);
     }
 
     [Fact]
@@ -141,15 +139,23 @@ public sealed class DeviceSelectorTests
     }
 
     [Fact]
-    public async Task Select_CachedSerialWithoutLatchedIdentity_MatchesWithoutLiveRead()
+    public async Task Select_CachedSerialWithoutLatchedIdentity_RejectsMatch()
     {
         var device = new FakeKey(ConnectionType.SmartCard, cached: Info(222));
         using var flow = new SelectionFlow([device], serial: 222);
 
         var selection = await flow.SelectAsync();
 
-        Assert.NotNull(selection);
-        Assert.Same(device, selection.Device);
+        Assert.Null(selection);
+        Assert.Empty(flow.Reads);
+    }
+
+    [Fact]
+    public async Task Select_DuplicateSerial_RejectsAmbiguousFirstEligible()
+    {
+        using var flow = new SelectionFlow([new FakeKey(ConnectionType.SmartCard, 222),
+            new FakeKey(ConnectionType.SmartCard, 222)], serial: 222);
+        Assert.Null(await flow.SelectAsync());
         Assert.Empty(flow.Reads);
     }
 
@@ -361,7 +367,7 @@ public sealed class DeviceSelectorTests
     }
 
     [Fact]
-    public async Task Select_RetrySameUnknownReference_DoesNotRepeatFailedFallback()
+    public async Task Select_RetrySameUnknownReference_DoesNotProbeForIdentity()
     {
         using var flow = new SelectionFlow([new FakeKey(ConnectionType.SmartCard)], serial: 222, interactive: true);
         flow.Read = (_, _) => throw new IOException("Unavailable");
@@ -369,7 +375,7 @@ public sealed class DeviceSelectorTests
         flow.Console.Input.PushTextWithEnter("n");
 
         Assert.Null(await flow.SelectAsync());
-        Assert.Single(flow.Reads);
+        Assert.Empty(flow.Reads);
         Assert.Equal(2, flow.Discoveries);
     }
 
@@ -385,9 +391,9 @@ public sealed class DeviceSelectorTests
     }
 
     [Fact]
-    public async Task Select_CancellationDuringSerialFallback_IsNotSwallowedAsNoMatch()
+    public async Task Select_CancellationDuringSelectedLabelRead_IsNotSwallowedAsNoMatch()
     {
-        using var flow = new SelectionFlow([new FakeKey(ConnectionType.SmartCard)], serial: 222);
+        using var flow = new SelectionFlow([new FakeKey(ConnectionType.SmartCard, 222)], serial: 222);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         flow.Read = (_, token) =>
         {

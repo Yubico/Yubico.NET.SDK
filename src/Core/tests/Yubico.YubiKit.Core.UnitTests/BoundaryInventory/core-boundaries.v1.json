@@ -135,9 +135,9 @@
     {
       "path": "Native/MacOS/IOKitFramework/IOKitFramework.Interop.cs", "reviewOwner": "Core maintainers",
       "rationale": "IORegistry ID retrieval, dictionary creation, service matching, iterator reads and validation, and object release are synchronous. The matching call consumes its dictionary and reports kernel status; the HID open path owns and releases its acquired iterator and service. Only exhaustion of a valid non-null iterator is classified as a missing entry; null iterators and query failures are not rediscovery signals. No scheduling or physical qualification follows from this classification.",
-      "evidence": ["Native/MacOS/IOKitFramework/IOKitFramework.Interop.cs declares the registry and iterator imports; Transports/Hid/MacOS/MacOSHidReportApi.cs forwards them and MacOSHidDeviceLookup.cs classifies results and releases acquired IOKit objects."],
+      "evidence": ["MacOSHidInterface.FindUsbParent walks synchronous IOService parents, checks the USB device class and releases each acquired parent. MacOSHidReportApi forwards registry lookup imports and MacOSHidDeviceLookup releases acquired iterator and service objects."],
       "status": ["documented", "outstanding"],
-      "entries": ["IOIteratorIsValid#1F6A4C0321A2", "IOIteratorNext#F5526BF2A290", "IOObjectRelease#66BC87783A40", "IORegistryEntryGetRegistryEntryID#31000B4A5A02", "IORegistryEntryIDMatching#9186C0F91D5C", "IOServiceGetMatchingServices#6C0F79BFACF9"]
+      "entries": ["IOIteratorIsValid#1F6A4C0321A2", "IOIteratorNext#F5526BF2A290", "IOObjectConformsTo#5D8C2613C3EC", "IOObjectRelease#66BC87783A40", "IORegistryEntryGetParentEntry#B166E7B5BE9F", "IORegistryEntryGetRegistryEntryID#31000B4A5A02", "IORegistryEntryIDMatching#9186C0F91D5C", "IOServiceGetMatchingServices#6C0F79BFACF9"]
     },
     {
       "path": "Native/MacOS/IOKitFramework/IOKitHid.Interop.cs", "reviewOwner": "Core maintainers",
@@ -182,12 +182,6 @@
       "entries": ["SCardGetReaderDeviceInstanceId#5AAB0CDCBA28"]
     },
     {
-      "path": "Devices/DiscoveryReadAdmission.cs", "reviewOwner": "Core maintainers", "rationale": "",
-      "evidence": ["Devices/DiscoveryReadAdmission.cs:AcquireAsync checks the complete gate set and consumes permits under AdmissionLock; ineligible requests await a release notification without reservations.", "DiscoveryReadSchedulingTests.FindAllAsync_LiveUnknownPidWaiter_DoesNotBlockDifferentPidMetadata pins healthy known-PID progress while an unknown request remains pending in a live scope."],
-      "status": ["documented", "outstanding"],
-      "entries": ["AcquireAsync#DFEC26A91F30#async-blocked#SemaphoreSlim.Wait(0) consumes an already-available permit under the same lock as complete-set eligibility and release; it cannot wait for a held PID. Ineligible requests await release asynchronously, not by polling. This source classification does not prove subsequent native reads are nonblocking."]
-    },
-    {
       "path": "Devices/DisposalGate.cs", "reviewOwner": "Core maintainers", "rationale": "",
       "evidence": ["Devices/DisposalGate.cs:39 blocks only the synchronous Dispose path while sharing the async disposal completion."],
       "status": ["documented", "outstanding"],
@@ -200,10 +194,17 @@
       "entries": ["TryAcquire#ABE23A0EB25A#sync-boundary#SemaphoreSlim.Wait(0) is a nonwaiting admission probe; this does not prove that subsequent native discovery cannot block."]
     },
     {
-      "path": "Devices/SharedDeviceInfoRead.cs", "reviewOwner": "Core maintainers", "rationale": "",
-      "evidence": ["Devices/SharedDeviceInfoRead.cs:StartWorker uses a long-running task for best-effort discovery. StartAdmittedRead preserves worker admission after asynchronous USB PID admission through DiscoveryWorkerAdmission.TryAcquire in Devices/DiscoveryWorkerAdmission.cs."],
+      "path": "Devices/DiscoveryDeviceInfoReader.cs", "reviewOwner": "Core maintainers", "rationale": "",
+      "evidence": ["StartWorker reserves capacity without waiting. Saturation and launch failure release the untransferred claim. The worker hands it to a native owner before opening a built-in route."],
       "status": ["documented", "outstanding"],
-      "entries": ["StartWorker#8FAAB298BBD4#worker#LongRunning option requests a dedicated discovery worker for connection and read, not a nonblocking native operation.", "StartWorker#D3E661E1106D#worker#StartNew launches discovery connection/read work off the caller; caller budget bounds waiting but an abandoned native operation may persist.", "StartAdmittedRead#17DAF8E8953E#async-blocked#StartAdmittedRead disposes worker admission synchronously after a scheduling failure before returning a task; the IDisposable target is interface-dispatched and its cost is not proved.", "StartAdmittedRead#EB0665480A95#async-blocked#StartAdmittedRead calls a zero-time SemaphoreSlim admission probe before returning a task; bounded poll is observed, not an async wait."]
+      "entries": [
+        "StartWorker#3B301667E269#worker#LongRunning requests a dedicated worker for a potentially blocking native open.",
+        "StartWorker#EBE2EBF7EA1D#worker#StartNew isolates a synchronous provider from the caller wait. The caller does not own native teardown.",
+        "StartWorker#6CBC70F8ABA5#async-blocked#TryAcquire checks the worker cap using SemaphoreSlim.Wait(0) before dispatch.",
+        "StartWorker#A198A75948E6#async-blocked#On saturation the caller synchronously releases the unused registry claim before returning a task.",
+        "StartWorker#61D3C164C611#async-blocked#If scheduling fails the caller synchronously releases worker capacity before returning a task.",
+        "StartWorker#A7BAAD63BDD3#async-blocked#If scheduling fails the caller synchronously releases the untransferred physical claim."
+      ]
     },
     {
       "path": "Devices/RegisteredConnections.cs", "reviewOwner": "Core maintainers", "rationale": "",
@@ -243,7 +244,7 @@
     },
     {
       "path": "Transports/Hid/FindHidInterfaces.cs", "reviewOwner": "Core maintainers", "rationale": "",
-      "evidence": ["Transports/Hid/FindHidInterfaces.cs:49 awaits Task.Run(FindAll, cancellationToken)."],
+      "evidence": ["FindHidInterfaces.FindAllAsync holds a discovery worker slot across Task.Run(FindAll, cancellationToken)."],
       "status": ["documented", "outstanding"],
       "entries": ["FindAllAsync#CA7B3F797351#worker#Task.Run moves synchronous HID discovery off the initiating thread; cancellation of the awaiting caller cannot necessarily interrupt native enumeration."]
     },
@@ -361,7 +362,7 @@
       "path": "Transports/SmartCard/FindPcscDevices.cs", "reviewOwner": "Core maintainers", "rationale": "",
       "evidence": ["Transports/SmartCard/FindPcscDevices.cs:35-62 admits one discovery worker and awaits a LongRunning StartNew(FindAll)."],
       "status": ["documented", "outstanding"],
-      "entries": ["FindAllAsync#12804DA1B39A#worker#LongRunning requests a dedicated worker for synchronous SCard enumeration, not native nonblocking I/O.", "FindAllAsync#CDC8DC0BFB5B#worker#StartNew executes FindAll on a worker; waiting callers can cancel but an in-flight resource-manager call may persist."]
+      "entries": ["FindAllAsync#3DAE430E3D1B#worker#LongRunning requests a dedicated worker for synchronous SCard enumeration, not native nonblocking I/O.", "FindAllAsync#B704846D8E8A#worker#StartNew executes FindAll on a worker; waiting callers can cancel but an in-flight resource-manager call may persist."]
     },
     {
       "path": "Transports/SmartCard/PcscConnectionNativeOwner.cs", "reviewOwner": "Core maintainers", "rationale": "",

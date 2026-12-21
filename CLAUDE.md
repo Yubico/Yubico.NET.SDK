@@ -86,6 +86,7 @@ These are the always-loaded mandates. Each section ends with a JIT pointer to de
 > Deep dive: `docs/CSHARP-PATTERNS.md` (load when designing new types, choosing property accessors, writing switch expressions, or using primary constructors / records).
 
 **Naming:**
+- Name a compound condition when the name explains a domain decision. Share the predicate when two paths must apply the same rule, such as checking for conflicting attachment evidence before retaining or replacing a device. Keep self-explanatory comparisons inline.
 - ✅ ALWAYS name boolean values (fields, properties, locals, parameters) so they read as a true/false statement or an instruction: `isSorted`, `hasSerial`, `canRetry`, `wasCancelled`, `useLegacy`, `shouldTrustPolicy`, `allowWorkaround`
 - ❌ NEVER use a bare noun, adjective or participle: `sorted` → `isSorted`, `closed` → `isClosed`, `ccid` → `hasCcid`
 - Public API may be renamed to follow the rule. Names fixed by a protocol or spec (WebAuthn `BackedUp`, `UserPresent`) and overrides of contracts outside the repo (`Dispose(bool disposing)`) stay as they are.

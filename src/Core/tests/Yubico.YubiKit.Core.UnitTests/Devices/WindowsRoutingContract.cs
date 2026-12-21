@@ -1,7 +1,6 @@
 // Copyright 2026 Yubico AB
 // Licensed under the Apache License, Version 2.0 (the "License").
 
-using Microsoft.Extensions.Logging.Abstractions;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.Fido.Hid;
@@ -109,6 +108,23 @@ public abstract class WindowsRoutingContract
     }
 
     [Fact]
+    public async Task Discovery_CanceledInFactory_DoesNotStartNativeOpen()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var api = Api();
+        var slot = Slot(() =>
+        {
+            stop.Cancel();
+            return api;
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DiscoveryProbe.ReadAsync(
+            slot, slot.ConnectionType, TimeSpan.FromSeconds(5), stop.Token));
+        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(Token);
+        Assert.Equal(0, api.Opens);
+        Assert.False(DeviceConnectionRegistry.IsInUse(slot.InterfaceId));
+    }
+
+    [Fact]
     public async Task PreCanceledRegisteredOpen_ReleasesExactClaimWithoutNativeOpen()
     {
         var api = Api();
@@ -142,19 +158,14 @@ public abstract class WindowsRoutingContract
         var api = Api();
         var slot = Slot(() => ++calls == 1 ? throw new IOException("factory") : api);
         var device = Device(slot);
-        var scope = new DiscoveryReadScope();
-        try
-        {
-            var read = composite
-                ? DiscoveryDeviceInfoReader.ReadBoundedAsync(device, slot.ConnectionType, TimeSpan.FromSeconds(5), NullLogger.Instance, Token, true, scope)
-                : DiscoveryDeviceInfoReader.ReadSlotBoundedAsync(slot, slot.ConnectionType, TimeSpan.FromSeconds(5), NullLogger.Instance, Token, true, scope);
-            await Assert.ThrowsAsync<IOException>(() => read);
-            Assert.False(DeviceConnectionRegistry.IsInUse(slot.InterfaceId));
-            await using var retry = await Open(device, Token);
-            Assert.Equal(2, calls);
-            Assert.Equal(1, api.Opens);
-        }
-        finally { scope.Retire(); }
+        var read = composite
+            ? DiscoveryProbe.ReadAsync(device, slot.ConnectionType, TimeSpan.FromSeconds(5), Token, DiscoveryProbe.Broad)
+            : DiscoveryProbe.ReadAsync(slot, slot.ConnectionType, TimeSpan.FromSeconds(5), Token, DiscoveryProbe.Broad);
+        await Assert.ThrowsAsync<IOException>(() => read);
+        Assert.False(DeviceConnectionRegistry.IsInUse(slot.InterfaceId));
+        await using var retry = await Open(device, Token);
+        Assert.Equal(2, calls);
+        Assert.Equal(1, api.Opens);
     }
 
     [Fact]
@@ -220,14 +231,12 @@ public abstract class WindowsRoutingContract
         api.OpenError = new IOException("late open failure");
         var slot = Slot(() => api);
         var device = Device(slot);
-        var scope = new DiscoveryReadScope();
-        scope.CoordinateUsbRead(slot.InterfaceId, 0x407);
         Task? recovery = null;
         try
         {
             var read = composite
-                ? DiscoveryDeviceInfoReader.ReadBoundedAsync(device, slot.ConnectionType, TimeSpan.FromMilliseconds(100), NullLogger.Instance, canceled.Token, true, scope)
-                : DiscoveryDeviceInfoReader.ReadSlotBoundedAsync(slot, slot.ConnectionType, TimeSpan.FromMilliseconds(100), NullLogger.Instance, canceled.Token, true, scope);
+                ? DiscoveryProbe.ReadAsync(device, slot.ConnectionType, TimeSpan.FromMilliseconds(100), canceled.Token, DiscoveryProbe.Broad)
+                : DiscoveryProbe.ReadAsync(slot, slot.ConnectionType, TimeSpan.FromMilliseconds(100), canceled.Token, DiscoveryProbe.Broad);
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), Token);
             if (cancel)
             {
@@ -237,11 +246,10 @@ public abstract class WindowsRoutingContract
             else await Assert.ThrowsAsync<TimeoutException>(() => read);
             await Assert.ThrowsAsync<UnrecoveredConnectionException>(() => Open(device, Token));
             recovery = DeviceConnectionRegistry.WaitForRecoveryForTest(slot.InterfaceId);
-            scope.Retire();
             gate.Set();
             await closing.Task.WaitAsync(TimeSpan.FromSeconds(5), Token);
             Assert.False(recovery.IsCompleted);
-            Assert.All(DiscoveryReadAdmission.GatesFor(0x407), admission => Assert.Equal(0, admission.CurrentCount));
+            DiscoveryProbe.AssertSiblingQuarantined();
             await Assert.ThrowsAsync<UnrecoveredConnectionException>(() => Open(device, Token));
             closeGate.Set();
             await recovery.WaitAsync(TimeSpan.FromSeconds(5), Token);
@@ -250,7 +258,7 @@ public abstract class WindowsRoutingContract
         }
         finally
         {
-            scope.Retire(); gate.Set(); closeGate.Set();
+            gate.Set(); closeGate.Set();
             // The discovery worker owns the late native call; join recovery before retiring its gate.
             if (recovery is not null) await recovery.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
             await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(CancellationToken.None);
@@ -338,18 +346,18 @@ public abstract class WindowsRoutingContract
                     failedApi.Release = new(false, 5);
                     var failedSlot = Slot(() => failedApi);
                     var failedDevice = Device(failedSlot);
-                    var scope = new DiscoveryReadScope();
-                    try
-                    {
-                        var read = composite
-                            ? DiscoveryDeviceInfoReader.ReadBoundedAsync(failedDevice, failedSlot.ConnectionType, TimeSpan.FromSeconds(5), NullLogger.Instance, Token, true, scope)
-                            : DiscoveryDeviceInfoReader.ReadSlotBoundedAsync(failedSlot, failedSlot.ConnectionType, TimeSpan.FromSeconds(5), NullLogger.Instance, Token, true, scope);
-                        await Assert.ThrowsAnyAsync<Exception>(() => read);
-                        await Assert.ThrowsAsync<UnrecoveredConnectionException>(() => Open(failedDevice, Token));
-                        Assert.Throws<UnrecoveredConnectionException>(() => DeviceConnectionRegistry.TryAcquireDiscovery(failedSlot.InterfaceId));
-                        Assert.Equal(1, failedApi.Closes);
-                    }
-                    finally { scope.Retire(); }
+                    var read = composite
+                        ? DiscoveryProbe.ReadAsync(failedDevice, failedSlot.ConnectionType, TimeSpan.FromSeconds(5), Token, DiscoveryProbe.Broad)
+                        : DiscoveryProbe.ReadAsync(failedSlot, failedSlot.ConnectionType, TimeSpan.FromSeconds(5), Token);
+                    // A broad quarantine blocks every later USB read, so exercise it last.
+                    var failed = await Assert.ThrowsAsync<AggregateException>(() => read);
+                    Assert.Same(failedApi.OpenError, failed.InnerExceptions[0]);
+                    Assert.IsType<UnrecoveredConnectionException>(failed.InnerExceptions[1]);
+                    Assert.Equal(1, failedApi.Opens);
+                    if (composite) DiscoveryProbe.AssertSiblingQuarantined();
+                    await Assert.ThrowsAsync<UnrecoveredConnectionException>(() => Open(failedDevice, Token));
+                    Assert.Throws<UnrecoveredConnectionException>(() => DeviceConnectionRegistry.TryAcquireDiscovery(failedSlot.InterfaceId));
+                    Assert.Equal(1, failedApi.Closes);
                 }
             });
 }

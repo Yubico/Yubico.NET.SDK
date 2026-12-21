@@ -69,12 +69,7 @@ public class MigrationDiagnosticsTests
             "Getting list of HID devices", "Found {Count} Yubico HID devices",
             "udev native library not available, returning no HID devices: {Message}"
         }, LogInvocations(Path.Combine(root, "Transports/Hid/FindHidInterfaces.cs")));
-        Assert.Equal(new[]
-        {
-            "Connected to YubiKey in reader {ReaderName}",
-            "Connected to YubiKey in reader {ReaderName}",
-            "Connected to YubiKey in reader {ReaderName}"
-        }, LogInvocations(Path.Combine(root, "Devices/PcscConnectionSlot.cs")));
+        Assert.Empty(LogInvocations(Path.Combine(root, "Devices/PcscConnectionSlot.cs")));
     }
 
     [Fact]

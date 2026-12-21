@@ -268,7 +268,7 @@ public static class YubiKeyConnectionExtensions
         CancellationToken cancellationToken = default) =>
         CreateSessionOverTransportAsync(yubiKey, transport, createAsync, Logger, cancellationToken);
 
-    internal static async Task<TResult> CreateSessionOverTransportAsync<TResult>(
+    internal static Task<TResult> CreateSessionOverTransportAsync<TResult>(
         this IYubiKey yubiKey,
         ConnectionType transport,
         Func<IConnection, CancellationToken, Task<TResult>> createAsync,
@@ -278,16 +278,28 @@ public static class YubiKeyConnectionExtensions
         ArgumentNullException.ThrowIfNull(yubiKey);
         ArgumentNullException.ThrowIfNull(createAsync);
         ArgumentNullException.ThrowIfNull(logger);
+        return yubiKey.CreateVerifiedSessionAsync(transport, (connection, _, ct) => createAsync(connection, ct),
+            cancellationToken, logger);
+    }
+
+    internal static async Task<TResult> CreateVerifiedSessionAsync<TResult>(
+        this IYubiKey yubiKey, ConnectionType transport,
+        Func<IConnection, DeviceInfo?, CancellationToken, Task<TResult>> createAsync,
+        CancellationToken cancellationToken, ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(yubiKey);
+        ArgumentNullException.ThrowIfNull(createAsync);
         if (transport is not (ConnectionType.SmartCard or ConnectionType.HidFido or ConnectionType.HidOtp))
             throw new ArgumentException(
                 $"Connection '{transport}' is not a single concrete transport.", nameof(transport));
         cancellationToken.ThrowIfCancellationRequested();
 
-        var connection = await yubiKey.OpenSessionConnectionAsync(transport, cancellationToken)
-            .ConfigureAwait(false);
+        (IConnection connection, DeviceInfo? verified) = yubiKey is YubiKeyDevice device
+            ? await device.OpenVerifiedAsync(transport, cancellationToken).ConfigureAwait(false)
+            : (await yubiKey.OpenSessionConnectionAsync(transport, cancellationToken).ConfigureAwait(false), null);
         try
         {
-            return await createAsync(connection, cancellationToken).ConfigureAwait(false);
+            return await createAsync(connection, verified, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -299,7 +311,7 @@ public static class YubiKeyConnectionExtensions
             {
                 try
                 {
-                    logger.LogWarning(
+                    (logger ?? Logger).LogWarning(
                         cleanupException,
                         "Failed to dispose {Transport} connection after session creation failed",
                         transport);

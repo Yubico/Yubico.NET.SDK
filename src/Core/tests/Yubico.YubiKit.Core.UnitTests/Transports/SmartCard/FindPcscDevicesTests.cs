@@ -31,6 +31,59 @@ public class FindPcscDevicesTests
     // wording changes, which would leave this test asserting nothing useful.
     private const string SaturatedMessage = FindPcscDevices.WorkerSaturationMessage;
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Category", "RuntimeResilience")]
+    public async Task Monitor_DiscardedScan_UsesPublishedReadersOnServiceFailure(bool hasPublishedReader)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var rig = new FindYubiKeysScopeTests.ScopeRig();
+        var api = new StatusBlockingSCardApi("Yubico YubiKey OTP+FIDO+CCID");
+        var finder = new FindYubiKeys(new FindPcscDevices(NullLogger<FindPcscDevices>.Instance, api), null,
+            d => new MetadataSlot(rig, d.ReaderName), ConnectionType.SmartCard);
+        var feed = new DeviceChangeFeed();
+        async Task ScanAsync(bool hasReader, bool discard)
+        {
+            api.ListResult = hasReader ? ErrorCode.SCARD_S_SUCCESS : ErrorCode.SCARD_E_NO_READERS_AVAILABLE;
+            var (generation, scan) = feed.BeginScan();
+            var rows = await finder.ScanAsync(scan, token);
+            Assert.Equal(hasReader ? 1 : 0, rows.Count);
+            if (discard)
+                feed.Invalidate();
+            Assert.Equal(!discard, feed.TryPublish(generation, scan, rows, token));
+        }
+
+        await ScanAsync(hasPublishedReader, discard: false);
+        await ScanAsync(!hasPublishedReader, discard: true);
+        api.EstablishResult = ErrorCode.SCARD_E_NO_SERVICE;
+        var candidate = feed.BeginScan().Scan;
+        if (hasPublishedReader)
+            await Assert.ThrowsAsync<SCardException>(() => finder.ScanAsync(candidate, token));
+        else
+            Assert.Empty(await finder.ScanAsync(candidate, token));
+        feed.Complete();
+    }
+
+    [Fact]
+    [Trait("Category", "RuntimeResilience")]
+    public async Task LinuxCandidate_ReaderListFailureCannotBePublishedAsFinalRemoval()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var rig = new FindYubiKeysScopeTests.ScopeRig();
+        var api = new StatusBlockingSCardApi("Yubico YubiKey OTP+FIDO+CCID");
+        IMonitoredDiscovery monitored = new FindYubiKeys(
+            new FindPcscDevices(NullLogger<FindPcscDevices>.Instance, api), null,
+            d => new MetadataSlot(rig, d.ReaderName), ConnectionType.SmartCard);
+        Assert.Single(await monitored.ScanAsync(new SequentialDiscovery(), token));
+        api.ListResult = ErrorCode.SCARD_E_NO_SERVICE;
+        await Assert.ThrowsAsync<SCardException>(() => monitored.ScanAsync(new SequentialDiscovery(), token));
+        Assert.True(api.LastContext?.IsClosed);
+        api.ListResult = ErrorCode.SCARD_E_NO_READERS_AVAILABLE;
+        Assert.Empty(await monitored.ScanAsync(new SequentialDiscovery(), token));
+        Assert.True(api.LastContext?.IsClosed);
+    }
+
     [Fact]
     [Trait("Category", "RuntimeResilience")]
     public async Task FindAllAsync_SaturatedWorkerAdmission_ThrowsTransientFailureWithoutStartingNativeScan()
@@ -53,9 +106,14 @@ public class FindPcscDevicesTests
     {
         var rig = new FindYubiKeysScopeTests.ScopeRig();
         var api = new StatusBlockingSCardApi("Yubico YubiKey OTP+FIDO+CCID");
+        var hidCalls = 0;
         var finder = new FindYubiKeys(
             new FindPcscDevices(NullLogger<FindPcscDevices>.Instance, api),
-            new EmptyHidFinder(),
+            new FindHidInterfaces(NullLogger<FindHidInterfaces>.Instance, () =>
+            {
+                Interlocked.Increment(ref hidCalls);
+                return [];
+            }),
             device => new MetadataSlot(rig, device.ReaderName), topologyResolver: rig);
         var hid = new OwnedMonitorFixture.FakeDeviceChangeListener();
         var smartCard = new OwnedMonitorFixture.FakeDeviceChangeListener();
@@ -70,6 +128,7 @@ public class FindPcscDevicesTests
         await watcher.WaitForCountAsync(1, "Initial replay missing", TestContext.Current.CancellationToken);
         var nativeCalls = api.EstablishContextCalls;
         Assert.True(nativeCalls > 0);
+        Assert.Equal(1, hidCalls);
 
         using (await DiscoveryWorkerAdmissionCollection.SaturateAsync(TestContext.Current.CancellationToken))
         {
@@ -82,6 +141,7 @@ public class FindPcscDevicesTests
             await OwnedMonitorFixture.WaitForRevisionAsync(monitor, 1, TestContext.Current.CancellationToken);
             Assert.Same(existingDevice, Assert.Single(await DeviceChangeWatcher.ReadSnapshotAsync(monitor.WatchAsync, TestContext.Current.CancellationToken)));
             Assert.Equal(nativeCalls, api.EstablishContextCalls);
+            Assert.Equal(1, hidCalls);
         }
 
         // The next real hint retries successfully once capacity returns, retaining the published object.
@@ -90,6 +150,7 @@ public class FindPcscDevicesTests
         clock.Advance(RescanScheduler.QuietPeriod);
         await OwnedMonitorFixture.WaitForRevisionAsync(monitor, 2, TestContext.Current.CancellationToken);
         Assert.True(api.EstablishContextCalls > nativeCalls);
+        Assert.Equal(2, hidCalls);
         Assert.Same(existingDevice, Assert.Single(await DeviceChangeWatcher.ReadSnapshotAsync(monitor.WatchAsync, TestContext.Current.CancellationToken)));
         await monitor.DisposeAsync();
         await watcher.Completion.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
@@ -104,12 +165,15 @@ public class FindPcscDevicesTests
     {
         var api = new StatusBlockingSCardApi(
             "Yubico YubiKey OTP+FIDO+CCID",
-            "Yubico YubiKey OTP+FIDO+CCID 01");
+            "Yubico YubiKey OTP+FIDO+CCID 01",
+            "yubico yubikey neo otp+ccid 00 00",
+            "Yubico YubiKey U2F+CCID 0",
+            "Yubico YubiKey CCID");
         var finder = new FindPcscDevices(NullLogger<FindPcscDevices>.Instance, api);
 
         var devices = await finder.FindAllAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, devices.Count);
+        Assert.Equal(5, devices.Count);
         Assert.Equal(0, api.StatusChangeCalls);
         Assert.All(devices, device =>
         {
@@ -146,17 +210,21 @@ public class FindPcscDevicesTests
         Assert.Equal(1, api.StatusChangeCalls);
     }
 
-    [Fact]
-    public async Task FindAllAsync_OtpOnlyYubiKeyReader_StillQueriesCardStatus()
+    [Theory]
+    [InlineData("Yubico YubiKey OTP")]
+    [InlineData("Yubico YubiKey FIDO 00 00")]
+    [InlineData("Yubico YubiKey 00 00")]
+    [InlineData("Generic CCID Reader")]
+    public async Task FindAllAsync_ReaderWithoutBothMarkers_StillQueriesCardStatus(string reader)
     {
-        var api = new StatusBlockingSCardApi("Yubico YubiKey OTP");
+        var api = new StatusBlockingSCardApi(reader);
         var finder = new FindPcscDevices(NullLogger<FindPcscDevices>.Instance, api);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             finder.FindAllAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(1, api.StatusChangeCalls);
-        Assert.Equal(["Yubico YubiKey OTP"], api.StatusReaderNames);
+        Assert.Equal([reader], api.StatusReaderNames);
     }
 
     [Fact]
@@ -281,12 +349,13 @@ public class FindPcscDevicesTests
 
     private sealed class StatusBlockingSCardApi(params string[] readerNames) : ISCardApi
     {
-        public SCardContext Context { get; init; } = new();
-
-        public uint ListResult { get; init; } = ErrorCode.SCARD_S_SUCCESS;
+        public SCardContext? Context { get; init; }
 
         public Action? OnList { get; init; }
 
+        public uint ListResult { get; set; } = ErrorCode.SCARD_S_SUCCESS;
+        public uint EstablishResult { get; set; } = ErrorCode.SCARD_S_SUCCESS;
+        public SCardContext? LastContext { get; private set; }
         public int EstablishContextCalls { get; private set; }
 
         public int StatusChangeCalls { get; private set; }
@@ -296,8 +365,9 @@ public class FindPcscDevicesTests
         public uint SCardEstablishContext(SCARD_SCOPE scope, out SCardContext context)
         {
             EstablishContextCalls++;
-            context = Context;
-            return ErrorCode.SCARD_S_SUCCESS;
+            context = Context ?? new SCardContext();
+            LastContext = context;
+            return EstablishResult;
         }
 
         public uint SCardListReaders(SCardContext context, string[]? groups, out string[] names)
@@ -339,20 +409,12 @@ public class FindPcscDevicesTests
         }
     }
 
-    private sealed class EmptyHidFinder : IFindHidInterfaces
-    {
-        public Task<IReadOnlyList<IHidInterface>> FindAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<IHidInterface>>([]);
-    }
-
     private sealed class MetadataSlot(FindYubiKeysScopeTests.ScopeRig rig, string name)
-        : IYubiKeyConnectionSlot, IDiscoveryConnectionProvider
+        : IYubiKeyConnectionSlot
     {
         public string InterfaceId => rig.InterfaceId(name);
         public ConnectionType ConnectionType => ConnectionType.SmartCard;
         public Task<IConnection> OpenRawConnectionAsync(ConnectionType connectionType, CancellationToken cancellationToken) =>
             Task.FromResult<IConnection>(rig.CreateIdentityConnection(111));
-        public Task<IConnection> ConnectForDiscoveryAsync(ConnectionType connectionType, CancellationToken cancellationToken) =>
-            OpenRawConnectionAsync(connectionType, cancellationToken);
     }
 }

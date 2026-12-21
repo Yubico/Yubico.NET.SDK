@@ -81,6 +81,22 @@ internal sealed class OwnedMonitorFixture : IAsyncDisposable
         Clock.Advance(RescanScheduler.QuietPeriod);
     }
 
+    /// <summary>
+    /// Checks that the monitor detached the listeners and stopped scheduling scans.
+    /// </summary>
+    public void AssertStopped()
+    {
+        Assert.True(Hid.Disposed && SmartCard.Disposed);
+        Assert.Null(Hid.Changed);
+        Assert.Null(SmartCard.Changed);
+        var scans = Finder.ScanCount;
+        Hid.Raise();
+        SmartCard.Raise();
+        Clock.Advance(Interval * 2);
+        Assert.Equal(scans, Finder.ScanCount);
+
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_creation is not null)
@@ -100,28 +116,18 @@ internal sealed class OwnedMonitorFixture : IAsyncDisposable
     internal sealed class ScriptedFinder : IMonitoredDiscovery
     {
         private int _scanCount;
-        private int _activityCount;
         public Func<CancellationToken, Task<IReadOnlyList<IYubiKey>>> Scan { get; set; } =
             ct =>
             {
                 ct.ThrowIfCancellationRequested();
                 return Task.FromResult<IReadOnlyList<IYubiKey>>([]);
             };
-        public Action<ConnectionType>? OnActivity { get; set; }
-        public Action? OnRetire { get; set; }
         public int ScanCount => Volatile.Read(ref _scanCount);
-        public int ActivityCount => Volatile.Read(ref _activityCount);
-        public Task<IReadOnlyList<IYubiKey>> FindAllAsync(CancellationToken cancellationToken)
+        public Task<IReadOnlyList<IYubiKey>> ScanAsync(SequentialDiscovery scan, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _scanCount);
             return Scan(cancellationToken);
         }
-        public void InvalidateEvidence(ConnectionType transport)
-        {
-            Interlocked.Increment(ref _activityCount);
-            OnActivity?.Invoke(transport);
-        }
-        public void Retire() => OnRetire?.Invoke();
     }
 
     internal sealed class FakeDeviceChangeListener : IDeviceChangeListener

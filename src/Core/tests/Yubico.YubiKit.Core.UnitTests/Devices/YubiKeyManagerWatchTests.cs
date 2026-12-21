@@ -51,8 +51,6 @@ public class YubiKeyManagerWatchTests
     public async Task WatchAsync_Cancellation_DisposesPrivateMonitor(bool tokenOnEnumerator)
     {
         await using var fixture = new OwnedMonitorFixture();
-        var retired = false;
-        fixture.Finder.OnRetire = () => retired = true;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestToken);
         var stream = YubiKeyManager.WatchAsync(fixture.CreateAsync, tokenOnEnumerator ? TestToken : cancellation.Token);
         await using var watcher = stream.GetAsyncEnumerator(tokenOnEnumerator ? cancellation.Token : TestToken);
@@ -61,25 +59,19 @@ public class YubiKeyManagerWatchTests
         var pending = watcher.MoveNextAsync().AsTask();
         await cancellation.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(Bound, TestToken));
-        Assert.True(fixture.Hid.Disposed && fixture.SmartCard.Disposed);
-        Assert.True(retired);
-        Assert.Null(fixture.Hid.Changed);
-        Assert.Null(fixture.SmartCard.Changed);
+        fixture.AssertStopped();
     }
 
     [Fact]
     public async Task WatchAsync_BreakAfterSnapshotComplete_DisposesPrivateMonitor()
     {
         await using var fixture = new OwnedMonitorFixture();
-        var retired = false;
-        fixture.Finder.OnRetire = () => retired = true;
         await foreach (var change in YubiKeyManager.WatchAsync(fixture.CreateAsync, TestToken))
         {
             Assert.IsType<SnapshotComplete>(change);
             break;
         }
-        Assert.True(fixture.Hid.Disposed && fixture.SmartCard.Disposed);
-        Assert.True(retired);
+        fixture.AssertStopped();
     }
 
     [Fact]
@@ -87,25 +79,17 @@ public class YubiKeyManagerWatchTests
     {
         await using var fixture = new OwnedMonitorFixture();
         var failure = new IOException("first scan failed");
-        var retired = false;
-        fixture.Finder.OnRetire = () => retired = true;
         fixture.Finder.Scan = _ => throw failure;
         await using var watcher = YubiKeyManager.WatchAsync(fixture.CreateAsync, TestToken).GetAsyncEnumerator(TestToken);
         Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => watcher.MoveNextAsync().AsTask().WaitAsync(Bound, TestToken)));
-        Assert.True(fixture.Hid.Disposed && fixture.SmartCard.Disposed);
-        Assert.True(retired);
         Assert.Equal(1, fixture.Finder.ScanCount);
-        fixture.SmartCard.Raise();
-        fixture.Clock.Advance(fixture.Interval * 2);
-        Assert.Equal(1, fixture.Finder.ScanCount);
+        fixture.AssertStopped();
     }
 
     [Fact]
     public async Task WatchAsync_ConsumerBodyThrows_DisposesPrivateMonitor()
     {
         await using var fixture = new OwnedMonitorFixture();
-        var retired = false;
-        fixture.Finder.OnRetire = () => retired = true;
         var failure = new InvalidOperationException("consumer failed");
 
         var thrown = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
@@ -118,11 +102,6 @@ public class YubiKeyManagerWatchTests
         });
 
         Assert.Same(failure, thrown);
-        Assert.True(fixture.Hid.Disposed && fixture.SmartCard.Disposed);
-        Assert.True(retired);
-        var scans = fixture.Finder.ScanCount;
-        fixture.SmartCard.Raise();
-        fixture.Clock.Advance(fixture.Interval * 2);
-        Assert.Equal(scans, fixture.Finder.ScanCount);
+        fixture.AssertStopped();
     }
 }

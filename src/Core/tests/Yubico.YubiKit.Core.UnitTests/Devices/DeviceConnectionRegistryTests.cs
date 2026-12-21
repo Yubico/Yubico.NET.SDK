@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using Microsoft.Extensions.Logging.Abstractions;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Protocols.Fido.Hid;
@@ -155,10 +154,8 @@ public class DeviceConnectionRegistryTests
         using var registration = await DeviceConnectionRegistry.AcquireConnectionAsync(
             [device.InterfaceId], TestContext.Current.CancellationToken);
 
-        var info = await DiscoveryIdentityReader.TryReadAsync(
-            device, ConnectionType.SmartCard, NullLogger.Instance, TestContext.Current.CancellationToken);
-
-        Assert.Null(info);
+        var rows = await DiscoveryScan.ReadAsync(device);
+        Assert.Null(Assert.Single(rows).CachedDeviceInfo);
         Assert.Equal(0, device.ConnectCalls);
     }
 
@@ -175,10 +172,8 @@ public class DeviceConnectionRegistryTests
         using var registration = await DeviceConnectionRegistry.AcquireConnectionAsync(
             composite.InterfaceIds, TestContext.Current.CancellationToken);
 
-        var info = await CompositeMetadataReader.TryReadAsync(
-            composite, TimeSpan.FromSeconds(5), NullLogger.Instance, TestContext.Current.CancellationToken);
-
-        Assert.Null(info);
+        var rows = await DiscoveryScan.ReadAsync(smartCardMember, otpMember);
+        Assert.Null(Assert.Single(rows).CachedDeviceInfo);
         Assert.Equal(0, smartCardMember.ConnectCalls);
         Assert.Equal(0, otpMember.ConnectCalls);
     }
@@ -431,7 +426,7 @@ public class DeviceConnectionRegistryTests
     }
 
     private sealed class RecordingYubiKey(string deviceId, ConnectionType available)
-        : IYubiKeyConnectionSlot, IDiscoveryConnectionProvider
+        : IYubiKeyConnectionSlot
     {
         public int ConnectCalls { get; private set; }
 
@@ -447,10 +442,6 @@ public class DeviceConnectionRegistryTests
             throw new InvalidOperationException("Test discovery connect refused by design.");
         }
 
-        Task<IConnection> IDiscoveryConnectionProvider.ConnectForDiscoveryAsync(
-            ConnectionType connection,
-            CancellationToken cancellationToken) =>
-            OpenRawConnectionAsync(connection, cancellationToken);
     }
 
     /// <summary>

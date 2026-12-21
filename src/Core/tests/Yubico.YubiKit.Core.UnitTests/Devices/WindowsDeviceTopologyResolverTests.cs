@@ -155,21 +155,24 @@ public class WindowsDeviceTopologyResolverTests
         Assert.Null(key);
     }
 
-    [Fact]
-    public void TryGetTopologyKey_EmptyContainerId_IsTreatedAsUnknown()
+    [Theory]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    [InlineData("00000000-0000-0000-ffff-ffffffffffff")]
+    public void TryGetTopologyKey_EmptyOrSystemContainer_IsTreatedAsUnknown(string container)
     {
-        // Windows reports an all-zero ContainerId for devices with no container. Using it as a group key
-        // would fuse unrelated interfaces, so it must be rejected.
         const string readerName = "Yubico YubiKey OTP+FIDO+CCID 0";
         const string instanceId = "USB\\VID_1050&PID_0407\\6&ABC";
         var ops = new ScriptedNativeOps
         {
             ReaderInstanceIds = { [readerName] = instanceId },
-            ContainerIdsByInstanceId = { [instanceId] = Guid.Empty }
+            ContainerIdsByInstanceId = { [instanceId] = Guid.Parse(container) },
+            ContainerIdsByDevicePath = { ["hid"] = Guid.Parse(container) }
         };
         var resolver = new WindowsDeviceTopologyResolver(ops);
 
         Assert.False(resolver.TryGetTopologyKey(new FakeDevice(readerName), ConnectionType.SmartCard, out var key));
+        Assert.Null(key);
+        Assert.False(resolver.TryGetTopologyKey(new FakeDevice("hid"), ConnectionType.HidFido, out key));
         Assert.Null(key);
     }
 

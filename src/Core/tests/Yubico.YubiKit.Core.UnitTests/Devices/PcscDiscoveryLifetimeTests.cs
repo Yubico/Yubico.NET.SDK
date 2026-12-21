@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using Microsoft.Extensions.Logging.Abstractions;
-using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Native.Desktop.SCard;
 using Yubico.YubiKit.Core.Transports.SmartCard;
@@ -41,11 +39,10 @@ public class PcscDiscoveryLifetimeTests
 
         try
         {
-            _ = await Assert.ThrowsAsync<TimeoutException>(() => DiscoveryDeviceInfoReader.ReadSlotBoundedAsync(
+            _ = await Assert.ThrowsAsync<TimeoutException>(() => DiscoveryProbe.ReadAsync(
                 slot,
                 ConnectionType.SmartCard,
                 TimeSpan.FromMilliseconds(100),
-                NullLogger.Instance,
                 Ct));
 
             _ = await Assert.ThrowsAsync<UnrecoveredConnectionException>(
@@ -74,11 +71,10 @@ public class PcscDiscoveryLifetimeTests
         var factory = new FailOnceSmartCardConnectionFactory(failure);
         var device = PcscTestDevices.Create(factory, out var slot);
 
-        _ = await Assert.ThrowsAnyAsync<Exception>(() => DiscoveryDeviceInfoReader.ReadBoundedAsync(
+        _ = await Assert.ThrowsAnyAsync<Exception>(() => DiscoveryProbe.ReadAsync(
             device,
             ConnectionType.SmartCard,
             TimeSpan.FromSeconds(5),
-            NullLogger.Instance,
             Ct));
 
         using var retry = DeviceConnectionRegistry.TryAcquireDiscovery(slot.InterfaceId);

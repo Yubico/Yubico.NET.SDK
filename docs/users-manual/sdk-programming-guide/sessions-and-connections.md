@@ -3,11 +3,10 @@
 Every YubiKey application in the SDK is used the same way. You find a YubiKey, open a session for the application
 you need, call the session's methods, and dispose the session. Under the session is a connection: an open channel
 to one of the YubiKey's interfaces. Most of the time a single call opens both, and you never see the connection.
-This page explains what that call does, the two rules the SDK enforces about connections and sessions, who
+This page explains what that call does, the two rules for using connections and sessions, who
 disposes what, and what you can configure when a session is created.
 
-Read it before you open a second session in the same program. The rules on this page are what turn "the
-PIV operation failed for no reason" into an exception on the call that caused it.
+Read it before you open a second session in the same program.
 
 ## From a YubiKey to a session
 
@@ -52,24 +51,19 @@ over the smart card interface of a USB YubiKey needs firmware 5.8 or later; over
 
 A YubiKey's smart card interface has one selected application at a time. If a second session selected
 Management while your PIV session was in the middle of its work, PIV would stop answering correctly, and the error
-would surface later, in the PIV session, with no hint of the cause. Because the YubiKey has no way to protect
-itself from this, the SDK enforces two rules, and refuses a violation before anything is sent:
+would surface later, in the PIV session, with no hint of the cause. To avoid this, follow two rules:
 
-1. **One live connection per physical YubiKey** within your process. The SDK recognizes two device objects as
-   the same key if they share at least one interface ID. It then rejects a second connection with
-   `ConnectionInUseException`, even if you choose different interfaces. If
-   [separate scans](finding-yubikeys.md#looking-once) return objects with no interface in common, coordinate
-   access yourself.
+1. **One live connection per physical YubiKey** within your process. Coordinate access across interfaces and
+   [separate scans](finding-yubikeys.md#looking-once). Dispose the connection before opening another to the same key.
 2. **One live session per connection.** Creating a second session over a connection that already hosts one throws
    `ConnectionInUseException`.
 
-Both rules are about overlap, not about the number of uses. When a session is disposed, its connection can host the
-next session, and when a connection is disposed, the key can take the next connection. Keys that are physically
-different are independent: you can have one session on each at the same time.
+The SDK rejects conflicting connections with `ConnectionInUseException`. Depending on the platform and
+interfaces you use, this can happen even with two different USB keys. Finish work on the first and dispose
+its connection before opening the second.
 
-Another process is kept out by the operating system rather than by these rules. The SDK opens the smart card
-interface exclusively, so while another program holds it, opening it throws `ConnectionInUseException` too, and
-while you hold it, the other program cannot use it. See
+By default, the SDK opens the smart card interface exclusively. If another program holds it, opening it throws
+`ConnectionInUseException` too. See
 [Sharing the smart card with other programs](#sharing-the-smart-card-with-other-programs).
 
 `ConnectionInUseException` derives from `InvalidOperationException`. If you catch both, catch it first.
@@ -85,9 +79,8 @@ Whoever creates an object disposes it:
   the next session over the same connection.
 
 Use `await using` for every session and connection. When you open a connection yourself, declare it before the
-sessions that use it, so the sessions are disposed first. A connection that is never disposed keeps the YubiKey
-claimed, and every later attempt to open it in your process throws `ConnectionInUseException`; the SDK may release
-it from a finalizer eventually, but you cannot rely on when.
+sessions that use it, so the sessions are disposed first. Leaving a connection open can block other connections
+in your process.
 
 Dispose a session only after the last operation on it has finished. Disposal waits for an exchange that is in
 progress, so disposing from inside a callback that the operation is waiting for, such as a touch prompt, can wait
@@ -208,14 +201,17 @@ what the other program does. `ISmartCardConnection.IsExclusive` reports which ac
 
 ## What happens if…
 
-- **…your process already has a connection to the key.** If the SDK recognizes the same key by a shared
-  interface ID, it throws `ConnectionInUseException` before sending anything. Dispose the other session or
-  connection first, including one opened by a component that watches for devices.
+- **…opening conflicts with another connection in your process.** `ConnectionInUseException`. Dispose the session
+  that owns the other connection, or the connection itself if you opened it.
+- **…a discovery read conflicts with opening, or the monitor cannot yet confirm the key is still connected.**
+  Opening can throw `ConnectionInUseException`. Retry after discovery finishes or the monitor refreshes.
+- **…the selected key changes during opening or fails to report its expected serial number.** `IOException`.
+  Find the key again before retrying.
 - **…another program holds the smart card.** `ConnectionInUseException`, with the operating system's sharing
   error as `InnerException`. Close the other program and try again.
 - **…you create a second session on a connection that has one.** `ConnectionInUseException`. Dispose the first.
-- **…you start a second operation before the first finishes.** The second call throws `InvalidOperationException`
-  straight away; it does not wait its turn. See
+- **…you start a second operation before the first finishes.** The calls can interfere with each other or throw
+  `InvalidOperationException`. Await each operation before starting the next. See
   [Async, cancellation and threads](async-cancellation-and-threads.md#one-operation-at-a-time).
 - **…the key does not expose the interface you asked for.** `NotSupportedException`. If no interface the
   application can use is exposed, the factory throws `NotSupportedException` too.

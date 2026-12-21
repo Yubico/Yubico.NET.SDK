@@ -11,11 +11,10 @@ plug in two at once, and leave another program holding the smart card. Each of t
 
 ## What discovery returns
 
-Each result is an `IYubiKey` (namespace `Yubico.YubiKit.Core.Abstractions`) for one physical YubiKey. Over
-USB a YubiKey shows the computer up to three separate interfaces: a smart card reader, a FIDO HID device and an
-OTP HID device. Discovery groups the interfaces of one key into one `IYubiKey` and lists them in
-`AvailableConnections`. A YubiKey held to an NFC reader appears as a smart card only, and is never grouped with
-a USB key.
+Over USB a YubiKey can expose up to three interfaces: smart card, FIDO HID and OTP HID. Discovery normally
+groups them into one `IYubiKey` (namespace `Yubico.YubiKit.Core.Abstractions`). If the SDK cannot tell which
+interfaces belong together, one key can appear in several results. A YubiKey held to an NFC reader appears
+as a separate smart card, even when the same key is connected over USB.
 
 These members answer from what discovery has already read; none of them opens a connection or sends anything to
 the YubiKey:
@@ -35,15 +34,9 @@ configuration matters, for example before you enable or disable an application, 
 `device.GetDeviceInfoAsync()` from `Yubico.YubiKit.Management`. A live read returns fresh data but does not
 update `CachedDeviceInfo`.
 
-Discovery needs no PIN and no touch. To read the serial number and device information, it opens short-lived
-connections of its own and selects the Management application. It skips any key your process already has a
-connection open to, so a scan never disturbs your session.
-
-Grouping depends on evidence. In the common case each physical key is one object. When discovery cannot prove
-which interfaces belong together, for example with two keys of the same model attached while another program
-holds their smart cards, it can return one key as two objects, or combine interfaces from two keys of the same
-model into one. Identify keys by `SerialNumber`, and if a key you expect has the wrong interfaces, close the other
-program and look again.
+Discovery needs no PIN or touch. It can open short-lived connections to read device information, but it
+skips reads that would conflict with an open SDK connection. A busy key can still appear in the results
+with some information missing.
 
 ## Which API to use
 
@@ -75,11 +68,8 @@ expose only the interfaces it looked at: a YubiKey found with `ConnectionType.Sm
 that object, even though the physical key has one. If any later step may need another interface, look at
 everything (the default, `ConnectionType.All`) and filter the results with `SupportsConnection`.
 
-Objects from scans with no interface in common do not protect each other. The SDK allows one connection per
-physical key at a time (see [Sessions and connections](sessions-and-connections.md)), and it recognizes "the same
-key" by the interfaces an object knows about. A key found once with `ConnectionType.SmartCard` and once with
-`ConnectionType.HidFido` gives you two objects that share no interface, so the SDK cannot stop you from opening
-both at once. Do not use them in parallel.
+Use [one connection at a time](sessions-and-connections.md) per YubiKey, even if you found its smart card
+and HID interfaces in separate scans.
 
 The smart card and HID scans each have five seconds to report what is attached. If one is slower, for example
 because the PC/SC service is stuck, the call logs a warning and returns the keys found by the other. A short or empty
@@ -98,9 +88,8 @@ IYubiKey? key = await YubiKeyManager.FindFirstOrDefaultAsync(
     key => key.SerialNumber == serialNumber, cancellationToken: cancellationToken);
 ```
 
-`key` is `null` when no attached key has that serial number. A key whose serial number could not be read, for
-example because another program held its smart card during the scan, does not match either; close the other
-program and look again.
+`key` is `null` if no result matches, including when discovery could not read the serial number.
+If the key cannot confirm the expected serial number when you open a session, find the intended key again.
 
 ### Sample: list the keys
 
@@ -133,9 +122,9 @@ Each record carries the device object itself, not a copy. `DeviceRemoved` carrie
 `CachedDeviceInfo` now return the newer values. Every record has a `Revision`, which counts the scans the monitor
 has applied; changes with the same revision came from the same scan.
 
-If a key in the same USB port is swapped for another one, the monitor reports the old key removed and the new key
-added when it sees a different serial number. A watch is computed from scans, not passed through from the
-operating system, so the monitor can report a change a moment after it happens.
+When the monitor detects a replacement, it reports `DeviceRemoved` followed by `DeviceAdded`. Use the new
+object even if you reconnected the same YubiKey. The monitor reports changes after a scan, so there can be
+a short delay.
 
 ### Choosing who owns the watch
 
@@ -242,7 +231,8 @@ shows how to hand them to a user-interface thread.
   `SnapshotComplete` straight away and then waits for a `DeviceAdded`.
 - **…another program holds the smart card during discovery.** The key is usually still found, but its
   `SerialNumber`, `Name` and `CachedDeviceInfo` can be `null` because discovery could not read them. Look again once
-  the other program has let go. A monitor fills them in on a later scan and reports `DeviceUpdated`.
+  the other program has let go. If the monitor fills in missing information on the same object, it reports
+  `DeviceUpdated`.
 - **…the smart card service is missing or not running.** Discovery continues with the HID interfaces, and keys
   are reported without a smart card interface. On Linux, see [Linux setup](../../linux-setup.md). If a platform call
   fails outright, the call throws `PlatformInteropException` (namespace `Yubico.YubiKit.Core`).
@@ -250,6 +240,8 @@ shows how to hand them to a user-interface thread.
   properties still answer, but opening a session on it fails. Find the key again, or wait for it on a watch.
 - **…a key is removed while you watch.** You receive `DeviceRemoved` with the object you were given in
   `DeviceAdded`. Dispose any session you had open on it.
+- **…a key is visible but temporarily unavailable.** Opening a USB connection can throw
+  `ConnectionInUseException` while the monitor checks what is attached. Let it refresh or find the key again.
 - **…your watch loop falls behind.** Each stream holds up to 256 changes that have not been read. When it is full,
   that stream ends with `InvalidOperationException`; other streams and the monitor carry on. Clear the list you
   built and call `monitor.WatchAsync` again, which starts with a fresh replay.

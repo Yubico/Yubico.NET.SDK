@@ -44,7 +44,7 @@ Two consequences follow, and both change how you write code:
 Always await an operation to the end, including after you cancel it. Only then dispose the session, clear the
 buffers you passed in, and reuse or dispose your prompts. Abandoning the task, for example with
 `Task.WaitAsync(timeout)`, ends your wait but not the operation: the SDK still holds the session and your buffers,
-and the next call on that session throws because the first is still running.
+and the next call on that session can interfere with the first.
 
 A timeout is cancellation with a clock: use `CancellationTokenSource.CancelAfter` or a linked token source, as in
 the sample below. It behaves exactly like a Cancel button, including the delay before a command already sent
@@ -57,16 +57,13 @@ session can refuse further commands. Dispose it and the connection, and open new
 
 The YubiKey itself is effectively single-threaded: it works on one command at a time, and a command from one part
 of your program changes state that another part relies on, such as the selected application or a verified PIN.
-The SDK makes that visible rather than hiding it:
 
-- **A session runs one operation at a time.** If you start an operation while another on the same session is
-  still running, the new call throws `InvalidOperationException` straight away. It does not wait for its turn.
-- **The protection covers one exchange with the YubiKey, not a whole operation.** An operation that sends several
-  commands releases the session between them. A second operation started during that gap may be refused, or may
-  run its own commands in between. Neither is what you want, so keep each session to one caller at a time.
+- **Give each session to one caller at a time.** Keep related operations together, such as verifying a PIN and
+  signing a message.
 - **Sequential use from different threads is fine.** A session has no thread affinity. Await each operation before
   starting the next and it does not matter which thread starts it.
-- **Different YubiKeys are independent.** One session per key, each used by its own task, can run in parallel.
+- **Different USB keys can still conflict.** If opening a second key throws `ConnectionInUseException`,
+  finish work on the first and dispose its connection before retrying.
 - **Discovery and monitors are safe to use concurrently.** The `YubiKeyManager` methods can be called from any
   thread at the same time, and any number of `WatchAsync` loops can run at once. Do not call a monitor's
   `DisposeAsync` from two places at once.
@@ -182,8 +179,8 @@ calling thread while it does.
   its answer. The call usually throws, but completes successfully if the touch won the race.
 - **…you cancel while the YubiKey waits for a touch over the smart card interface.** The YubiKey keeps waiting
   until it is touched or gives up by itself; the call returns then.
-- **…two operations overlap on one session.** The later one throws `InvalidOperationException` immediately and
-  sends nothing. The earlier one continues.
+- **…two operations overlap on one session.** A call can throw `InvalidOperationException`, or commands from
+  the two operations can interleave. Await the whole operation before giving another caller a turn.
 - **…you dispose a session while an operation is running.** Disposal waits for the exchange in progress, then
   closes the session. Operations started after disposal began throw `ObjectDisposedException`.
 - **…a prompt callback blocks waiting for the user-interface thread, which is blocked waiting for the SDK.** Both

@@ -14,9 +14,9 @@ SDK, these are the differences you will notice first. Each links to the page tha
 - **One way to open every application.** `device.Create<Application>SessionAsync` opens a session, and
   `await using` closes it. See [The shape of every
   program](overview-of-sdk.md#the-shape-of-every-program).
-- **One object per physical YubiKey.** Discovery returns one `IYubiKey` for a YubiKey's USB interfaces
-  together, and your process holds one connection to it at a time. See [One physical key, safely
-  owned](../../v2-highlights.md#one-physical-key-safely-owned).
+- **One key, several interfaces.** Discovery groups USB interfaces into one `IYubiKey` when it can tell
+  they belong to the same key. Use one connection at a time per key. See
+  [One physical key, safely owned](../../v2-highlights.md#one-physical-key-safely-owned).
 - **Device changes as an async stream.** `YubiKeyManager.WatchAsync` reports insertions and removals with
   `await foreach`, without a Reactive Extensions dependency. See [Device
   discovery](../../usage/device-discovery.md).

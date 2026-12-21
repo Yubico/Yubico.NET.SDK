@@ -30,8 +30,8 @@ deliberate, still being decided, missing, or already restored.
 **Packages and namespaces.** Each YubiKey application has its own `Yubico.YubiKit.*` package, built on
 `Yubico.YubiKit.Core`. Replace the v1 package references with the packages for the applications you use.
 
-**Finding a YubiKey.** `YubiKeyManager` finds YubiKeys and returns one `IYubiKey` per physical YubiKey. A
-lookup looks once; to follow insertions and removals, use `YubiKeyManager.WatchAsync`. See
+**Finding a YubiKey.** `YubiKeyManager` groups interfaces it can identify as belonging to the same key
+into one `IYubiKey`. Use `FindAllAsync` for a single lookup or `WatchAsync` to follow insertions and removals. See
 [Device discovery](../../usage/device-discovery.md).
 
 **Sessions.** You open a session with `device.Create<Application>SessionAsync`, await its operations, and

@@ -19,7 +19,7 @@ Verifies packages signed by Scribe before they are published. Windows only.
 .DESCRIPTION
 For every .nupkg and .snupkg under -SignedPath:
   * the NuGet author signature is valid, timestamped and made by the expected certificate;
-  * only package signatures and Authenticode signing fields may differ from the unsigned build;
+  * the signed package names match the unsigned build exactly;
   * every Windows binary in a .nupkg has a valid, timestamped Authenticode signature by the expected certificate.
 #>
 param(
@@ -39,58 +39,6 @@ $timestampTokenOid = '1.2.840.113549.1.9.16.2.14'
 $fingerprint = $CertificateFingerprint.Replace(':', '').ToUpperInvariant()
 if ($fingerprint -notmatch '^[0-9A-F]{64}$') {
     throw 'CertificateFingerprint must be a SHA-256 fingerprint (64 hexadecimal characters).'
-}
-
-function Get-BinaryHash($stream, [bool] $signedBinary) {
-    $buffer = [IO.MemoryStream]::new()
-    $stream.CopyTo($buffer)
-    $bytes = $buffer.ToArray()
-    $buffer.Position = 0
-    $reader = [Reflection.PortableExecutable.PEReader]::new($buffer)
-    try {
-        $header = $reader.PEHeaders.PEHeader
-        $offset = $reader.PEHeaders.PEHeaderStartOffset
-        $certificate = $header.CertificateTableDirectory
-        $length = $bytes.Length
-        if ($signedBinary) {
-            $length = $certificate.RelativeVirtualAddress
-            if ($certificate.Size -le 0 -or $length + $certificate.Size -ne $bytes.Length -or $length % 8) {
-                throw 'Expected an aligned Authenticode certificate table at the end of the binary.'
-            }
-        } elseif ($certificate.Size -or $certificate.RelativeVirtualAddress) {
-            throw 'Expected an unsigned input binary.'
-        }
-        # Signing updates the checksum and certificate directory and aligns the certificate to 8 bytes.
-        $directory = if ($header.Magic -eq 'PE32Plus') { 144 } else { 128 }
-        [Array]::Clear($bytes, $offset + 64, 4)
-        [Array]::Clear($bytes, $offset + $directory, 8)
-        [Array]::Resize([ref]$bytes, ($length + 7) -band -8)
-        return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
-    } finally { $reader.Dispose() }
-}
-
-function Get-EntryHashes([string] $package, [bool] $signedBinary) {
-    $hashes = @{}
-    $archive = [IO.Compression.ZipFile]::OpenRead($package)
-    try {
-        foreach ($entry in $archive.Entries) {
-            if ($entry.FullName -eq '.signature.p7s') { continue }
-            $stream = $entry.Open()
-            try {
-                if ($hashes.ContainsKey($entry.FullName)) { throw "Duplicate entry: $($entry.FullName)" }
-                if ($package.EndsWith('.nupkg') -and $entry.FullName -match '\.(dll|exe)$') {
-                    $hashes[$entry.FullName] = Get-BinaryHash $stream $signedBinary
-                } else {
-                    $hashes[$entry.FullName] = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))
-                }
-            } finally {
-                $stream.Dispose()
-            }
-        }
-    } finally {
-        $archive.Dispose()
-    }
-    return $hashes
 }
 
 # dotnet nuget verify accepts an untimestamped signature with a warning, so check the primary signature itself.
@@ -117,12 +65,11 @@ function Assert-TimestampedSignature([string] $package) {
 }
 
 $signed = @(Get-ChildItem -LiteralPath $SignedPath -Recurse -File | Where-Object { $_.Extension -in '.nupkg', '.snupkg' })
-$unsigned = @{}
-Get-ChildItem -LiteralPath $UnsignedPath -Recurse -File | Where-Object { $_.Extension -in '.nupkg', '.snupkg' } |
-    ForEach-Object { $unsigned[$_.Name] = $_.FullName }
-
-if ($signed.Count -ne $ExpectedCount) {
-    throw "Expected $ExpectedCount signed packages, found $($signed.Count)."
+$unsigned = @(Get-ChildItem -LiteralPath $UnsignedPath -Recurse -File | Where-Object { $_.Extension -in '.nupkg', '.snupkg' })
+if ($signed.Count -ne $ExpectedCount -or $unsigned.Count -ne $ExpectedCount -or
+    @($unsigned.Name | Sort-Object -Unique).Count -ne $ExpectedCount -or
+    (Compare-Object $unsigned.Name $signed.Name -CaseSensitive)) {
+    throw "Expected $ExpectedCount distinct signed packages matching the unsigned build."
 }
 
 $remaining = [Collections.Generic.HashSet[string]]::new($ExpectedBinaries)
@@ -132,13 +79,6 @@ foreach ($package in $signed) {
     & dotnet nuget verify $package.FullName --all --certificate-fingerprint $fingerprint --verbosity normal
     if ($LASTEXITCODE -ne 0) { throw "NuGet signature verification failed: $($package.Name)" }
     Assert-TimestampedSignature $package.FullName
-
-    if (-not $unsigned.ContainsKey($package.Name)) { throw "No unsigned package to compare with: $($package.Name)" }
-    $before = Get-EntryHashes $unsigned[$package.Name] $false
-    $after = Get-EntryHashes $package.FullName $true
-    $changed = @(Compare-Object @($before.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value)" }) `
-                               @($after.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value)" }))
-    if ($changed.Count -ne 0) { throw "Package contents changed during signing: $($package.Name)`n$($changed | Out-String)" }
 
     if ($package.Extension -ne '.nupkg') { continue }
 

@@ -100,8 +100,9 @@ internal sealed class YubiKeyDevice : IYubiKey
         }
     }
 
-    internal bool HasNewHidInstance(YubiKeyDevice other) =>
-        InstanceChanged(_hidFido, other._hidFido) || InstanceChanged(_hidOtp, other._hidOtp);
+    internal bool HasConflictingAttachmentEvidence(YubiKeyDevice other) =>
+        InstanceChanged(_hidFido, other._hidFido) || InstanceChanged(_hidOtp, other._hidOtp) ||
+        (UsbBinding is { } previous && other.UsbBinding is { } current && previous.Contradicts(current));
 
     private static bool InstanceChanged(IYubiKeyConnectionSlot? previous, IYubiKeyConnectionSlot? current) =>
         previous is not null && previous.InterfaceId == current?.InterfaceId &&
@@ -228,6 +229,8 @@ internal sealed class YubiKeyDevice : IYubiKey
 
     private Selection CaptureSelection() => new(UsbBinding, SerialNumber, Volatile.Read(ref _eligibility));
 
+    private bool IsSelectionInvalidated(Selection selection) => _isRetired || selection != CaptureSelection();
+
     private async Task<DeviceInfo?> VerifyOpenAsync(IConnection raw, IYubiKeyConnectionSlot slot, Selection selection, CancellationToken token)
     {
         CheckAttachment(slot);
@@ -241,7 +244,7 @@ internal sealed class YubiKeyDevice : IYubiKey
             verified = actual;
         }
         token.ThrowIfCancellationRequested();
-        if (_isRetired || selection != CaptureSelection())
+        if (IsSelectionInvalidated(selection))
             throw new IOException("The selected attachment changed during open. Rediscover the YubiKey.");
         return verified;
     }
@@ -251,7 +254,7 @@ internal sealed class YubiKeyDevice : IYubiKey
         if (raw is not IFidoHidConnection)
         {
             var attempt = raw is IOtpHidConnection ? new DiscoveryAttempt(
-                DiscoveryBudgets.Enrichment, () => _isRetired || selection != CaptureSelection()) : null;
+                DiscoveryBudgets.Enrichment, () => IsSelectionInvalidated(selection)) : null;
             return await ProtocolDeviceInfo.ReadAsync(raw, token, attempt).ConfigureAwait(false);
         }
 

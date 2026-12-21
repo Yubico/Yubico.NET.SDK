@@ -94,7 +94,7 @@ internal static class SnapshotDiff
         foreach (var old in current.Values.OfType<YubiKeyDevice>())
         {
             var parts = views.Where(v => v.InterfaceIds.Any(old.InterfaceIds.Contains)).ToList();
-            if (!IsDeferred(old, parts))
+            if (!CanRetainUnconfirmedView(old, parts))
                 continue;
             foreach (var part in parts)
                 observed.Remove(part.PhysicalIdentityKey);
@@ -103,17 +103,22 @@ internal static class SnapshotDiff
         }
     }
 
-    private static bool IsDeferred(YubiKeyDevice old, List<YubiKeyDevice> parts) =>
-        old.UsbBinding is { } previous &&
-        parts.Any(v => v.IsUnconfirmedReader || (parts.Count > 1 && v.DeviceInfo is null)) &&
-        parts.All(v => v.UsbBinding is { } current && !previous.Contradicts(current) && !old.HasNewHidInstance(v)) &&
-        new HashSet<string>(old.InterfaceIds).SetEquals(parts.SelectMany(v => v.InterfaceIds));
+    private static bool CanRetainUnconfirmedView(YubiKeyDevice previous, List<YubiKeyDevice> parts) =>
+        previous.UsbBinding is not null &&
+        HasIncompleteEvidence(parts) &&
+        parts.All(part => part.UsbBinding is not null && !previous.HasConflictingAttachmentEvidence(part)) &&
+        CoversSameInterfaces(previous, parts);
+
+    private static bool HasIncompleteEvidence(List<YubiKeyDevice> parts) =>
+        parts.Any(part => part.IsUnconfirmedReader) ||
+        (parts.Count > 1 && parts.Any(part => part.DeviceInfo is null));
+
+    private static bool CoversSameInterfaces(YubiKeyDevice previous, List<YubiKeyDevice> parts) =>
+        new HashSet<string>(previous.InterfaceIds).SetEquals(parts.SelectMany(part => part.InterfaceIds));
 
     private static bool RequiresReplacement(IYubiKey existing, IYubiKey updated) =>
-        (existing is YubiKeyDevice old && updated is YubiKeyDevice next && old.HasNewHidInstance(next)) ||
+        (existing is YubiKeyDevice old && updated is YubiKeyDevice next && old.HasConflictingAttachmentEvidence(next)) ||
         existing.AvailableConnections != updated.AvailableConnections ||
-        (existing is YubiKeyDevice { UsbBinding: { } previous } &&
-         updated is YubiKeyDevice { UsbBinding: { } current } && previous.Contradicts(current)) ||
         (existing.SerialNumber is { } oldSerial && updated.SerialNumber is { } newSerial && oldSerial != newSerial);
 
     private static bool RefreshRetained(IYubiKey existing, IYubiKey updated)

@@ -54,6 +54,8 @@ public interface IYubiOtpSession : IApplicationSession
     /// <remarks>
     /// This snapshot does not expose keys, access codes, slot mode, or challenge-response touch policy.
     /// Its raw OTP-status firmware can differ from the session's effective firmware version.
+    /// Over NFC on firmware 5.0.0 through 5.2.4, the device cannot report reliable slot state, so both slots
+    /// are reported as configured and not touch-triggered, and writes do not update the snapshot.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the session has been disposed.</exception>
     ConfigState GetConfigState();

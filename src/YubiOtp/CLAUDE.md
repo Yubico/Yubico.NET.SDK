@@ -45,7 +45,10 @@ SmartCard path:
 1. Without cached device info, SELECT `AID.MANAGEMENT` (for NEO version reliability)
 2. SELECT `AID.OTP` → store status bytes
 3. Use Management's version when available; when OTP major is 3, use the higher Management/OTP version.
-   This Management probe runs for both USB CCID and NFC. Cached ConfigState still exposes raw OTP status.
+   This Management probe runs for both USB CCID and NFC. Cached ConfigState still exposes raw OTP status,
+   except over NFC on detected firmware 5.0.0–5.2.4: that status is unreliable, so the session substitutes
+   both-slots-configured flags (0x03) and the backend returns that fixed status after writes without
+   validating the programming sequence. This matches yubikit-android and yubikit-swift; Rust has no workaround.
 4. `ConfigureProtocolAsync` → configure protocol, optionally establish SCP
 5. Construct the SmartCard backend once with the effective protocol, firmware, and SELECT programming sequence
 

@@ -68,6 +68,15 @@ public sealed class SessionCreationOptions
     /// </remarks>
     public IUserPresencePrompt? UserPresencePrompt { get; init; }
 
+    internal SessionCreationOptions WithResolvedTransport(ConnectionType transport)
+    {
+        // Opening the connection can already send identification commands.
+        if (ScpKeyParameters is not null && transport != ConnectionType.SmartCard)
+            throw new NotSupportedException("SCP requires a SmartCard connection.");
+
+        return WithPreferredConnectionType(transport);
+    }
+
     /// <summary>
     ///     Creates a copy with the specified preferred connection type.
     /// </summary>

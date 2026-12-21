@@ -16,6 +16,7 @@ using NSubstitute;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Native.Desktop.SCard;
+using Yubico.YubiKit.Core.Protocols.SmartCard.Scp;
 using Yubico.YubiKit.Core.Sessions;
 using Yubico.YubiKit.Core.Transports.Hid;
 using Yubico.YubiKit.Core.Transports.SmartCard;
@@ -29,6 +30,17 @@ namespace Yubico.YubiKit.YubiOtp.UnitTests;
 public class IYubiKeyExtensionsTransportTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task CreateYubiOtpSessionAsync_ScpWithExplicitHid_RejectsBeforeOpen()
+    {
+        var device = new SelectionProbeYubiKey(ConnectionType.HidOtp | ConnectionType.SmartCard);
+        using var scp = Scp03KeyParameters.Default;
+        var options = new SessionCreationOptions { ScpKeyParameters = scp, PreferredConnectionType = ConnectionType.HidOtp };
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => device.CreateYubiOtpSessionAsync(options, Ct));
+        Assert.Null(device.RequestedConnection);
+    }
 
     [Theory]
     [InlineData(false)]

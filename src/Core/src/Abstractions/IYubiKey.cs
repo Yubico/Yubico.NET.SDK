@@ -21,14 +21,14 @@ using Yubico.YubiKit.Core.Transports.SmartCard;
 namespace Yubico.YubiKit.Core.Abstractions;
 
 /// <summary>
-///     Represents a physical YubiKey and the set of connections (interfaces) it exposes.
+///     Represents a physical YubiKey through the interfaces observed within the discovery scope.
 /// </summary>
 /// <remarks>
-///     Discovery groups observed interfaces using available evidence. Partial visibility can split a key,
-///     and complementary partial interfaces from same-PID keys can resemble one complete key. A grouped
-///     serial therefore establishes no independent serial-to-interface verification for each connection slot.
-///     An owned monitor retains a published reference while its member interfaces and connection set remain
-///     unchanged and fresh known serial evidence agrees. Observed absence or contradictory identity ends retention.
+///     Discovery groups observed interfaces using physical evidence. Partial visibility can split a key.
+///     Built-in USB and NFC devices verify a known serial on the opened connection before handoff.
+///     A monitor retains the same reference for metadata-only updates. It reports removal followed by
+///     addition when it detects a replacement, even if the interface IDs match. A different HID instance,
+///     conflicting USB attachment details or a different known serial can establish a replacement.
 /// </remarks>
 public interface IYubiKey
 {
@@ -39,19 +39,9 @@ public interface IYubiKey
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         The value is derived from whatever grouping evidence discovery had available, so it takes
-    ///         one of several shapes: <c>ykphysical:topology:{key}</c> (Windows Container ID),
-    ///         <c>ykphysical:{serial}</c>, or <c>ykphysical:pid:{PID}</c>. When discovery cannot prove that
-    ///         multiple interfaces belong together, a one-interface device preserves its transport-shaped
-    ///         <c>hid:*</c> or <c>pcsc:*</c> identifier. The shape is an implementation detail, is
-    ///         platform-dependent, and may change.
-    ///     </para>
-    ///     <para>
-    ///         <strong>The same physical key can present different values.</strong> Evidence depends on what
-    ///         else is attached: a key alone may group by PID, while inserting a second key of the same
-    ///         product ID requires serial evidence to tell them apart. For example, discovery can use
-    ///         <c>ykphysical:pid:0407</c> for a complete lone key and <c>ykphysical:103</c> for the same key
-    ///         when serial 103 distinguishes it from a same-PID sibling. The evidence changed, not the key.
+    ///         The same key can present different values. A single observed slot uses its interface ID.
+    ///         A grouped result can use a topology identifier or a serial discovered during the scan.
+    ///         The format is an implementation detail and can change with the available evidence.
     ///     </para>
     ///     <para>
     ///         <strong>An owned monitor and a fresh scan can legitimately disagree.</strong> When an
@@ -75,7 +65,7 @@ public interface IYubiKey
     string DeviceId { get; }
 
     /// <summary>
-    ///     The set of concrete connections this physical device exposes (any combination of
+    ///     The concrete connections observed within the discovery scope (any combination of
     ///     <see cref="ConnectionType.SmartCard"/>, <see cref="ConnectionType.HidFido"/>, and
     ///     <see cref="ConnectionType.HidOtp"/>), including FIDO and OTP together. The separate
     ///     <see cref="ConnectionType.Hid"/> group bit is absent, so the value also differs from
@@ -119,7 +109,7 @@ public interface IYubiKey
     ///         This is the only durable physical identity the SDK offers. When it is
     ///         <see langword="null" />, distinct references have unknown serial-based correlation. A live
     ///         metadata read may supply a serial, but some devices report none. Successful serial-less
-    ///         discovery reads can be cached for the finder's evidence lifetime rather than retried each scan.
+    ///         discovery reads can be reused by a monitor while the observation remains unchanged.
     ///     </para>
     /// </remarks>
     int? SerialNumber => null;
@@ -200,7 +190,7 @@ public interface IYubiKey
     }
 
     /// <summary>
-    ///     Whether this device can open the requested connection. Only concrete openable types are valid
+    ///     Whether the requested connection is present in <see cref="AvailableConnections"/>. Use a concrete type
     ///     (<see cref="ConnectionType.SmartCard"/>, <see cref="ConnectionType.HidFido"/>,
     ///     <see cref="ConnectionType.HidOtp"/>); <see cref="ConnectionType.Hid"/> means a HID interface is present;
     ///     <see cref="ConnectionType.Unknown"/>, <see cref="ConnectionType.All"/>, and other combinations return <c>false</c>.
@@ -211,9 +201,21 @@ public interface IYubiKey
     /// <summary>
     ///     Opens the requested interface after claiming the physical YubiKey's known member interface IDs.
     /// </summary>
-    /// <exception cref="ConnectionInUseException">The physical YubiKey already has a live connection.</exception>
+    /// <remarks>
+    ///     When <see cref="SerialNumber"/> is known, the SDK reads the serial over the new USB or NFC
+    ///     connection and returns the connection only if the serial matches. Dispose the returned connection
+    ///     with <c>await using</c>.
+    /// </remarks>
+    /// <exception cref="ConnectionInUseException">
+    ///     A connection or discovery read conflicts with the request, or the monitor cannot yet confirm the attachment.
+    /// </exception>
+    /// <exception cref="IOException">
+    ///     The monitor removed the device, the selection changed during open, or the device omitted the
+    ///     expected serial or reported a different one. Rediscover the YubiKey before retrying.
+    /// </exception>
+    /// <exception cref="TimeoutException">Serial verification timed out.</exception>
     /// <exception cref="UnrecoveredConnectionException">
-    ///     A previous native connection or discovery operation for this YubiKey was not proven released.
+    ///     The SDK could not confirm native release for this open or a conflicting connection or discovery operation.
     /// </exception>
     Task<TConnection> ConnectAsync<TConnection>(CancellationToken cancellationToken = default)
         where TConnection : class, IConnection;
@@ -223,8 +225,14 @@ public interface IYubiKey
     ///     several connections this is ambiguous and throws; callers must use <see cref="ConnectAsync{TConnection}"/>
     ///     or an application-specific extension that selects a transport intentionally.
     /// </summary>
+    /// <remarks>
+    ///     The default implementation calls <see cref="ConnectAsync{TConnection}"/> for the single connection.
+    ///     The same serial checks, ownership rules and connection errors apply.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The device exposes multiple connections.</exception>
+    /// <exception cref="NotSupportedException">The device exposes no openable connection.</exception>
     /// <exception cref="UnrecoveredConnectionException">
-    ///     A previous native connection or discovery operation for this YubiKey was not proven released.
+    ///     The SDK could not confirm native release for this open or a conflicting connection or discovery operation.
     /// </exception>
     async Task<IConnection> ConnectAsync(CancellationToken cancellationToken = default)
     {

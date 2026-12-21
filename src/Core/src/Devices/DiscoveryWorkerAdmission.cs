@@ -36,16 +36,6 @@ internal static class DiscoveryWorkerAdmission
         return true;
     }
 
-    /// <summary>
-    ///     Waits (asynchronously, unbounded) for a worker slot. Used by identity reads, whose callers bound
-    ///     their own wait via the read budget; the slot count still bounds concurrent native work.
-    /// </summary>
-    public static async Task<IDisposable> AcquireAsync(CancellationToken cancellationToken = default)
-    {
-        await Slots.WaitAsync(cancellationToken).ConfigureAwait(false);
-        return new Admission();
-    }
-
     private sealed class Admission : IDisposable
     {
         private int _disposed;

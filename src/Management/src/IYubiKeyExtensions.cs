@@ -113,7 +113,7 @@ public static class IYubiKeyExtensions
         ///     <see cref="ManagementSession.CreateAsync" /> borrows a caller-opened connection.
         ///     Exactly one exposed transport is selected. Connection and initialization failures propagate
         ///     without trying another interface. SCP requires SmartCard; an explicit HID preference with
-        ///     SCP is rejected before initialization I/O.
+        ///     SCP is rejected before opening a connection.
         ///     Firmware probing and a best-effort device-information read precede optional SCP establishment.
         ///     Cached device information takes precedence for firmware checks, not for the metadata returned by live reads.
         ///     A firmware override affects protocol configuration and feature checks, not discovery or
@@ -148,17 +148,18 @@ public static class IYubiKeyExtensions
                 "Management",
                 ManagementTransportOrder);
             var sessionOptions = (options ?? new SessionCreationOptions())
-                .WithPreferredConnectionType(transport);
+                .WithResolvedTransport(transport);
 
-            return await yubiKey.CreateSessionOverTransportAsync(
+            return await yubiKey.CreateVerifiedSessionAsync(
                     transport,
-                    async (connection, ct) =>
+                    async (connection, verified, ct) =>
                     {
                         var session = await ManagementSession
                             .CreateWithCachedDeviceInfoAsync(
                                 connection,
                                 sessionOptions,
                                 yubiKey.CachedDeviceInfo,
+                                verified,
                                 ct)
                             .ConfigureAwait(false);
 

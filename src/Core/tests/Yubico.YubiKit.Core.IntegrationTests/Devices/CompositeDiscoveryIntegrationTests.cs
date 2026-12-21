@@ -313,9 +313,8 @@ public class CompositeDiscoveryIntegrationTests : IAsyncLifetime
 
     private const short YubicoVendorId = 0x1050;
 
-    // Mirror of ReaderNamePidParser.ExpectedConnectionsForPid (internal to Core): the USB Product ID's
-    // advertised interface set. Keeping a local copy separates the shape oracle from merger execution,
-    // while retaining a shared PID-policy assumption.
+    // Expected interface sets for fully visible, idle fixtures only. Discovery cannot infer membership
+    // from these counts when only part of a key is visible.
     private static readonly IReadOnlyDictionary<ushort, ConnectionType> ExpectedConnectionsByPid =
         new Dictionary<ushort, ConnectionType>
         {
@@ -381,7 +380,7 @@ public class CompositeDiscoveryIntegrationTests : IAsyncLifetime
         return interfaces;
     }
 
-    // Local mirror of ReaderNamePidParser: infer a PID from the interface names in a USB reader label.
+    // Infer a fixture PID from the interface names in a USB reader label.
     private static ushort? PidFromReaderName(string readerName)
     {
         var lower = readerName.ToLowerInvariant();

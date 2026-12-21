@@ -75,8 +75,8 @@ Console.WriteLine($"Serial {device.SerialNumber}: {device.AvailableConnections}"
 ```
 
 An `IYubiKey` is discovery's view of a physical key through its observed interfaces. Grouping depends
-on available serial, topology, and PID evidence; partial observations can split a key or combine
-complementary same-PID interfaces. `FindFirstAsync` throws when nothing matches the current scan;
+on compatible attachment or serial evidence. A matching product ID alone cannot link interfaces,
+so one key can appear in several results. `FindFirstAsync` throws when nothing matches the current scan;
 `FindFirstOrDefaultAsync` returns null, and neither waits for insertion. From here, an application package adds
 `device.Create<Application>SessionAsync()`; each package README opens with that step and a first read-only
 call, then covers the common operations. For applet specifics and features, see that documentation.
@@ -112,7 +112,8 @@ secure channel. Interactive sample tools live under `src/<Module>/examples/`.
 ## Documentation
 
 - [User's manual](docs/users-manual/intro.md): concepts and guided tasks for the SDK and each YubiKey application.
-- [Physical device model](docs/architecture/physical-device-model.md): one `IYubiKey` per key, transport selection, connection and session ownership.
+- [Device discovery](docs/usage/device-discovery.md): select a YubiKey, inspect its metadata and track changes.
+- [Physical device model](docs/architecture/physical-device-model.md): interface grouping, transport selection, connection and session ownership.
 - [User interaction](docs/usage/user-interaction.md): touch notification and credential prompting across applications.
 - [Reading and writing TLV data](docs/usage/tlv-processing.md): `TlvReader` and `TlvWriter` for raw APDU data.
 - [Migrating from v1](docs/migration/v1-to-v2.md) and [what changed in v2](docs/v2-highlights.md).

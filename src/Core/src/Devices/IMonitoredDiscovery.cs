@@ -16,10 +16,11 @@ using Yubico.YubiKit.Core.Abstractions;
 
 namespace Yubico.YubiKit.Core.Devices;
 
-/// <summary>Discovery and evidence lifetime owned by a monitor.</summary>
+/// <summary>Scans a monitor's interfaces without publishing partial observations.</summary>
 internal interface IMonitoredDiscovery
 {
     /// <summary>Discovers all YubiKeys in this finder's scope.</summary>
+    /// <param name="scan">Candidate evidence for this publication only.</param>
     /// <param name="cancellationToken">Cancels the scan's wait.</param>
     /// <returns>The physical keys observed by the scan.</returns>
     /// <exception cref="OperationCanceledException">The scan was canceled.</exception>
@@ -27,14 +28,5 @@ internal interface IMonitoredDiscovery
     /// A transport's interface enumeration exceeded its budget. The result would be partial, so nothing is returned
     /// for the monitor to publish; the next trigger scans again.
     /// </exception>
-    Task<IReadOnlyList<IYubiKey>> FindAllAsync(CancellationToken cancellationToken);
-
-    /// <summary>Discards cached evidence and supersedes pending reads after transport activity.</summary>
-    /// <param name="transport">The transport reporting activity, not an eviction scope.</param>
-    /// <remarks>Called by the monitor's scan loop before the scan a hotplug trigger requests. Does not reactivate retired discovery.</remarks>
-    void InvalidateEvidence(ConnectionType transport);
-
-    /// <summary>Permanently retires discovery reads without releasing already-open native work.</summary>
-    /// <remarks>The monitor must stop its listeners and end its scan loop before calling this method.</remarks>
-    void Retire();
+    Task<IReadOnlyList<IYubiKey>> ScanAsync(SequentialDiscovery scan, CancellationToken cancellationToken);
 }

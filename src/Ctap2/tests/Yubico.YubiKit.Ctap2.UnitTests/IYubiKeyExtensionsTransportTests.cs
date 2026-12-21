@@ -29,6 +29,17 @@ public class IYubiKeyExtensionsTransportTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task CreateCtap2SessionAsync_ScpWithExplicitHid_RejectsBeforeOpen()
+    {
+        var device = new SelectionProbeYubiKey(ConnectionType.HidFido | ConnectionType.SmartCard);
+        using var scp = Scp03KeyParameters.Default;
+        var options = new SessionCreationOptions { ScpKeyParameters = scp, PreferredConnectionType = ConnectionType.HidFido };
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => device.CreateCtap2SessionAsync(options, Ct));
+        Assert.Null(device.RequestedConnection);
+    }
+
     // (a) default top-choice: both transports present -> HID FIDO.
     [Fact]
     public async Task CreateCtap2SessionAsync_DefaultBothTransports_PicksHidFido()

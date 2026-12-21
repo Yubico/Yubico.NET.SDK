@@ -1,8 +1,8 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Native;
 using Yubico.YubiKit.Core.Transports.Hid;
 using Yubico.YubiKit.Core.Transports.Hid.MacOS;
+using Yubico.YubiKit.Core.UnitTests.Devices;
 
 namespace Yubico.YubiKit.Core.UnitTests.Transports.Hid;
 
@@ -27,10 +27,9 @@ public class MacOSOtpRouteTests
 
         try
         {
-            await Assert.ThrowsAsync<TimeoutException>(() => DiscoveryDeviceInfoReader.ReadSlotBoundedAsync(
-                slot, ConnectionType.HidOtp, TimeSpan.FromMilliseconds(100), NullLogger.Instance,
-                TestContext.Current.CancellationToken, waitForWorkerSlot: true,
-                scope: new DiscoveryReadScope()));
+            await Assert.ThrowsAsync<TimeoutException>(() => DiscoveryProbe.ReadAsync(
+                slot, ConnectionType.HidOtp, TimeSpan.FromMilliseconds(100),
+                TestContext.Current.CancellationToken));
 
             Assert.True(native.InGet.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
             var failure = await Assert.ThrowsAsync<UnrecoveredConnectionException>(() =>

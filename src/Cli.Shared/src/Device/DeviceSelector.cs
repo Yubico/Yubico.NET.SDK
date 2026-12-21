@@ -99,6 +99,12 @@ public sealed class DeviceSelector
             return await GetSelectionAsync(candidates[0], cancellationToken);
         }
 
+        if (_serialNumber is not null)
+        {
+            _console.MarkupLine("[red]Multiple results match that serial number. Isolate the intended YubiKey and retry.[/]");
+            return null;
+        }
+
         if (isInteractive)
         {
             return await PromptAsync(candidates, cancellationToken);
@@ -108,7 +114,7 @@ public sealed class DeviceSelector
         {
             NonInteractiveSelection.FirstEligible => candidates[0],
             NonInteractiveSelection.PreferFirstTransport =>
-                candidates.FirstOrDefault(candidate => candidate.Device.SupportsConnection(_transports[0])) ?? candidates[0],
+                candidates.FirstOrDefault(device => device.SupportsConnection(_transports[0])) ?? candidates[0],
             _ => null
         };
 
@@ -121,29 +127,16 @@ public sealed class DeviceSelector
         return null;
     }
 
-    private async Task<List<Candidate>> FindCandidatesWithRetryAsync(bool isInteractive, CancellationToken cancellationToken)
+    private async Task<List<IYubiKey>> FindCandidatesWithRetryAsync(bool isInteractive, CancellationToken cancellationToken)
     {
-        // A retry can return the same reference. Even failed enrichment is attempted at most once per invocation.
-        var observed = new Dictionary<IYubiKey, Candidate>(ReferenceEqualityComparer.Instance);
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var devices = await _findAll(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            var candidates = new List<Candidate>();
-            foreach (var device in devices.Where(device => _transports.Any(device.SupportsConnection)))
-            {
-                if (!observed.TryGetValue(device, out var candidate))
-                {
-                    candidate = new Candidate(device);
-                    observed.Add(device, candidate);
-                }
-
-                if (await MatchesSerialAsync(candidate, cancellationToken))
-                {
-                    candidates.Add(candidate);
-                }
-            }
+            // A serial learned only for display cannot bind the selected device to that number.
+            var candidates = devices.Where(device => _transports.Any(device.SupportsConnection) &&
+                (_serialNumber is null || device.SerialNumber == _serialNumber)).ToList();
 
             if (candidates.Count > 0)
             {
@@ -162,59 +155,38 @@ public sealed class DeviceSelector
         }
     }
 
-    private async Task<bool> MatchesSerialAsync(Candidate candidate, CancellationToken cancellationToken)
+    private async Task<DeviceInfo?> ReadDisplayInfoAsync(IYubiKey device, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (_serialNumber is not { } target)
-        {
-            return true;
-        }
-
-        // Latched identity takes precedence over metadata, including a newer serial-less snapshot.
-        if (candidate.SerialNumber is { } known)
-        {
-            return known == target;
-        }
-
-        await EnsureInfoAsync(candidate, cancellationToken);
-        return candidate.SerialNumber == target;
-    }
-
-    private async Task EnsureInfoAsync(Candidate candidate, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (candidate.Info is not null || candidate.WasLiveReadAttempted)
-        {
-            return;
-        }
-
-        candidate.WasLiveReadAttempted = true;
+        if (device.CachedDeviceInfo is { } cached)
+            return cached;
         try
         {
-            candidate.Info = await _readInfo(candidate.Device, cancellationToken);
+            var info = await _readInfo(device, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            return info;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Logger.LogDebug(ex, "{ConnectionType} device info query failed", candidate.Device.AvailableConnections);
+            Logger.LogDebug(ex, "{ConnectionType} device info query failed", device.AvailableConnections);
+            return null;
         }
     }
 
-    private async Task<DeviceSelection> GetSelectionAsync(Candidate candidate, CancellationToken cancellationToken)
+    private async Task<DeviceSelection> GetSelectionAsync(IYubiKey device, CancellationToken cancellationToken)
     {
-        await EnsureInfoAsync(candidate, cancellationToken);
-        var name = candidate.Device.Name ?? candidate.Info?.Name;
-        return new DeviceSelection(candidate.Device, candidate.SerialNumber,
-            candidate.Info?.FormFactor ?? FormFactor.Unknown,
-            candidate.Info?.FirmwareVersion.ToString() ?? "Unknown", candidate.Device.AvailableConnections)
+        var info = await ReadDisplayInfoAsync(device, cancellationToken);
+        return new DeviceSelection(device, device.SerialNumber ?? info?.SerialNumber,
+            info?.FormFactor ?? FormFactor.Unknown,
+            info?.FirmwareVersion.ToString() ?? "Unknown", device.AvailableConnections)
         {
-            Info = candidate.Info,
-            DeviceName = name
+            Info = info,
+            DeviceName = device.Name ?? info?.Name
         };
     }
 
-    private async Task<DeviceSelection?> PromptAsync(List<Candidate> candidates, CancellationToken cancellationToken)
+    private async Task<DeviceSelection?> PromptAsync(List<IYubiKey> candidates, CancellationToken cancellationToken)
     {
         var selections = new List<DeviceSelection>();
         // Ambiguous views can be siblings of the same key: never overlap live fallback reads.
@@ -243,11 +215,4 @@ public sealed class DeviceSelector
             selection.Info is null ? null : $"firmware {selection.FirmwareVersion}",
             ConnectionTypeFormatter.Format(selection.ConnectionType));
 
-    private sealed class Candidate(IYubiKey device)
-    {
-        public IYubiKey Device { get; } = device;
-        public DeviceInfo? Info { get; set; } = device.CachedDeviceInfo;
-        public bool WasLiveReadAttempted { get; set; }
-        public int? SerialNumber => Device.SerialNumber ?? Info?.SerialNumber;
-    }
 }

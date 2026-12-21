@@ -110,14 +110,14 @@ version=$(cat artifacts/release/next-beta.txt)
 dotnet toolchain.cs -- beta-prepare --package-version "$version"
 ```
 
-`beta-prepare` checks the [Scribe assembly list](.github/scribe/sdk-assemblies.yaml) against the
+`beta-prepare` checks the [Scribe package configuration](.github/scribe/sdk-packages.yaml) against the
 shipping projects and writes `manifest.json` and `release-notes.md` under `artifacts/release/`.
 `beta-test` checks version parsing, beta selection and feed ordering.
-The workflow uses `beta-pack` to package signed assemblies
+The workflow uses `beta-pack` to package the unsigned assemblies
 without rebuilding and to check the package contents against the selected build.
 
-The `beta-release` operation requires the approved `yubikit` commit in `expected_commit`, both Scribe rounds (assemblies,
-then packages), Windows verification, and `nuget-org` deployment approval. If publication stops partway
+The `beta-release` operation requires the approved `yubikit` commit in `expected_commit`, one Scribe submission
+for assemblies and packages, Windows verification, and `nuget-org` deployment approval. If publication stops partway
 through, retry the failed jobs in the original run to reuse its signed artifacts.
 
 ## Native AOT publish verification

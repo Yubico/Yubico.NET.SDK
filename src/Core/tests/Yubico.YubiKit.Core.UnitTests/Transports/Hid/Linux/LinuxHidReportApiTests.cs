@@ -16,6 +16,7 @@ using System.Buffers.Binary;
 using System.Runtime.Versioning;
 using Yubico.YubiKit.Core.Native;
 using Yubico.YubiKit.Core.Native.Linux.Libc;
+using Yubico.YubiKit.Core.Transports.Hid;
 using Yubico.YubiKit.Core.Transports.Hid.Linux;
 using NativeMethods = Yubico.YubiKit.Core.Native.Linux.Libc.NativeMethods;
 
@@ -23,6 +24,55 @@ namespace Yubico.YubiKit.Core.UnitTests.Transports.Hid.Linux;
 
 public class LinuxHidReportApiTests
 {
+    [SupportedOSPlatform("linux")]
+    [Fact]
+    public void ManagedOpen_RejectsSameProductOnDifferentPhysicalPathBeforeReports()
+    {
+        var native = new NativeFake();
+        var api = new LinuxHidReportApi(native)
+        {
+            ExpectedDevice = new LinuxHidInterface(new HidDescriptorInfo
+            { DevicePath = "fake", VendorId = 0x1050, ProductId = 0x0407 })
+            { PhysicalPath = "usb-1/input0" }
+        };
+        Assert.Throws<IOException>(() => new LinuxHidFeatureReportConnection("fake", api));
+        Assert.Equal(2, native.Calls);
+        Assert.Equal(1, native.Closes);
+    }
+
+    [SupportedOSPlatform("linux")]
+    [Fact]
+    public void ReadInterface_MissingDescriptor_SkipsOnlyAVanishedInstance()
+    {
+        var parent = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(parent.FullName, "idVendor"), "1050");
+            var instance = parent.CreateSubdirectory("hidraw0");
+            instance.CreateSubdirectory("device");
+            Assert.Throws<FileNotFoundException>(() =>
+                LinuxHidInterface.ReadInterface("/dev/hidraw0", instance.FullName, parent.FullName));
+            instance.Delete(recursive: true);
+            Assert.Null(LinuxHidInterface.ReadInterface("/dev/hidraw0", instance.FullName, parent.FullName));
+        }
+        finally { parent.Delete(recursive: true); }
+    }
+
+    [SupportedOSPlatform("linux")]
+    [Fact]
+    public void ReadUsage_ClassifiesStoredBytesAndRejectsOversizedDescriptor()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(path, LinuxHidDescriptorParsingTests.FidoU2f);
+            Assert.Equal(((ushort)0xf1d0, (ushort)1), LinuxHidInterface.ReadUsage(path));
+            File.WriteAllBytes(path, new byte[4097]);
+            Assert.Throws<InvalidDataException>(() => LinuxHidInterface.ReadUsage(path));
+        }
+        finally { File.Delete(path); }
+    }
+
     [SupportedOSPlatform("linux")]
     [Theory]
     [InlineData(17)]
@@ -301,6 +351,16 @@ public class LinuxHidReportApiTests
             Calls++;
             LastRequest = request;
             LastBytes = [.. buffer];
+            if (request == (nuint)NativeMethods.HIDIOCGRAWINFO)
+            {
+                new byte[] { 3, 0, 0, 0, 0x50, 0x10, 7, 4 }.CopyTo(buffer);
+                return new LinuxIoResult(0, 0);
+            }
+            if (request == 0x81004805)
+            {
+                "usb-2/input0\0"u8.CopyTo(buffer);
+                return new LinuxIoResult(13, 0);
+            }
             if (request == (nuint)NativeMethods.HIDIOCGRDESCSIZE)
                 BinaryPrimitives.WriteInt32LittleEndian(buffer, DescriptorLength);
             else if (request == (nuint)NativeMethods.HIDIOCGRDESC)

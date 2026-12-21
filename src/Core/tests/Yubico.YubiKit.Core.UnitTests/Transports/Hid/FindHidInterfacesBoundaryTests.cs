@@ -1,10 +1,56 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Transports.Hid;
+using Yubico.YubiKit.Core.UnitTests.Devices;
 
 namespace Yubico.YubiKit.Core.UnitTests.Transports.Hid;
 
+[Collection(DiscoveryWorkerAdmissionCollection.Name)]
 public class FindHidInterfacesBoundaryTests
 {
+    [Fact]
+    [Trait("Category", "RuntimeResilience")]
+    public async Task FreshFinders_AbandonedHidEnumerations_HoldCapacityUntilNativeReturn()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(token);
+        const int limit = DiscoveryWorkerAdmission.MaximumConcurrentWorkers;
+        using var release = new ManualResetEventSlim();
+        var calls = 0;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var discovery = new YubiKeyDiscovery(scope => new FindYubiKeys(null,
+            new FindHidInterfaces(NullLogger<FindHidInterfaces>.Instance, () =>
+            {
+                var count = Interlocked.Increment(ref calls);
+                entered.TrySetResult();
+                if (count <= limit && !release.Wait(TimeSpan.FromSeconds(15)))
+                    throw new TimeoutException("Enumeration gate was not released.");
+                return [];
+            }), _ => throw new InvalidOperationException(), scope));
+        try
+        {
+            for (var i = 0; i < limit; i++)
+            {
+                entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var scan = discovery.FindAllAsync(ConnectionType.Hid, stop.Token);
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+                stop.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scan);
+            }
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                discovery.FindAllAsync(ConnectionType.Hid, token).WaitAsync(TimeSpan.FromSeconds(1), token));
+        }
+        finally
+        {
+            release.Set();
+            await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(token);
+        }
+        Assert.Equal(limit, calls);
+        Assert.Empty(await discovery.FindAllAsync(ConnectionType.Hid, token));
+        Assert.Equal(limit + 1, calls);
+    }
+
     [Fact]
     public async Task PreCancelledScanDoesNotSubmitEnumeration()
     {

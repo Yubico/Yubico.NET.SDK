@@ -51,11 +51,13 @@ internal static class DeviceInfoReader
     ///     supplies the version. A non-final qualifier can replace either with its own effective version.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="attempt">SDK identification deadline, checked before each new page or recovery.</param>
     /// <returns>The parsed <see cref="DeviceInfo" />.</returns>
     public static async Task<DeviceInfo> ReadAsync(
         IProtocol protocol,
         FirmwareVersion? defaultVersion,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DiscoveryAttempt? attempt = null)
     {
         ArgumentNullException.ThrowIfNull(protocol);
 
@@ -66,7 +68,11 @@ internal static class DeviceInfoReader
         while (remainingPages > 0)
         {
             --remainingPages;
-            var pageData = await ReadPageAsync(protocol, page, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            attempt?.CheckDeadline();
+            var pageData = page == 0 && attempt is not null && protocol is OtpHidProtocol otp
+                ? await ReadInitialCapabilitiesAsync(otp, cancellationToken, attempt).ConfigureAwait(false)
+                : await ReadPageAsync(protocol, page, cancellationToken).ConfigureAwait(false);
             try
             {
                 remainingPages = AppendPageFields(pageData.AsSpan(1), page, fields) ?? remainingPages;
@@ -114,6 +120,22 @@ internal static class DeviceInfoReader
         }
 
         return remainingPages;
+    }
+
+    private static async Task<byte[]> ReadInitialCapabilitiesAsync(OtpHidProtocol protocol, CancellationToken token,
+        DiscoveryAttempt attempt)
+    {
+        try
+        {
+            return await ReadPageAsync(protocol, 0, token).ConfigureAwait(false);
+        }
+        catch (TimeoutException failure) when (!token.IsCancellationRequested &&
+            protocol.IsLegacyIdentification && protocol.RecoveredFromResponseTimeout(failure))
+        {
+            token.ThrowIfCancellationRequested();
+            attempt.CheckDeadline();
+            return await ReadPageAsync(protocol, 0, token).ConfigureAwait(false);
+        }
     }
 
     private static async Task<byte[]> ReadPageAsync(

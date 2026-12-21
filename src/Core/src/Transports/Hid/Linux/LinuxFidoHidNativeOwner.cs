@@ -146,6 +146,8 @@ internal sealed class LinuxFidoHidNativeOwner
         {
             token.ThrowIfCancellationRequested();
             _handle = _api.Open(path, NativeMethods.OpenFlags.O_RDWR | NativeMethods.OpenFlags.O_NONBLOCK | NativeMethods.OpenFlags.O_CLOEXEC);
+            if (_api is LinuxHidReportApi reports)
+                reports.CheckOpenedDevice(_handle);
             (InputReportSize, OutputReportSize) = _api.GetReportSizes(_handle);
             RequireSupportedReportSize(InputReportSize);
             RequireSupportedReportSize(OutputReportSize);

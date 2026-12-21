@@ -16,6 +16,15 @@ using Yubico.YubiKit.Core.Abstractions;
 
 namespace Yubico.YubiKit.Core.Devices;
 
+/// <summary>USB grouping evidence and the route's ability to check the parent on the opened handle.</summary>
+internal interface IUsbAttachment
+{
+    bool CanValidateParent { get; }
+    string? UsbParent { get; }
+    string? HidInstance => null;
+    ushort? UsbLocation { get; }
+}
+
 /// <summary>
 ///     One concrete transport slot that can open its raw, unregistered connection.
 /// </summary>
@@ -28,18 +37,10 @@ internal interface IYubiKeyConnectionSlot
     ConnectionType ConnectionType { get; }
 
     /// <summary>Opens this slot's raw, unregistered connection.</summary>
-    /// <remarks>
-    ///     The default exists for non-openable or fake slot implementations. It throws the narrow
-    ///     <see cref="NonOpenableConnectionSlotException" /> so published-device discovery can translate
-    ///     that case to a typed skip without misclassifying failures from real transport implementations.
-    /// </remarks>
     Task<IConnection> OpenRawConnectionAsync(
         ConnectionType connection,
         CancellationToken cancellationToken = default) =>
         Task.FromException<IConnection>(
-            new NonOpenableConnectionSlotException(
+            new NotSupportedException(
                 $"Connection type {connection} is not supported by the {GetType().Name} slot."));
 }
-
-/// <summary>Identifies a slot that relies on the non-openable default raw-connection implementation.</summary>
-internal sealed class NonOpenableConnectionSlotException(string message) : NotSupportedException(message);

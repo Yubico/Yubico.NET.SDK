@@ -12,17 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using Microsoft.Extensions.Logging;
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Transports.SmartCard;
 
 namespace Yubico.YubiKit.Core.Devices;
 
 /// <summary>One live enumerated PC/SC interface candidate that can open its raw smart-card connection.</summary>
-internal sealed class PcscConnectionSlot : IYubiKeyConnectionSlot, IDiscoveryConnectionProvider
+internal sealed class PcscConnectionSlot : IYubiKeyConnectionSlot
 {
-    private static readonly ILogger Logger = YubiKitLogging.CreateLogger<PcscConnectionSlot>();
-
     private readonly IPcscDevice _pcscDevice;
     private readonly ISmartCardConnectionFactory _smartCardConnectionFactory;
 
@@ -49,17 +46,11 @@ internal sealed class PcscConnectionSlot : IYubiKeyConnectionSlot, IDiscoveryCon
                 $"Connection type {connection} is not supported by this device connection slot.");
         }
 
-        var result = await _smartCardConnectionFactory
+        return await _smartCardConnectionFactory
             .CreateAsync(_pcscDevice, cancellationToken)
             .ConfigureAwait(false);
-        Logger.LogInformation("Connected to YubiKey in reader {ReaderName}", _pcscDevice.ReaderName);
-        return result;
     }
 
-    Task<IConnection> IDiscoveryConnectionProvider.ConnectForDiscoveryAsync(
-        ConnectionType connection,
-        CancellationToken cancellationToken) =>
-        OpenRawConnectionAsync(connection, cancellationToken);
 
     internal async Task<IConnection> OpenRegisteredConnectionAsync(
         IDisposable registration,
@@ -67,11 +58,9 @@ internal sealed class PcscConnectionSlot : IYubiKeyConnectionSlot, IDiscoveryCon
     {
         if (_smartCardConnectionFactory is IRegisteredSmartCardConnectionFactory registeredFactory)
         {
-            var registered = await registeredFactory
+            return await registeredFactory
                 .CreateRegisteredAsync(_pcscDevice, registration, cancellationToken)
                 .ConfigureAwait(false);
-            Logger.LogInformation("Connected to YubiKey in reader {ReaderName}", _pcscDevice.ReaderName);
-            return registered;
         }
 
         try
@@ -79,7 +68,6 @@ internal sealed class PcscConnectionSlot : IYubiKeyConnectionSlot, IDiscoveryCon
             var raw = await _smartCardConnectionFactory
                 .CreateAsync(_pcscDevice, cancellationToken)
                 .ConfigureAwait(false);
-            Logger.LogInformation("Connected to YubiKey in reader {ReaderName}", _pcscDevice.ReaderName);
             return new RegisteredSmartCardConnection(raw, registration);
         }
         catch (UnrecoveredConnectionException ex)
@@ -89,9 +77,7 @@ internal sealed class PcscConnectionSlot : IYubiKeyConnectionSlot, IDiscoveryCon
         }
         catch
         {
-            // Ordinary factory failures promise partial-open cleanup. This catch also covers post-open
-            // logging/wrapper failures: it releases the registration but does not dispose a returned local.
-            // Keep that exceptional path distinct from the factory's cleanup contract.
+            // Ordinary factory failures promise partial-open cleanup.
             registration.Dispose();
             throw;
         }

@@ -67,16 +67,17 @@ descriptor enumeration, but excluded interfaces are not probed. Discovery needs 
 short-lived connections and select applets to read metadata. Coordinate direct opens with discovery.
 
 `IYubiKey` groups the observed interfaces of a physical key when the evidence permits. Partial observations
-can split one key or combine complementary slots from same-PID keys; see the
+can split one key. A matching product ID alone never combines interfaces; see the
 [grouping bound](../../docs/architecture/device-discovery-guarantees.md#g2-the-epistemic-bound).
 Use `SerialNumber` as durable identity when reported; it can be `null`, including on the Security Key series.
-Connection exclusion depends on overlapping known interface IDs. Coordinate disjoint scoped views yourself,
-even when their serials match.
+The SDK checks a known serial on the opened USB or NFC connection before handing it to you.
+Even disjoint views can conflict. An integrated SmartCard connection blocks other managed USB opens,
+as does a Windows or macOS HID connection. See [desktop USB](../../docs/architecture/device-discovery-guarantees.md#desktop-usb).
 
 Transport enumeration waits run concurrently, with a five-second budget each. A timeout logs a warning
 and omits the affected transport for that call. Cancellation ends the wait, while native work can continue
-and clean up independently; late results and failures are observed in Debug logs. Identity-read budgets
-apply per attempt. See [independent scoped scans](../../docs/usage/device-discovery.md#independent-scoped-scans).
+and clean up independently; late results and failures are observed in Debug logs. Sequential metadata
+reads share a five-second budget. See [independent scoped scans](../../docs/usage/device-discovery.md#independent-scoped-scans).
 
 ### Display a product name
 
@@ -545,6 +546,8 @@ to reopen after a timeout or cancellation; see [Constraints](#constraints) and
 - Built-in SmartCard cancellation before dispatch prevents the native call. Once dispatched, it keeps the task
   pending and input borrowed until the native call returns. Async disposal drains accepted work and transaction
   end, then disconnects and releases the context without blocking the caller; synchronous disposal waits.
+- Discovery skips metadata reads that conflict with a managed connection. A timeout or cancellation can
+  end your wait before the underlying connection closes. See [connection ownership](../../docs/architecture/connection-ownership-and-contention.md#grouping-bound).
 
 ## Security notes
 

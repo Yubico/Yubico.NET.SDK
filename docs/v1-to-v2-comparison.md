@@ -45,12 +45,12 @@ to handle malformed input without catching `FormatException`.
 - Discovery models a physical key as one `IYubiKey` when evidence supports
   grouping its interfaces. `SerialNumber` and tri-state `SameDeviceAs`
   (`Same`, `Different`, or `Unknown`) support correlation. Ambiguous evidence
-  often produces separate records, while PID-completeness grouping retains the complementary-partials bound;
+  can leave interfaces separate even when their product IDs match;
   see [the discovery guarantees](architecture/device-discovery-guarantees.md).
 - Within a process, a grouped physical key permits one live connection across
   its known interfaces, and each connection permits one live session.
   Overlapping acquisition throws `ConnectionInUseException`; sequential reuse
-  remains supported within the known-member scope. Cross-process access follows OS sharing policy;
+  remains supported. Separate USB views can still conflict. Cross-process access follows OS sharing policy;
   built-in strict-exclusive PC/SC maps a sharing violation to `ConnectionInUseException`.
 
 ### Standard applet session creation
@@ -157,7 +157,7 @@ current limitations and the [Native AOT evidence terms](NATIVE-AOT.md#evidence-t
 The 2026-07-21 analysis classified these areas as parity or outright
 improvements over v1. For discovery, that means the capability is present and
 improved, not that every platform can always prove how interfaces group:
-ambiguous evidence can split results and PID-completeness can still group complementary partials. The exact
+ambiguous evidence can split one key into several results. The exact
 platform guarantees and bounds are documented in
 [device discovery guarantees](architecture/device-discovery-guarantees.md).
 

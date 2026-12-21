@@ -15,6 +15,7 @@
 using Yubico.YubiKit.Core.Abstractions;
 using Yubico.YubiKit.Core.Protocols;
 using Yubico.YubiKit.Core.Protocols.Fido.Hid;
+using Yubico.YubiKit.Core.Protocols.Otp.Hid;
 using Yubico.YubiKit.Core.Protocols.SmartCard.Apdu;
 using Yubico.YubiKit.Core.Sessions;
 
@@ -26,11 +27,12 @@ namespace Yubico.YubiKit.Core.Devices;
 /// <remarks>
 ///     Borrows the supplied connection. It builds and disposes the matching protocol before returning, but
 ///     protocol disposal does not dispose the connection. The caller retains ownership and must dispose the
-///     connection. Shared by discovery's serial-disambiguation read and the composite metadata read.
+///     connection. Discovery and open-time verification discard the connection if identification fails.
 /// </remarks>
 internal static class ProtocolDeviceInfo
 {
-    public static async Task<DeviceInfo> ReadAsync(IConnection connection, CancellationToken cancellationToken)
+    public static async Task<DeviceInfo> ReadAsync(IConnection connection, CancellationToken cancellationToken,
+        DiscoveryAttempt? attempt = null)
     {
         // The caller owns the connection, including failure cleanup. This method owns only the protocol;
         // its disposal leaves the borrowed connection available to its owner.
@@ -42,12 +44,17 @@ internal static class ProtocolDeviceInfo
             {
                 _ = await smartCard.SelectAsync(ApplicationIds.Management, cancellationToken).ConfigureAwait(false);
             }
-            else if (protocol is IFidoHidProtocol fidoHid)
+            else if (protocol is FidoHidProtocol fidoHid)
             {
+                fidoHid.IdentificationStop = cancellationToken;
                 await fidoHid.InitializeAsync(cancellationToken).ConfigureAwait(false);
             }
+            else if (protocol is OtpHidProtocol otp)
+            {
+                otp.IsIdentification = attempt is not null;
+            }
 
-            return await DeviceInfoReader.ReadAsync(protocol, null, cancellationToken).ConfigureAwait(false);
+            return await DeviceInfoReader.ReadAsync(protocol, null, cancellationToken, attempt).ConfigureAwait(false);
         }
         finally
         {

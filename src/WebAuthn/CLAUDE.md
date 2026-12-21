@@ -177,8 +177,8 @@ not the complete probing, PIN-token, assertion or extension-output workflow; the
 whole-ceremony disposal join. Keep borrowed inputs and caller-owned prompts usable through their last
 actual continuation, including late PIN-prompt completion after cancellation. Callbacks must not
 reenter or dispose the client awaiting them. Session adoption does not acquire a borrowed connection.
-SDK-managed connection exclusion requires overlapping known member interface IDs in this process;
-coordinate disjoint scoped views, direct factories and other processes separately.
+SDK-managed connection exclusion covers overlapping known member interface IDs and conflicting managed
+USB views of the same key in this process; coordinate direct factories and other processes separately.
 
 ### Registration transport metadata
 

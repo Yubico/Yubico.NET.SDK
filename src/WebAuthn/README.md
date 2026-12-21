@@ -543,8 +543,9 @@ does not change the origin in client data or make an assertion acceptable to the
   inputs and caller-owned prompt resources usable through actual remaining work, including a PIN prompt
   returning late after cancellation. Callbacks must not reenter or dispose the client awaiting them.
 - SDK-managed opens claim the device view's known member interface IDs in this process. An overlapping
-  claim throws `ConnectionInUseException`; disjoint scoped views, direct connection factories and other
-  processes need separate coordination. Each connection admits one live session.
+  claim throws `ConnectionInUseException`, and disjoint managed USB views of the same key can also
+  conflict; direct connection factories and other processes need separate coordination. Each connection
+  admits one live session.
 - Transport is fixed when the CTAP2 session is created and is never renegotiated after a failure. Override it with `SessionCreationOptions { PreferredConnectionType = ConnectionType.SmartCard }`. Supplying SCP parameters without a transport override selects SmartCard automatically; explicit HID plus SCP is unsupported. Firmware/FIDO-AID qualifications still apply.
 - RP validity and origin/RP authorization are mandatory application policy through `WebAuthnClientOptions.RpIdValidator`; there is no built-in domain/URI syntax gate, domain-suffix policy, or enterprise bypass.
 - The client asks the application for a PIN and, on a key with a fingerprint enrolled, for approval to use the fingerprint; both go through `ICredentialPrompt`. A ceremony that needs a PIN and cannot get one fails with `PinRequired`.

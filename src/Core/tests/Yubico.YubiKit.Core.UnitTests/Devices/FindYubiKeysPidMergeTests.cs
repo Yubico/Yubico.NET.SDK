@@ -48,13 +48,12 @@ public class FindYubiKeysPidMergeTests
         }
         finally
         {
-            find.RetireReadScope();
             factory.FailAllReads();
-            // Retire queued siblings, then drain the admitted fake even if the runner has canceled.
+            // Drain the admitted fake even if the runner has canceled.
             await DiscoveryWorkerAdmissionCollection.WaitUntilIdleAsync(CancellationToken.None);
         }
         Assert.True(
-            stopwatch.Elapsed < TimeSpan.FromSeconds(3),
+            stopwatch.Elapsed < DiscoveryBudgets.Enrichment,
             $"The scan waited beyond its single bounded identity pass: {stopwatch.Elapsed}.");
         Assert.Equal(2, result.Count);
         Assert.Equal(1, connectsAtScanEnd); // Potential siblings share admission through native completion.
@@ -63,10 +62,9 @@ public class FindYubiKeysPidMergeTests
     }
 
     [Fact]
-    public async Task FindAllAsync_FullKey_MergesByPid_EvenWhenEveryConnectFails()
+    public async Task FindAllAsync_CompletePidShapeWithoutPositiveEvidence_DoesNotMerge()
     {
-        // One physical key (CCID + FIDO + OTP, PID 0x0407). Every ConnectAsync throws (simulating an
-        // exclusive CCID holder / unavailable interfaces). Grouping must still merge by PID alone.
+        // Complementary partial observations from different keys can look like one complete key.
         var find = new FindYubiKeys(
             new FakeFindPcscDevices([new FakePcscDevice("Yubico YubiKey OTP+FIDO+CCID 00 00", PscsConnectionKind.Usb)]),
             new FakeFindHidInterfaces([new FakeHidInterface(0x0407, HidInterfaceType.Fido), new FakeHidInterface(0x0407, HidInterfaceType.Otp)]),
@@ -74,10 +72,9 @@ public class FindYubiKeysPidMergeTests
 
         var result = await find.FindAllAsync(ConnectionType.All, TestContext.Current.CancellationToken);
 
-        var device = Assert.Single(result);
-        Assert.Equal("ykphysical:pid:0407", device.DeviceId);
-        Assert.Equal(ConnectionType.SmartCard | ConnectionType.HidFido | ConnectionType.HidOtp,
-            device.AvailableConnections);
+        Assert.Equal(3, result.Count);
+        Assert.All(result, key => Assert.Single(Assert.IsType<YubiKeyDevice>(key).InterfaceIds));
+        Assert.Equal(3, result.Select(key => key.DeviceId).Distinct().Count());
     }
 
     [Fact]
@@ -155,7 +152,7 @@ public class FindYubiKeysPidMergeTests
         }
     }
 
-    private sealed class BlockingIdentityYubiKey(string deviceId) : IYubiKeyConnectionSlot, IDiscoveryConnectionProvider
+    private sealed class BlockingIdentityYubiKey(string deviceId) : IYubiKeyConnectionSlot
     {
         private readonly TaskCompletionSource<IConnection> _connection =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -175,10 +172,6 @@ public class FindYubiKeysPidMergeTests
             return _connection.Task;
         }
 
-        Task<IConnection> IDiscoveryConnectionProvider.ConnectForDiscoveryAsync(
-            ConnectionType connection,
-            CancellationToken cancellationToken) =>
-            OpenRawConnectionAsync(connection, cancellationToken);
 
         public void FailRead() =>
             _connection.TrySetException(new InvalidOperationException("Expected identity-read cleanup failure."));

@@ -421,8 +421,34 @@ public class ManagementSessionTests
         Assert.Equal(2, connection.Reads);
     }
 
+    [Fact]
+    public async Task GetDeviceInfoAsync_VerifiedUsbOpen_ReusesVerificationOnlyForInitialization()
+    {
+        var card = new VersionedSmartCardConnection(5, 7) { ReportsSerial = true };
+        var cached = DeviceInfo.Decode([2, 4, 0, 0, 0, 111], new FirmwareVersion(5, 7, 0));
+        IYubiKey key = new YubiKeyDevice("verified", new CardSlot(card), null, null, cached)
+        {
+            UsbBinding = new UsbBinding(null, null, null, 111)
+        };
+        var live = await key.GetDeviceInfoAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(2, card.Reads);
+        Assert.Equal(2, card.Selects);
+        Assert.Equal(2, live.AutoEjectTimeout);
+        Assert.Equal(cached, key.CachedDeviceInfo);
+        Assert.Equal(1, card.DisposeAttempts);
+    }
+
+    private sealed class CardSlot(IConnection card) : IYubiKeyConnectionSlot
+    {
+        public string InterfaceId => "verified-reader";
+        public ConnectionType ConnectionType => ConnectionType.SmartCard;
+        public Task<IConnection> OpenRawConnectionAsync(ConnectionType connection, CancellationToken cancellationToken) =>
+            Task.FromResult(card);
+    }
+
     internal sealed class VersionedSmartCardConnection(byte major, byte minor) : ISmartCardConnection
     {
+        public bool ReportsSerial { get; init; }
         public int Reads { get; private set; }
         public int Selects { get; private set; }
         public byte[] ResetCommand { get; private set; } = [];
@@ -472,6 +498,8 @@ public class ManagementSessionTests
         private byte[] ReadInfo()
         {
             Reads++;
+            if (ReportsSerial)
+                return [15, 5, 3, major, minor, 0, 2, 4, 0, 0, 0, 111, 6, 2, 0, (byte)Reads, 0x90, 0];
             if (ReportedQualifier is { } qualifier)
                 return [21, 0x05, 3, major, minor, 0, 0x19, 14,
                     0x01, 3, major, minor, 0, 0x02, 1, (byte)qualifier, 0x03, 4, 0, 0, 0, 1, 0x90, 0];
@@ -558,7 +586,7 @@ public class ManagementSessionTests
             ScpKeyParameters = keys,
         };
 
-        var create = ManagementSession.CreateWithCachedDeviceInfoAsync(connection, options, cached, ct);
+        var create = ManagementSession.CreateWithCachedDeviceInfoAsync(connection, options, cached, null, ct);
         if (expectedFrameLength is null)
             await Assert.ThrowsAsync<NotSupportedException>(() => create);
         else
@@ -584,7 +612,7 @@ public class ManagementSessionTests
             ScpKeyParameters = keys,
         };
 
-        var create = ManagementSession.CreateWithCachedDeviceInfoAsync(connection, options, cached, ct);
+        var create = ManagementSession.CreateWithCachedDeviceInfoAsync(connection, options, cached, null, ct);
         if (expectedFrameLength is null)
             await Assert.ThrowsAsync<NotSupportedException>(() => create);
         else

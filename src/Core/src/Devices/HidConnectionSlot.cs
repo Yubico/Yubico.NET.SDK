@@ -24,7 +24,7 @@ using Yubico.YubiKit.Core.Transports.Hid.Windows;
 namespace Yubico.YubiKit.Core.Devices;
 
 /// <summary>One live enumerated HID interface candidate that can open its raw FIDO or OTP connection.</summary>
-internal sealed class HidConnectionSlot : IYubiKeyConnectionSlot, IDiscoveryConnectionProvider
+internal sealed class HidConnectionSlot : IYubiKeyConnectionSlot, IUsbAttachment
 {
     private static readonly ILogger Logger = YubiKitLogging.CreateLogger<HidConnectionSlot>();
 
@@ -47,7 +47,7 @@ internal sealed class HidConnectionSlot : IYubiKeyConnectionSlot, IDiscoveryConn
         _hidInterface = hidInterface;
         _inputBridge = inputBridge;
         _macOSReportApi = macOSReportApi;
-        _linuxReportApi = linuxReportApi;
+        _linuxReportApi = linuxReportApi ?? (hidInterface as LinuxHidInterface)?.CreateReportApi();
         _linuxReadReactor = linuxReadReactor;
         _windowsReportApiFactory = windowsReportApiFactory ?? (static () => new WindowsHidReportApi());
         _windowsFeatureReportApiFactory = windowsFeatureReportApiFactory ?? (static () => new WindowsHidFeatureReportApi());
@@ -62,6 +62,19 @@ internal sealed class HidConnectionSlot : IYubiKeyConnectionSlot, IDiscoveryConn
     }
 
     public string InterfaceId { get; }
+
+    private ILinuxHidReportApi LinuxReports => _linuxReportApi ?? throw new InvalidOperationException("Missing Linux HID report adapter.");
+    private IUsbAttachment? Attachment => _hidInterface as IUsbAttachment;
+    public ushort? UsbLocation => Attachment?.UsbLocation;
+    public string? UsbParent => Attachment?.UsbParent;
+    public bool CanValidateParent => Attachment?.CanValidateParent == true;
+    public string? HidInstance => Attachment?.HidInstance;
+
+    internal void CheckAttachment()
+    {
+        if (_hidInterface is LinuxHidInterface hid)
+            hid.CheckAttachment();
+    }
 
     /// <summary>Either <see cref="ConnectionType.HidFido" /> or <see cref="ConnectionType.HidOtp" /> (ctor-enforced).</summary>
     public ConnectionType ConnectionType { get; }
@@ -127,10 +140,10 @@ internal sealed class HidConnectionSlot : IYubiKeyConnectionSlot, IDiscoveryConn
             (MacOSHidInterface device, ConnectionType.HidOtp) =>
                 await MacOSOtpHidConnection.OpenAsync(device.EntryId, _macOSReportApi ?? MacOSHidReportApi.Instance, cancellationToken, physicalClaim).ConfigureAwait(false),
             (LinuxHidInterface device, ConnectionType.HidFido) =>
-                await LinuxFidoHidConnection.OpenAsync(device.ReaderName, _linuxReportApi ?? LinuxHidReportApi.Instance,
+                await LinuxFidoHidConnection.OpenAsync(device.ReaderName, LinuxReports,
                     _linuxReadReactor ?? LinuxHidReadReactor.Shared, cancellationToken, physicalClaim).ConfigureAwait(false),
             (LinuxHidInterface device, ConnectionType.HidOtp) =>
-                await LinuxOtpHidConnection.OpenAsync(device.ReaderName, _linuxReportApi ?? LinuxHidReportApi.Instance,
+                await LinuxOtpHidConnection.OpenAsync(device.ReaderName, LinuxReports,
                     cancellationToken, physicalClaim).ConfigureAwait(false),
             (WindowsHidInterface device, ConnectionType.HidFido) =>
                 await WindowsFidoHidConnection.OpenAsync(device.ReaderName,
@@ -156,8 +169,4 @@ internal sealed class HidConnectionSlot : IYubiKeyConnectionSlot, IDiscoveryConn
         }
     }
 
-    Task<IConnection> IDiscoveryConnectionProvider.ConnectForDiscoveryAsync(
-        ConnectionType connection,
-        CancellationToken cancellationToken) =>
-        OpenRawConnectionAsync(connection, cancellationToken);
 }

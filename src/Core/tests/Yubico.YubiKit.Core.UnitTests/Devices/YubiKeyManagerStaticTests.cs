@@ -216,11 +216,7 @@ public class YubiKeyManagerStaticTests
         public Task<IReadOnlyList<IYubiKey>> FindAllAsync(ConnectionType type, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<IYubiKey>>([device]);
 
-        public Task<IReadOnlyList<IYubiKey>> FindAllAsync(CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<IYubiKey>> ScanAsync(SequentialDiscovery scan, CancellationToken cancellationToken) =>
             FindAllAsync(ConnectionType.All, cancellationToken);
-
-        public void InvalidateEvidence(ConnectionType transport) { }
-
-        public void Retire() { }
     }
 }

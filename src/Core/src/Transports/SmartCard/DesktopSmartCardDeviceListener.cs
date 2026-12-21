@@ -239,14 +239,9 @@ public sealed class DesktopSmartCardDeviceListener : IDeviceChangeListener
 
                 if (result == ErrorCode.SCARD_E_NO_READERS_AVAILABLE)
                 {
-                    // No readers available - wait with PnP notification on Windows
                     currentReaders = [];
-                    _knownReaders ??= [];
-                    WaitForPnpChange();
-                    continue;
                 }
-
-                if (result != ErrorCode.SCARD_S_SUCCESS)
+                else if (result != ErrorCode.SCARD_S_SUCCESS)
                 {
                     if (!HandleSCardFailure(result, "SCardListReaders"))
                     {
@@ -256,27 +251,13 @@ public sealed class DesktopSmartCardDeviceListener : IDeviceChangeListener
                     continue;
                 }
 
-                var currentReaderSet = new HashSet<string>(currentReaders);
-
-                // Baseline was established in Start(), so we always have _knownReaders
-                _knownReaders ??= currentReaderSet;
-
-                // Detect removed readers
-                foreach (var reader in _knownReaders.Except(currentReaderSet))
-                {
-                    OnDeviceEvent();
-                }
-
-                // Detect new readers
-                foreach (var reader in currentReaderSet.Except(_knownReaders))
-                {
-                    OnDeviceEvent();
-                }
-
-                _knownReaders = currentReaderSet;
+                ObserveReaders(currentReaders);
 
                 // Fresh UNAWARE states may succeed immediately; the wait also paces those replies.
-                WaitForStatusChange(currentReaders);
+                if (result == ErrorCode.SCARD_E_NO_READERS_AVAILABLE)
+                    WaitForPnpChange();
+                else
+                    WaitForStatusChange(currentReaders);
             }
         }
         catch (Exception ex)
@@ -287,6 +268,17 @@ public sealed class DesktopSmartCardDeviceListener : IDeviceChangeListener
                 Status = DeviceListenerStatus.Error;
             }
         }
+    }
+
+    private void ObserveReaders(string[] readers)
+    {
+        // Changed is a payload-free rescan hint. One hint covers the entire transition.
+        if (_knownReaders?.SetEquals(readers) == true)
+            return;
+        var hadBaseline = _knownReaders is not null;
+        _knownReaders = [.. readers];
+        if (hadBaseline)
+            OnDeviceEvent();
     }
 
     private void WaitForPnpChange()

@@ -257,7 +257,7 @@ device does not expose throws `NotSupportedException`.
 - Supplying `ScpKeyParameters` without an explicit preference selects SmartCard, because SCP does not run over
   HID.
 - Within this process, a grouped physical YubiKey admits one live connection across its known member
-  interfaces, and one session per connection. Ungrouped records cannot provide cross-interface exclusion.
+  interfaces, and one session per connection. Even [separate USB views](../../docs/architecture/connection-ownership-and-contention.md#grouping-bound) can conflict.
   A second session throws `ConnectionInUseException` until the first is disposed; connection failures propagate
   rather than falling back to another interface.
 - Sessions from `device.CreateManagementSessionAsync()` own the connection they opened and close it on

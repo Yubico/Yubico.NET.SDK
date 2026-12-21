@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using Microsoft.Extensions.Logging;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Yubico.YubiKit.Core.Abstractions;
@@ -27,38 +26,66 @@ namespace Yubico.YubiKit.Core.Devices;
 /// </summary>
 internal sealed class DeviceChangeFeed
 {
-    private static readonly ILogger Logger = YubiKitLogging.CreateLogger<DeviceChangeFeed>();
-    private Dictionary<string, IYubiKey> _snapshot = [];
-    private long _revision;
-    private Subscription[] _subscribers = [];
-    // One producer diffs outside the gate. Capture + registration and complete publication share this
-    // gate so subscribers see a snapshot and its entire tail; channel writes never run consumer code.
     private readonly Lock _gate = new();
+    private readonly List<Subscription> _subscribers = [];
     private Exception? _fault;
     private bool _isCompleted;
+    private Dictionary<string, IYubiKey> _snapshot = [];
+    private long _revision;
+    private long _generation;
+    private SequentialDiscovery? _accepted;
 
-    /// <summary>Applies one complete observed scan; throws if monitoring has ended.</summary>
-    internal void Apply(IReadOnlyList<IYubiKey> observed)
+    internal (long Generation, SequentialDiscovery Scan) BeginScan()
     {
-        var revision = _revision + 1;
-        var (next, changes) = SnapshotDiff.Apply(_snapshot, observed, revision);
         lock (_gate)
         {
+            var generation = _generation;
+            return (generation, new SequentialDiscovery(_accepted, () => Volatile.Read(ref _generation) != generation)
+            {
+                RequiresReaderCensus = _snapshot.Values.Any(d => d.SupportsConnection(ConnectionType.SmartCard))
+            });
+        }
+    }
+
+    internal void Invalidate()
+    {
+        lock (_gate)
+        {
+            Interlocked.Increment(ref _generation);
+            _accepted = null;
+            foreach (var device in _snapshot.Values)
+                if (device is YubiKeyDevice { UsbBinding: not null } key)
+                    key.IsAwaitingConfirmation = true;
+        }
+    }
+
+    // A hint may arrive after the last read but before publication. The built-in
+    // diff touches retained device state, so validate under the same gate before diffing.
+    internal bool TryPublish(long generation, SequentialDiscovery scan, IReadOnlyList<IYubiKey> observed,
+        CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             ThrowIfFaulted();
             if (_isCompleted)
                 throw new InvalidOperationException("Device monitoring has completed.");
+            if (generation != _generation)
+                return false;
+            var revision = _revision + 1;
+            var (next, changes) = SnapshotDiff.Apply(_snapshot, observed, revision, scan.Disputed);
             _snapshot = next;
             _revision = revision;
+            _accepted = scan;
             foreach (var change in changes)
             {
+                if (change is DeviceRemoved { Device: YubiKeyDevice retired })
+                    retired.RetireAttachment();
                 foreach (var subscriber in _subscribers)
                     subscriber.Deliver(change);
             }
+            return true;
         }
-
-        Logger.LogDebug("Scan applied: {Total} devices, {Added} added, {Removed} removed, {Updated} updated",
-            next.Count, changes.Count(c => c is DeviceAdded), changes.Count(c => c is DeviceRemoved),
-            changes.Count(c => c is DeviceUpdated));
     }
 
     /// <summary>Replays membership then streams changes; cancellation, overflow, or failure ends this subscription.</summary>
@@ -77,7 +104,7 @@ internal sealed class DeviceChangeFeed
             snapshot = _snapshot;
             revision = _revision;
             subscription = new Subscription(this);
-            _subscribers = [.. _subscribers, subscription];
+            _subscribers.Add(subscription);
         }
 
         using (subscription)
@@ -102,9 +129,7 @@ internal sealed class DeviceChangeFeed
             if (_isCompleted || _fault is not null)
                 return;
             _fault = error;
-            var failure = new InvalidOperationException("Device monitoring terminated unexpectedly.", error);
-            foreach (var subscriber in _subscribers)
-                subscriber.Complete(failure);
+            EndSubscriptions(new InvalidOperationException("Device monitoring terminated unexpectedly.", error));
         }
     }
 
@@ -122,9 +147,18 @@ internal sealed class DeviceChangeFeed
             if (_isCompleted)
                 return;
             _isCompleted = true;
-            foreach (var subscriber in _subscribers)
-                subscriber.Complete();
+            EndSubscriptions(null);
         }
+    }
+
+    private void EndSubscriptions(Exception? failure)
+    {
+        // Captured replays own their original dictionary. Drop the producer's references only.
+        _accepted = null;
+        _snapshot = [];
+        foreach (var subscriber in _subscribers)
+            subscriber.Complete(failure);
+        _subscribers.Clear();
     }
 
     private void ThrowIfFaulted()
@@ -136,11 +170,7 @@ internal sealed class DeviceChangeFeed
     private void Unsubscribe(Subscription subscription)
     {
         lock (_gate)
-        {
-            var index = Array.IndexOf(_subscribers, subscription);
-            if (index >= 0)
-                _subscribers = [.. _subscribers[..index], .. _subscribers[(index + 1)..]];
-        }
+            _subscribers.Remove(subscription);
     }
 
     private sealed class Subscription(DeviceChangeFeed owner) : IDisposable

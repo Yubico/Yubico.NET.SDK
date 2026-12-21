@@ -74,7 +74,6 @@ public class FindYubiKeysEnumerationBudgetTests
         {
             pendingPcsc.TrySetResult([]);
             pendingHid.TrySetResult([]);
-            finder.RetireReadScope();
         }
     }
 
@@ -98,7 +97,7 @@ public class FindYubiKeysEnumerationBudgetTests
         {
             // A monitor diffs against its previous snapshot, so a partial scan would read as removals.
             // The watchdog sits outside the assertion so only discovery's own budget can satisfy it.
-            var scan = monitored.FindAllAsync(TestContext.Current.CancellationToken);
+            var scan = monitored.ScanAsync(new SequentialDiscovery(), TestContext.Current.CancellationToken);
             var completed = await Task.WhenAny(scan, Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
             Assert.Same(scan, completed);
             var timeout = await Assert.ThrowsAsync<TimeoutException>(() => scan);
@@ -108,14 +107,13 @@ public class FindYubiKeysEnumerationBudgetTests
             pendingHid.SetResult([new HidInterface()]);
             pcsc.Pending = null;
             hid.Pending = null;
-            var recovered = await monitored.FindAllAsync(TestContext.Current.CancellationToken);
+            var recovered = await monitored.ScanAsync(new SequentialDiscovery(), TestContext.Current.CancellationToken);
             Assert.Equal(2, recovered.Count);
         }
         finally
         {
             pendingPcsc.TrySetResult([]);
             pendingHid.TrySetResult([]);
-            finder.RetireReadScope();
         }
     }
 
@@ -147,8 +145,25 @@ public class FindYubiKeysEnumerationBudgetTests
         {
             pendingPcsc.TrySetResult([]);
             pendingHid.TrySetResult([]);
-            finder.RetireReadScope();
         }
+    }
+
+    [Fact]
+    public async Task CanceledEnumeration_DrainsWithoutSupplyingTheNextScansEvidence()
+    {
+        var pending = new TaskCompletionSource<IReadOnlyList<IHidInterface>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hid = new HidEnumerator { Pending = pending.Task };
+        var finder = new FindYubiKeys(null, hid, CreateSlot, ConnectionType.Hid);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var initial = finder.FindAllAsync(cancellationToken: stop.Token);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => initial);
+        hid.Pending = null;
+        var next = finder.FindAllAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(1, hid.Calls);
+        pending.SetResult([]);
+        Assert.Single(await next);
+        Assert.Equal(2, hid.Calls);
     }
 
     [Fact]
@@ -180,7 +195,6 @@ public class FindYubiKeysEnumerationBudgetTests
         finally
         {
             pending.TrySetResult([]);
-            finder.RetireReadScope();
         }
     }
 

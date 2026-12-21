@@ -8,19 +8,6 @@ static class BetaPackages
 {
     static readonly Regex s_coreProperties = new(@"\Apackage/services/metadata/core-properties/[a-zA-Z0-9-]+\.psmdcp\z");
 
-    public static void Stage(string repoRoot, string stageDir, IEnumerable<(string Assembly, string IntermediateAssembly)> assemblies)
-    {
-        Directory.CreateDirectory(stageDir);
-        foreach (var (path, intermediatePath) in assemblies)
-        {
-            var assembly = new FileInfo(Path.Combine(repoRoot, path));
-            // Pack can read either build output. Keep a separate copy for the later byte comparison.
-            if (path != intermediatePath)
-                assembly.CopyTo(Path.Combine(repoRoot, intermediatePath), overwrite: true);
-            assembly.CopyTo(Path.Combine(stageDir, assembly.Name), overwrite: true);
-        }
-    }
-
     public static void CheckSet(string packagesDir, IEnumerable<string> names, string version)
     {
         var expected = names.SelectMany(name => new[] { $"{name}.{version}.nupkg", $"{name}.{version}.snupkg" });
@@ -31,7 +18,7 @@ static class BetaPackages
             throw new ToolchainException($"Missing packages: [{string.Join(", ", missing)}]; unexpected packages: [{string.Join(", ", unexpected)}].");
     }
 
-    public static void CheckPackage(string packagesDir, string stageDir, string name, string assemblyPath, string version, string commit, string framework, string notice)
+    public static void CheckPackage(string packagesDir, string name, string assemblyPath, string version, string commit, string framework, string notice)
     {
         var prefix = Path.Combine(packagesDir, $"{name}.{version}");
         var spec = name + ".nuspec";
@@ -44,8 +31,7 @@ static class BetaPackages
             using var readme = new StreamReader(OpenEntry(package, "README.md"));
             CheckReadme(readme.ReadToEnd(), name, version, notice);
 
-            var assembly = Path.Combine(stageDir, Path.GetFileName(assemblyPath));
-            if (!MatchesFile(package, library + ".dll", assembly))
+            if (!MatchesFile(package, library + ".dll", assemblyPath))
                 throw new ToolchainException($"{name}: packing changed the assembly.");
         }
 

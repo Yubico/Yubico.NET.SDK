@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using Microsoft.Extensions.Logging.Abstractions;
 using Yubico.YubiKit.Core.Devices;
 using Yubico.YubiKit.Core.Native.Desktop.SCard;
 using Yubico.YubiKit.Core.Transports.SmartCard;
+using Yubico.YubiKit.Core.UnitTests.Devices;
 
 namespace Yubico.YubiKit.Core.UnitTests.Transports.SmartCard.Fakes;
 
@@ -55,8 +55,6 @@ internal static class PcscCleanupFailureProbe
             : new SmartCardConnectionFactory(api);
         var slot = new PcscConnectionSlot(pcscDevice, factory);
         var device = new YubiKeyDevice(slot.InterfaceId, slot, hidFido: null, hidOtp: null, deviceInfo: null);
-        var scope = new DiscoveryReadScope();
-        scope.CoordinateUsbRead(slot.InterfaceId, 0x0407);
 
         if (failure == "delegating-partial-open")
         {
@@ -67,20 +65,18 @@ internal static class PcscCleanupFailureProbe
         else
         {
             var read = failure.StartsWith("published-", StringComparison.Ordinal)
-                ? DiscoveryDeviceInfoReader.ReadBoundedAsync(
+                ? DiscoveryProbe.ReadAsync(
                     device,
                     ConnectionType.SmartCard,
                     failure == "published-late-proof" ? TimeSpan.FromMilliseconds(100) : TimeSpan.FromSeconds(5),
-                    NullLogger.Instance,
                     Ct,
-                    scope: scope)
-                : DiscoveryDeviceInfoReader.ReadSlotBoundedAsync(
+                    binding: DiscoveryProbe.Broad)
+                : DiscoveryProbe.ReadAsync(
                     slot,
                     ConnectionType.SmartCard,
                     TimeSpan.FromSeconds(5),
-                    NullLogger.Instance,
                     Ct,
-                    scope: scope);
+                    binding: DiscoveryProbe.Broad);
             _ = await Assert.ThrowsAnyAsync<Exception>(() => read);
         }
 
@@ -91,8 +87,6 @@ internal static class PcscCleanupFailureProbe
             var recovered = DeviceConnectionRegistry.WaitForRecoveryForTest(slot.InterfaceId);
             api.ReleaseTransmit.Set();
             await recovered.WaitAsync(Ct);
-            using var nextAdmission = await DiscoveryReadAdmission.AcquireAsync(DiscoveryReadAdmission.GatesFor(0x0407), Ct)
-                .WaitAsync(TimeSpan.FromSeconds(5), Ct);
             await using var reopened = await device.ConnectAsync<ISmartCardConnection>(Ct);
             return;
         }
@@ -111,7 +105,7 @@ internal static class PcscCleanupFailureProbe
             Assert.True(api.CardReference?.IsAlive);
             // A completed, failed disposal task is not native release proof. The quarantined registry
             // lease must retain discovery admission too, so another sibling cannot start native work.
-            Assert.All(DiscoveryReadAdmission.GatesFor(0x0407), gate => Assert.Equal(0, gate.CurrentCount));
+            DiscoveryProbe.AssertSiblingQuarantined();
         }
         Assert.Equal(0, RecordingSCardContext.ReleaseHandleCalls);
         Assert.Equal(0, RecordingSCardCardHandle.ReleaseHandleCalls);

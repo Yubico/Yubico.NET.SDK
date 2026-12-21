@@ -48,6 +48,14 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
     private readonly TimeSpan _touchTimeout;
     private FirmwareVersion? _firmwareVersion;
     private Exception? _resetFailure;
+    private TimeoutException? _responseWaitExpired;
+    internal bool IsIdentification { private get; set; }
+    private static readonly FirmwareVersion FastUsbReclaim = new(5, 6, 0);
+    internal bool IsLegacyIdentification =>
+        IsIdentification && _firmwareVersion is { } version && version < FastUsbReclaim;
+
+    internal bool RecoveredFromResponseTimeout(TimeoutException failure) =>
+        ReferenceEquals(failure, _responseWaitExpired) && _resetFailure is null;
     private bool _isInitialized;
     private bool _isDisposed;
 
@@ -266,7 +274,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
 
     /// <summary>
     /// Waits for the device to be ready to read (ReadPending flag set) or command complete.
-    /// Unchanged status and busy reports are polled without a delay. The local three-second deadline is
+    /// Legacy identification spaces out prolonged polling. The local three-second deadline is
     /// checked between reads, so it does not bound native GET duration or guarantee asynchronous invocation.
     /// </summary>
     private async Task<(byte[] Report, bool HasData)> WaitForReadyToReadAsync(
@@ -277,9 +285,15 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
     {
         const int timeLimitMs = 3000; // 3s: HMAC-SHA1 slot writes can take ~1s on some firmware
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var sawTouch = false;
+        // Normal 5.4.3 identification took 13–16 unchanged polls. Bound the initial burst
+        // by count, then admit one final status read even if its delay crosses the deadline.
+        var immediatePolls = IsLegacyIdentification ? 32 : int.MaxValue;
 
         while (stopwatch.ElapsedMilliseconds < timeLimitMs)
         {
+            if (immediatePolls-- <= 0)
+                await Task.Delay(5, exchangeToken).ConfigureAwait(false);
             var report = await ReadFeatureReportAsync(exchangeToken).ConfigureAwait(false);
             var wasTransferred = false;
             try
@@ -292,6 +306,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
                 // Check for touch pending before replacing the report.
                 if ((statusByte & OtpConstants.ResponseTimeoutWaitFlag) != 0)
                 {
+                    sawTouch = true;
                     CryptographicOperations.ZeroMemory(report);
                     _logger.LogDebug("Touch pending, waiting for user interaction...");
                     await notifyUserPresenceAsync().ConfigureAwait(false);
@@ -315,9 +330,7 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
 
                     _logger.LogTrace("Status response: nextSeq={NextSeq}, progSeq={ProgSeq}", nextSeq, programmingSequence);
 
-                    if (nextSeq == programmingSequence + 1 ||
-                        (nextSeq == 0 && programmingSequence > 0 &&
-                         (touchLow & OtpConstants.ConfigSlotsProgrammedMask) == 0))
+                    if (SequenceAdvanced(programmingSequence, nextSeq, touchLow))
                     {
                         _logger.LogDebug("Sequence updated from {OldSeq} to {NewSeq}, no data response",
                             programmingSequence, nextSeq);
@@ -338,8 +351,15 @@ internal sealed class OtpHidProtocol : IOtpHidProtocol, IAsyncDisposable
             }
         }
 
-        throw new TimeoutException($"Timeout waiting for device response after {stopwatch.ElapsedMilliseconds}ms");
+        var failure = new TimeoutException($"Timeout waiting for device response after {stopwatch.ElapsedMilliseconds}ms");
+        if (!sawTouch)
+            _responseWaitExpired = failure;
+        throw failure;
     }
+
+    private static bool SequenceAdvanced(int previous, int current, byte touchLow) =>
+        current == previous + 1 ||
+        (current == 0 && previous > 0 && (touchLow & OtpConstants.ConfigSlotsProgrammedMask) == 0);
 
     /// <summary>
     /// Reads data packets after ReadPending was detected.

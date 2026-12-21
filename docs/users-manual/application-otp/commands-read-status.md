@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Read status
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Read the YubiKey's OTP status structure.
 
 ## Available

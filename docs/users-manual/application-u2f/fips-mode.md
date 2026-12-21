@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO U2F and FIPS
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 There are FIPS versions of YubiKey. These can be used by applications that require FIPS
 certification or the use of FIPS-certified products. However, there are some complexities
 to using a YubiKey for FIDO U2F in a FIPS environment.

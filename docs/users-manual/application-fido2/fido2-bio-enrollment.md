@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 Bio Enrollment (and related operations)
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Through the Bio Enrollment commands and methods, it is possible to set a YubiKey with a
 fingerprint for FIDO2 authentication. There are some supporting operations as well.
 

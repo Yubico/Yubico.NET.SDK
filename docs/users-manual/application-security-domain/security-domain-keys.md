@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Security Domain key management
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The Security Domain supports management of both symmetric (SCP03) and asymmetric (SCP11) keys. This document describes
 the key types, their usage, and management operations.
 

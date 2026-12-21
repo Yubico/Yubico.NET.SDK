@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Get management key retries
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 Get the number of retries remaining for the management key.
 
 Some operations require authentication with the management key (such as adding and deleting credentials). There is a

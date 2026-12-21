@@ -14,6 +14,8 @@ limitations under the License. -->
 
 ## Set the YubiKey's FIDO2 application to be PIN-protected
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 ### Command APDU info
 
 | CLA | INS | P1 | P2 |      Lc       |       Data        |    Le    |

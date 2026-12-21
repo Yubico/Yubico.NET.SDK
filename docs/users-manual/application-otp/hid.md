@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # YubiKey-host device communication
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 YubiKeys can, depending on their components, communicate with host devices over USB, NFC, and/or Lightning interfaces.
 
 ## USB communication

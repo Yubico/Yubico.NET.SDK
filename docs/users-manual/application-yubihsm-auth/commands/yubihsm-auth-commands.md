@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # YubiHSM Auth commands
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 For each possible YubiHSM Auth command, there will be a class that knows how to build the command APDU and parse the
 data in the response APDU. Each class will know what information is needed from the caller for that command.
 

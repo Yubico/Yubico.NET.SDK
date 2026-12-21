@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to program a slot with a static password
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 To configure a [slot](xref:OtpSlots) to emit a [static password](xref:OtpStaticPassword), you will use
 a [ConfigureStaticPassword](xref:Yubico.YubiKey.Otp.Operations.ConfigureStaticPassword) instance. It is instantiated by
 calling the factory method of the same

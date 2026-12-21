@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # PIV data objects
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The YubiKey's PIV application has space for storing certain elements other than keys and
 certificates. Most of these elements are defined by the PIV standard, but there are also
 Yubico-defined items. It is also possible for an app to store its own data in its own

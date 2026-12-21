@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # APDUs
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 An Application Protocol Data Unit (APDU) is simply a byte array that contains
 information following the ISO 7816 standard. There are two kinds of APDU:
 

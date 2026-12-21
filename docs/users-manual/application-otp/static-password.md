@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Static passwords
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The OTP application [slots](xref:OtpSlots) on the YubiKey are capable of storing static passwords in place of other
 configurations. As the name implies, a static password is an unchanging string of characters, much like the passwords
 you create for various online accounts. When a slot containing a static password is touch-activated, the password

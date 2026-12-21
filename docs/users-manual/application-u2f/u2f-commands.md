@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO U2F commands
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 For each possible U2F command, there will be a class that knows how to build the command
 [APDU](xref:UsersManualApdu) and parse the data in the response APDU. Each class will know
 what information is needed from the caller for that command.

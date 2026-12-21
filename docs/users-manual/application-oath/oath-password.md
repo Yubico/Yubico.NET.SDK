@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Protecting the OATH application with a password
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 For greater security, you can protect the OATH application on the YubiKey with a password. If a password is set, the
 user will first need to verify the password to unlock the application and perform OATH operations. The exception is
 resetting the application. The password is not required for that.

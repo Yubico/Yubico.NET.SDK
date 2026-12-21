@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # PIV PIN-only mode
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 There are a number of PIV operations that require management key authentication in order
 to execute, such as generating a key pair or importing a certificate (complete list
 [here](xref:UsersManualPinPukMgmtKey#operations-that-require-the-management-key)).

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How FIDO U2F works
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 At its foundation, there are two FIDO U2F operations:
 
 - Registration

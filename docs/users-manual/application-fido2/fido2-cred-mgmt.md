@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 credential management
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The credential management operations allow you to obtain information about the credentials
 on a YubiKey without getting an assertion. Note that you can get information only for
 discoverable credentials. Remember that to make a credential discoverable, when you make

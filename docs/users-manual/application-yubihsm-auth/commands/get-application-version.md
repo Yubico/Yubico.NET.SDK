@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Get application version
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 Get the version of the YubiHSM Auth application returned as a major, minor, and patch value.
 
 ## Available

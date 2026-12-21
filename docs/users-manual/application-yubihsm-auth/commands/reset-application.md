@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Reset application
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 Reset the YubiHSM Auth application. All credentials will be deleted, the management key will be reset to the default
 value (all zeros), and the management key retry counter will be reset to 8.
 

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to configure NDEF to use a slot to generate an OTP
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 The [NDEF](xref:OtpNdef) (NFC Data Exchange Format) configuration for the OTP application is a special case. The NDEF
 configuration is always active. If you present the YubiKey to an NFC reader and issue an NDEF read command, the YubiKey
 will always emit something.

@@ -1,21 +1,25 @@
 ---
 name: Release
-description: Drives the Yubico .NET SDK and Yubico.NativeShims releases end-to-end — version gating, release branch and release notes, CI release runs signed by Scribe, NuGet.org publishing approval, verification, post-release merge-back, and Slack #ask-tla announcement. USE WHEN release, drop release, ship release, cut release, publish release, release SDK, release NativeShims, dotnet release, NuGet release, /Release, /Release resume.
+description: Use when preparing, rehearsing, publishing or resuming a YubiKit v2 beta, a v1 SDK or NativeShims release to nuget.org, including /Release and /Release resume.
 ---
 
 # Release
 
-Project-local skill for shipping a Yubico .NET SDK or Yubico.NativeShims release. The operator answers gating questions, signs off on the release notes, and approves in two places: the Scribe signing jobs (two approvers per round) and the `nuget-org` GitHub environment. Building, signing, verification, tagging, publishing to NuGet.org, the GitHub release and the docs deploy all run in GitHub Actions — nothing is downloaded or signed locally.
+Choose the product from the request, never from the current checkout. For `/Release` alone ask once:
+**v2 beta, v1 stable, NativeShims, or NativeShims then v1?** Preserve an explicit selection.
 
-The skill works in two modes:
-- **`/Release`** — full flow from phase 1 (pre-flight) onward
-- **`/Release resume <version>`** — picks up at the current phase using cached state from `~/Releases/<version>/.state.json`.
+## Route the request
 
-## Workflow Routing
+For `/Release v2`, `/Release v2 --dry-run`, a beta request or `/Release resume 2.0.0-beta.N`,
+fetch the remote `yubikit` branch and create a separate detached worktree at that commit. Read its
+`CLAUDE.md` and `.claude/skills/Release/Workflows/DropBetaRelease.md`. Follow that workflow with
+the original arguments. Default to rehearsal. Never turn `--dry-run` into a release. If the workflow
+is missing, stop. Never fall back to v1. Never dispatch on resume.
 
-| Request Pattern | Route To |
-|---|---|
-| Drop release, ship release, cut release, publish release, /Release, /Release resume | `Workflows/DropRelease.md` |
+For `/Release v1`, NativeShims, both, or a matching v1 resume, use `Workflows/DropRelease.md` in
+a dedicated clone on `develop`. Reuse the clone on resume. Pass the selected scope through to phase 1.
+Stop on conflicting versions, unsupported modes or stable v2 requests. The rest of this file applies
+only to v1 and NativeShims.
 
 ## Examples
 

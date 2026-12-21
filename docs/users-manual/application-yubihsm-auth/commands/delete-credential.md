@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Delete credential
 
+[!INCLUDE [V1 SDK notice](../../../includes/v1-sdk-notice.md)]
+
 Remove a credential from the YubiHSM Auth application.
 
 ## Available

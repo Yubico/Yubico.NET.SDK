@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Update slot
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Updates the flags for a given configuration slot if the slot configuration allows for it. The slot
 must either have the "Allow Update" flag set, or be marked as "Dormant".
 

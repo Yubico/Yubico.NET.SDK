@@ -14,9 +14,26 @@ limitations under the License. -->
 
 # What's new in the SDK?
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Here you can find all of the updates and release notes for published versions of the SDK.
 
 ## 1.18.x Releases
+
+### 1.18.3
+
+Release date: December 21st, 2026
+
+Documentation:
+
+- The documentation site has been updated to make the v2 API reference available alongside the v1 documentation. ([#797](https://github.com/Yubico/Yubico.NET.SDK/pull/797))
+
+Dependencies:
+
+- System.Formats.Cbor has been updated to 11.0.1. ([#847](https://github.com/Yubico/Yubico.NET.SDK/pull/847), [#844](https://github.com/Yubico/Yubico.NET.SDK/pull/844))
+- Other SDK dependencies, including Microsoft.Extensions.Logging and System.Formats.Asn1, have been updated. ([#854](https://github.com/Yubico/Yubico.NET.SDK/pull/854), [#869](https://github.com/Yubico/Yubico.NET.SDK/pull/869))
+
+_________
 
 ### 1.18.2
 

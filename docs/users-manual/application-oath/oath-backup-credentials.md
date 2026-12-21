@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # How to back up credentials
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Secrets on a YubiKey are, by design, write-only objects. This means that the shared secrets stored in the YubiKey can
 only be written into, and not read out, of the device. If a credential is to be copied, it must be known beforehand and
 either written down or copied before programming the YubiKey.

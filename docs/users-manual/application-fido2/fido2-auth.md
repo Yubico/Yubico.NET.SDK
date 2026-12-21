@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 Authentication (PIN and Fingerprint)
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 In order to perform many FIDO2 operations, authentication is required. With the YubiKey,
 authentication will be either a PIN or a fingerprint.
 

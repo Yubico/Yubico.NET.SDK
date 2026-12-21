@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # FIDO2 Credentials
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 A credential is what the YubiKey builds and sends to the relying party. In turn, the
 relying party uses the credential to verify an assertion the YubiKey will build during a
 later authentication procedure.

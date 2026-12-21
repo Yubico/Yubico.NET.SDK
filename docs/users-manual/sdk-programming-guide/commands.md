@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Commands
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 Any operation the YubiKey performs will be a collection of commands. Think of a command
 as the smallest unit of function on a YubiKey.
 

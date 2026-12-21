@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # Building a certificate request for a PIV private key
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 You have generated a key pair in, or imported a private key into, a PIV slot. Now you need
 a certificate. To obtain a certificate, you start by building a certificate request and
 sending it to a Certificate Authority (CA). The CA will build a cert and return it to you.

@@ -18,6 +18,8 @@ limitations under the License. -->
 
 # CTAP2 PIN/UV authentication protocols
 
+[!INCLUDE [V1 SDK notice](../../includes/v1-sdk-notice.md)]
+
 CTAP2 (the Client To Authenticator Protocol defined as part of the FIDO2 specification) has been designed in such
 a way that plaintext PINs are never sent to the authenticator (the YubiKey). This is to prevent unwanted
 eavesdropping between applications and the YubiKey - whether that be a software hook, or someone monitoring

@@ -8,9 +8,9 @@ End-to-end Yubico .NET SDK release wizard. The operator answers AskUserQuestion 
 
 1. Fails fast in a preflight if the branch is not allowed, the tag exists or the version is already on NuGet.org (SDK: also if `whats-new.md` has no `### <version>` section).
 2. Builds and tests as usual.
-3. **Scribe round 1** — Authenticode-signs the Windows binaries (NativeShims DLLs, or the Core and YubiKey assemblies) before packing.
-4. Packs from the signed binaries.
-5. **Scribe round 2** — NuGet-signs the packages (and SDK symbol packages).
+3. Packs the unsigned build.
+4. Submits the packages to Scribe once per product.
+5. Scribe signs the Windows binaries inside each package, then signs the packages and any symbol packages.
 6. Verifies every signature on Windows against the pinned certificate and attests the signed packages.
 7. **Waits for approval of the `nuget-org` environment**, then tags the built commit, publishes to NuGet.org (Trusted Publishing), waits for indexing and creates the GitHub release with the signed packages attached. An SDK release also posts the announcement in GitHub Discussions (Announcements, titled `<version>`, built by `.github/scripts/sdk-discussion-body.sh` from the `whats-new.md` section) and deploys the docs to prod.
 
@@ -69,7 +69,7 @@ while true; do
 done
 ```
 
-While it runs, tell the operator when action is needed. Check job **steps**, not just jobs — Scribe round 1 is the `Sign assemblies` step inside the `Build artifacts` job:
+While it runs, check job steps and tell the operator when action is needed:
 - an in-progress step or job whose name starts with `Sign` (`gh run view <runId> --json jobs -q '.jobs[] | select(.status=="in_progress") | .name as $j | .steps[] | select(.status=="in_progress") | "\($j): \(.name)"'`): "Scribe signing job submitted — approvals needed in Scribe (two approvers, Slack notifies them)." Print the run URL; it is the reference shown in Scribe.
 - `gh api repos/Yubico/Yubico.NET.SDK/actions/runs/<runId>/pending_deployments` non-empty: "Signed packages verified. Approve the `nuget-org` deployment to publish: <run URL>."
 
@@ -98,7 +98,7 @@ On `failure`: STOP and print `gh run view <runId> --log-failed`. A failed publis
    - "develop (release now)" — required when develop has Core/YubiKey changes that must not reach main yet
    - "main (after the release PR merges)" — only for scope `both`; then continue with phase 3 and come back here from phase 4
 2. Dispatch: `gh workflow run build-nativeshims.yml --ref <branch> -f release=true -f version=<nsVersion>`
-3. Watch the run (see above). Expect two Scribe rounds and the `nuget-org` approval.
+3. Watch the run (see above). Expect one Scribe submission and the `nuget-org` approval.
 4. **Verify**: `curl -sfI https://api.nuget.org/v3-flatcontainer/yubico.nativeshims/<nsVersion>/yubico.nativeshims.<nsVersion>.nupkg` returns 200, `gh release view nativeshims-<nsVersion>` succeeds.
 5. Scope `nativeshims`: go to phase 7 (Slack draft only; no merge-back unless released from main). Scope `both`: continue with phase 3 (or phase 4 if NativeShims waits for main).
 
@@ -160,7 +160,7 @@ On `failure`: STOP and print `gh run view <runId> --log-failed`. A failed publis
 3. If scope is `both` and NativeShims waits for main: run phase 2 now from `main`, and continue only once NativeShims is on NuGet.org.
 4. **Release date**: if today differs from `state.releaseDate`, update the `Release date:` line in `whats-new.md` on `main` (PR) before dispatching. CI uses it for the GitHub release notes and the Discussions announcement.
 5. Dispatch: `gh workflow run build.yml --ref main -f release=true -f version=<version>` — store `buildRunId`.
-6. Watch the run (see above). Expect two Scribe rounds and the `nuget-org` approval.
+6. Watch the run (see above). Expect one Scribe submission and the `nuget-org` approval.
 
 ## Phase 5 — Verify the release
 

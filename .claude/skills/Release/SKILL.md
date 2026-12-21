@@ -29,7 +29,7 @@ User: "/Release"
 → Phase 1: scope "SDK", version 1.19.0, release date, no blocking PRs, hardware tests confirmed
 → Phase 3: creates release/1.19.0 from develop, drafts whats-new.md, opens PR to main
 → Phase 4: after merge, runs `gh workflow run build.yml --ref main -f release=true -f version=1.19.0`
-           and watches it: Scribe approvals (assemblies, then packages), then the nuget-org approval
+           and watches it: one Scribe submission per product, then the nuget-org approval
 → Phase 5: verifies tag, NuGet.org packages, GitHub release and docs deploy
 → Phase 6: merges main back to develop
 → Phase 7: prints the Slack #ask-tla announcement ready to copy
@@ -41,7 +41,7 @@ User: "/Release"
 → Phase 1: scope "NativeShims only", version 1.18.2
 → Phase 2: develop also holds unreleased Core/YubiKey changes, so release from develop:
            `gh workflow run build-nativeshims.yml --ref develop -f release=true -f version=1.18.2`
-→ Watches the run through two Scribe rounds and the nuget-org approval
+→ Watches the run through Scribe signing and the nuget-org approval
 → Verifies nativeshims-1.18.2 on NuGet.org and GitHub, prints a short Slack note
 ```
 

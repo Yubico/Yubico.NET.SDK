@@ -28,7 +28,7 @@ on:
         default: ""
         type: string
       sign:
-        description: 'Sign the libraries and package with Scribe (needs two Scribe approvals per round)'
+        description: 'Sign the libraries and package with Scribe (needs two Scribe approvals)'
         required: false
         default: false
         type: boolean
@@ -361,49 +361,6 @@ jobs:
             Yubico.NativeShims/osx-arm64/*.dylib
             Yubico.NativeShims/osx-arm64/static/**
 
-  sign-libraries:
-    name: Sign Windows libraries
-    # Release preflight is skipped outside releases; without a status check that skip would skip every job after it.
-    if: ${{ !cancelled() && needs.build-windows.result == 'success' && (inputs.sign || inputs.release) }}
-    needs: build-windows
-    runs-on: ubuntu-latest
-    timeout-minutes: 360 # Waits for Scribe approvals.
-    concurrency:
-      group: scribe-signing
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      packages: read # Pulls the scribe-ci image.
-    steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          pattern: win-*
-          path: scribe-input
-
-      - uses: ./.github/actions/scribe-sign
-        with:
-          config: .github/scribe/nativeshims-assemblies.yaml
-          directory: scribe-input
-          round: nativeshims-assemblies
-          expected-count: 3
-          scribe-sa: ${{ secrets.SCRIBE_SA }}
-          github-token: ${{ github.token }}
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: signed-windows-libraries
-          path: scribe-input/win-*/Yubico.NativeShims.dll
-          if-no-files-found: error
-
   pack:
     name: Package artifacts
     outputs:
@@ -414,9 +371,8 @@ jobs:
       packages: read
       attestations: write
     runs-on: windows-2022
-    needs: [build-windows, build-linux-amd64, build-linux-arm64, build-macos, sign-libraries]
-    # sign-libraries is skipped unless signing; the builds are skipped when the release preflight fails.
-    if: ${{ !cancelled() && !failure() && needs.build-windows.result == 'success' && (needs.sign-libraries.result == 'success' || !(inputs.sign || inputs.release)) }}
+    needs: [build-windows, build-linux-amd64, build-linux-arm64, build-macos]
+    if: ${{ !cancelled() && !failure() && needs.build-windows.result == 'success' && needs.build-linux-amd64.result == 'success' && needs.build-linux-arm64.result == 'success' && needs.build-macos.result == 'success' }}
     env:
       PACKAGE_VERSION: ${{ inputs.version != '' && inputs.version || format('0.0.0-prerelease.{0}.{1}', github.run_id, github.run_attempt) }}
       GITHUB_REPO_URL: https://github.com/${{ github.repository }}
@@ -432,22 +388,6 @@ jobs:
           path: source
       - name: Download contents, set metadata and package
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-      - name: Use signed Windows libraries
-        if: ${{ needs.sign-libraries.result == 'success' }}
-        shell: pwsh
-        env:
-          CERTIFICATE_FINGERPRINT: ${{ vars.CODESIGN_CERT_SHA256 }}
-        run: |
-          foreach ($arch in @('win-x64', 'win-x86', 'win-arm64')) {
-            $library = "signed-windows-libraries/$arch/Yubico.NativeShims.dll"
-            $signature = Get-AuthenticodeSignature -LiteralPath $library
-            if ($signature.Status -ne 'Valid') { throw "Authenticode signature is $($signature.Status): $library" }
-            if ($signature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $env:CERTIFICATE_FINGERPRINT.ToUpperInvariant()) {
-              throw "Unexpected signer for ${library}: $($signature.SignerCertificate.Subject)"
-            }
-            Copy-Item -LiteralPath $library -Destination "$arch/Yubico.NativeShims.dll" -Force
-            Write-Host "Using signed $arch/Yubico.NativeShims.dll"
-          }
       - name: Set package metadata
         id: package-metadata
         shell: pwsh
@@ -806,15 +746,29 @@ jobs:
         shell: pwsh
         env:
           CERTIFICATE_FINGERPRINT: ${{ vars.CODESIGN_CERT_SHA256 }}
-        run: >
-          ./.github/scripts/verify-signed-packages.ps1
-          -SignedPath signed -UnsignedPath unsigned
-          -CertificateFingerprint $env:CERTIFICATE_FINGERPRINT -ExpectedCount 1
+        run: |
+          $binaries = @(
+            'runtimes/win-x64/native/Yubico.NativeShims.dll'
+            'runtimes/win-x86/native/Yubico.NativeShims.dll'
+            'runtimes/win-arm64/native/Yubico.NativeShims.dll'
+          )
+          ./.github/scripts/verify-signed-packages.ps1 `
+            -SignedPath signed -UnsignedPath unsigned `
+            -CertificateFingerprint $env:CERTIFICATE_FINGERPRINT -ExpectedCount 1 `
+            -ExpectedBinaries $binaries -StandalonePath standalone
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: signed-windows-libraries
+          path: standalone/
+          if-no-files-found: error
 
       - name: Generate artifact attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
-          subject-path: signed/Yubico.NativeShims.*.nupkg
+          subject-path: |
+            signed/Yubico.NativeShims.*.nupkg
+            standalone/**/*.dll
 
   publish-nuget:
     name: Publish to NuGet.org

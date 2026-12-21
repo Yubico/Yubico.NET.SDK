@@ -101,9 +101,11 @@ internal sealed class YubiKeyDevice : IYubiKey
     }
 
     internal bool HasNewHidInstance(YubiKeyDevice other) =>
-        Instance(_hidFido) != Instance(other._hidFido) || Instance(_hidOtp) != Instance(other._hidOtp);
+        InstanceChanged(_hidFido, other._hidFido) || InstanceChanged(_hidOtp, other._hidOtp);
 
-    private static string? Instance(IYubiKeyConnectionSlot? slot) => (slot as IUsbAttachment)?.HidInstance;
+    private static bool InstanceChanged(IYubiKeyConnectionSlot? previous, IYubiKeyConnectionSlot? current) =>
+        previous is not null && previous.InterfaceId == current?.InterfaceId &&
+        (previous as IUsbAttachment)?.HidInstance != (current as IUsbAttachment)?.HidInstance;
 
     internal void RetireAttachment() => _isRetired = true;
 

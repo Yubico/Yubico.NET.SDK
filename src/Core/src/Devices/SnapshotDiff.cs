@@ -106,7 +106,7 @@ internal static class SnapshotDiff
     private static bool IsDeferred(YubiKeyDevice old, List<YubiKeyDevice> parts) =>
         old.UsbBinding is { } previous &&
         parts.Any(v => v.IsUnconfirmedReader || (parts.Count > 1 && v.DeviceInfo is null)) &&
-        parts.All(v => v.UsbBinding is { } current && !previous.Contradicts(current)) &&
+        parts.All(v => v.UsbBinding is { } current && !previous.Contradicts(current) && !old.HasNewHidInstance(v)) &&
         new HashSet<string>(old.InterfaceIds).SetEquals(parts.SelectMany(v => v.InterfaceIds));
 
     private static bool RequiresReplacement(IYubiKey existing, IYubiKey updated) =>

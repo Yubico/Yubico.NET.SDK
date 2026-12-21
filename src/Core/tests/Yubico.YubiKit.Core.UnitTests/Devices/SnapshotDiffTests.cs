@@ -251,14 +251,58 @@ public class SnapshotDiffTests
         Assert.Null(latest.DeviceInfo);
     }
 
+    [Theory]
+    [InlineData("original", "original", false)]
+    [InlineData("replacement", "original", true)]
+    [InlineData("original", "replacement", true)]
+    public void Apply_UnavailableReader_DefersOnlyUnchangedHidInstances(string fido, string otp, bool replaced)
+    {
+        var binding = new UsbBinding(0x0407, "parent", null, 103);
+        var metadata = default(DeviceInfo) with { SerialNumber = 103 };
+        var reader = new FakeSlot("pcsc:a", ConnectionType.SmartCard);
+        var original = new YubiKeyDevice("key", reader, new FakeSlot("fido", ConnectionType.HidFido, "original"),
+            new FakeSlot("otp", ConnectionType.HidOtp, "original"), metadata)
+        { UsbBinding = binding };
+        var current = SnapshotDiff.Apply([], [original], 1).Next;
+        var missing = new YubiKeyDevice("reader", reader, null, null, null)
+        {
+            Reader = ReaderState.Unavailable,
+            UsbBinding = new UsbBinding(null, null, null, null)
+        };
+        var hid = new YubiKeyDevice("key", null, new FakeSlot("fido", ConnectionType.HidFido, fido),
+            new FakeSlot("otp", ConnectionType.HidOtp, otp), metadata)
+        { UsbBinding = binding };
+
+        var (next, changes) = SnapshotDiff.Apply(current, [missing, hid], 2);
+
+        if (replaced)
+        {
+            Assert.Collection(changes,
+                change => Assert.Same(original, Assert.IsType<DeviceRemoved>(change).Device),
+                change => Assert.Same(hid, Assert.IsType<DeviceAdded>(change).Device));
+            Assert.Same(hid, Assert.Single(next).Value);
+            Assert.False(hid.IsAwaitingConfirmation);
+        }
+        else
+        {
+            Assert.Empty(changes);
+            Assert.Same(original, Assert.Single(next).Value);
+            Assert.True(original.IsAwaitingConfirmation);
+        }
+    }
+
     private static YubiKeyDevice Published(string id, string tag, DeviceInfo? metadata) =>
         new(id, new FakeSlot($"pcsc:{tag}", ConnectionType.SmartCard),
             new FakeSlot($"hid:{tag}", ConnectionType.HidFido), null, metadata);
 
-    private sealed class FakeSlot(string id, ConnectionType type) : IYubiKeyConnectionSlot
+    private sealed class FakeSlot(string id, ConnectionType type, string? instance = null) : IYubiKeyConnectionSlot, IUsbAttachment
     {
         public string InterfaceId => id;
         public ConnectionType ConnectionType => type;
+        public string? HidInstance => instance;
+        public bool CanValidateParent => false;
+        public string? UsbParent => null;
+        public ushort? UsbLocation => null;
     }
 
     private sealed class CorrelationOverridingYubiKey(int serial) : IYubiKey

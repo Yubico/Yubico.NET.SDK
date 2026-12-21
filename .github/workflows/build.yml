@@ -194,10 +194,8 @@ jobs:
   beta:
     if: github.event_name == 'workflow_dispatch' && inputs.operation == 'beta-release' && github.ref == 'refs/heads/yubikit'
     runs-on: ubuntu-latest
-    timeout-minutes: 360
     permissions:
       contents: read
-      packages: read
     outputs:
       packages: ${{ steps.manifest.outputs.packages }}
       binaries: ${{ steps.manifest.outputs.binaries }}

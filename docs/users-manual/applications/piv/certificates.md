@@ -139,13 +139,19 @@ The certificate object you pass stays yours; dispose it when you are done. `GetC
 
 ## How large a certificate can be
 
-All PIV certificates on a YubiKey share one storage area, together with the data objects:
+On the models below, a single PIV certificate can take up to 3,052 bytes. The command, including the bytes
+that wrap the certificate, must also fit the connection's size limit. If you plan to fill all 24 slots, aim
+for a smaller average certificate size. Only 16 certificates of the maximum size fit.
 
-- **One certificate** can take up to 3,052 bytes on a YubiKey 5. The command also has to fit the connection's
-  size limit, including the bytes that wrap the certificate.
-- **All certificates together** can take up about 50,000 bytes, out of 51,200 bytes the PIV application has for
-  certificates and data objects. That is enough for 24 certificates of about 2,080 bytes each, or 16 of the
-  maximum size. Once the space is full, the YubiKey refuses further certificates even when slots are empty.
+| YubiKey model (firmware 5.x) | Approximate space for certificates | Average size per certificate for 24 slots |
+| --- | ---: | ---: |
+| YubiKey 5 Series | 50,000 bytes | 2,084 bytes |
+| YubiKey 5 FIPS Series | 49,890 bytes | 2,079 bytes |
+| YubiKey Bio Series ([Multi-protocol Edition](../../sdk-programming-guide/yubikey-bio-mpe.md)) | 50,000 bytes | 2,084 bytes |
+
+PIV certificates, including the attestation certificate, share 51,200 bytes with [data objects](data-objects.md).
+The more data you store in those objects, the less room you have for certificates. Once the space is full,
+the YubiKey refuses further certificates even when slots are empty.
 
 The size of a certificate depends mostly on its key (an RSA 4096 key makes a much larger certificate than a P-256
 key) and on its extensions.

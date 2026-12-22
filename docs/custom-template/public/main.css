@@ -144,7 +144,30 @@ header.bg-body {
   content: "\f431"; /* Bootstrap Icons: info-circle */
 }
 
-.IMPORTANT.alert a {
+.TIP.alert {
+  --bs-alert-color: var(--bs-success-text-emphasis);
+  --bs-alert-bg: var(--bs-success-bg-subtle);
+  --bs-alert-border-color: var(--bs-success-border-subtle);
+  --bs-alert-link-color: var(--bs-success-text-emphasis);
+}
+
+.WARNING.alert {
+  --bs-alert-color: #653208;
+  --bs-alert-bg: #ffe5d0;
+  --bs-alert-border-color: #fecba1;
+  --bs-alert-link-color: #653208;
+}
+
+[data-bs-theme="dark"] .WARNING.alert {
+  --bs-alert-color: #feb272;
+  --bs-alert-bg: #331904;
+  --bs-alert-border-color: #984c0c;
+  --bs-alert-link-color: #feb272;
+}
+
+.IMPORTANT.alert a,
+.TIP.alert a,
+.WARNING.alert a {
   color: var(--bs-alert-link-color);
   text-decoration: underline;
 }

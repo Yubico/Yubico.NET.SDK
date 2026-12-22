@@ -38,6 +38,7 @@ If you attempt to load a certificate that is larger than the YubiKey's maximum a
 | YubiKey 4 FIPS Series (4.x)         |         3052          |
 | YubiKey 5 Series (5.x)              |         3052          |
 | YubiKey 5 FIPS Series (5.x)         |         3052          |
+| YubiKey Bio Series (5.x)            |         3052          |
 
 > [!NOTE]
 > The maximum allowable certificate size is determined by the YubiKey's APDU buffer size. For YubiKeys with firmware version 4.x and above, the buffer size is 3072. Certificates stored according to the PIV standard will have approximately 20 bytes of header data, including tag and length values, leaving 3052 bytes for the certificate itself.
@@ -55,5 +56,6 @@ However, a YubiKey NEO, which only has four slots, will be able to hold four cer
 | YubiKey 4 FIPS Series (4.x)              |              about 49,800                     |   24 certs at 2075 bytes             |       16 certs at 3052 bytes               |
 | YubiKey 5 Series (5.x)                   |              about 50,000                     |   24 certs at 2084 bytes             |       16 certs at 3052 bytes               |
 | YubiKey 5 FIPS Series (5.x)              |              about 49,890                     |   24 certs at 2079 bytes             |       16 certs at 3052 bytes               |
+| YubiKey Bio Series (5.x)                 |              about 50,000                     |   24 certs at 2084 bytes             |       16 certs at 3052 bytes               |
 
 Note that the total amount of NVM (non-volatile memory) in a YubiKey's PIV application, which stores certificates (including the attestation certificate) *plus* [PIV data objects](xref:UsersManualPivObjects), is 51,200 bytes. Therefore, if a YubiKey is loaded with a lot of certificate data (for example, 49,000 bytes' worth), there will be very little space left for anything else.

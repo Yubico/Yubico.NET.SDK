@@ -132,6 +132,23 @@ header.bg-body {
   background-color: #f2f2f2;
 }
 
+/* DocFX assigns alert-danger to both Important and Caution. */
+.IMPORTANT.alert {
+  --bs-alert-color: var(--bs-warning-text-emphasis);
+  --bs-alert-bg: var(--bs-warning-bg-subtle);
+  --bs-alert-border-color: var(--bs-warning-border-subtle);
+  --bs-alert-link-color: var(--bs-warning-text-emphasis);
+}
+
+.IMPORTANT.alert > h5::before {
+  content: "\f431"; /* Bootstrap Icons: info-circle */
+}
+
+.IMPORTANT.alert a {
+  color: var(--bs-alert-link-color);
+  text-decoration: underline;
+}
+
 /* =============================================================================
    CODE BLOCKS
    ============================================================================= */

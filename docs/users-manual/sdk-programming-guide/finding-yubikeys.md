@@ -229,6 +229,9 @@ shows how to hand them to a user-interface thread.
 - **…no YubiKey is connected.** `FindFirstAsync` throws `InvalidOperationException`, `FindFirstOrDefaultAsync`
   returns `null`, and `FindAllAsync` returns an empty list, all without waiting. A watch delivers
   `SnapshotComplete` straight away and then waits for a `DeviceAdded`.
+- **…discovery or opening a session takes several seconds.** On YubiKeys with firmware earlier than 5.6.0,
+  switching between the FIDO and OTP HID interfaces can add about three seconds. The SDK accounts for this
+  delay during identification. Await the operation rather than adding a fixed delay between calls.
 - **…another program holds the smart card during discovery.** The key is usually still found, but its
   `SerialNumber`, `Name` and `CachedDeviceInfo` can be `null` because discovery could not read them. Look again once
   the other program has let go. If the monitor fills in missing information on the same object, it reports

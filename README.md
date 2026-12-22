@@ -111,6 +111,7 @@ secure channel. Interactive sample tools live under `src/<Module>/examples/`.
 
 ## Documentation
 
+- [User's manual](docs/users-manual/intro.md): concepts and guided tasks for the SDK and each YubiKey application.
 - [Device discovery](docs/usage/device-discovery.md): select a YubiKey, inspect its metadata and track changes.
 - [Physical device model](docs/architecture/physical-device-model.md): interface grouping, transport selection, connection and session ownership.
 - [User interaction](docs/usage/user-interaction.md): touch notification and credential prompting across applications.

@@ -44,6 +44,7 @@ static class ProjectDiscovery
             ? Directory.GetFiles(Path.Combine(repoRoot, "docs"), "*.md", SearchOption.TopDirectoryOnly)
             : [];
         var docsUsage = GetMarkdownFilesUnder(repoRoot, "docs", "usage");
+        var docsUsersManual = GetMarkdownFilesUnder(repoRoot, "docs", "users-manual");
         var docsTroubleshooting = GetMarkdownFilesUnder(repoRoot, "docs", "troubleshooting");
         var docsArchitecture = GetMarkdownFilesUnder(repoRoot, "docs", "architecture");
         var migrationDirectory = Path.Combine(repoRoot, "docs", "migration");
@@ -56,6 +57,7 @@ static class ProjectDiscovery
         return [..rootDocs
             .Concat(docsRoot)
             .Concat(docsUsage)
+            .Concat(docsUsersManual)
             .Concat(docsTroubleshooting)
             .Concat(docsArchitecture)
             .Concat(docsMigration)
